@@ -1,0 +1,18 @@
+{
+  "name": "dyui",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": ["apps/desktop", "services/*", "packages/*", "workers/*", "tools/*"],
+  "engines": {"node": ">=22.12.0"},
+  "scripts": {
+    "dev": "npm run dev -w @ls/desktop",
+    "build": "npm run build -w @ls/desktop",
+    "desktop:dev": "npm run tauri -w @ls/desktop -- dev",
+    "desktop:build": "npm run tauri -w @ls/desktop -- build",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/repository.test.mjs",
+    "check": "npm run typecheck && npm test && npm run build"
+  },
+  "devDependencies": {"typescript": "5.9.3"}
+}

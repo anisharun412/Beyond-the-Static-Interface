@@ -1,0 +1,6 @@
+{
+  "identifier": "desktop-shell",
+  "description": "The initial window displays local assets and requires no native commands.",
+  "windows": ["main"],
+  "permissions": []
+}

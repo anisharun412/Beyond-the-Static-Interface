@@ -1,0 +1,18 @@
+name: Check skeleton
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: rustup toolchain install stable --profile minimal
+      - run: cargo +stable test -p dyui-scene-store
+      - run: npm run desktop:build

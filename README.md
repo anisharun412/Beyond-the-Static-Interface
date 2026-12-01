@@ -1,2 +1,33 @@
-# Beyond-the-Static-Interface
-Living Scene is a research project investigating a persistent, animated interface for agentic interaction. The system treats the UI as a continuously evolving scene rather than a sequence of static generated screens.
+# DyUI · Dynamic UI with Agents
+
+A Windows-first desktop workspace for Living Scene. The scaffold opens a small React window in Tauri 2. It includes the module layout and initial protocol types for implementing the system.
+
+## Start here
+
+Install Node.js 24 LTS with npm. Open a terminal at the repository root (the folder containing this README).
+
+```sh
+npm ci
+npm run check
+npm run dev
+```
+
+Open http://127.0.0.1:1420 for the browser shell. In GitHub Codespaces, open forwarded port 1420 from the Ports tab. The dev container supports this web workflow.
+
+## Run the Windows desktop shell
+
+Install the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisites/) including Rust with the MSVC toolchain, Microsoft C++ Build Tools with the Windows SDK, and the WebView2 runtime. After `npm ci`, run one of the following from the repository root.
+
+| Command | Purpose |
+| --- | --- |
+| `npm run desktop:dev` | Start the native window and its own Vite dev server. Stop any running browser preview first to free port 1420. |
+| `npm run desktop:build` | Compile the release shell and build the Windows NSIS installer. |
+| `npm run check` | Type-check the workspace, check module boundaries and build the web shell. |
+
+Cargo resolves native dependencies on the first Windows build. Commit the generated root `Cargo.lock` before distributing a reproducible native build. The JavaScript workspace includes its npm lockfile.
+
+## Find your module
+
+Read the [architecture and directory map](docs/architecture.md) first. The [design index](docs/design/README.md) connects it to the canonical research record and all three Eraser LLDs. Each reserved package has an entry point and a README describing its owner. The initial shell requires no API keys.
+
+If you downloaded the ZIP, `dyui/` is the ready-to-open source tree. To get a working Git checkout with the original initial commit, run `git clone dyui.bundle dyui-work` from the directory containing the extracted bundle.

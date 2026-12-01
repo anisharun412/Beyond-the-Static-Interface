@@ -1,0 +1,4 @@
+:root { font: 100%/1.5 "Segoe UI", system-ui, sans-serif; color-scheme: light dark; }
+body { margin: 0; }
+main { padding: clamp(1.5rem, 6vw, 5rem); }
+h1 { margin: 0; font-size: 2.5rem; }

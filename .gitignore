@@ -1,0 +1,17 @@
+node_modules/
+dist/
+target/
+.vite/
+coverage/
+*.tsbuildinfo
+apps/desktop/src-tauri/gen/
+.env
+.env.*
+!.env.example
+*.db
+*.db-wal
+*.db-shm
+*.sqlite*
+*.log
+.DS_Store
+Thumbs.db
