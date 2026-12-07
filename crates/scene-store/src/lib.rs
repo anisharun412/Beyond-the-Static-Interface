@@ -1,2 +1,110 @@
 //! Native persistence boundary owned by P1a.
-//! Add the single SQLite writer and receipt recovery here. See LLD-A §3.8.
+//! Keep one store per profile behind the host's serialized writer queue.
+//! No SQL, database path or admission capability belongs on the webview IPC surface.
+
+mod writer;
+pub use writer::*;
+
+use rusqlite::{params, Connection, TransactionBehavior};
+use std::path::Path;
+
+const APPLICATION_ID: i64 = i32::from_be_bytes(*b"DyUI") as i64;
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error(transparent)]
+    Sql(#[from] rusqlite::Error),
+    #[error(transparent)]
+    Json(#[from] serde_json::Error),
+    #[error("profile requires WAL support")]
+    WalUnavailable,
+    #[error("unsupported or unrecognized profile schema (user_version {0})")]
+    Schema(i64),
+    #[error("batch key reused with a different request")]
+    KeyConflict,
+    #[error("invalid agent beat or candidate")]
+    InvalidBeat,
+    #[error("expected beat {0}")]
+    Ordinal(i64),
+    #[error("session head is now {0}")]
+    Stale(i64),
+    #[error("turn closed or candidate no longer authorized")]
+    NotAdmitted,
+    #[error("number outside the interoperable JSON range")]
+    NumberRange,
+}
+
+pub struct SceneStore {
+    db: Connection,
+}
+
+impl SceneStore {
+    /// Open a host-selected local file. Never adopt an unversioned legacy database.
+    pub fn open(path: impl AsRef<Path>) -> Result<Self, Error> {
+        let mut db = Connection::open_with_flags(
+            path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE | rusqlite::OpenFlags::SQLITE_OPEN_CREATE,
+        )?;
+        // Inspect before changing the file's persistent journal mode. Recheck
+        // under the write lock in case another process initialized it meanwhile.
+        let inspection = db.transaction()?;
+        check_schema(&inspection)?;
+        inspection.commit()?;
+        let mode: String = db.query_row("PRAGMA journal_mode=WAL", [], |r| r.get(0))?;
+        if mode != "wal" {
+            return Err(Error::WalUnavailable);
+        }
+        db.execute_batch(
+            "PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA recursive_triggers=ON;",
+        )?;
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        if check_schema(&tx)? == 0 {
+            tx.execute_batch(include_str!("../migrations/001_initial.sql"))?;
+            tx.pragma_update(None, "application_id", APPLICATION_ID)?;
+            tx.pragma_update(None, "user_version", 1)?;
+        }
+        tx.commit()?;
+        Ok(Self { db })
+    }
+
+    /// Creating a chat and moving the previous active one into history are atomic.
+    pub fn create_session(&mut self, id: &str, wall_ms: i64) -> Result<(), Error> {
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.execute(
+            "UPDATE session SET status='history', last_active_wall=?1 WHERE status='active'",
+            [wall_ms],
+        )?;
+        tx.execute(
+            "INSERT INTO session(session_id,status,created_wall,last_active_wall,schema_version)
+                    VALUES (?1,'active',?2,?2,1)",
+            params![id, wall_ms],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+}
+
+fn check_schema(db: &Connection) -> Result<i64, Error> {
+    let version = db.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+    let app_id: i64 = db.query_row("PRAGMA application_id", [], |r| r.get(0))?;
+    let recognized: bool = match (version, app_id) {
+        (0, 0) => db.query_row("SELECT NOT EXISTS(SELECT 1 FROM sqlite_schema)", [], |r| {
+            r.get(0)
+        })?,
+        (1, APPLICATION_ID) => db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('batch_receipt') WHERE name='beat_no')",
+            [],
+            |r| r.get(0),
+        )?,
+        _ => false,
+    };
+    if !recognized {
+        return Err(Error::Schema(version));
+    }
+    Ok(version)
+}
+
+#[cfg(test)]
+mod tests;

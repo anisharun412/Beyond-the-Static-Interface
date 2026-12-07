@@ -24,7 +24,7 @@ Install the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisit
 | `npm run desktop:build` | Compile the release shell and build the Windows NSIS installer. |
 | `npm run check` | Type-check the workspace, check module boundaries and build the web shell. |
 
-Cargo resolves native dependencies on the first Windows build. Commit the generated root `Cargo.lock` before distributing a reproducible native build. The JavaScript workspace includes its npm lockfile.
+Run `cargo test --locked -p dyui-scene-store` to exercise the native [SQLite writer and recovery tests](crates/scene-store/migrations/README.md) without launching the desktop shell. The repository tracks both Cargo and npm lockfiles.
 
 ## Find your module
 

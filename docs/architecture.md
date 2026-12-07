@@ -30,4 +30,6 @@ The render path continues independently of the model. Unfocused sessions advance
 
 Start with the native schema, writer and receipt retry tests in LLD-A. Exercise a fixture beat through P1b and a local component across W1, L5 and L6. Ground one real click against a visible node. Then attach P3 to the same broker and verify the Windows process boundary before granting tools. Keep external writes disabled until the independent native consent tests pass.
 
-Only the Tauri/React bootstrap is wired in this checkout. Selected later libraries (Claude Agent SDK, Zod, WebCola, Motion, RBush, Tailwind, QuickJS-Wasm and SQLite) belong to the owners above. Add each dependency with its first implementation. Folder separation and import checks document ownership; OS isolation must be implemented and tested separately.
+The Tauri/React bootstrap runs independently of the [native scene store](../crates/scene-store/src/lib.rs). The store creates profiles and sessions and atomically appends admitted agent beats. An exact retry returns the stored receipt before checking the current head or turn. For fresh writes the host must hold an `AdmissionFence` through commit. Only tests currently supply this guard.
+
+Next, connect a fixture through P1b and the host. P1b owns semantic validation, normalization and collection of all artifact dependencies. The host must authenticate the caller, serialize writes per profile and verify the candidate against the locked turn and generations. Keep the database path and SQL private to the host. The desktop shell still opens no database.

@@ -1,0 +1,322 @@
+use super::*;
+use serde_json::{json, Value};
+use tempfile::TempDir;
+
+struct Guard(Option<Candidate>);
+impl AdmissionFence for Guard {
+    fn verified_candidate(&self, _: &SubmitBatch) -> Option<&Candidate> {
+        self.0.as_ref()
+    }
+}
+
+fn request() -> SubmitBatch {
+    SubmitBatch {
+        session_id: "s".into(),
+        correlation: "c".into(),
+        base_rev: 0,
+        agent_beat: AgentBeat {
+            version: 1,
+            turn_id: "t".into(),
+            batch_id: "b".into(),
+            beat_no: 1,
+        },
+        alias_scope: None,
+        ops: vec![json!({"z":1,"a":"图"})],
+    }
+}
+
+fn candidate() -> Candidate {
+    Candidate {
+        id: "plan".into(),
+        txn: "tx".into(),
+        presentation: Presentation::Pending,
+        ref_map: [("chart".into(), "node".into())].into(),
+        accepted_ops: vec![json!({"node":"node"})],
+        events: ["e1", "e2"]
+            .map(|id| Event {
+                id: id.into(),
+                causation: None,
+                kind: "fixture".into(),
+                schema_version: 1,
+                payload: json!({"z":1,"a":"图"}),
+                active_ms: 3,
+                wall_ms: 4,
+                components: Default::default(),
+                themes: Default::default(),
+                snapshots: Default::default(),
+            })
+            .into(),
+    }
+}
+
+fn profile() -> (TempDir, SceneStore) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = SceneStore::open(dir.path().join("scene.db")).unwrap();
+    store.create_session("s", 1).unwrap();
+    (dir, store)
+}
+
+fn count(db: &Connection, sql: &str) -> i64 {
+    db.query_row(sql, [], |r| r.get(0)).unwrap()
+}
+
+#[test]
+fn profile_settings_and_session_switch_are_durable() {
+    let (dir, mut store) = profile();
+    store.create_session("second", 2).unwrap();
+    assert!(store.create_session("s", 3).is_err());
+    drop(store);
+    let db = SceneStore::open(dir.path().join("scene.db")).unwrap().db;
+    assert_eq!(count(&db, "PRAGMA user_version"), 1);
+    assert_eq!(count(&db, "PRAGMA foreign_keys"), 1);
+    assert_eq!(count(&db, "PRAGMA recursive_triggers"), 1);
+    assert_eq!(count(&db, "PRAGMA synchronous"), 2);
+    assert_eq!(
+        count(
+            &db,
+            "SELECT count(*) FROM session WHERE status='active' AND session_id='second'"
+        ),
+        1
+    );
+    assert_eq!(
+        count(
+            &db,
+            "SELECT count(*) FROM session WHERE status='history' AND session_id='s'"
+        ),
+        1
+    );
+}
+
+#[test]
+fn refuses_unknown_profiles_without_adopting_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("legacy.db");
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch("CREATE TABLE legacy(id INTEGER); INSERT INTO legacy VALUES (42);")
+        .unwrap();
+    for v in [0, 1, 99] {
+        db.pragma_update(None, "user_version", v).unwrap();
+        assert!(matches!(SceneStore::open(&path), Err(Error::Schema(n)) if n==v));
+        assert_eq!(count(&db, "SELECT id FROM legacy"), 42);
+        assert_eq!(count(&db, "PRAGMA user_version"), v);
+    }
+}
+
+#[test]
+fn restart_after_commit_before_reply() {
+    const CHILD: &str = "DYUI_TEST_CRASH_PROFILE";
+    if let Some(path) = std::env::var_os(CHILD) {
+        let mut store = SceneStore::open(path).unwrap();
+        store
+            .commit_agent(&request(), &Guard(Some(candidate())))
+            .unwrap();
+        std::process::exit(73);
+    }
+    let (dir, store) = profile();
+    drop(store);
+    let path = dir.path().join("scene.db");
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "tests::restart_after_commit_before_reply"])
+        .env(CHILD, &path)
+        .status()
+        .unwrap();
+    assert_eq!(status.code(), Some(73));
+    let mut store = SceneStore::open(path).unwrap();
+    let original: Vec<u8> = store
+        .db
+        .query_row("SELECT receipt_json FROM batch_receipt", [], |r| r.get(0))
+        .unwrap();
+    let mut batch = request();
+    let replay = store.commit_agent(&batch, &Guard(None)).unwrap();
+    assert_eq!(original, replay);
+    let receipt: Value = serde_json::from_slice(&replay).unwrap();
+    assert_eq!(receipt["eventRange"], json!({"first":1,"last":2}));
+    assert_eq!(receipt["events"], json!(["e1", "e2"]));
+    assert_eq!(receipt["refMap"]["chart"], "node");
+    assert_eq!(receipt["durableRev"], 2);
+    assert_eq!(receipt["beatNo"], 1);
+    assert_eq!(receipt["presentation"], "pending");
+    batch.ops[0]["z"] = json!(2);
+    assert!(matches!(
+        store.commit_agent(&batch, &Guard(None)),
+        Err(Error::KeyConflict)
+    ));
+    assert_eq!(count(&store.db, "SELECT count(*) FROM event"), 2);
+    assert_eq!(
+        count(&store.db, "SELECT count(*) FROM pragma_foreign_key_check"),
+        0
+    );
+    assert_eq!(
+        count(
+            &store.db,
+            "SELECT count(*) FROM pragma_integrity_check WHERE integrity_check='ok'"
+        ),
+        1
+    );
+}
+
+#[test]
+fn failed_second_event_rolls_back_every_write() {
+    let (_dir, mut store) = profile();
+    store
+        .db
+        .execute_batch(
+            "INSERT INTO component_version VALUES ('comp','c',1,'test',X'00','registered',1);
+        INSERT INTO theme_version VALUES ('theme','t',1,X'00','registered',1);",
+        )
+        .unwrap();
+    let mut plan = candidate();
+    for e in &mut plan.events {
+        e.components.insert("comp".into());
+        e.themes.insert("theme".into());
+    }
+    plan.events[1].snapshots.insert("missing".into());
+    let guard = Guard(Some(plan));
+    assert!(matches!(
+        store.commit_agent(&request(), &guard),
+        Err(Error::Sql(_))
+    ));
+    for sql in [
+        "SELECT head_seq FROM session",
+        "SELECT count(*) FROM event",
+        "SELECT count(*) FROM batch_receipt",
+        "SELECT count(*) FROM component_ref",
+        "SELECT count(*) FROM theme_ref",
+    ] {
+        assert_eq!(count(&store.db, sql), 0);
+    }
+    store
+        .db
+        .execute_batch("INSERT INTO data_snapshot VALUES ('missing','h','l','json',X'00',1)")
+        .unwrap();
+    store.commit_agent(&request(), &guard).unwrap();
+    assert_eq!(count(&store.db, "SELECT first_seq FROM component_ref"), 1);
+    assert_eq!(count(&store.db, "SELECT count(*) FROM theme_ref"), 2);
+    assert_eq!(count(&store.db, "SELECT at_seq FROM data_ref"), 2);
+    assert!(store.db.execute("DELETE FROM batch_receipt", []).is_err());
+    assert!(store.db.execute("UPDATE event SET seq=seq", []).is_err());
+    assert!(store
+        .db
+        .execute("UPDATE session SET head_seq=0", [])
+        .is_err());
+}
+
+#[test]
+fn enforces_admission_head_and_contiguous_turn_ordinals() {
+    let (_dir, mut store) = profile();
+    let mut b = request();
+    assert!(matches!(
+        store.commit_agent(&b, &Guard(None)),
+        Err(Error::NotAdmitted)
+    ));
+    let guard = Guard(Some(candidate()));
+    b.agent_beat.beat_no = 2;
+    assert!(matches!(
+        store.commit_agent(&b, &guard),
+        Err(Error::Ordinal(1))
+    ));
+    b.agent_beat.beat_no = 1;
+    store.commit_agent(&b, &guard).unwrap();
+    b.agent_beat.batch_id = "next".into();
+    assert!(matches!(
+        store.commit_agent(&b, &guard),
+        Err(Error::Ordinal(2))
+    ));
+    b.agent_beat.beat_no = 2;
+    assert!(matches!(
+        store.commit_agent(&b, &guard),
+        Err(Error::Stale(2))
+    ));
+    b.base_rev = 2;
+    let mut plan = candidate();
+    plan.txn = "other".into();
+    plan.presentation = Presentation::Background;
+    for e in &mut plan.events {
+        e.id.push('b');
+    }
+    let bytes = store.commit_agent(&b, &Guard(Some(plan))).unwrap();
+    let r: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(r["presentation"], "background");
+    assert_eq!(r["beatNo"], 2);
+    assert_eq!(r["rev"], 4);
+    assert_eq!(
+        count(
+            &store.db,
+            "SELECT count(*) FROM event a JOIN event b ON b.seq=a.seq+1 AND a.hash=b.prev_hash"
+        ),
+        3
+    );
+}
+
+#[test]
+fn competing_writers_reconcile_the_same_request() {
+    let (dir, mut first) = profile();
+    let mut second = SceneStore::open(dir.path().join("scene.db")).unwrap();
+    let barrier = std::sync::Barrier::new(2);
+    std::thread::scope(|s| {
+        let other = s.spawn(|| {
+            barrier.wait();
+            second
+                .commit_agent(&request(), &Guard(Some(candidate())))
+                .unwrap()
+        });
+        barrier.wait();
+        assert_eq!(
+            first
+                .commit_agent(&request(), &Guard(Some(candidate())))
+                .unwrap(),
+            other.join().unwrap()
+        );
+    });
+    assert_eq!(count(&first.db, "SELECT count(*) FROM batch_receipt"), 1);
+    assert_eq!(count(&first.db, "SELECT count(*) FROM event"), 2);
+}
+
+#[test]
+fn matches_node_sha256_for_request_ops_and_event() {
+    // Generated independently with node:crypto over UTF-8 JSON.stringify
+    // of key-sorted fixtures. The request contains Unicode and unordered keys.
+    let (_dir, mut store) = profile();
+    let bytes = store
+        .commit_agent(&request(), &Guard(Some(candidate())))
+        .unwrap();
+    let receipt: Value = serde_json::from_slice(&bytes).unwrap();
+    let (request_hash, event_hash): (String, String) = store
+        .db
+        .query_row(
+            "SELECT request_hash,hash FROM batch_receipt JOIN event USING(session_id) WHERE seq=1",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(
+        request_hash,
+        "d9c46dfaea99124f8e53bd3b03850092b169c50360004b15287c9d9ffed88bf8"
+    );
+    assert_eq!(
+        receipt["committedOpHash"],
+        "369b1316780004a798779a900090a11ae9ec58d72d3e6b95cf0acef6144583ee"
+    );
+    assert_eq!(
+        event_hash,
+        "caee6e1143418b94a4319f89ceffe69c846e9618fd23aad6975a78e98e863cd7"
+    );
+}
+
+#[test]
+fn rejects_empty_or_unsafe_input() {
+    let (_dir, mut store) = profile();
+    let guard = Guard(Some(candidate()));
+    let mut b = request();
+    b.ops.clear();
+    assert!(matches!(
+        store.commit_agent(&b, &guard),
+        Err(Error::InvalidBeat)
+    ));
+    b.ops.push(json!({"n":9007199254740992_i64}));
+    assert!(matches!(
+        store.commit_agent(&b, &guard),
+        Err(Error::NumberRange)
+    ));
+    assert_eq!(count(&store.db, "SELECT head_seq FROM session"), 0);
+}
