@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 const SAFE: i64 = (1 << 53) - 1;
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(serde::Deserialize))]
 #[serde(rename_all = "camelCase")]
 pub struct AgentBeat {
     pub version: u8,
@@ -17,6 +18,7 @@ pub struct AgentBeat {
 }
 
 #[derive(Serialize)]
+#[cfg_attr(test, derive(serde::Deserialize))]
 #[serde(rename_all = "camelCase")]
 pub struct SubmitBatch {
     pub session_id: String,

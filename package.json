@@ -11,7 +11,7 @@
     "desktop:dev": "npm run tauri -w @ls/desktop -- dev",
     "desktop:build": "npm run tauri -w @ls/desktop -- build",
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/repository.test.mjs",
+    "test": "node --experimental-strip-types --test tests/repository.test.mjs tests/scene.test.mjs",
     "check": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {"typescript": "5.9.3"}

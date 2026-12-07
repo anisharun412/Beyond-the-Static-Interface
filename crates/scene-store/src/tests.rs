@@ -2,6 +2,8 @@ use super::*;
 use serde_json::{json, Value};
 use tempfile::TempDir;
 
+mod controller;
+
 struct Guard(Option<Candidate>);
 impl AdmissionFence for Guard {
     fn verified_candidate(&self, _: &SubmitBatch) -> Option<&Candidate> {

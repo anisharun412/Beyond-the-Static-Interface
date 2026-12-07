@@ -18,3 +18,48 @@ export interface CommitReceipt extends AgentBeatIdentity {
   readonly candidateId: string;
   readonly presentation: "pending" | "background";
 }
+
+export interface ComponentRef {
+  readonly kind: "prose" | "chart" | "diagram" | "code" | "media" | "container" | "portal";
+  readonly componentId: string;
+  readonly version: number;
+  readonly hash: string;
+}
+
+export type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json };
+export type Target = string | { readonly ref: string };
+export type AgentOp =
+  | { readonly type: "spawn"; readonly ref: string; readonly component: ComponentRef;
+      readonly props: Json; readonly cause?: Target }
+  | { readonly type: "promote"; readonly id: Target; readonly deltaQ: number };
+
+export interface SubmitBatch {
+  readonly sessionId: string;
+  readonly correlation: string;
+  readonly agentBeat: AgentBeatIdentity;
+  readonly aliasScope?: string;
+  readonly baseRev: number;
+  readonly ops: readonly AgentOp[];
+}
+
+export type NormalizedOp =
+  | { readonly type: "spawn"; readonly id: string; readonly turnId: string; readonly ref: string;
+      readonly component: ComponentRef; readonly props: Json; readonly semanticContentHash: string;
+      readonly cause?: string }
+  | { readonly type: "promote"; readonly id: string; readonly deltaQ: number };
+
+export interface AgentEvent {
+  readonly eventId: string;
+  readonly sessionId: string;
+  readonly seq: number;
+  readonly schemaVersion: 1;
+  readonly author: "agent";
+  readonly txn: string;
+  readonly correlation: string;
+  readonly activeMs: number;
+  readonly wallMs: number;
+  readonly prevHash: string;
+  readonly hash: string;
+  readonly type: NormalizedOp["type"];
+  readonly payload: NormalizedOp;
+}
