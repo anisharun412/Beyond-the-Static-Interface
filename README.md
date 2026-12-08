@@ -16,6 +16,8 @@ Open http://127.0.0.1:1420 or use forwarded port 1420 in GitHub Codespaces. Choo
 
 Type a local note and press Enter to place it on the field. Shift+Enter adds a line break. Preview notes and focus changes live only in memory and disappear on reload. They never invoke an agent or write to the saved scene.
 
+Try changing focus twice in quick succession or resizing the window while a note moves. The viewer keeps the previous frame visible while the worker solves the layout. Navigation stays available during motion. Turn on reduced motion in the operating system for short fades and near-instant focus changes.
+
 ## Run the Windows desktop shell
 
 Install the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisites/) including Rust with the MSVC toolchain, Microsoft C++ Build Tools with the Windows SDK, and the WebView2 runtime. After `npm ci`, run one of the following from the repository root.

@@ -1,11 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { createCatalog } from "@ls/catalog";
 import { createSolver } from "@ls/layout-worker";
-import { layoutNodes, paragraphs, restore, sample } from "@ls/presentation";
+import { layoutNodes, restore, sample } from "@ls/presentation";
 import type { Note, Projection } from "@ls/presentation";
 import type { SolveRequest, SolveResult } from "@ls/protocol";
+import { SceneField } from "./SceneField";
+import type { Target } from "./SceneField";
 import "./style.css";
 
 declare const PROSE_DIGEST: string;
@@ -48,6 +50,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
   const [index, setIndex] = useState(0);
   const [draft, setDraft] = useState("");
   const [layout, setLayout] = useState<SolveResult>();
+  const [expected, setExpected] = useState(0);
   const [layoutFailed, setLayoutFailed] = useState(false);
   const [size, setSize] = useState({ w: 0, h: 0, bottom: 0, boxW: 0, boxH: 0, generation: 0 });
   const composer = useRef<HTMLDivElement>(null);
@@ -74,7 +77,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
     return () => observer.disconnect();
   }, [active]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const fail = () => setLayoutFailed(true);
     try {
       client.current = createSolver(setLayout, fail);
@@ -82,9 +85,10 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
     return () => client.current?.dispose();
   }, []);
 
-  useEffect(() => {
-    if (!selected || !size.w || !size.h) return;
+  useLayoutEffect(() => {
     const solveId = ++generation.current;
+    setExpected(solveId);
+    if (!selected || !size.w || !size.h) return;
     const { w, h, boxW, boxH, bottom } = size;
     const request: SolveRequest = {
       stamp: { version: 1, sessionId: "view", viewEpoch: epoch, candidateId: selected.id,
@@ -116,10 +120,21 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
     setNotes(remaining);
     input.current?.focus();
   }
-  const current = layout?.stamp.displayGeneration === size.generation && layout.stamp.candidateId === selected?.id
-    ? layout : undefined;
-  const compact = current?.status === "infeasible" || layoutFailed;
-  const visible = compact && selected ? [{ id: selected.id, band: "focus" as const, rect: null }] : current?.layout ?? [];
+  const target = useMemo<Target | undefined>(() => {
+    if (!size.w || !size.h) return;
+    const stamp: SolveRequest["stamp"] = { version: 1, sessionId: "view", viewEpoch: epoch,
+      baseRev: initial.rev, candidateId: selected?.id ?? "", layoutGeneration: expected,
+      displayGeneration: size.generation };
+    if (!selected) return { stamp, viewport: size, next: [] };
+    if (!layoutFailed && (layout?.solveId !== expected || layout.stamp.displayGeneration !== size.generation ||
+      layout.stamp.candidateId !== selected.id)) return;
+    if (!layout || layoutFailed || layout.status === "infeasible") {
+      const rect = { x: 12, y: 12, w: Math.max(1, size.w-24), h: Math.max(1, size.h-size.boxH-size.bottom-36) };
+      return { stamp, viewport: size, next: [{ ...selected, rect, band: "focus", compact: true }] };
+    }
+    return { stamp: layout.stamp, viewport: size, next: layout.layout.map(({id,rect,band}) =>
+      ({ ...notes.find(n => n.id === id)!, band, rect })) };
+  }, [size, expected, notes, selected, initial.rev, layout, layoutFailed]);
   const full = notes.length >= 64;
   return <section className={active ? "workspace open" : "workspace"} aria-label="DyUI workspace"
     onKeyDown={event => {
@@ -130,24 +145,12 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
         field.current?.focus();
       }
     }}>
-    <section className="field" ref={field} tabIndex={-1} aria-label="Scene" style={{ bottom: compact ? size.boxH + size.bottom + 12 : 0 }}>
-      {visible.map(({ id, band, rect }) => {
-        const note = notes.find(n => n.id === id);
-        if (!note) return null;
-        const parts = paragraphs(note,band);
-        const focus = band === "focus";
-        const style = rect ? { left: rect.x, top: rect.y, width: rect.w, height: rect.h } : {};
-        const body = <>
-          <span className="source"><i/>{note.source}</span>
-          {parts.map(p => p.role === "heading"
-            ? <span key={p.id} className="heading" role="heading" aria-level={p.level}>{p.text}</span>
-            : <span key={p.id} className="paragraph">{p.text}</span>)}
-        </>;
-        return focus ? <article tabIndex={0} key={id} style={style} className={rect ? "node focus" : "node focus compact"}
-          aria-label={parts[0]?.text.slice(0,80)}>{body}</article> :
-          <button type="button" key={id} className="node related" style={style}
-            onClick={() => { setIndex(notes.indexOf(note)); field.current?.focus(); }}>{body}</button>;
-      })}
+    <section className="field" ref={field} tabIndex={-1} aria-label="Scene">
+      <SceneField target={target} onSelect={id => {
+        const next = notes.findIndex(n => n.id === id);
+        if (next >= 0) setIndex(next);
+        field.current?.focus();
+      }}/>
     </section>
     <div ref={composer} className="composer">
       {!active && <div className="brand"><Mark/><h1>DyUI</h1></div>}

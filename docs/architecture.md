@@ -38,4 +38,6 @@ The main WebView can invoke one argument-free app command, `scene_projection`. A
 
 The [layout worker](../workers/layout/src/index.ts) proposes geometry in logical pixels. It combines salience and multi-focus anchors with WebCola separation, then checks bounds, legibility, margins and the composer exclusion. Infeasible windows fall back to a single reading view. The current viewer selects one focus at a time. It never commits evictions or inferred focus changes.
 
-Next, add trusted foreground verification and L5 choreography before enabling foreground writes. Windows isolation, signed distribution and read-only recovery for corrupted profiles still require separate verification.
+The [choreography compiler](../packages/choreography/README.md) plans a single preview beat from the sampled prose cards and a matching layout. The [Motion adapter](../apps/desktop/src/playback.ts) owns transforms and opacity. The viewer holds its last frame when a solve is pending, cancels superseded runs and emits local started and settled events. These events have no native authority.
+
+Next, add trusted foreground verification and commit-bound presentation before enabling foreground writes. Windows isolation, signed distribution and read-only recovery for corrupted profiles still require separate verification.

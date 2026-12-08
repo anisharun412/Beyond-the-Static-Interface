@@ -1,0 +1,149 @@
+import type { Band, Rect, SolveRequest } from "@ls/protocol";
+
+export interface Item {
+  id: string;
+  text: string;
+  headingLevel?: number;
+  causeOf?: string;
+  band: Band;
+  rect: Rect;
+}
+
+export type Pose = Rect & { opacity: number; contentMorph: number };
+export type Velocity = Partial<Record<keyof Pose, number>>;
+export interface Sample<T extends Item> { item: T; pose: Pose; velocity: Velocity }
+export type Mode = "live" | "restore" | "reconcile" | "step" | "scrub";
+
+const limits = {
+  materialize: [280, 700], advance: [220, 550], recede: [180, 450],
+  regroup: [200, 500], morph: [300, 800], contract: [160, 380],
+} as const;
+const budgets = { live: 2400, restore: 1200, reconcile: 1500, step: Infinity, scrub: Infinity };
+type Verb = keyof typeof limits;
+export interface Track<T extends Item> {
+  item: T;
+  previous?: T;
+  verb: Verb | "hold";
+  from: Pose;
+  to: Pose;
+  velocity: Velocity;
+  start: number;
+  duration: number;
+  pulse: boolean;
+}
+
+export interface Request<T extends Item> {
+  stamp: SolveRequest["stamp"];
+  sourceFrame: number;
+  rendered: readonly Sample<T>[];
+  next: readonly T[];
+  viewport: { w: number; h: number };
+  mode: Mode;
+  reducedMotion: boolean;
+  speed?: number;
+  dwell?: "short" | "normal" | "long";
+  /** Decayed exposure divided by the calibrated familiarity constant. */
+  exposureRatio?: number;
+}
+
+function shrink(r: Rect): Rect {
+  return { x: r.x + r.w * .04, y: r.y + r.h * .04, w: r.w * .92, h: r.h * .92 };
+}
+
+function outward(r: Rect, viewport: Request<Item>["viewport"]) {
+  const to = shrink(r);
+  const distances = [r.x + r.w, viewport.w - r.x, r.y + r.h, viewport.h - r.y];
+  switch (distances.indexOf(Math.min(...distances))) {
+    case 0: to.x = -to.w; break;
+    case 1: to.x = viewport.w; break;
+    case 2: to.y = -to.h; break;
+    default: to.y = viewport.h;
+  }
+  return to;
+}
+
+function changed(a: string, b: string) {
+  let i = 0, j = 0;
+  const n = Math.min(a.length, b.length);
+  while (i < n && a[i] === b[i]) i++;
+  while (i + j < n && a.at(-1-j) === b.at(-1-j)) j++;
+  return Math.max(a.length, b.length) - i - j;
+}
+
+const sameContent = (a: Item, b: Item) => a.text === b.text && a.headingLevel === b.headingLevel;
+const byId = (a: Item, b: Item) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+
+// One view beat. The caller owns sampling, the clock and all presentation side effects.
+export function compile<T extends Item>(req: Request<T>) {
+  const { rendered, next, mode, reducedMotion, viewport, speed = 1, exposureRatio = 0 } = req;
+  const diagonal = Math.hypot(viewport.w, viewport.h);
+  if (!(speed > 0 && Number.isFinite(speed) && exposureRatio >= 0 && Number.isFinite(exposureRatio)
+    && viewport.w > 0 && viewport.h > 0 && Number.isFinite(diagonal))) throw new Error("Invalid motion policy");
+  const old = new Map(rendered.map(s => [s.item.id, s]));
+  const goals = new Map(next.map(n => [n.id, n]));
+  if (old.size !== rendered.length || goals.size !== next.length) throw new Error("Duplicate scene ID");
+  const spare = rendered.filter(s => !goals.has(s.item.id)).sort((a,b) => byId(a.item,b.item));
+  const tracks: Track<T>[] = [];
+  const phi = mode === "step" || mode === "scrub" ? 1 : .35 + .65 * Math.exp(-exposureRatio);
+  const dwell = { short: 0, normal: .5, long: 1 }[req.dwell ?? "normal"];
+
+  function emit(item: T, verb: Track<T>["verb"], from: Pose, to: Pose, sample?: Sample<T>) {
+    const previous = sample?.item;
+    const distance = Math.hypot(to.x - from.x, to.y - from.y);
+    const delta = changed(previous?.text ?? "", verb === "contract" ? "" : item.text);
+    const base = phi * (160 * Math.log1p(delta / 400) + 500 * Math.sqrt(distance / diagonal) + 400 * dwell);
+    const [min, max] = verb === "hold" ? [0, 0] : limits[verb];
+    let duration = Math.round(Math.min(max, Math.max(min, base)) / speed);
+    const pulse = reducedMotion && (verb === "advance" || verb === "recede");
+    if (reducedMotion) {
+      duration = Math.min(duration, 120);
+      if (verb === "contract") to = { ...from, opacity: 0 };
+      else from = { ...from, ...item.rect, y: item.rect.y + (verb === "materialize" ? 4 : 0) };
+    }
+    tracks.push({ item, previous, from, to, velocity: reducedMotion ? {} : sample?.velocity ?? {},
+      start: 0, duration, verb, pulse });
+  }
+
+  for (const item of [...next].sort(byId)) {
+    const match = old.get(item.id) ?? spare.find(s => sameContent(s.item, item));
+    const to = { ...item.rect, opacity: 1, contentMorph: Number(item.band === "focus") };
+    if (!match) {
+      const cause = mode !== "restore" && item.causeOf
+        ? old.get(item.causeOf)?.pose ?? goals.get(item.causeOf)?.rect : undefined;
+      const r = cause ?? shrink(to);
+      emit(item, "materialize", { x: r.x, y: r.y, w: r.w, h: r.h, opacity: 0, contentMorph: to.contentMorph }, to);
+      continue;
+    }
+    if (match.item.id !== item.id) spare.splice(spare.indexOf(match), 1);
+    const { pose, item: before } = match;
+    const verb = before.band !== item.band ? (item.band === "focus" ? "advance" : "recede")
+      : before.id !== item.id || !sameContent(before, item) ? "morph"
+      : (Object.keys(to) as (keyof Pose)[]).some(k => pose[k] !== to[k]) ? "regroup" : "hold";
+    // For a same-band replacement, the opposite endpoint represents the old prose face.
+    const from = verb === "morph" ? { ...pose, contentMorph: 1 - to.contentMorph } : pose;
+    emit(item, verb, from, to, match);
+  }
+  for (const s of spare) {
+    emit(s.item, "contract", s.pose, { ...s.pose, ...outward(s.pose, viewport), opacity: 0 }, s);
+  }
+
+  const byNode = new Map(tracks.map(t => [t.item.id, t]));
+  const visiting = new Set<string>(), done = new Set<string>();
+  function schedule(t: Track<T>) {
+    if (done.has(t.item.id)) return;
+    if (visiting.has(t.item.id)) throw new Error("Cyclic materialization");
+    visiting.add(t.item.id);
+    const parent = t.verb === "materialize" && t.item.causeOf && byNode.get(t.item.causeOf);
+    if (parent && mode !== "restore" && parent.verb !== "contract") {
+      schedule(parent);
+      t.start = parent.start + Math.round(parent.duration * .6);
+    }
+    visiting.delete(t.item.id);
+    done.add(t.item.id);
+  }
+  tracks.forEach(schedule);
+  // Independent movement is already parallel. Preserve the causal spine if it alone exceeds budget.
+  const duration = Math.max(0, ...tracks.map(t => t.start + t.duration));
+  return { stamp: req.stamp, sourceFrame: req.sourceFrame, tracks, duration,
+    overBudget: duration > budgets[mode], reducedMotion, mode };
+}

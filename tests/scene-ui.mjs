@@ -20,6 +20,7 @@ try {
   page.on("console", msg => { if (msg.type() === "error") errors.push(msg.text()); });
   await page.goto(server.resolvedUrls.local[0]);
   const form = page.locator("form");
+  const settled = () => page.locator('.motion-layer[data-phase="settled"]').waitFor({ state: "attached" });
   const focus = page.locator("article");
   const button = name => page.getByRole("button", { name });
   const shot = async name => {
@@ -31,6 +32,7 @@ try {
   await shot("start");
   await button("Try a sample scene").click();
   await page.locator(".related").first().waitFor();
+  await settled();
   await shot("wide");
   assert.match(await focus.textContent(), /The blue hour/);
   await page.locator(".related").first().click();
@@ -43,7 +45,7 @@ try {
       return article && window.innerWidth === w && window.innerHeight === h &&
         (article.classList.contains("compact") === (w < 1000));
     },[width,height]);
-    await page.waitForTimeout(120);
+    await settled();
     await shot("scene-"+width);
     assert.equal(await page.locator(".notice").count(), 0);
     const boxes = await page.locator(".node,.composer").evaluateAll(elements => elements.map(el => el.getBoundingClientRect().toJSON()));
@@ -62,6 +64,84 @@ try {
   assert.equal(await focus.locator("b").count(), 0);
   await button("Remove note").click();
   await button("Try a sample scene").waitFor();
+  await settled();
+  assert.equal(await page.locator(".moving").count(), 0);
+
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.evaluate(() => {
+    window.phases = [];
+    document.addEventListener("dyui:presentation", e => window.phases.push(e.detail));
+  });
+  await button("Try a sample scene").click();
+  await focus.waitFor();
+  await settled();
+  await page.evaluate(() => {
+    window.phases = [];
+    const reverse = e => {
+      if (e.detail.phase !== "started") return;
+      window.interrupted = e.detail.generation;
+      document.removeEventListener("dyui:presentation", reverse);
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        const card = document.querySelector('article').parentElement;
+        const before = card.getBoundingClientRect();
+        window.wasInert = card.closest(".motion-layer").inert;
+        document.addEventListener("dyui:presentation", () => {
+          const after = card.getBoundingClientRect();
+          window.handoffError = Math.max(...["x","y","width","height"].map(k => Math.abs(before[k] - after[k])));
+        }, { once: true });
+        document.querySelector('[aria-label="Previous note"]').click();
+      }));
+    };
+    document.addEventListener("dyui:presentation", reverse);
+  });
+  await button("Next note").click();
+  await page.waitForFunction(() => window.phases.some(e => e.phase === "started" &&
+    e.stamp.candidateId === "sample-0"));
+  assert.equal(await page.evaluate(() => window.wasInert), true);
+  assert.ok(await page.evaluate(() => window.handoffError < 1), "focus reversal jumped by a pixel or more");
+  await page.setViewportSize({ width: 390, height: 740 });
+  await page.locator("article.compact").waitFor();
+  await settled();
+  const { phases, interrupted } = await page.evaluate(() => ({
+    phases: window.phases, interrupted: window.interrupted,
+  }));
+  assert.ok(interrupted);
+  assert.ok(!phases.some(e => e.phase === "settled" && e.generation === interrupted));
+  const last = phases.at(-1);
+  assert.equal(last.phase, "settled");
+  assert.equal(last.stamp.candidateId, "sample-0");
+  assert.ok(last.frameId > last.sourceFrame);
+  assert.equal(phases.filter(e => e.generation === last.generation && e.phase === "started").length, 1);
+  assert.equal(await page.locator(".ghost").count(), 0);
+  // Simulate the visibility event deterministically even in a headless, single-tab browser.
+  await page.evaluate(() => {
+    const hide = e => {
+      if (e.detail.phase !== "started") return;
+      document.removeEventListener("dyui:presentation", hide);
+      window.hiddenRun = e.detail.generation;
+      requestAnimationFrame(() => {
+        Object.defineProperty(document, "hidden", { configurable: true, value: true });
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+    };
+    document.addEventListener("dyui:presentation", hide);
+  });
+  await button("Next note").click();
+  await page.waitForFunction(() => document.hidden && document.querySelector(".motion-layer").inert);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.evaluate(() => {
+    delete document.hidden;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await settled();
+  assert.ok(await page.evaluate(() => window.phases.at(-1).generation > window.hiddenRun &&
+    !window.phases.some(e => e.generation === window.hiddenRun && e.phase === "settled")));
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await settled();
+  await button("Close sample").click();
+  await page.locator('[data-verb="contract"]').first().waitFor({ state: "attached" });
+  await settled();
+  assert.equal(await page.locator(".moving").count(), 0);
   // Exercise the read-only renderer contract without opening a real user profile.
   const bytes = buildSync({ entryPoints: ["packages/catalog/src/prose.ts"], platform: "node",
     target: "node24", format: "esm", bundle: true, write: false }).outputFiles[0].contents;
@@ -77,6 +157,7 @@ try {
   }, catalog.ref);
   await page.reload();
   await focus.waitFor();
+  await settled();
   assert.match(await focus.textContent(), /From the saved scene/);
   assert.equal(await button("Remove note").count(), 0);
   assert.deepEqual(errors, []);

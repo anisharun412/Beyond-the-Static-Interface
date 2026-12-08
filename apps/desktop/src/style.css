@@ -59,10 +59,11 @@ nav button { min-height: 34px; padding: 0 9px; justify-content: center; border-r
 nav svg { width: 16px }
 .notice { text-align: center; font-size: 14px; padding: 6px; color: var(--accent-3) }
 .field { position: absolute; inset: 0; outline: none }
-.node { position: absolute; overflow-wrap: anywhere; text-align: left; overflow: auto; scrollbar-width: thin;
-  animation: arrive 260ms ease-out both }
+.moving { position: absolute; top: 0; left: 0; transform-origin: 0 0 }
+.node, .ghost { position: absolute; inset: 0; width: 100%; height: 100%; overflow-wrap: anywhere; text-align: left; overflow: auto; scrollbar-width: thin;
+}
 .focus { background: #ffffffed; border: 1px solid #d3dfd9; border-radius: 24px; padding: 29px 34px 31px }
-.compact { inset: 12px; padding: clamp(14px, 5vw, 28px) }
+.compact { padding: clamp(14px, 5vw, 28px) }
 .source { display: flex; gap: 7px; align-items: center; color: var(--accent-1); font-size: 12px;
   text-transform: uppercase; font-weight: 600; letter-spacing: 1.3px; margin-bottom: 14px }
 .source i { width: 7px; height: 7px; background: currentColor; border-radius: 50% }
@@ -70,14 +71,13 @@ nav svg { width: 16px }
 .heading { font: 400 clamp(30px, 3vw, 38px)/1.12 Georgia, serif; letter-spacing: -.9px; color: #1b3430 }
 .paragraph { font-size: 17px; line-height: 1.53 }
 .paragraph + .paragraph, .heading + .paragraph { margin-top: 14px }
-.related { padding: 8px 12px; border-radius: 12px; overflow: hidden; color: #475751 }
-.related .heading { font-size: 22px; line-height: 1.12; letter-spacing: -.4px }
-.related .source { margin-bottom: 6px; font-size: 10px }
-.related .paragraph, .related .heading { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; -webkit-line-clamp: 2 }
-.related .paragraph { font-size: 14px; margin-top: 7px; -webkit-line-clamp: 3 }
-.related .paragraph + .paragraph { display: none }
+.summary { padding: 8px 12px; border-radius: 12px; overflow: hidden; color: #475751 }
+.summary .heading { font-size: 22px; line-height: 1.12; letter-spacing: -.4px }
+.summary .source { margin-bottom: 6px; font-size: 10px }
+.summary .paragraph, .summary .heading { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; -webkit-line-clamp: 2 }
+.summary .paragraph { font-size: 14px; margin-top: 7px; -webkit-line-clamp: 3 }
+.summary .paragraph + .paragraph { display: none }
 .related:hover { background: #1464570b; outline: 1px solid #14645736 }
-@keyframes arrive { from { opacity: 0; transform: scale(.98) } to { opacity: 1; transform: scale(1) } }
 @media (max-width: 600px), (max-height: 530px) {
   .composer { --bottom: 12px; width: calc(100% - 24px) }
   .brand { bottom: calc(100% + 14px) }
@@ -94,5 +94,4 @@ nav svg { width: 16px }
 }
 @media (prefers-reduced-motion: reduce) {
   .composer { transition: none }
-  .node { animation: none }
 }
