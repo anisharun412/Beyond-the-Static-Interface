@@ -17,5 +17,8 @@
       "capabilities": ["desktop-shell"]
     }
   },
-  "bundle": {"active": true, "targets": ["nsis"], "icon": ["icons/icon.png", "icons/icon.ico"]}
+  "bundle": {
+    "active": true, "targets": ["nsis"], "icon": ["icons/icon.png", "icons/icon.ico"],
+    "resources": { "gen/controller/": "controller/" }
+  }
 }

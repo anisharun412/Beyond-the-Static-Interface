@@ -3,16 +3,30 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "workspaces": ["apps/desktop", "services/*", "packages/*", "workers/*", "tools/*"],
-  "engines": {"node": ">=22.12.0"},
+  "workspaces": [
+    "apps/desktop",
+    "services/*",
+    "packages/*",
+    "workers/*",
+    "tools/*"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "dev": "npm run dev -w @ls/desktop",
     "build": "npm run build -w @ls/desktop",
     "desktop:dev": "npm run tauri -w @ls/desktop -- dev",
     "desktop:build": "npm run tauri -w @ls/desktop -- build",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/repository.test.mjs tests/scene.test.mjs",
+    "test": "node --experimental-strip-types --test tests/repository.test.mjs tests/scene.test.mjs tests/catalog.test.mjs",
     "check": "npm run typecheck && npm test && npm run build"
   },
-  "devDependencies": {"typescript": "5.9.3"}
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  },
+  "optionalDependencies": {
+    "node-win-x64": "24.23.0"
+  }
 }

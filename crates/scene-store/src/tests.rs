@@ -6,9 +6,31 @@ mod controller;
 
 struct Guard(Option<Candidate>);
 impl AdmissionFence for Guard {
+    fn matches_event(&self, _: usize, _: &str) -> bool {
+        true
+    }
     fn verified_candidate(&self, _: &SubmitBatch) -> Option<&Candidate> {
         self.0.as_ref()
     }
+}
+
+#[test]
+fn mismatched_controller_hash_rolls_back_the_entire_beat() {
+    struct Diverged(Candidate);
+    impl AdmissionFence for Diverged {
+        fn verified_candidate(&self, _: &SubmitBatch) -> Option<&Candidate> {
+            Some(&self.0)
+        }
+        fn matches_event(&self, ordinal: usize, _: &str) -> bool {
+            ordinal == 0
+        }
+    }
+    let (_dir, mut store) = profile();
+    let result = store.commit_agent(&request(), &Diverged(candidate()));
+    assert!(matches!(result, Err(Error::Integrity)));
+    assert_eq!(count(&store.db, "SELECT count(*) FROM event"), 0);
+    assert_eq!(count(&store.db, "SELECT head_seq FROM session"), 0);
+    assert!(store.lookup(&request()).unwrap().is_none());
 }
 
 fn request() -> SubmitBatch {
@@ -25,6 +47,57 @@ fn request() -> SubmitBatch {
         alias_scope: None,
         ops: vec![json!({"z":1,"a":"图"})],
     }
+}
+
+#[test]
+fn invalid_theme_rolls_back_registration_and_conflicting_versions_stay_immutable() {
+    use sha2::{Digest, Sha256};
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = SceneStore::open(dir.path().join("scene.db")).unwrap();
+    let module = "a".repeat(64);
+    let component = |name: &str| {
+        let mut def = json!({"componentId":"prose","version":1,"kind":"prose","displayName":name,
+            "implementation":{"lane":"native","buildDigest":module}});
+        let mut h = Sha256::new();
+        h.update(writer::canonical(&def).unwrap());
+        h.update(module.as_bytes());
+        def["hash"] = json!(h
+            .finalize()
+            .iter()
+            .map(|n| format!("{n:02x}"))
+            .collect::<String>());
+        def
+    };
+    let mut theme = json!({"themeId":"default","version":1});
+    let correct = canonical_hash(&theme).unwrap();
+    theme["hash"] = json!("invalid");
+    let mut seed = json!({"components":[component("Prose")],"theme":theme});
+    assert!(matches!(
+        store.bootstrap(&seed, &module, "s", 1),
+        Err(Error::Integrity)
+    ));
+    assert_eq!(
+        count(&store.db, "SELECT count(*) FROM component_version"),
+        0
+    );
+    assert_eq!(count(&store.db, "SELECT count(*) FROM session"), 0);
+    seed["theme"]["hash"] = json!(correct);
+    store.bootstrap(&seed, &module, "s", 2).unwrap();
+    let mut conflict = seed.clone();
+    conflict["components"][0] = component("Changed");
+    assert!(store.bootstrap(&conflict, &module, "other", 3).is_err());
+    assert_eq!(
+        store
+            .bootstrap(&seed, &module, "other", 4)
+            .unwrap()
+            .session_id,
+        "s"
+    );
+    assert_eq!(
+        count(&store.db, "SELECT count(*) FROM component_version"),
+        1
+    );
+    assert_eq!(count(&store.db, "SELECT count(*) FROM theme_version"), 1);
 }
 
 fn candidate() -> Candidate {

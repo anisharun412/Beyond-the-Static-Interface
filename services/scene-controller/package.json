@@ -5,6 +5,7 @@
   "type": "module",
   "exports": "./src/index.ts",
   "dependencies": {
+    "@ls/catalog": "0.0.0",
     "@ls/core": "0.0.0",
     "@ls/protocol": "0.0.0"
   }

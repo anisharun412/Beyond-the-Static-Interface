@@ -1,0 +1,79 @@
+import { readSync, writeSync } from "node:fs";
+import { createCatalog } from "@ls/catalog";
+import { emptyScene, replay, sha256, SceneError } from "@ls/core";
+import { BackgroundController } from "./src/index.ts";
+
+const limit = 2 * 1024 * 1024;
+function read(size) {
+  const bytes = Buffer.alloc(size);
+  for (let offset = 0; offset < size;) {
+    const n = readSync(0, bytes, offset, size - offset, null);
+    if (!n) process.exit(0);
+    offset += n;
+  }
+  return bytes;
+}
+function receive() {
+  const size = read(4).readUInt32BE();
+  if (!size || size > limit) throw new Error("Invalid frame");
+  return JSON.parse(read(size).toString("utf8"));
+}
+function send(data) {
+  const body = Buffer.from(JSON.stringify(data));
+  if (body.length > limit) throw new Error("Oversized frame");
+  const bytes = Buffer.alloc(4 + body.length);
+  bytes.writeUInt32BE(body.length);
+  body.copy(bytes, 4);
+  for (let i = 0; i < bytes.length;) i += writeSync(1, bytes, i, bytes.length - i);
+}
+
+// Only the parent can send commands. No listeners, filesystem paths or SQL.
+const catalog = await createCatalog(PROSE_DIGEST);
+const init = receive();
+if (init.type !== "init") throw new Error("Expected initialization");
+send({ type: "catalog", seed: catalog.manifest() });
+let state;
+let controller;
+let admission;
+const host = {
+  admit: () => admission,
+  isCurrent: (_, stamp) => stamp === admission,
+};
+const writer = {
+  // Native dispatch already checked the retry key before invoking the controller.
+  async lookup() { return undefined; },
+  async commit(write) {
+    send({ type: "prepared", requestHash: await sha256(write.batch), ...write });
+    const response = receive();
+    if (response.type === "rollback") throw new SceneError("ROLLED_BACK");
+    if (response.type !== "committed") throw new Error("Invalid commit response");
+    return response.receipt;
+  },
+  async read() { throw new Error("Recovery is driven by the native host"); },
+};
+
+for (;;) {
+  const msg = receive();
+  if (msg.type === "open" && !state && !controller) {
+    state = emptyScene(msg.sessionId);
+    send({ type: "opened" });
+  } else if (msg.type === "restore" && state && !controller) {
+    state = await replay(state, [msg.range]);
+    send({ type: "restored", rev: state.rev });
+  } else if (msg.type === "ready" && state && !controller && state.rev === msg.head) {
+    controller = new BackgroundController(state, host, writer, catalog);
+    state = undefined;
+    send({ type: "ready", rev: msg.head });
+  } else if (msg.type === "submit" && controller) {
+    admission = msg.admission;
+    try {
+      const receipt = await controller.submit(msg.batch);
+      send({ type: "accepted", receipt });
+    } catch (error) {
+      if (!(error instanceof SceneError)) throw error;
+      send({ type: "rejected", code: error.code });
+    } finally { admission = undefined; }
+  } else {
+    throw new Error("Unexpected controller command");
+  }
+}

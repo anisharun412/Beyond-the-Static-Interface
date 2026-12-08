@@ -66,6 +66,8 @@ pub struct Candidate {
 /// Hold the guard through commit. Never call a remote verifier under the lock.
 pub trait AdmissionFence {
     fn verified_candidate(&self, request: &SubmitBatch) -> Option<&Candidate>;
+    /// Reconcile each independently computed envelope digest before COMMIT.
+    fn matches_event(&self, ordinal: usize, hash: &str) -> bool;
 }
 
 fn check_numbers(value: &Value) -> Result<(), Error> {
@@ -82,12 +84,12 @@ fn check_numbers(value: &Value) -> Result<(), Error> {
     }
 }
 
-fn canonical(value: &Value) -> Result<Vec<u8>, Error> {
+pub(crate) fn canonical(value: &Value) -> Result<Vec<u8>, Error> {
     check_numbers(value)?;
     Ok(serde_json_canonicalizer::to_vec(value)?)
 }
 
-fn hash(value: &Value) -> Result<String, Error> {
+pub(crate) fn hash(value: &Value) -> Result<String, Error> {
     use std::fmt::Write;
     let mut hex = String::with_capacity(64);
     for byte in Sha256::digest(canonical(value)?) {
@@ -163,9 +165,12 @@ impl SceneStore {
         }
         let mut seq = head;
         let mut ids = Vec::with_capacity(candidate.events.len());
-        for event in &candidate.events {
+        for (ordinal, event) in candidate.events.iter().enumerate() {
             seq += 1;
             prev = append(&tx, request, &candidate.txn, event, seq, &prev)?;
+            if !fence.matches_event(ordinal, &prev) {
+                return Err(Error::Integrity);
+            }
             ids.push(&event.id);
         }
         let receipt = canonical(&json!({

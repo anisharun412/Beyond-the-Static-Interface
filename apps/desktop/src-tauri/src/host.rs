@@ -1,0 +1,311 @@
+//! Private broker API. Only the host may open or revoke a background turn.
+//! A mutable borrow under the managed mutex spans preparation and commit.
+use crate::transport::Controller;
+use dyui_scene_store::{
+    AdmissionFence, Candidate, Event, Presentation, Profile, SceneStore, SubmitBatch,
+};
+use serde_json::{json, Value};
+use std::{
+    path::Path,
+    time::{Instant, SystemTime, UNIX_EPOCH},
+};
+use ulid::Ulid;
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+    #[error(transparent)]
+    Store(#[from] dyui_scene_store::Error),
+    #[error(transparent)]
+    Json(#[from] serde_json::Error),
+    #[error("trusted controller unavailable or invalid response")]
+    Protocol,
+    #[error("background admission denied")]
+    Denied,
+    #[error("scene validation rejected the batch: {0}")]
+    Rejected(String),
+}
+pub type Result<T> = std::result::Result<T, Error>;
+
+fn id() -> String {
+    Ulid::generate().to_string()
+}
+fn wall() -> Result<i64> {
+    Ok(SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| Error::Protocol)?
+        .as_millis() as i64)
+}
+
+struct Fence<'a> {
+    request: &'a SubmitBatch,
+    turn: &'a str,
+    generation: u64,
+    stamp: &'a Value,
+    prepared_events: &'a Value,
+    plan: Candidate,
+}
+
+impl AdmissionFence for Fence<'_> {
+    fn matches_event(&self, ordinal: usize, hash: &str) -> bool {
+        self.prepared_events[ordinal]["hash"] == hash
+    }
+
+    fn verified_candidate(&self, request: &SubmitBatch) -> Option<&Candidate> {
+        (std::ptr::eq(request, self.request)
+            && self.turn == request.agent_beat.turn_id
+            && self.stamp["generation"] == self.generation
+            && self.stamp["candidateId"] == self.plan.id)
+            .then_some(&self.plan)
+    }
+}
+
+pub struct SceneHost {
+    store: SceneStore,
+    profile: Profile,
+    controller: Option<Controller>,
+    turn: Option<String>,
+    generation: u64,
+    component: Value,
+    focused_since: Option<Instant>,
+    usable_view: bool,
+}
+
+impl SceneHost {
+    pub fn open(dir: &Path, resources: &Path) -> Result<Self> {
+        let mut controller = Controller::start(resources)?;
+        let reply = controller.call(json!({"type":"init"}))?;
+        if reply["type"] != "catalog" {
+            return Err(Error::Protocol);
+        }
+        let seed = &reply["seed"];
+        let def = &seed["components"][0];
+        let component = json!({"kind":def["kind"],"componentId":def["componentId"],"version":def["version"],"hash":def["hash"]});
+        std::fs::create_dir_all(dir)?;
+        let mut store = SceneStore::open(dir.join("scene.sqlite3"))?;
+        let profile = store.bootstrap(seed, &controller.module_digest, &id(), wall()?)?;
+        if controller.call(json!({"type":"open","sessionId":profile.session_id}))?["type"]
+            != "opened"
+        {
+            return Err(Error::Protocol);
+        }
+        let mut seq = 0;
+        while seq < profile.head {
+            let range = store.next_range(&profile.session_id, seq + 1)?;
+            let last = range["last"].as_i64().ok_or(Error::Protocol)?;
+            let ack = controller.call(json!({"type":"restore","range":range}))?;
+            if ack["type"] != "restored" || ack["rev"] != last || last > profile.head {
+                return Err(Error::Protocol);
+            }
+            seq = last;
+        }
+        let ack = controller.call(json!({"type":"ready","head":profile.head}))?;
+        if ack["type"] != "ready" || ack["rev"] != profile.head {
+            return Err(Error::Protocol);
+        }
+        Ok(Self {
+            store,
+            profile,
+            controller: Some(controller),
+            turn: None,
+            generation: 0,
+            component,
+            focused_since: None,
+            usable_view: false,
+        })
+    }
+
+    pub fn session_id(&self) -> &str {
+        &self.profile.session_id
+    }
+    pub fn component(&self) -> &Value {
+        &self.component
+    }
+
+    pub fn viewport(&mut self, usable: bool) {
+        self.usable_view = usable;
+        if !usable {
+            self.close_turn();
+        }
+    }
+
+    pub fn focus(&mut self, focused: bool) {
+        if focused {
+            self.focused_since.get_or_insert_with(Instant::now);
+            self.close_turn();
+        } else if let Some(start) = self.focused_since.take() {
+            self.profile.active_ms += start.elapsed().as_millis() as i64;
+        }
+    }
+
+    /// Called by the trusted scheduler after the first usable viewport measurement.
+    pub fn open_background_turn(&mut self) -> Result<String> {
+        if self.controller.is_none() || !self.usable_view || self.focused_since.is_some() {
+            return Err(Error::Denied);
+        }
+        self.close_turn();
+        let turn = id();
+        self.turn = Some(turn.clone());
+        Ok(turn)
+    }
+
+    pub fn close_turn(&mut self) {
+        self.generation += 1;
+        self.turn = None;
+    }
+
+    pub fn submit(&mut self, request: &SubmitBatch) -> Result<Value> {
+        if request.session_id != self.profile.session_id {
+            return Err(Error::Denied);
+        }
+        if let Some(receipt) = self.store.lookup(request)? {
+            return Ok(receipt);
+        }
+        if self.turn.as_deref() != Some(&request.agent_beat.turn_id)
+            || request.ops.is_empty()
+            || request.ops.len() > 64
+            || request.base_rev != self.profile.head
+        {
+            return Err(Error::Denied);
+        }
+        let mut channel = self.controller.take().ok_or(Error::Denied)?;
+        let result = self.send(&mut channel, request);
+        // A broken protocol cannot reuse the old turn or a partially advanced replica.
+        if matches!(
+            result,
+            Ok(_) | Err(Error::Rejected(_)) | Err(Error::Store(_))
+        ) {
+            self.controller = Some(channel);
+        } else {
+            self.close_turn();
+        }
+        result
+    }
+
+    fn send(&mut self, channel: &mut Controller, request: &SubmitBatch) -> Result<Value> {
+        let stamp = json!({"generation":self.generation,"candidateId":id(),"txn":id(),
+            "eventIds":request.ops.iter().map(|_|id()).collect::<Vec<_>>(),
+            "activeMs":self.profile.active_ms,"wallMs":wall()?});
+        let response = channel.call(json!({"type":"submit","batch":request,"admission":stamp}))?;
+        if response["type"] == "rejected" {
+            return Err(Error::Rejected(
+                response["code"].as_str().ok_or(Error::Protocol)?.to_owned(),
+            ));
+        }
+        let plan = decode_plan(&response, request, &stamp, &self.component)?;
+        let guard = Fence {
+            request,
+            turn: self.turn.as_deref().ok_or(Error::Denied)?,
+            generation: self.generation,
+            stamp: &stamp,
+            prepared_events: &response["events"],
+            plan,
+        };
+        let bytes = match self.store.commit_agent(request, &guard) {
+            Ok(bytes) => bytes,
+            Err(err) => {
+                let ack = channel.call(json!({"type":"rollback"}))?;
+                if ack["type"] != "rejected" || ack["code"] != "ROLLED_BACK" {
+                    return Err(Error::Protocol);
+                }
+                return Err(err.into());
+            }
+        };
+        let receipt: Value = serde_json::from_slice(&bytes)?;
+        self.profile.head = receipt["rev"].as_i64().ok_or(Error::Protocol)?;
+        let ack = channel.call(json!({"type":"committed","receipt":receipt}))?;
+        if ack["type"] != "accepted" || ack["receipt"] != receipt {
+            return Err(Error::Protocol);
+        }
+        Ok(receipt)
+    }
+}
+
+fn decode_plan(
+    response: &Value,
+    request: &SubmitBatch,
+    stamp: &Value,
+    component: &Value,
+) -> Result<Candidate> {
+    let original = serde_json::to_value(request)?;
+    if response["type"] != "prepared"
+        || response["presentation"] != "background"
+        || response["batch"] != original
+        || response["admission"] != *stamp
+        || response["requestHash"] != dyui_scene_store::canonical_hash(&original)?
+    {
+        return Err(Error::Protocol);
+    }
+    let source = response["events"]
+        .as_array()
+        .filter(|a| a.len() == request.ops.len())
+        .ok_or(Error::Protocol)?;
+    let mut events = Vec::new();
+    let mut bindings = std::collections::BTreeMap::new();
+    for (i, e) in source.iter().enumerate() {
+        let op = &e["payload"];
+        let raw = &request.ops[i];
+        if e["sessionId"] != request.session_id
+            || e["txn"] != stamp["txn"]
+            || e["seq"] != request.base_rev + i as i64 + 1
+            || e["correlation"] != request.correlation
+            || e["author"] != "agent"
+            || e["schemaVersion"] != 1
+            || e["eventId"] != stamp["eventIds"][i]
+            || e["activeMs"] != stamp["activeMs"]
+            || e["wallMs"] != stamp["wallMs"]
+            || e["type"] != op["type"]
+            || op["type"] != raw["type"]
+        {
+            return Err(Error::Protocol);
+        }
+        let mut components = std::collections::BTreeSet::new();
+        let kind = op["type"].as_str().ok_or(Error::Protocol)?;
+        match kind {
+            "spawn"
+                if op["component"] == *component
+                    && op["component"] == raw["component"]
+                    && op["props"] == raw["props"]
+                    && op["turnId"] == request.agent_beat.turn_id
+                    && op["ref"] == raw["ref"] =>
+            {
+                components.insert(
+                    component["hash"]
+                        .as_str()
+                        .ok_or(Error::Protocol)?
+                        .to_owned(),
+                );
+                bindings.insert(
+                    op["ref"].as_str().ok_or(Error::Protocol)?.to_owned(),
+                    op["id"].as_str().ok_or(Error::Protocol)?.to_owned(),
+                );
+            }
+            "promote" if op["deltaQ"] == raw["deltaQ"] => {}
+            _ => return Err(Error::Protocol),
+        }
+        events.push(Event {
+            id: e["eventId"].as_str().ok_or(Error::Protocol)?.into(),
+            kind: kind.into(),
+            schema_version: 1,
+            causation: None,
+            payload: op.clone(),
+            components,
+            themes: Default::default(),
+            snapshots: Default::default(),
+            active_ms: e["activeMs"].as_i64().ok_or(Error::Protocol)?,
+            wall_ms: e["wallMs"].as_i64().ok_or(Error::Protocol)?,
+        });
+    }
+    if json!(bindings) != response["refMap"] {
+        return Err(Error::Protocol);
+    }
+    Ok(Candidate {
+        id: stamp["candidateId"].as_str().ok_or(Error::Protocol)?.into(),
+        txn: stamp["txn"].as_str().ok_or(Error::Protocol)?.into(),
+        presentation: Presentation::Background,
+        ref_map: bindings,
+        accepted_ops: events.iter().map(|e| e.payload.clone()).collect(),
+        events,
+    })
+}

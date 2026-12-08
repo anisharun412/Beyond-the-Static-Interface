@@ -2,8 +2,13 @@
 //! Keep one store per profile behind the host's serialized writer queue.
 //! No SQL, database path or admission capability belongs on the webview IPC surface.
 
+mod profile;
 mod writer;
+pub use profile::Profile;
 pub use writer::*;
+pub fn canonical_hash(value: &serde_json::Value) -> Result<String, Error> {
+    writer::hash(value)
+}
 
 use rusqlite::{params, Connection, TransactionBehavior};
 use std::path::Path;
@@ -32,6 +37,8 @@ pub enum Error {
     NotAdmitted,
     #[error("number outside the interoperable JSON range")]
     NumberRange,
+    #[error("profile catalog or committed history failed verification")]
+    Integrity,
 }
 
 pub struct SceneStore {

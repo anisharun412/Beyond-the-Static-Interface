@@ -1,0 +1,116 @@
+use super::host::{Error, Result};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use std::{
+    fs,
+    io::{Read, Write},
+    path::Path,
+    process::{Child, Command, Stdio},
+    sync::mpsc,
+    time::Duration,
+};
+
+const MAX_FRAME: usize = 2 * 1024 * 1024;
+const CHECKSUMS: &str = include_str!(concat!(env!("OUT_DIR"), "/checksums.json"));
+
+pub struct Controller {
+    child: Child,
+    input: mpsc::Sender<Vec<u8>>,
+    output: mpsc::Receiver<Value>,
+    pub module_digest: String,
+}
+
+fn exchange(
+    input: &mut impl Write,
+    output: &mut impl Read,
+    bytes: &[u8],
+) -> std::io::Result<Value> {
+    input.write_all(&(bytes.len() as u32).to_be_bytes())?;
+    input.write_all(bytes)?;
+    input.flush()?;
+    let mut header = [0; 4];
+    output.read_exact(&mut header)?;
+    let length = u32::from_be_bytes(header) as usize;
+    if !(1..=MAX_FRAME).contains(&length) {
+        return Err(std::io::ErrorKind::InvalidData.into());
+    }
+    let mut buffer = vec![0; length];
+    output.read_exact(&mut buffer)?;
+    Ok(serde_json::from_slice(&buffer)?)
+}
+
+impl Controller {
+    pub fn start(dir: &Path) -> Result<Self> {
+        let checks: Value = serde_json::from_str(CHECKSUMS)?;
+        for name in ["node.exe", "controller.mjs", "prose.mjs"] {
+            let bytes = fs::read(dir.join(name))?;
+            let hash: String = Sha256::digest(bytes)
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect();
+            if checks[name] != hash {
+                return Err(Error::Protocol);
+            }
+        }
+        let script = dir.join("controller.mjs");
+        let mut cmd = Command::new(dir.join("node.exe"));
+        cmd.env_clear()
+            .current_dir(dir)
+            .args(["--permission", "--no-addons", "--disable-proto=throw"])
+            .arg(format!("--allow-fs-read={}", script.display()))
+            .arg(&script)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::inherit());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+            if let Some(root) = std::env::var_os("SystemRoot") {
+                cmd.env("SystemRoot", root);
+            }
+        }
+        let mut child = cmd.spawn()?;
+        let mut stdin = child.stdin.take().unwrap();
+        let mut stdout = child.stdout.take().unwrap();
+        let (input, requests) = mpsc::channel::<Vec<u8>>();
+        let (responses, output) = mpsc::channel();
+        std::thread::spawn(move || {
+            for bytes in requests {
+                let Ok(value) = exchange(&mut stdin, &mut stdout, &bytes) else {
+                    break;
+                };
+                if responses.send(value).is_err() {
+                    break;
+                }
+            }
+        });
+        Ok(Self {
+            child,
+            input,
+            output,
+            module_digest: checks["prose.mjs"].as_str().unwrap().to_owned(),
+        })
+    }
+
+    pub fn call(&mut self, request: Value) -> Result<Value> {
+        let bytes = serde_json::to_vec(&request)?;
+        if bytes.len() > MAX_FRAME {
+            return Err(Error::Protocol);
+        }
+        self.input.send(bytes).map_err(|_| Error::Protocol)?;
+        self.output
+            .recv_timeout(Duration::from_secs(10))
+            .map_err(|_| {
+                let _ = self.child.kill();
+                Error::Protocol
+            })
+    }
+}
+
+impl Drop for Controller {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}

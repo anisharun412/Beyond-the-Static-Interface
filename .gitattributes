@@ -1,3 +1,5 @@
 * text=auto eol=lf
 *.ico binary
 *.png binary
+# Keep the upstream Node license verbatim, including its mixed indentation.
+services/scene-controller/NODE-LICENSE.txt whitespace=-space-before-tab
