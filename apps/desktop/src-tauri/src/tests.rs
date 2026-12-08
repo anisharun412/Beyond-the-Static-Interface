@@ -4,13 +4,9 @@ use serde_json::json;
 use std::path::PathBuf;
 
 fn resources() -> PathBuf {
-    std::env::current_exe()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .join("controller")
+    // build.rs generates the Tauri bundle inputs here. Cargo's test binary
+    // may run from either deps/ or a nested build output directory.
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("gen/controller")
 }
 
 fn request(host: &mut SceneHost) -> SubmitBatch {
