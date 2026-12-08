@@ -107,3 +107,127 @@ fn tampered_resources_fail_before_opening_a_profile() {
     ));
     assert!(!dir.path().join("scene.sqlite3").exists());
 }
+
+fn display() -> serde_json::Value {
+    json!({"w":1440,"h":900,"boxW":560,"boxH":150,"bottom":32,
+        "generation":1,"epoch":"view-1","reducedMotion":false})
+}
+
+fn foreground(host: &mut SceneHost, view: &serde_json::Value) -> SubmitBatch {
+    let mut batch = request(host);
+    host.focus(true);
+    let turn = host.open_foreground_turn(view).unwrap();
+    batch.agent_beat.turn_id = turn.clone();
+    batch.alias_scope = Some(turn);
+    batch
+}
+
+#[test]
+fn foreground_blocker_leaves_no_events_or_release() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let mut small = display();
+    small["w"] = json!(600);
+    small["h"] = json!(300);
+    let batch = foreground(&mut host, &small);
+    assert!(matches!(host.submit(&batch),Err(Error::Rejected(code)) if code == "UNSAFE_LAYOUT"));
+    assert_eq!(host.projection().unwrap()["rev"], 0);
+    assert!(host.release(&small, 2, 0).is_err());
+    host.viewport(true);
+    assert!(matches!(host.submit(&batch), Err(Error::Denied)));
+    drop(host);
+    let mut reopened = SceneHost::open(dir.path(), &resources()).unwrap();
+    assert_eq!(reopened.projection().unwrap()["rev"], 0);
+}
+
+#[test]
+fn foreground_receipt_precedes_release_and_acks_are_ordered() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let view = display();
+    let mut batch = foreground(&mut host, &view);
+    let (tx, rx) = std::sync::mpsc::channel();
+    host.subscribe(tauri::ipc::Channel::new(move |body| {
+        if let tauri::ipc::InvokeResponseBody::Json(data) = body {
+            tx.send(serde_json::from_str::<serde_json::Value>(&data).unwrap())
+                .unwrap();
+        }
+        Ok(())
+    }));
+    assert!(host.release(&view, 2, 0).is_err());
+    // The resize callback has signalled a change but is waiting on the broker mutex.
+    host.view_clock().invalidate();
+    assert!(matches!(
+        host.submit(&batch),
+        Err(Error::Store(dyui_scene_store::Error::NotAdmitted))
+    ));
+    assert_eq!(host.projection().unwrap()["rev"], 0);
+    host.viewport(true);
+    let fresh = host.open_foreground_turn(&view).unwrap();
+    batch.agent_beat.turn_id = fresh.clone();
+    batch.alias_scope = Some(fresh);
+    batch.agent_beat.beat_no = 2;
+    assert!(matches!(
+        host.submit(&batch),
+        Err(Error::Store(dyui_scene_store::Error::Ordinal(1)))
+    ));
+    assert!(host.release(&view, 2, 0).is_err());
+    batch.agent_beat.beat_no = 1;
+    assert!(rx.try_recv().is_err());
+    let receipt = host.submit(&batch).unwrap();
+    assert_eq!(receipt["presentation"], "pending");
+    assert_eq!(host.submit(&batch).unwrap(), receipt);
+    let plan = host.release(&view, 2, 0).unwrap();
+    assert_eq!(rx.try_recv().unwrap(), json!({"plan":plan,"revision":2}));
+    assert!(rx.try_recv().is_err());
+    assert_eq!(plan["stamp"]["candidateId"], receipt["candidateId"]);
+    assert_eq!(plan["tracks"][0]["item"]["id"], receipt["refMap"]["a"]);
+    assert!(host.release(&view, 2, 1).is_err());
+    assert!(host.open_foreground_turn(&view).is_err());
+    let mut ack = json!({"phase":"settled","stamp":plan["stamp"],"revision":2,"frameId":3});
+    assert!(!host.acknowledge(&ack));
+    ack["phase"] = json!("started");
+    assert!(host.acknowledge(&ack));
+    assert!(!host.acknowledge(&ack));
+    ack["phase"] = json!("settled");
+    assert!(!host.acknowledge(&ack));
+    ack["frameId"] = json!(4);
+    assert!(host.acknowledge(&ack));
+    assert!(!host.acknowledge(&ack));
+    let turn = host.open_foreground_turn(&view).unwrap();
+    let mut next = SubmitBatch {
+        session_id: host.session_id().into(),
+        correlation: "next".into(),
+        agent_beat: AgentBeat {
+            version: 1,
+            turn_id: turn.clone(),
+            batch_id: "second".into(),
+            beat_no: 1,
+        },
+        alias_scope: Some(turn),
+        base_rev: 2,
+        ops: vec![
+            json!({"type":"spawn","ref":"b","component":host.component(),
+            "props":{"text":"More prose"},"cause":receipt["refMap"]["a"]}),
+        ],
+    };
+    assert_eq!(host.submit(&next).unwrap()["rev"], 3);
+    assert!(!host.acknowledge(&ack));
+    let second = host.release(&view, 3, 4).unwrap();
+    assert_eq!(second["tracks"].as_array().unwrap().len(), 2);
+    host.interrupt(&second["stamp"]);
+    assert!(host.release(&view, 3, 4).is_err());
+    drop(host);
+    let mut reopened = SceneHost::open(dir.path(), &resources()).unwrap();
+    reopened.viewport(true);
+    let restored = reopened.restore_plan(&view, 3).unwrap();
+    assert_eq!(restored["mode"], "restore");
+    assert_eq!(restored["sourceFrame"], 0);
+    assert_ne!(
+        restored["stamp"]["candidateId"],
+        second["stamp"]["candidateId"]
+    );
+    assert_eq!(reopened.submit(&batch).unwrap(), receipt);
+    next.ops.clear();
+    assert!(reopened.submit(&next).is_err());
+}

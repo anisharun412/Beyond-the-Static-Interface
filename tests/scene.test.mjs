@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { emptyScene, replay } from "@ls/core";
+import { createCatalog } from "@ls/catalog";
+import { SceneController } from "@ls/scene-controller";
+import { emptyScene, replay, sha256 } from "@ls/core";
 import { batch, fixture, spawn } from "./scene-fixture.mjs";
 
 test("spawn and promote resolve in order and replay only at complete boundaries", async () => {
@@ -133,4 +135,58 @@ test("replay rejects corrupted content, broken links and incomplete ranges", asy
     mutate(range);
     await assert.rejects(replay(emptyScene("s"), [range]), { code: "E7002" });
   }
+});
+
+async function foreground() {
+  const { host, writer } = fixture();
+  const catalog = await createCatalog("a".repeat(64));
+  const display = { epoch: "main", w: 1440, h: 900, boxW: 620, boxH: 140, bottom: 24,
+    generation: 4, reducedMotion: false };
+  const admit = host.admit.bind(host);
+  host.admit = request => ({ ...admit(request), view: { display, sourceFrame: 0, rendered: [] } });
+  const controller = new SceneController(emptyScene("s"), host, writer, catalog);
+  const request = batch([{ ...spawn(), component: catalog.ref }]);
+  return { controller, host, writer, catalog, display, request };
+}
+
+test("foreground proof binds the exact normalized operations, timeline and display", async () => {
+  const { controller, writer, request, display } = await foreground();
+  const commit = writer.commit.bind(writer);
+  let calls = 0;
+  writer.commit = async write => {
+    calls++;
+    assert.equal(controller.snapshot().rev, 0);
+    assert.equal(write.presentation, "pending");
+    const { proof, plan } = write.gate;
+    assert.equal(proof.planHash, await sha256(plan));
+    assert.equal(proof.viewHash, await sha256({ display, sourceFrame: 0, rendered: [] }));
+    assert.equal(proof.opsHash, await sha256(write.events.map(e => e.payload)));
+    assert.equal(proof.componentHash, request.ops[0].component.hash);
+    assert.equal(plan.tracks[0].item.id, write.refMap.title);
+    assert.equal(plan.stamp.candidateId, write.admission.candidateId);
+    return commit(write);
+  };
+  const receipt = await controller.submit(request);
+  assert.equal(receipt.presentation, "pending");
+  assert.deepEqual(await controller.submit(request), receipt);
+  assert.equal(calls, 1);
+});
+
+test("a contrast blocker, stale turn or impossible layout leaves the candidate private", async () => {
+  const { controller, host, writer, request, catalog, display } = await foreground();
+  const manifest = catalog.manifest;
+  catalog.manifest = () => {
+    const seed = manifest();
+    seed.theme.color.text = seed.theme.color.surface;
+    return seed;
+  };
+  await assert.rejects(controller.submit(request), { code: "LOW_CONTRAST" });
+  catalog.manifest = manifest;
+  display.h = 270;
+  await assert.rejects(controller.submit(request), { code: "UNSAFE_LAYOUT" });
+  display.h = 900;
+  host.isCurrent = () => false;
+  await assert.rejects(controller.submit(request), { code: "NOT_ADMITTED" });
+  assert.equal(controller.snapshot().rev, 0);
+  assert.deepEqual(writer.ranges, []);
 });

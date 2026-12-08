@@ -1,12 +1,18 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { compile } from "@ls/choreography";
 import type { Request, Sample } from "@ls/choreography";
 import { paragraphs } from "@ls/presentation";
 import { play } from "./playback";
 import type { Card } from "./playback";
 
-export type Target = Pick<Request<Card>, "stamp" | "next" | "viewport">;
-type Plan = ReturnType<typeof compile<Card>> & { generation: number };
+export type Target = Pick<Request<Card>, "stamp" | "next" | "viewport"> & {
+  live?: Release;
+  restoreDisplay?: { w: number; h: number; boxW: number; boxH: number; bottom: number; generation: number; epoch: string };
+};
+type Timeline = ReturnType<typeof compile<Card>>;
+export type Release = { plan: Timeline; revision: number };
+type Plan = Timeline & { generation: number; revision?: number; viewport: Target["viewport"] };
 
 function body(card: Card) {
   return <>
@@ -19,11 +25,16 @@ function body(card: Card) {
 
 const face = (card: Card) => card.band === "focus" ? (card.compact ? "focus compact" : "focus") : "summary";
 
-export function SceneField({ target, onSelect }: { target?: Target; onSelect: (id: string) => void }) {
+export function SceneField({ target, onSelect, onCommit, onRestored, onPreview }: {
+  target?: Target; onSelect: (id: string) => void; onCommit: (release: Release) => void;
+  onRestored: () => void; onPreview: () => void;
+}) {
   const layer = useRef<HTMLDivElement>(null);
   const samples = useRef<Sample<Card>[]>([]);
   const frameId = useRef(0);
+  const witnessed = useRef<Plan | undefined>(undefined);
   const serial = useRef(0);
+  const [blocked, setBlocked] = useState(false);
   const [plan, setPlan] = useState<Plan>();
   const [settled, setSettled] = useState(0);
   const stop = useRef<(() => void) | undefined>(undefined);
@@ -38,16 +49,54 @@ export function SceneField({ target, onSelect }: { target?: Target; onSelect: (i
         layer.current!.inert = true;
         return;
       }
+      setBlocked(false);
+      if (target.live && target.live.plan.sourceFrame === frameId.current &&
+        target.live.plan.reducedMotion === query.matches) {
+        setPlan({ ...target.live.plan, viewport: target.viewport, revision: target.live.revision, generation });
+        return;
+      }
+      if (!frameId.current && target.restoreDisplay) {
+        const display = { ...target.restoreDisplay, reducedMotion: query.matches };
+        const revision = target.stamp.baseRev;
+        const el = layer.current!;
+        el.inert = true;
+        el.dataset.phase = "verifying";
+        const delivery = new Channel<Release>(({ plan, revision }) => {
+          const last = witnessed.current;
+          if (!last || last.generation !== serial.current || document.hidden ||
+            plan.mode !== "live" || plan.stamp.sessionId !== last.stamp.sessionId ||
+            plan.stamp.baseRev !== last.revision || revision <= plan.stamp.baseRev ||
+            plan.stamp.viewEpoch !== display.epoch || plan.stamp.displayGeneration !== display.generation ||
+            plan.sourceFrame !== frameId.current || plan.reducedMotion !== query.matches ||
+            plan.stamp.layoutGeneration <= last.stamp.layoutGeneration) return;
+          witnessed.current = undefined;
+          onCommit({ plan, revision });
+        });
+        void invoke<Timeline>("scene_restore_plan", { display, revision, delivery }).then(approved => {
+          if (generation !== serial.current) return;
+          const { stamp } = approved;
+          if (approved.mode !== "restore" || approved.sourceFrame !== 0 || stamp.baseRev !== revision ||
+              stamp.displayGeneration !== display.generation || stamp.viewEpoch !== display.epoch ||
+              approved.reducedMotion !== display.reducedMotion || !approved.tracks.length) {
+            throw new Error("Stale release");
+          }
+          setPlan({ ...approved, viewport: display, revision, generation });
+        }).catch(() => {
+          if (generation === serial.current) setBlocked(true);
+        });
+        return;
+      }
       const mode = !frameId.current && target.next.some(n => n.source === "Saved") ? "restore" :
         samples.current.length && samples.current.some(s => s.item.band === "focus" &&
           s.item.id === target.stamp.candidateId) ? "reconcile" : "live";
       setPlan({ ...compile({ ...target, mode, sourceFrame: frameId.current, rendered: samples.current,
-        reducedMotion: query.matches }), generation });
+        reducedMotion: query.matches }), viewport: target.viewport, generation });
     }
     retarget();
     query.addEventListener("change", retarget);
     document.addEventListener("visibilitychange", retarget);
     return () => {
+      serial.current++;
       query.removeEventListener("change", retarget);
       document.removeEventListener("visibilitychange", retarget);
       stop.current?.();
@@ -61,24 +110,43 @@ export function SceneField({ target, onSelect }: { target?: Target; onSelect: (i
     el.inert = true;
     el.dataset.phase = "ready";
     el.dataset.generation = String(generation);
-    stop.current = play(el, tracks, plan.reducedMotion, next => {
+    let delivery = Promise.resolve();
+    function report(phase: string) {
+      if (plan?.revision === undefined) return;
+      const ack = { phase, stamp, revision: plan.revision, frameId: frameId.current };
+      delivery = delivery.then(async () => { await invoke("scene_presentation", { ack }); })
+        .catch(() => { /* Lost telemetry never grants a new presentation. */ });
+    }
+    const cancel = play(el, tracks, plan.reducedMotion, next => {
       samples.current = next;
       frameId.current++;
     }, phase => {
       if (serial.current !== generation) return;
+      if (phase === "started" && plan.revision !== undefined && mode === "restore") onRestored();
       if (phase === "settled") {
         samples.current = samples.current.filter((_,i) => tracks[i].verb !== "contract");
+        if (plan.revision !== undefined) witnessed.current = plan;
         setSettled(generation);
         el.inert = false;
       }
       el.dataset.phase = phase;
+      report(phase);
       el.dispatchEvent(new CustomEvent("dyui:presentation", { bubbles: true,
-        detail: { phase, generation, stamp, sourceFrame, frameId: frameId.current, mode } }));
+        detail: { phase, generation, viewport: { w: plan.viewport.w, h: plan.viewport.h }, stamp, sourceFrame, frameId: frameId.current, mode } }));
     });
+    stop.current = () => {
+      cancel();
+      report("interrupted");
+      stop.current = undefined;
+    };
   }, [plan]);
 
   const done = settled === plan?.generation;
-  return <div className="motion-layer" ref={layer}>
+  return <>
+    {blocked && <div role="alert">Saved scene could not be verified for this window. Resize to retry.
+      <button type="button" onClick={onPreview}>Continue with local notes</button>
+    </div>}
+    <div className="motion-layer" ref={layer}>
     {plan?.tracks.map(({item, previous, verb, from, to}) => {
       const exiting = verb === "contract";
       if (done && exiting) return null;
@@ -94,5 +162,6 @@ export function SceneField({ target, onSelect }: { target?: Target; onSelect: (i
           <div className={"ghost " + face(other)} aria-hidden="true" inert>{body(other)}</div>}
       </div>;
     })}
-  </div>;
+    </div>
+  </>;
 }

@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 pub mod host;
+mod presentation;
 #[cfg(test)]
 mod tests;
 mod transport;
@@ -21,9 +22,51 @@ fn scene_projection(
         .map_err(|_| "Scene unavailable")
 }
 
+#[tauri::command]
+fn scene_restore_plan(
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, std::sync::Mutex<host::SceneHost>>,
+    display: serde_json::Value,
+    revision: i64,
+    delivery: tauri::ipc::Channel<serde_json::Value>,
+) -> Result<serde_json::Value, &'static str> {
+    if window.label() != "main" {
+        return Err("Unavailable");
+    }
+    let mut host = state.lock().map_err(|_| "Unavailable")?;
+    let plan = host
+        .restore_plan(&display, revision)
+        .map_err(|_| "Plan unavailable")?;
+    host.subscribe(delivery);
+    Ok(plan)
+}
+
+#[tauri::command]
+fn scene_presentation(
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, std::sync::Mutex<host::SceneHost>>,
+    ack: serde_json::Value,
+) -> bool {
+    if window.label() != "main" {
+        return false;
+    }
+    let Ok(mut host) = state.lock() else {
+        return false;
+    };
+    if ack["phase"] == "interrupted" {
+        host.interrupt(&ack["stamp"]);
+        return true;
+    }
+    host.acknowledge(&ack)
+}
+
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![scene_projection])
+        .invoke_handler(tauri::generate_handler![
+            scene_projection,
+            scene_restore_plan,
+            scene_presentation
+        ])
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.unminimize();
@@ -40,6 +83,7 @@ fn main() {
                 host.viewport(size.width > 0 && size.height > 0);
                 host.focus(window.is_focused()?);
             }
+            app.manage(host.view_clock());
             app.manage(std::sync::Mutex::new(host));
             Ok(())
         })
@@ -50,6 +94,16 @@ fn main() {
             let Some(state) = window.try_state::<std::sync::Mutex<host::SceneHost>>() else {
                 return;
             };
+            if matches!(
+                event,
+                tauri::WindowEvent::Resized(_)
+                    | tauri::WindowEvent::Focused(_)
+                    | tauri::WindowEvent::Destroyed
+            ) {
+                if let Some(clock) = window.try_state::<host::ViewClock>() {
+                    clock.invalidate();
+                }
+            }
             let Ok(mut host) = state.lock() else { return };
             match event {
                 tauri::WindowEvent::Focused(focused) => host.focus(*focused),

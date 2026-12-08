@@ -7,7 +7,7 @@ import { layoutNodes, restore, sample } from "@ls/presentation";
 import type { Note, Projection } from "@ls/presentation";
 import type { SolveRequest, SolveResult } from "@ls/protocol";
 import { SceneField } from "./SceneField";
-import type { Target } from "./SceneField";
+import type { Release, Target } from "./SceneField";
 import "./style.css";
 
 declare const PROSE_DIGEST: string;
@@ -47,7 +47,10 @@ function Arrow({ direction = "up" }: { direction?: "left" | "right" | "up" }) {
 
 function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Projection; warning: string }) {
   const [notes, setNotes] = useState(() => restore(initial, catalog));
+  const [restoring, setRestoring] = useState(() => isTauri() && initial.nodes.length > 0);
   const [index, setIndex] = useState(0);
+  const [revision, setRevision] = useState(initial.rev);
+  const [release, setRelease] = useState<Release>();
   const [draft, setDraft] = useState("");
   const [layout, setLayout] = useState<SolveResult>();
   const [expected, setExpected] = useState(0);
@@ -92,7 +95,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
     const { w, h, boxW, boxH, bottom } = size;
     const request: SolveRequest = {
       stamp: { version: 1, sessionId: "view", viewEpoch: epoch, candidateId: selected.id,
-        baseRev: initial.rev, displayGeneration: size.generation, layoutGeneration: solveId },
+        baseRev: revision, displayGeneration: size.generation, layoutGeneration: solveId },
       solveId, safe: { x: 18, y: 18, w: w-36, h: h-36 },
       exclusions: [{ x: Math.floor((w-boxW)/2), y: h-bottom-boxH, w: boxW, h: boxH }],
       activeMs: initial.activeMs, nodes: layoutNodes(notes, catalog),
@@ -100,14 +103,26 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
       links: notes.flatMap(n => n.causeOf ? [[n.causeOf, n.id] as [string,string]] : []),
     };
     client.current?.submit(request);
-  }, [selected, size, initial, notes, catalog]);
+  }, [selected, size, initial, revision, notes, catalog]);
 
-  function cycle(step: number) { setIndex(i => (i + notes.length + step) % notes.length); }
+  function accept(release: Release) {
+    const cards = release.plan.tracks.map(t => t.item);
+    setNotes(cards);
+    setIndex(cards.findIndex(c => c.band === "focus"));
+    setRevision(release.revision);
+    setRelease(release);
+  }
+  function cycle(step: number) {
+    if (restoring) return;
+    setRelease(undefined);
+    setIndex(i => (i + notes.length + step) % notes.length);
+  }
   function add() {
     const text = draft.trim();
-    if (!text || notes.length >= 64 || !catalog.accepts(catalog.ref, {text})) return;
+    if (restoring || !text || notes.length >= 64 || !catalog.accepts(catalog.ref, {text})) return;
     const next: Note = { id: crypto.randomUUID(), text, source: "Local note", causeOf: selected?.id,
       intentQ: 600, intentAtMs: initial.activeMs };
+    setRelease(undefined);
     setNotes([...notes, next]);
     setIndex(notes.length);
     setDraft("");
@@ -120,21 +135,27 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
     setNotes(remaining);
     input.current?.focus();
   }
+  const live = useMemo<Target | undefined>(() => {
+    if (!release || release.plan.stamp.displayGeneration !== size.generation) return;
+    return { stamp: release.plan.stamp, next: release.plan.tracks.map(t => t.item), viewport: size, live: release };
+  }, [release, size]);
   const target = useMemo<Target | undefined>(() => {
     if (!size.w || !size.h) return;
     const stamp: SolveRequest["stamp"] = { version: 1, sessionId: "view", viewEpoch: epoch,
-      baseRev: initial.rev, candidateId: selected?.id ?? "", layoutGeneration: expected,
+      baseRev: revision, candidateId: selected?.id ?? "", layoutGeneration: expected,
       displayGeneration: size.generation };
     if (!selected) return { stamp, viewport: size, next: [] };
     if (!layoutFailed && (layout?.solveId !== expected || layout.stamp.displayGeneration !== size.generation ||
       layout.stamp.candidateId !== selected.id)) return;
+    const restoreDisplay = isTauri() && selected.source === "Saved" && index === 0 &&
+      notes.length === initial.nodes.length ? { ...size, epoch } : undefined;
     if (!layout || layoutFailed || layout.status === "infeasible") {
       const rect = { x: 12, y: 12, w: Math.max(1, size.w-24), h: Math.max(1, size.h-size.boxH-size.bottom-36) };
-      return { stamp, viewport: size, next: [{ ...selected, rect, band: "focus", compact: true }] };
+      return { stamp, viewport: size, restoreDisplay, next: [{ ...selected, rect, band: "focus", compact: true }] };
     }
-    return { stamp: layout.stamp, viewport: size, next: layout.layout.map(({id,rect,band}) =>
+    return { stamp: layout.stamp, viewport: size, restoreDisplay, next: layout.layout.map(({id,rect,band}) =>
       ({ ...notes.find(n => n.id === id)!, band, rect })) };
-  }, [size, expected, notes, selected, initial.rev, layout, layoutFailed]);
+  }, [size, expected, notes, selected, initial, revision, index, layout, layoutFailed]);
   const full = notes.length >= 64;
   return <section className={active ? "workspace open" : "workspace"} aria-label="DyUI workspace"
     onKeyDown={event => {
@@ -146,7 +167,9 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
       }
     }}>
     <section className="field" ref={field} tabIndex={-1} aria-label="Scene">
-      <SceneField target={target} onSelect={id => {
+      <SceneField target={live ?? target} onCommit={accept} onRestored={() => setRestoring(false)}
+        onPreview={() => { setNotes([]); setRestoring(false); input.current?.focus(); }} onSelect={id => {
+        setRelease(undefined);
         const next = notes.findIndex(n => n.id === id);
         if (next >= 0) setIndex(next);
         field.current?.focus();
@@ -156,10 +179,10 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
       {!active && <div className="brand"><Mark/><h1>DyUI</h1></div>}
       {warning && <div className="notice" role="alert">{warning}</div>}
       {layoutFailed && <div className="notice" role="alert">Layout unavailable. Showing one note at a time.</div>}
-      {initial.total > initial.nodes.length && <div className="notice">
+      {initial.total > initial.nodes.length && notes.some(n => n.source === "Saved") && <div className="notice">
         Showing {initial.nodes.length} of {initial.total} saved notes
       </div>}
-      {active && <nav aria-label="Scene navigation">
+      {active && <nav aria-label="Scene navigation" inert={restoring}>
         {notes.length > 1 && <button aria-label="Previous note" onClick={() => cycle(-1)}><Arrow direction="left"/></button>}
         <span aria-live="polite">{index + 1} / {notes.length}</span>
         {notes.length > 1 && <button aria-label="Next note" onClick={() => cycle(1)}><Arrow direction="right"/></button>}
@@ -176,7 +199,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
           }}/>
         <footer>
           <span className="hint">{full ? "Remove a note to add more" : "Local preview · Unsaved"}</span>
-          <button type="submit" className="submit" aria-label="Add note" disabled={!draft.trim() || full}><Arrow/></button>
+          <button type="submit" className="submit" aria-label="Add note" disabled={restoring || !draft.trim() || full}><Arrow/></button>
         </footer>
       </form>
       {!active && <button className="sample" onClick={() => { setNotes(sample()); setIndex(0); field.current?.focus(); }}>

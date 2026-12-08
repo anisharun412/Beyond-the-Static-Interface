@@ -1,0 +1,165 @@
+use crate::host::{Error, Result};
+use dyui_scene_store::canonical_hash;
+use serde_json::{json, Value};
+
+/// Only constructed by checking the private controller response. Never deserialize
+/// this type from IPC, and never publish it before the native receipt is durable.
+pub struct Verified {
+    pub plan: Value,
+    pub display: Value,
+    pub revision: i64,
+    started: Option<u64>,
+    settled: Option<u64>,
+}
+
+pub struct Binding<'a> {
+    pub session: &'a str,
+    pub candidate: &'a Value,
+    pub generation: u64,
+    pub base: i64,
+    pub ops: &'a [Value],
+    pub view: &'a Value,
+    pub component: &'a Value,
+    pub theme: &'a Value,
+}
+
+impl Binding<'_> {
+    pub fn verify(&self, gate: &Value) -> Result<Verified> {
+        let display = &self.view["display"];
+        let revision = self.base + self.ops.len() as i64;
+        let stamp = json!({"version":1,"sessionId":self.session,"candidateId":self.candidate,
+            "baseRev":self.base,"viewEpoch":display["epoch"],"displayGeneration":display["generation"],
+            "layoutGeneration":self.generation});
+        let plan = &gate["plan"];
+        let expected = json!({"version":1,"stamp":stamp,"opsHash":canonical_hash(&json!(self.ops))?,
+            "revision":revision,"componentHash":self.component["hash"],"themeHash":self.theme,
+            "viewHash":canonical_hash(self.view)?,"planHash":canonical_hash(plan)?});
+        if gate["proof"] != expected
+            || plan["stamp"] != stamp
+            || plan["overBudget"] != false
+            || plan["sourceFrame"] != self.view["sourceFrame"]
+            || plan["reducedMotion"] != display["reducedMotion"]
+            || plan["mode"]
+                != if self.ops.is_empty() {
+                    "restore"
+                } else {
+                    "live"
+                }
+            || !plan["tracks"]
+                .as_array()
+                .is_some_and(|t| (1..=24).contains(&t.len()))
+        {
+            return Err(Error::Protocol);
+        }
+        Ok(Verified {
+            plan: plan.clone(),
+            display: display.clone(),
+            revision,
+            started: None,
+            settled: None,
+        })
+    }
+}
+
+#[derive(Default)]
+pub struct Presentations {
+    pub current: Option<Verified>,
+    pub started_rev: i64,
+    pub settled_rev: i64,
+}
+
+impl Presentations {
+    pub fn source(&self, display: &Value, head: i64) -> Result<Value> {
+        if head == 0 {
+            return Ok(json!({"display":display,"sourceFrame":0,"rendered":[]}));
+        }
+        let run = self
+            .current
+            .as_ref()
+            .filter(|p| p.revision == head && p.display == *display)
+            .ok_or(Error::Denied)?;
+        let frame = run.settled.ok_or(Error::Denied)?;
+        let rendered: Vec<_> = run.plan["tracks"]
+            .as_array()
+            .ok_or(Error::Protocol)?
+            .iter()
+            .map(|t| json!({"item":t["item"],"pose":t["to"],"velocity":{}}))
+            .collect();
+        Ok(json!({"display":display,"sourceFrame":frame,"rendered":rendered}))
+    }
+
+    pub fn ack(&mut self, ack: &Value, head: i64) -> bool {
+        let Some(run) = self.current.as_mut() else {
+            return false;
+        };
+        let Some(frame) = ack["frameId"].as_u64().filter(|f| *f > 0 && *f < (1 << 53)) else {
+            return false;
+        };
+        if run.revision != head
+            || ack["revision"] != head
+            || ack["stamp"] != run.plan["stamp"]
+            || run.settled.is_some()
+            || frame <= run.plan["sourceFrame"].as_u64().unwrap_or(0)
+        {
+            return false;
+        }
+        match ack["phase"].as_str() {
+            Some("started") if run.started.is_none() && head >= self.started_rev => {
+                run.started = Some(frame);
+                self.started_rev = head;
+            }
+            Some("settled")
+                if run.started.is_some_and(|s| frame > s) && head >= self.settled_rev =>
+            {
+                run.settled = Some(frame);
+                self.settled_rev = head;
+            }
+            _ => return false,
+        }
+        true
+    }
+}
+
+#[test]
+fn proof_cannot_be_reused_for_a_different_plan_or_request() {
+    let view =
+        json!({"display":{"epoch":"view","generation":2,"reducedMotion":false},"sourceFrame":7});
+    let candidate = json!("candidate");
+    let component = json!({"hash":"module"});
+    let theme = json!("theme");
+    let ops = vec![json!({"type":"spawn"})];
+    let binding = Binding {
+        session: "s",
+        candidate: &candidate,
+        generation: 3,
+        base: 9,
+        ops: &ops,
+        view: &view,
+        component: &component,
+        theme: &theme,
+    };
+    let stamp = json!({"version":1,"sessionId":"s","candidateId":candidate,"baseRev":9,
+        "viewEpoch":"view","displayGeneration":2,"layoutGeneration":3});
+    let plan = json!({"stamp":stamp,"sourceFrame":7,"reducedMotion":false,"mode":"live",
+        "overBudget":false,"tracks":[{"duration":300}]});
+    let gate = json!({"plan":plan,"proof":{"version":1,"stamp":stamp,
+        "opsHash":canonical_hash(&json!(ops)).unwrap(),"revision":10,"componentHash":"module",
+        "themeHash":"theme","viewHash":canonical_hash(&view).unwrap(),"planHash":canonical_hash(&plan).unwrap()}});
+    assert!(binding.verify(&gate).is_ok());
+    for field in [
+        "componentHash",
+        "themeHash",
+        "opsHash",
+        "planHash",
+        "viewHash",
+        "revision",
+        "stamp",
+    ] {
+        let mut forged = gate.clone();
+        forged["proof"][field] = json!("forged");
+        assert!(binding.verify(&forged).is_err());
+    }
+    let mut altered = gate;
+    altered["plan"]["tracks"][0]["duration"] = json!(100);
+    assert!(binding.verify(&altered).is_err());
+}

@@ -1,25 +1,29 @@
+import { verifyPlan } from "./gate.ts";
+import type { View } from "./gate.ts";
 import { canonical, parseBatch, parseReceipt, prepare, replay, SceneError, sha256 } from "@ls/core";
 import type { CatalogReader, CommittedRange, SceneState, Stamps } from "@ls/core";
 import type { AgentEvent, CommitReceipt, SubmitBatch } from "@ls/protocol";
 
-export interface BackgroundAdmission extends Stamps {
+export interface Admission extends Stamps {
   readonly candidateId: string;
   readonly generation: number;
+  readonly view?: View;
 }
 
 export interface Host {
-  // Host-owned turn, catalog/theme readiness, background mode and generation.
+  // Host-owned turn, catalog/theme readiness, view mode and generation.
   // No admission fields may be supplied by the agent channel.
-  admit(batch: SubmitBatch): BackgroundAdmission | undefined;
-  isCurrent(batch: SubmitBatch, admission: BackgroundAdmission): boolean;
+  admit(batch: SubmitBatch): Admission | undefined;
+  isCurrent(batch: SubmitBatch, admission: Admission): boolean;
 }
 
 export interface PreparedWrite {
   readonly batch: SubmitBatch;
-  readonly admission: BackgroundAdmission;
+  readonly admission: Admission;
   readonly events: readonly AgentEvent[];
   readonly refMap: Readonly<Record<string, string>>;
-  readonly presentation: "background";
+  readonly presentation: CommitReceipt["presentation"];
+  readonly gate?: Awaited<ReturnType<typeof verifyPlan>>;
 }
 
 export interface WriterPort {
@@ -35,13 +39,13 @@ function matches(batch: SubmitBatch, receipt: CommitReceipt): boolean {
   const b = batch.agentBeat;
   return receipt.version === 1 && receipt.sessionId === batch.sessionId &&
     receipt.turnId === b.turnId && receipt.batchId === b.batchId && receipt.beatNo === b.beatNo &&
-    receipt.presentation === "background" && receipt.eventRange.first === batch.baseRev + 1 &&
+    receipt.eventRange.first === batch.baseRev + 1 &&
     receipt.eventRange.last === receipt.rev && receipt.durableRev === receipt.rev &&
     receipt.rev === batch.baseRev + batch.ops.length && receipt.events.length === batch.ops.length;
 }
 
 // One instance per authenticated session. A failed submission cannot poison the queue.
-export class BackgroundController {
+export class SceneController {
   #state: SceneState;
   #tail = Promise.resolve();
   #times: number[] = [];
@@ -96,11 +100,18 @@ export class BackgroundController {
     const candidate = await prepare(this.#state, batch, admission, this.#catalog);
     const events = candidate.events;
     const opHash = await sha256(events.map(event => event.payload));
+    const presentation = admission.view ? "pending" : "background";
+    let gate: PreparedWrite["gate"];
+    if (admission.view) {
+      if (!("manifest" in this.#catalog)) throw new SceneError("NOT_ADMITTED");
+      gate = await verifyPlan(candidate.state, this.#catalog as Parameters<typeof verifyPlan>[1],
+        admission.view, admission.candidateId, admission.generation, batch.baseRev, opHash);
+    }
     if (!this.#host.isCurrent(batch, admission)) throw new SceneError("NOT_ADMITTED");
     const receipt = parseReceipt(await this.#writer.commit({
-      batch, admission, events, refMap: candidate.refMap, presentation: "background",
+      batch, admission, events, refMap: candidate.refMap, presentation, ...(gate && { gate }),
     }));
-    if (!matches(batch, receipt) || receipt.candidateId !== admission.candidateId ||
+    if (!matches(batch, receipt) || receipt.presentation !== presentation || receipt.candidateId !== admission.candidateId ||
         receipt.committedOpHash !== opHash || canonical(receipt.refMap) !== canonical(candidate.refMap) ||
         events.some((event, index) => receipt.events[index] !== event.eventId)) {
       throw new SceneError("E7002");
@@ -109,3 +120,5 @@ export class BackgroundController {
     return receipt;
   }
 }
+
+export { SceneController as BackgroundController };

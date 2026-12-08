@@ -6,7 +6,7 @@ Stable IDs take precedence. Remaining prose with matching text and heading level
 
 The desktop viewer runs these plans through Motion for React. It saves a sample on each render, holds it during layout work and discards stale completions. Moving cards stay inert until settlement. The composer and navigation remain available. Reduced motion limits each transition to 120 ms and entry travel to four logical pixels.
 
-The DOM event `dyui:presentation` carries a local generation, layout stamp, source and current frame IDs, mode and phase. A hidden or interrupted run cannot settle. This preview has no foreground commit or gate proof. Durable familiarity, narrated multi-beat plans, explicit flow traces and swept-path verification remain outside this slice.
+The DOM event `dyui:presentation` carries a local generation, layout stamp, source and current frame IDs, mode and phase. A hidden or interrupted run cannot settle. The private controller also compiles a verified plan for foreground prose. Local preview plans cannot authorize a commit. Durable familiarity, narrated multi-beat plans, explicit flow traces and swept-path verification remain outside this slice.
 
 Run `npm run check` from the repository root, then `npm run test:scene-ui` for the Edge playback checks.
 

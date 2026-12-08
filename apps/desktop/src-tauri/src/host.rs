@@ -1,5 +1,6 @@
-//! Private broker API. Only the host may open or revoke a background turn.
+//! Private broker API. Only the host may open or revoke a turn.
 //! A mutable borrow under the managed mutex spans preparation and commit.
+use crate::presentation::{Binding, Presentations};
 use crate::transport::Controller;
 use dyui_scene_store::{
     AdmissionFence, Candidate, Event, Presentation, Profile, SceneStore, SubmitBatch,
@@ -7,6 +8,10 @@ use dyui_scene_store::{
 use serde_json::{json, Value};
 use std::{
     path::Path,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc,
+    },
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
 use ulid::Ulid;
@@ -21,7 +26,7 @@ pub enum Error {
     Json(#[from] serde_json::Error),
     #[error("trusted controller unavailable or invalid response")]
     Protocol,
-    #[error("background admission denied")]
+    #[error("scene admission denied")]
     Denied,
     #[error("scene validation rejected the batch: {0}")]
     Rejected(String),
@@ -38,7 +43,22 @@ fn wall() -> Result<i64> {
         .as_millis() as i64)
 }
 
+// Window callbacks signal invalidation before waiting for the host mutex.
+// This also fences a slow sidecar response inside the native writer transaction.
+#[derive(Clone, Default)]
+pub struct ViewClock(Arc<AtomicU64>);
+impl ViewClock {
+    pub fn invalidate(&self) {
+        self.0.fetch_add(1, Ordering::SeqCst);
+    }
+    fn read(&self) -> u64 {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
 struct Fence<'a> {
+    clock: &'a ViewClock,
+    admitted_at: u64,
     request: &'a SubmitBatch,
     turn: &'a str,
     generation: u64,
@@ -49,11 +69,12 @@ struct Fence<'a> {
 
 impl AdmissionFence for Fence<'_> {
     fn matches_event(&self, ordinal: usize, hash: &str) -> bool {
-        self.prepared_events[ordinal]["hash"] == hash
+        self.clock.read() == self.admitted_at && self.prepared_events[ordinal]["hash"] == hash
     }
 
     fn verified_candidate(&self, request: &SubmitBatch) -> Option<&Candidate> {
-        (std::ptr::eq(request, self.request)
+        (self.clock.read() == self.admitted_at
+            && std::ptr::eq(request, self.request)
             && self.turn == request.agent_beat.turn_id
             && self.stamp["generation"] == self.generation
             && self.stamp["candidateId"] == self.plan.id)
@@ -62,12 +83,18 @@ impl AdmissionFence for Fence<'_> {
 }
 
 pub struct SceneHost {
+    clock: ViewClock,
+    admitted_at: u64,
     store: SceneStore,
     profile: Profile,
     controller: Option<Controller>,
     turn: Option<String>,
     generation: u64,
     component: Value,
+    theme: Value,
+    foreground: Option<Value>,
+    presentations: Presentations,
+    delivery: Option<tauri::ipc::Channel<Value>>,
     focused_since: Option<Instant>,
     usable_view: bool,
 }
@@ -106,14 +133,24 @@ impl SceneHost {
         }
         Ok(Self {
             store,
+            clock: ViewClock::default(),
+            admitted_at: 0,
             profile,
             controller: Some(controller),
             turn: None,
             generation: 0,
             component,
+            theme: seed["theme"]["hash"].clone(),
+            foreground: None,
+            presentations: Presentations::default(),
+            delivery: None,
             focused_since: None,
             usable_view: false,
         })
+    }
+
+    pub fn view_clock(&self) -> ViewClock {
+        self.clock.clone()
     }
 
     pub fn session_id(&self) -> &str {
@@ -141,15 +178,19 @@ impl SceneHost {
 
     pub fn viewport(&mut self, usable: bool) {
         self.usable_view = usable;
-        if !usable {
+        if !usable || self.foreground.is_some() || self.presentations.current.is_some() {
+            self.presentations.current = None;
             self.close_turn();
         }
     }
 
     pub fn focus(&mut self, focused: bool) {
+        if focused != self.focused_since.is_some() {
+            self.close_turn();
+            self.presentations.current = None;
+        }
         if focused {
             self.focused_since.get_or_insert_with(Instant::now);
-            self.close_turn();
         } else if let Some(start) = self.focused_since.take() {
             self.profile.active_ms += start.elapsed().as_millis() as i64;
         }
@@ -162,11 +203,100 @@ impl SceneHost {
         }
         self.close_turn();
         let turn = id();
+        self.admitted_at = self.clock.read();
         self.turn = Some(turn.clone());
         Ok(turn)
     }
 
+    /// Private scheduler API. Telemetry cannot issue a turn or submit operations.
+    pub fn open_foreground_turn(&mut self, display: &Value) -> Result<String> {
+        if !valid_display(display)
+            || !self.usable_view
+            || self.focused_since.is_none()
+            || self.controller.is_none()
+        {
+            return Err(Error::Denied);
+        }
+        let source = self.presentations.source(display, self.profile.head)?;
+        self.close_turn();
+        self.foreground = Some(source);
+        let turn = id();
+        self.admitted_at = self.clock.read();
+        self.turn = Some(turn.clone());
+        Ok(turn)
+    }
+
+    pub fn release(&self, display: &Value, revision: i64, source_frame: u64) -> Result<Value> {
+        let run = self.presentations.current.as_ref().ok_or(Error::Denied)?;
+        if self.clock.read() != self.admitted_at
+            || revision != self.profile.head
+            || run.revision != revision
+            || run.display != *display
+            || run.plan["sourceFrame"] != source_frame
+            || !self.usable_view
+        {
+            return Err(Error::Denied);
+        }
+        Ok(run.plan.clone())
+    }
+
+    pub fn subscribe(&mut self, channel: tauri::ipc::Channel<Value>) {
+        self.delivery = Some(channel);
+    }
+
+    pub fn acknowledge(&mut self, ack: &Value) -> bool {
+        self.clock.read() == self.admitted_at && self.presentations.ack(ack, self.profile.head)
+    }
+
+    pub fn interrupt(&mut self, stamp: &Value) {
+        if self
+            .presentations
+            .current
+            .as_ref()
+            .is_some_and(|p| p.plan["stamp"] == *stamp)
+        {
+            self.presentations.current = None;
+            self.close_turn();
+        }
+    }
+
+    /// A cold view can only request a plan for the already committed head.
+    pub fn restore_plan(&mut self, display: &Value, revision: i64) -> Result<Value> {
+        if self.turn.is_some()
+            || !self.usable_view
+            || revision == 0
+            || revision != self.profile.head
+            || !valid_display(display)
+        {
+            return Err(Error::Denied);
+        }
+        self.close_turn();
+        self.presentations.current = None;
+        self.admitted_at = self.clock.read();
+        let candidate = json!(id());
+        let view = json!({"display":display,"sourceFrame":0,"rendered":[]});
+        let response = self.controller.as_mut().ok_or(Error::Denied)?.call(json!({
+            "type":"restorePlan","view":view,"candidateId":candidate,"generation":self.generation
+        }))?;
+        if response["type"] != "restoration" {
+            return Err(Error::Denied);
+        }
+        let binding = Binding {
+            session: self.session_id(),
+            candidate: &candidate,
+            generation: self.generation,
+            base: revision,
+            ops: &[],
+            view: &view,
+            component: &self.component,
+            theme: &self.theme,
+        };
+        self.presentations.current = Some(binding.verify(&response["gate"])?);
+        self.release(display, revision, 0)
+    }
+
     pub fn close_turn(&mut self) {
+        self.foreground = None;
         self.generation += 1;
         self.turn = None;
     }
@@ -200,9 +330,14 @@ impl SceneHost {
     }
 
     fn send(&mut self, channel: &mut Controller, request: &SubmitBatch) -> Result<Value> {
-        let stamp = json!({"generation":self.generation,"candidateId":id(),"txn":id(),
+        let mut stamp = json!({"generation":self.generation,"candidateId":id(),"txn":id(),
             "eventIds":request.ops.iter().map(|_|id()).collect::<Vec<_>>(),
             "activeMs":self.profile.active_ms,"wallMs":wall()?});
+        if let Some(view) = &self.foreground {
+            stamp["view"] = view.clone();
+            let start = self.focused_since.ok_or(Error::Denied)?;
+            stamp["activeMs"] = json!(self.profile.active_ms + start.elapsed().as_millis() as i64);
+        }
         let response = channel.call(json!({"type":"submit","batch":request,"admission":stamp}))?;
         if response["type"] == "rejected" {
             return Err(Error::Rejected(
@@ -210,7 +345,24 @@ impl SceneHost {
             ));
         }
         let plan = decode_plan(&response, request, &stamp, &self.component)?;
+        let verified = if let Some(view) = &self.foreground {
+            let binding = Binding {
+                session: self.session_id(),
+                candidate: &stamp["candidateId"],
+                generation: self.generation,
+                base: request.base_rev,
+                ops: &plan.accepted_ops,
+                view,
+                component: &self.component,
+                theme: &self.theme,
+            };
+            Some(binding.verify(&response["gate"])?)
+        } else {
+            None
+        };
         let guard = Fence {
+            clock: &self.clock,
+            admitted_at: self.admitted_at,
             request,
             turn: self.turn.as_deref().ok_or(Error::Denied)?,
             generation: self.generation,
@@ -234,6 +386,20 @@ impl SceneHost {
         if ack["type"] != "accepted" || ack["receipt"] != receipt {
             return Err(Error::Protocol);
         }
+        self.presentations.current = verified;
+        if let Some(view) = &self.foreground {
+            if let Some(sink) = &self.delivery {
+                if let Ok(plan) = self.release(
+                    &view["display"],
+                    self.profile.head,
+                    view["sourceFrame"].as_u64().unwrap_or(0),
+                ) {
+                    // Delivery failure cannot undo or retry the durable write.
+                    let _ = sink.send(json!({"plan":plan,"revision":self.profile.head}));
+                }
+            }
+            self.close_turn();
+        }
         Ok(receipt)
     }
 }
@@ -246,7 +412,12 @@ fn decode_plan(
 ) -> Result<Candidate> {
     let original = serde_json::to_value(request)?;
     if response["type"] != "prepared"
-        || response["presentation"] != "background"
+        || response["presentation"]
+            != if stamp.get("view").is_some() {
+                "pending"
+            } else {
+                "background"
+            }
         || response["batch"] != original
         || response["admission"] != *stamp
         || response["requestHash"] != dyui_scene_store::canonical_hash(&original)?
@@ -319,9 +490,24 @@ fn decode_plan(
     Ok(Candidate {
         id: stamp["candidateId"].as_str().ok_or(Error::Protocol)?.into(),
         txn: stamp["txn"].as_str().ok_or(Error::Protocol)?.into(),
-        presentation: Presentation::Background,
+        presentation: if stamp.get("view").is_some() {
+            Presentation::Pending
+        } else {
+            Presentation::Background
+        },
         ref_map: bindings,
         accepted_ops: events.iter().map(|e| e.payload.clone()).collect(),
         events,
     })
+}
+
+fn valid_display(display: &Value) -> bool {
+    display.as_object().is_some_and(|m| m.len() == 8)
+        && display["epoch"]
+            .as_str()
+            .is_some_and(|s| !s.is_empty() && s.len() <= 128)
+        && display["reducedMotion"].is_boolean()
+        && ["w", "h", "boxW", "boxH", "bottom", "generation"]
+            .iter()
+            .all(|key| display[*key].as_u64().is_some_and(|n| n <= 1_000_000))
 }

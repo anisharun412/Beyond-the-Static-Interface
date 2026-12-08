@@ -37,12 +37,15 @@ try {
   assert.match(await focus.textContent(), /The blue hour/);
   await page.locator(".related").first().click();
   await page.waitForFunction(() => document.querySelector("article .heading")?.textContent !== "The blue hour");
+  await page.evaluate(() => document.addEventListener("dyui:presentation", e => {
+    if (e.detail.phase === "settled") window.settledDisplay = e.detail.viewport;
+  }));
   await page.keyboard.press("ArrowLeft");
   for (const [width,height] of [[1080,720],[390,740],[860,540],[1536,960]]) {
     await page.setViewportSize({width,height});
     await page.waitForFunction(([w,h]) => {
       const article = document.querySelector("article");
-      return article && window.innerWidth === w && window.innerHeight === h &&
+      return article && window.settledDisplay?.w === w && window.settledDisplay.h === h &&
         (article.classList.contains("compact") === (w < 1000));
     },[width,height]);
     await settled();
@@ -50,7 +53,8 @@ try {
     assert.equal(await page.locator(".notice").count(), 0);
     const boxes = await page.locator(".node,.composer").evaluateAll(elements => elements.map(el => el.getBoundingClientRect().toJSON()));
     for (const [i,r] of boxes.entries()) {
-      assert.ok(r.x >= 0 && r.y >= 0 && r.right <= width && r.bottom <= height);
+      assert.ok(r.x >= 0 && r.y >= 0 && r.right <= width && r.bottom <= height,
+        JSON.stringify({ width, height, r }));
       for (const other of boxes.slice(0,i)) assert.ok(r.right <= other.x || other.right <= r.x ||
         r.bottom <= other.y || other.bottom <= r.y);
     }
@@ -148,7 +152,33 @@ try {
   const catalog = await createCatalog(createHash("sha256").update(bytes).digest("hex"));
   await page.addInitScript(component => {
     window.isTauri = true;
-    window.__TAURI_INTERNALS__ = { invoke(command) {
+    window.acks = [];
+    window.__TAURI_INTERNALS__ = { transformCallback: () => 1, async invoke(command, args) {
+      if (command === "scene_presentation") {
+        window.acks.push(args.ack);
+        return true;
+      }
+      if (command === "scene_restore_plan") {
+        if (sessionStorage.rejectRestore) throw new Error("Rejected by gate");
+        const { display, revision } = args;
+        const stamp = { version: 1, sessionId: "test", candidateId: "native-restore",
+          baseRev: revision, viewEpoch: display.epoch, layoutGeneration: 7, displayGeneration: display.generation };
+        const rect = { x: 12, y: 12, w: display.w-24, h: display.h-display.boxH-display.bottom-36 };
+        const item = { id: "restored", source: "Saved", text: "From the saved scene", intentQ: 0,
+          intentAtMs: 0, compact: true, rect, band: "focus" };
+        const to = { ...rect, opacity: 1, contentMorph: 1 };
+        window.deliver = sourceFrame => args.delivery.onmessage({
+          revision: 2, plan: { stamp: { ...stamp, candidateId: "second", layoutGeneration: 8 },
+            mode: "live", sourceFrame, reducedMotion: display.reducedMotion,
+            tracks: [{ item: { ...item, text: "Committed second view" }, from: to, to,
+              velocity: {}, verb: "hold", start: 0, duration: 0, pulse: false }] },
+        });
+        return new Promise(resolve => {
+          window.publish = () => resolve({ stamp, mode: "restore", sourceFrame: 0,
+            reducedMotion: display.reducedMotion, tracks: [{ item, from: { ...to, opacity: 0 }, to,
+              velocity: {}, verb: "materialize", start: 0, duration: 100, pulse: false }] });
+        });
+      }
       if (command !== "scene_projection") throw new Error("Unexpected native command");
       return { rev: 1, activeMs: 0, total: 1, nodes: [
         { id:"restored", component, props:{text:"From the saved scene"}, intentQ:0, intentAtMs:0 },
@@ -156,10 +186,41 @@ try {
     } };
   }, catalog.ref);
   await page.reload();
+  await page.waitForFunction(() => !!window.publish);
+  assert.equal(await focus.count(), 0);
+  await input.fill("Draft while waiting");
+  await input.press("Enter");
+  assert.equal(await input.inputValue(), "Draft while waiting");
+  assert.equal(await button("Add note").isDisabled(), true);
+  assert.equal(await page.locator("nav").evaluate(nav => nav.inert), true);
+  assert.equal(await focus.count(), 0);
+  await page.evaluate(() => window.publish());
   await focus.waitFor();
   await settled();
   assert.match(await focus.textContent(), /From the saved scene/);
+  assert.equal(await button("Add note").isEnabled(), true);
   assert.equal(await button("Remove note").count(), 0);
+  await page.waitForFunction(() => window.acks.length === 2);
+  const acks = await page.evaluate(() => window.acks);
+  assert.deepEqual(acks.map(a => a.phase), ["started", "settled"]);
+  assert.equal(acks[0].stamp.candidateId, "native-restore");
+  assert.ok(acks[1].frameId > acks[0].frameId);
+  await page.evaluate(() => window.deliver(0));
+  assert.match(await focus.textContent(), /From the saved scene/);
+  await page.evaluate(frame => window.deliver(frame), acks[1].frameId);
+  await page.waitForFunction(() => window.acks.some(a => a.revision === 2 && a.phase === "settled"));
+  assert.match(await focus.textContent(), /Committed second view/);
+  await page.evaluate(() => { sessionStorage.rejectRestore = "1"; });
+  await page.reload();
+  await button("Continue with local notes").waitFor();
+  assert.equal(await focus.count(), 0);
+  await input.fill("Kept in the local preview");
+  await button("Continue with local notes").click();
+  await input.press("Enter");
+  await focus.waitFor();
+  await settled();
+  assert.match(await focus.textContent(), /Kept in the local preview/);
+  assert.equal(await page.evaluate(() => window.acks.length), 0);
   assert.deepEqual(errors, []);
   console.log("Chromium scene smoke test passed");
 } finally {

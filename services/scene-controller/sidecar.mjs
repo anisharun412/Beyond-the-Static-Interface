@@ -1,7 +1,8 @@
 import { readSync, writeSync } from "node:fs";
 import { createCatalog } from "@ls/catalog";
 import { emptyScene, replay, sha256, SceneError } from "@ls/core";
-import { BackgroundController } from "./src/index.ts";
+import { verifyPlan } from "./src/gate.ts";
+import { SceneController } from "./src/index.ts";
 
 const limit = 2 * 1024 * 1024;
 function read(size) {
@@ -43,7 +44,9 @@ const writer = {
   // Native dispatch already checked the retry key before invoking the controller.
   async lookup() { return undefined; },
   async commit(write) {
-    send({ type: "prepared", requestHash: await sha256(write.batch), ...write });
+    const frame = { type: "prepared", requestHash: await sha256(write.batch), ...write };
+    if (Buffer.byteLength(JSON.stringify(frame)) > limit) throw new SceneError("E6001");
+    send(frame);
     const response = receive();
     if (response.type === "rollback") throw new SceneError("ROLLED_BACK");
     if (response.type !== "committed") throw new Error("Invalid commit response");
@@ -61,9 +64,19 @@ for (;;) {
     state = await replay(state, [msg.range]);
     send({ type: "restored", rev: state.rev });
   } else if (msg.type === "ready" && state && !controller && state.rev === msg.head) {
-    controller = new BackgroundController(state, host, writer, catalog);
+    controller = new SceneController(state, host, writer, catalog);
     state = undefined;
     send({ type: "ready", rev: msg.head });
+  } else if (msg.type === "restorePlan" && controller) {
+    try {
+      const scene = controller.snapshot();
+      const gate = await verifyPlan(scene, catalog, msg.view, msg.candidateId,
+        msg.generation, scene.rev, await sha256([]), true);
+      send({ type: "restoration", gate });
+    } catch (error) {
+      if (!(error instanceof SceneError)) throw error;
+      send({ type: "rejected", code: error.code });
+    }
   } else if (msg.type === "projection" && controller) {
     const scene = controller.snapshot();
     const live = [...scene.nodes.values()].filter(n => n.state === "live");

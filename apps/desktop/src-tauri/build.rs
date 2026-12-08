@@ -2,6 +2,8 @@ fn main() {
     for path in [
         "../../../packages/core/src",
         "../../../packages/catalog/src",
+        "../../../packages/layout/src",
+        "../../../packages/choreography/src",
         "../../../packages/protocol/src",
         "../../../services/scene-controller",
         "../../../package-lock.json",
