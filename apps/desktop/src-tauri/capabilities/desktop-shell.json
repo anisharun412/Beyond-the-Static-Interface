@@ -1,6 +1,6 @@
 {
   "identifier": "desktop-shell",
-  "description": "The initial window displays local assets and requires no native commands.",
+  "description": "The main window has no plugin permissions. The app exposes only its read-only scene projection.",
   "windows": ["main"],
   "permissions": []
 }

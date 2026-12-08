@@ -119,6 +119,22 @@ impl SceneHost {
     pub fn session_id(&self) -> &str {
         &self.profile.session_id
     }
+
+    /// Only expose the active session's bounded read model. The caller cannot
+    /// choose a session, pass a database path or send controller instructions.
+    pub fn projection(&mut self) -> Result<Value> {
+        let channel = self.controller.as_mut().ok_or(Error::Denied)?;
+        let data = channel.call(json!({"type":"projection"}))?;
+        if data["type"] != "projection"
+            || data["rev"] != self.profile.head
+            || !data["nodes"]
+                .as_array()
+                .is_some_and(|nodes| nodes.len() <= 24)
+        {
+            return Err(Error::Protocol);
+        }
+        Ok(data)
+    }
     pub fn component(&self) -> &Value {
         &self.component
     }

@@ -6,8 +6,24 @@ mod tests;
 mod transport;
 use tauri::Manager;
 
+#[tauri::command]
+fn scene_projection(
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, std::sync::Mutex<host::SceneHost>>,
+) -> Result<serde_json::Value, &'static str> {
+    if window.label() != "main" {
+        return Err("Unavailable");
+    }
+    state
+        .lock()
+        .map_err(|_| "Unavailable")?
+        .projection()
+        .map_err(|_| "Scene unavailable")
+}
+
 fn main() {
     tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![scene_projection])
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.unminimize();

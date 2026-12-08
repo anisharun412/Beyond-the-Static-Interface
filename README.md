@@ -1,6 +1,6 @@
 # DyUI · Dynamic UI with Agents
 
-A Windows-first desktop workspace for Living Scene. The Tauri shell starts a private Node controller, initializes a local SQLite profile and restores committed background events. The React view still displays the shell.
+A Windows-first desktop workspace for Living Scene. The Tauri host starts a private Node controller and restores the active SQLite session. React displays a read-only projection of its 24 most recently updated live nodes. The browser preview works without a profile.
 
 ## Start here
 
@@ -12,7 +12,9 @@ npm run check
 npm run dev
 ```
 
-Open http://127.0.0.1:1420 for the browser shell. In GitHub Codespaces, open forwarded port 1420 from the Ports tab. The dev container supports this web workflow.
+Open http://127.0.0.1:1420 or use forwarded port 1420 in GitHub Codespaces. Choose **Try a sample scene** to explore three related notes. Select a related note or use the arrows to change focus. At small window sizes, use the arrows to read one note at a time.
+
+Type a local note and press Enter to place it on the field. Shift+Enter adds a line break. Preview notes and focus changes live only in memory and disappear on reload. They never invoke an agent or write to the saved scene.
 
 ## Run the Windows desktop shell
 
@@ -23,6 +25,7 @@ Install the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisit
 | `npm run desktop:dev` | Start the native window and its own Vite dev server. Stop any running browser preview first to free port 1420. |
 | `npm run desktop:build` | Compile the release shell and build the Windows NSIS installer. |
 | `npm run check` | Type-check the workspace, check module boundaries and build the web shell. |
+| `npm run test:scene-ui` | After building, run the browser checks in installed Edge. Set `DYUI_BROWSER=chrome` to use Chrome or `DYUI_SCREENSHOTS=1` to capture previews in `target/scene-preview`. |
 | `cargo test --locked -p dyui-desktop` | Exercise the packaged controller, catalog and profile recovery on Windows x64 with disposable databases. |
 
 The Windows x64 build includes its own pinned Node runtime. Keep npm optional dependencies enabled. The desktop profile lives under the Tauri local app-data directory for `dev.dyui.desktop`. Browser preview does not open this profile.

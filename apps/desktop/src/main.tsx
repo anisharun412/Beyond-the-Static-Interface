@@ -1,12 +1,198 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { createCatalog } from "@ls/catalog";
+import { createSolver } from "@ls/layout-worker";
+import { layoutNodes, paragraphs, restore, sample } from "@ls/presentation";
+import type { Note, Projection } from "@ls/presentation";
+import type { SolveRequest, SolveResult } from "@ls/protocol";
 import "./style.css";
 
-const root = document.getElementById("root");
-if (!root) throw new Error("Missing desktop mount point");
+declare const PROSE_DIGEST: string;
+type Catalog = Awaited<ReturnType<typeof createCatalog>>;
+const root = createRoot(document.getElementById("root")!);
+const epoch = crypto.randomUUID();
 
-createRoot(root).render(
-  <section>
-    <h1>DyUI</h1>
-    <p>Desktop shell ready.</p>
-  </section>,
-);
+function Mark() {
+  return <svg aria-hidden="true" viewBox="-28 -28 56 56" width="46" height="46" fill="none">
+    {Array.from({length: 12}, (_,i) => <ellipse key={i} rx="8.5" ry="17" cy="-8"
+      transform={`rotate(${i*30})`} stroke="currentColor" strokeWidth="1.35"/>)}
+  </svg>;
+}
+
+function Artwork() {
+  return <svg aria-hidden="true" viewBox="0 0 76 46" width="76" height="46">
+    <defs><linearGradient id="dusk" x2="0" y2="1">
+      <stop stopColor="#193776"/><stop offset=".6" stopColor="#8da4dc"/><stop offset="1" stopColor="#ffc7a0"/>
+    </linearGradient></defs>
+    <rect width="76" height="46" fill="url(#dusk)"/>
+    <circle cx="54" cy="14" r="6" fill="#fff4cf"/>
+    <path fill="#465a92" d="M0 28 19 19 37 31 65 23 76 26V46H0Z"/>
+    <path fill="#233760" d="M0 26 23 32 44 37 76 27V46H0Z"/>
+    <path fill="#122948" d="M0 39 25 35 44 39 76 36V46H0Z"/>
+    <path stroke="#ffd590" strokeWidth="1.6" strokeDasharray="1 4 2 3" d="M31 39h21"/>
+    <path stroke="white" strokeLinecap="round" d="M20 9h.4M35 16h.3M10 17h.2M65 6h.2"/>
+  </svg>;
+}
+
+function Arrow({ direction = "up" }: { direction?: "left" | "right" | "up" }) {
+  return <svg aria-hidden="true" width="19" height="19" viewBox="0 0 20 20" fill="none"
+    stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+    <path transform={`rotate(${direction === "up" ? 0 : direction === "left" ? -90 : 90} 10 10)`}
+      d="M10 17V3m-6 6 6-6 6 6"/>
+  </svg>;
+}
+
+function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Projection; warning: string }) {
+  const [notes, setNotes] = useState(() => restore(initial, catalog));
+  const [index, setIndex] = useState(0);
+  const [draft, setDraft] = useState("");
+  const [layout, setLayout] = useState<SolveResult>();
+  const [layoutFailed, setLayoutFailed] = useState(false);
+  const [size, setSize] = useState({ w: 0, h: 0, bottom: 0, boxW: 0, boxH: 0, generation: 0 });
+  const composer = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const client = useRef<ReturnType<typeof createSolver> | null>(null);
+  const generation = useRef(0);
+  const selected = notes[index];
+  const active = !!selected;
+
+  useLayoutEffect(() => {
+    const box = composer.current!;
+    const measure = () => {
+      const w = document.documentElement.clientWidth, h = document.documentElement.clientHeight;
+      const bottom = parseFloat(getComputedStyle(box).getPropertyValue("--bottom"));
+      const boxW = box.offsetWidth, boxH = box.offsetHeight;
+      setSize(old => old.w === w && old.h === h && old.boxW === boxW && old.boxH === boxH && old.bottom === bottom
+        ? old : { w, h, bottom, boxW, boxH, generation: old.generation + 1 });
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    observer.observe(document.documentElement);
+    measure();
+    return () => observer.disconnect();
+  }, [active]);
+
+  useEffect(() => {
+    const fail = () => setLayoutFailed(true);
+    try {
+      client.current = createSolver(setLayout, fail);
+    } catch { fail(); }
+    return () => client.current?.dispose();
+  }, []);
+
+  useEffect(() => {
+    if (!selected || !size.w || !size.h) return;
+    const solveId = ++generation.current;
+    const { w, h, boxW, boxH, bottom } = size;
+    const request: SolveRequest = {
+      stamp: { version: 1, sessionId: "view", viewEpoch: epoch, candidateId: selected.id,
+        baseRev: initial.rev, displayGeneration: size.generation, layoutGeneration: solveId },
+      solveId, safe: { x: 18, y: 18, w: w-36, h: h-36 },
+      exclusions: [{ x: Math.floor((w-boxW)/2), y: h-bottom-boxH, w: boxW, h: boxH }],
+      activeMs: initial.activeMs, nodes: layoutNodes(notes, catalog),
+      focus: [{ id: selected.id, omegaQ: 1000 }],
+      links: notes.flatMap(n => n.causeOf ? [[n.causeOf, n.id] as [string,string]] : []),
+    };
+    client.current?.submit(request);
+  }, [selected, size, initial, notes, catalog]);
+
+  function cycle(step: number) { setIndex(i => (i + notes.length + step) % notes.length); }
+  function add() {
+    const text = draft.trim();
+    if (!text || notes.length >= 64 || !catalog.accepts(catalog.ref, {text})) return;
+    const next: Note = { id: crypto.randomUUID(), text, source: "Local note", causeOf: selected?.id,
+      intentQ: 600, intentAtMs: initial.activeMs };
+    setNotes([...notes, next]);
+    setIndex(notes.length);
+    setDraft("");
+    input.current?.focus();
+  }
+  function dismiss() {
+    if (selected.source === "Saved") return;
+    const remaining = notes.filter(n => selected.source === "Sample" ? n.source !== "Sample" : n.id !== selected.id);
+    setIndex(Math.max(0, Math.min(index, remaining.length-1)));
+    setNotes(remaining);
+    input.current?.focus();
+  }
+  const current = layout?.stamp.displayGeneration === size.generation && layout.stamp.candidateId === selected?.id
+    ? layout : undefined;
+  const compact = current?.status === "infeasible" || layoutFailed;
+  const visible = compact && selected ? [{ id: selected.id, band: "focus" as const, rect: null }] : current?.layout ?? [];
+  const full = notes.length >= 64;
+  return <section className={active ? "workspace open" : "workspace"} aria-label="DyUI workspace"
+    onKeyDown={event => {
+      if (event.target === input.current || !active || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        event.preventDefault();
+        cycle(event.key === "ArrowLeft" ? -1 : 1);
+        field.current?.focus();
+      }
+    }}>
+    <section className="field" ref={field} tabIndex={-1} aria-label="Scene" style={{ bottom: compact ? size.boxH + size.bottom + 12 : 0 }}>
+      {visible.map(({ id, band, rect }) => {
+        const note = notes.find(n => n.id === id);
+        if (!note) return null;
+        const parts = paragraphs(note,band);
+        const focus = band === "focus";
+        const style = rect ? { left: rect.x, top: rect.y, width: rect.w, height: rect.h } : {};
+        const body = <>
+          <span className="source"><i/>{note.source}</span>
+          {parts.map(p => p.role === "heading"
+            ? <span key={p.id} className="heading" role="heading" aria-level={p.level}>{p.text}</span>
+            : <span key={p.id} className="paragraph">{p.text}</span>)}
+        </>;
+        return focus ? <article tabIndex={0} key={id} style={style} className={rect ? "node focus" : "node focus compact"}
+          aria-label={parts[0]?.text.slice(0,80)}>{body}</article> :
+          <button type="button" key={id} className="node related" style={style}
+            onClick={() => { setIndex(notes.indexOf(note)); field.current?.focus(); }}>{body}</button>;
+      })}
+    </section>
+    <div ref={composer} className="composer">
+      {!active && <div className="brand"><Mark/><h1>DyUI</h1></div>}
+      {warning && <div className="notice" role="alert">{warning}</div>}
+      {layoutFailed && <div className="notice" role="alert">Layout unavailable. Showing one note at a time.</div>}
+      {initial.total > initial.nodes.length && <div className="notice">
+        Showing {initial.nodes.length} of {initial.total} saved notes
+      </div>}
+      {active && <nav aria-label="Scene navigation">
+        {notes.length > 1 && <button aria-label="Previous note" onClick={() => cycle(-1)}><Arrow direction="left"/></button>}
+        <span aria-live="polite">{index + 1} / {notes.length}</span>
+        {notes.length > 1 && <button aria-label="Next note" onClick={() => cycle(1)}><Arrow direction="right"/></button>}
+        {selected.source !== "Saved" && <button className="dismiss" onClick={dismiss}>
+          {selected.source === "Sample" ? "Close sample" : "Remove note"}
+        </button>}
+      </nav>}
+      <form onSubmit={e => { e.preventDefault(); add(); }}>
+        <textarea rows={2} aria-label="New local note" ref={input} maxLength={8192}
+          value={draft} onChange={e => setDraft(e.target.value)}
+          placeholder={active ? "Add another thought…" : "What’s on your mind?"}
+          onKeyDown={e => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); add(); }
+          }}/>
+        <footer>
+          <span className="hint">{full ? "Remove a note to add more" : "Local preview · Unsaved"}</span>
+          <button type="submit" className="submit" aria-label="Add note" disabled={!draft.trim() || full}><Arrow/></button>
+        </footer>
+      </form>
+      {!active && <button className="sample" onClick={() => { setNotes(sample()); setIndex(0); field.current?.focus(); }}>
+        <Artwork/><span><small>Try a sample scene</small>The blue hour</span><Arrow direction="right"/>
+      </button>}
+    </div>
+  </section>;
+}
+
+async function start() {
+  const catalog = await createCatalog(PROSE_DIGEST);
+  const { color } = catalog.manifest().theme;
+  for (const [key,token] of Object.entries(color)) document.documentElement.style.setProperty("--"+key.replace(".", "-"),token);
+  let projection: Projection = { rev: 0, activeMs: 0, nodes: [], total: 0 };
+  let warning = "";
+  if (isTauri()) {
+    try { projection = await invoke<Projection>("scene_projection"); }
+    catch { warning = "Saved scene unavailable. Your local preview is still usable."; }
+  }
+  root.render(<Scene catalog={catalog} initial={projection} warning={warning}/>);
+}
+start().catch(() => root.render(<p role="alert">The component catalog could not load. Restart DyUI to try again.</p>));

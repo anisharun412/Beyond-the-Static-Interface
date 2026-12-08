@@ -1,3 +1,43 @@
+export interface Rect { x: number; y: number; w: number; h: number }
+export interface Point { x: number; y: number }
+export type Band = "focus" | "field";
+export interface LayoutInputNode {
+  id: string;
+  prior: number;
+  intentQ: number;
+  intentAtMs: number;
+  touches: readonly { atActiveMs: number; weightQ: number }[];
+  minSize: Record<Band, { w: number; h: number }>;
+  pin?: { minLOD: Band; salienceFloorQ: number; maxRadiusQ: number };
+  bearing?: number;
+}
+export interface SolveRequest {
+  stamp: {
+    version: 1; sessionId: string; viewEpoch: string; candidateId: string;
+    baseRev: number; layoutGeneration: number; displayGeneration: number;
+  };
+  solveId: number;
+  safe: Rect;
+  exclusions: Rect[];
+  nodes: LayoutInputNode[];
+  focus: { id: string; omegaQ: number }[];
+  links: [string, string][];
+  activeMs: number;
+  previous?: Record<string, Rect>;
+}
+export interface Placement {
+  id: string; rect: Rect; band: Band; salience: number; anchor: Point;
+}
+export interface SolveResult {
+  stamp: SolveRequest["stamp"];
+  solveId: number;
+  status: "ok" | "degraded" | "infeasible";
+  layout: Placement[];
+  evictions: { id: string; reason: "capacity" }[];
+  budget: number;
+  diagnostic?: "capacity.pinSaturation" | "capacity.focus" | "geometry" | "invalid";
+}
+
 /** LLD-A, SubmitBatch.agentBeat. The outer envelope supplies the session ID. */
 export interface AgentBeatIdentity {
   readonly version: 1;

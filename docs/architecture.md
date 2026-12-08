@@ -34,4 +34,8 @@ The [native host](../apps/desktop/src-tauri/src/host.rs) starts a separate, chec
 
 The [background controller](../services/scene-controller/src/index.ts) validates spawn and promote operations. The broker serializes these requests and supplies the admission guard to the [native writer](../crates/scene-store/src/lib.rs). Returning to focus or losing the usable viewport closes the turn. Exact retries can still recover a stored receipt. No agent scheduler or renderer command currently submits turns.
 
-Next, connect a local component to layout, choreography and presentation before enabling foreground writes. Node permissions and file checks are defense in depth. Windows isolation, signed distribution and read-only recovery for corrupted profiles still require separate verification.
+The main WebView can invoke one argument-free app command, `scene_projection`. At startup it receives the most recent 24 live nodes from the active controller. The host checks the revision and response size. The renderer compares each registered identity to the locally built prose module and shows a placeholder for incompatible versions. Sample content and typed notes stay in the renderer. There is no native write path from the composer.
+
+The [layout worker](../workers/layout/src/index.ts) proposes geometry in logical pixels. It combines salience and multi-focus anchors with WebCola separation, then checks bounds, legibility, margins and the composer exclusion. Infeasible windows fall back to a single reading view. The current viewer selects one focus at a time. It never commits evictions or inferred focus changes.
+
+Next, add trusted foreground verification and L5 choreography before enabling foreground writes. Windows isolation, signed distribution and read-only recovery for corrupted profiles still require separate verification.

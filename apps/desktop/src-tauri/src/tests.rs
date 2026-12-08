@@ -39,12 +39,17 @@ fn packaged_controller_commits_and_recovers() {
     let dir = tempfile::tempdir().unwrap();
     let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
     let mut batch = request(&mut host);
+    assert_eq!(host.projection().unwrap()["nodes"], json!([]));
     let original = host.submit(&batch).unwrap();
     assert_eq!(original["durableRev"], 2);
     host.close_turn();
     assert_eq!(host.submit(&batch).unwrap(), original);
     drop(host);
     let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let restored = host.projection().unwrap();
+    assert_eq!(restored["nodes"][0]["id"], original["refMap"]["a"]);
+    assert_eq!(restored["nodes"][0]["intentQ"], 700);
+    assert!(restored.get("sessionId").is_none());
     assert_eq!(host.submit(&batch).unwrap(), original);
     batch.ops[0]["props"]["text"] = json!("changed");
     assert!(matches!(

@@ -13,6 +13,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - run: npm run test:scene-ui
       - run: rustup toolchain install stable --profile minimal
       - run: cargo +stable test --locked -p dyui-scene-store
       - run: cargo +stable test --locked -p dyui-scene-store controller_round_trip -- --ignored
