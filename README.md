@@ -16,6 +16,8 @@ Open http://127.0.0.1:1420 or use forwarded port 1420 in GitHub Codespaces. Choo
 
 Type a local note and press Enter to place it on the field. Shift+Enter adds a line break. Preview notes and focus changes live only in memory and disappear on reload. They never invoke an agent or write to the saved scene.
 
+Click a paragraph, select text within one paragraph, or focus an article and press Enter to reference it. The composer shows the excerpt. Submit a local note to keep the reference with your reply, or use the clear-reference button to remove it. For a saved scene, the desktop host checks the target against the settled frame and its content version.
+
 Try changing focus twice in quick succession or resizing the window while a note moves. The viewer keeps the previous frame visible while the worker solves the layout. Navigation stays available during motion. Turn on reduced motion in the operating system for short fades and near-instant focus changes.
 
 ## Run the Windows desktop shell

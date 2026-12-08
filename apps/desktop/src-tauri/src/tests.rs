@@ -227,3 +227,44 @@ fn foreground_receipt_precedes_release_and_acks_are_ordered() {
     next.ops.clear();
     assert!(reopened.submit(&next).is_err());
 }
+
+#[test]
+fn interaction_uses_only_the_witnessed_prose_range() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let view = display();
+    let mut batch = foreground(&mut host, &view);
+    batch.ops[0]["props"]["text"] = json!("Heading\n\nA😀Z");
+    let receipt = host.submit(&batch).unwrap();
+    let plan = host.release(&view, 2, 0).unwrap();
+    let ack = |phase: &str, frame| json!({"stamp":plan["stamp"],"revision":2,"phase":phase,"frameId":frame});
+    let mut hit = json!({"nodeId":receipt["refMap"]["a"],"stamp":plan["stamp"],"revision":2,"frameId":2,
+        "modality":"text","regionId":"paragraph-1","selection":{"start":1,"end":3},"excerpt":"forged"});
+    assert!(host.ground(&hit).is_none());
+    assert!(host.acknowledge(&ack("started", 1)));
+    assert!(host.acknowledge(&ack("settled", 2)));
+    let ctx = host.ground(&hit).unwrap();
+    assert_eq!(ctx["excerpt"], "😀");
+    assert_eq!(
+        ctx["contentVersion"],
+        plan["tracks"][0]["item"]["contentVersion"]
+    );
+    assert_eq!(ctx["scope"], "committed");
+    for (field, invalid) in [
+        ("regionId", json!("paragraph-9")),
+        ("revision", json!(1)),
+        ("nodeId", json!("other")),
+        ("stamp", json!({})),
+        ("frameId", json!(1)),
+        ("selection", json!({"start":2,"end":3})),
+    ] {
+        let mut stale = hit.clone();
+        stale[field] = invalid;
+        assert!(host.ground(&stale).is_none());
+    }
+    hit["modality"] = json!("keyboard");
+    hit.as_object_mut().unwrap().remove("selection");
+    assert_eq!(host.ground(&hit).unwrap()["excerpt"], "A😀Z");
+    host.interrupt(&plan["stamp"]);
+    assert!(host.ground(&hit).is_none());
+}

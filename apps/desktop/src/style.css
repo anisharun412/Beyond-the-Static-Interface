@@ -95,3 +95,7 @@ nav svg { width: 16px }
 @media (prefers-reduced-motion: reduce) {
   .composer { transition: none }
 }
+.context, .reference { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--accent-1); font-size: 13px }
+.context { max-width: min(30vw, 24rem); text-align: left }
+.reference { display: block; max-width: 100% }
+@media (max-width: 600px), (max-height: 530px) { .open form:has(.reference) { flex-wrap: wrap } }

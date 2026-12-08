@@ -35,6 +35,32 @@ try {
   await settled();
   await shot("wide");
   assert.match(await focus.textContent(), /The blue hour/);
+  await focus.locator(".heading").click();
+  await button("Clear reference: The blue hour").click();
+  await focus.focus();
+  await page.keyboard.press("Enter");
+  await button("Clear reference: The blue hour").waitFor();
+  const drag = await focus.locator(".paragraph").first().evaluate(p => {
+    const range = new Range();
+    range.setStart(p.firstChild, 0);
+    range.setEnd(p.firstChild, 16);
+    const rect = range.getClientRects()[0];
+    return { left: rect.left, right: rect.right, y: rect.y + rect.height / 2 };
+  });
+  await page.mouse.move(drag.left + 1, drag.y);
+  await page.mouse.down();
+  await page.mouse.move(drag.right, drag.y, { steps: 8 });
+  await page.mouse.up();
+  await button(/^Clear reference: Just after sunse$/).waitFor();
+  await page.getByRole("textbox").fill("A reply to the selection");
+  await page.getByRole("textbox").press("Enter");
+  await page.locator(".reference").waitFor();
+  assert.match(await page.locator(".reference").textContent(), /Just after sunse/);
+  await button("Remove note").click();
+  await button("Close sample").click();
+  await button("Try a sample scene").click();
+  await focus.locator(".heading").filter({ hasText: "The blue hour" }).waitFor();
+  await settled();
   await page.locator(".related").first().click();
   await page.waitForFunction(() => document.querySelector("article .heading")?.textContent !== "The blue hour");
   await page.evaluate(() => document.addEventListener("dyui:presentation", e => {
@@ -154,6 +180,10 @@ try {
     window.isTauri = true;
     window.acks = [];
     window.__TAURI_INTERNALS__ = { transformCallback: () => 1, async invoke(command, args) {
+      if (command === "scene_ground") {
+        window.lastHit = args.hit;
+        return { ...args.hit, scope:"committed", excerpt:"From the saved scene", contentVersion:"v1", band:"focus" };
+      }
       if (command === "scene_presentation") {
         window.acks.push(args.ack);
         return true;
@@ -205,6 +235,13 @@ try {
   assert.deepEqual(acks.map(a => a.phase), ["started", "settled"]);
   assert.equal(acks[0].stamp.candidateId, "native-restore");
   assert.ok(acks[1].frameId > acks[0].frameId);
+  await focus.locator(".paragraph").click();
+  await button("Clear reference: From the saved scene").waitFor();
+  const hit = await page.evaluate(() => window.lastHit);
+  assert.equal(hit.nodeId,"restored");
+  assert.equal(hit.regionId,"paragraph-0");
+  assert.equal(hit.frameId,acks[1].frameId);
+  assert.deepEqual(hit.stamp,acks[1].stamp);
   await page.evaluate(() => window.deliver(0));
   assert.match(await focus.textContent(), /From the saved scene/);
   await page.evaluate(frame => window.deliver(frame), acks[1].frameId);

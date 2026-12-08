@@ -1,4 +1,4 @@
-import { auditContrast } from "@ls/catalog";
+import { auditContrast, describe } from "@ls/catalog";
 import type { createCatalog } from "@ls/catalog";
 import { compile } from "@ls/choreography";
 import type { Item, Sample } from "@ls/choreography";
@@ -65,8 +65,18 @@ export async function verifyPlan(state: SceneState, catalog: Catalog, view: View
     if (theme.band[band].opacity !== 1 || prose.lod[band].textMinPx * theme.band[band].textScale < 12)
       throw new SceneError("ILLEGIBLE");
     const n = state.nodes.get(id)!;
-    return { id, band, rect, ...(compact && { compact }), source: "Saved", intentQ: n.intentQ, intentAtMs: n.intentAtMs,
-      ...n.props as { text: string; headingLevel?: number }, ...(n.causeOf && { causeOf: n.causeOf }) };
+    const props = n.props as { text: string; headingLevel?: number };
+    // Pin display boundaries alongside the content hash without duplicating the prose.
+    let offset = 0;
+    const visible = describe(props, band);
+    const regions = describe(props, "focus").slice(0, visible.length).map((p, i) => {
+      const start = props.text.indexOf(p.text, offset);
+      if (start < 0) throw new SceneError("CONTENT_MISMATCH");
+      offset = start + p.text.length;
+      return { id: p.id, start, end: start + visible[i].text.length };
+    });
+    return { id, band, rect, contentVersion: n.semanticContentHash, regions, ...(compact && { compact }), source: "Saved", intentQ: n.intentQ, intentAtMs: n.intentAtMs,
+      ...props, ...(n.causeOf && { causeOf: n.causeOf }) };
   });
   const plan = compile({ stamp, sourceFrame, rendered, next, viewport: { w,h },
     reducedMotion, mode: restore ? "restore" : "live" });

@@ -42,6 +42,18 @@ fn scene_restore_plan(
 }
 
 #[tauri::command]
+fn scene_ground(
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, std::sync::Mutex<host::SceneHost>>,
+    hit: serde_json::Value,
+) -> Option<serde_json::Value> {
+    if window.label() != "main" {
+        return None;
+    }
+    state.lock().ok()?.ground(&hit)
+}
+
+#[tauri::command]
 fn scene_presentation(
     window: tauri::WebviewWindow,
     state: tauri::State<'_, std::sync::Mutex<host::SceneHost>>,
@@ -65,7 +77,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             scene_projection,
             scene_restore_plan,
-            scene_presentation
+            scene_presentation,
+            scene_ground
         ])
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(window) = app.get_webview_window("main") {

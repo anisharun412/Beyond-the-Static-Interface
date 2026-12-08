@@ -3,6 +3,8 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { compile } from "@ls/choreography";
 import type { Request, Sample } from "@ls/choreography";
 import { paragraphs } from "@ls/presentation";
+import type { ProseContext } from "@ls/protocol";
+import { readHit } from "./proseInput";
 import { play } from "./playback";
 import type { Card } from "./playback";
 
@@ -18,21 +20,24 @@ function body(card: Card) {
   return <>
     <span className="source"><i/>{card.source}</span>
     {paragraphs(card, card.band).map(p => p.role === "heading"
-      ? <span key={p.id} className="heading" role="heading" aria-level={p.level}>{p.text}</span>
-      : <span key={p.id} className="paragraph">{p.text}</span>)}
+      ? <span key={p.id} data-region={p.id} className="heading" role="heading" aria-level={p.level}>{p.text}</span>
+      : <span key={p.id} data-region={p.id} className="paragraph">{p.text}</span>)}
   </>;
 }
 
 const face = (card: Card) => card.band === "focus" ? (card.compact ? "focus compact" : "focus") : "summary";
 
-export function SceneField({ target, onSelect, onCommit, onRestored, onPreview }: {
+export function SceneField({ target, onSelect, onGround, onCommit, onRestored, onPreview }: {
   target?: Target; onSelect: (id: string) => void; onCommit: (release: Release) => void;
+  onGround: (context: ProseContext | undefined) => void;
   onRestored: () => void; onPreview: () => void;
 }) {
   const layer = useRef<HTMLDivElement>(null);
   const samples = useRef<Sample<Card>[]>([]);
   const frameId = useRef(0);
   const witnessed = useRef<Plan | undefined>(undefined);
+  const request = useRef(0);
+  const reported = useRef<Promise<void>>(Promise.resolve());
   const serial = useRef(0);
   const [blocked, setBlocked] = useState(false);
   const [plan, setPlan] = useState<Plan>();
@@ -114,7 +119,7 @@ export function SceneField({ target, onSelect, onCommit, onRestored, onPreview }
     function report(phase: string) {
       if (plan?.revision === undefined) return;
       const ack = { phase, stamp, revision: plan.revision, frameId: frameId.current };
-      delivery = delivery.then(async () => { await invoke("scene_presentation", { ack }); })
+      reported.current = delivery = delivery.then(async () => { await invoke("scene_presentation", { ack }); })
         .catch(() => { /* Lost telemetry never grants a new presentation. */ });
     }
     const cancel = play(el, tracks, plan.reducedMotion, next => {
@@ -142,6 +147,32 @@ export function SceneField({ target, onSelect, onCommit, onRestored, onPreview }
   }, [plan]);
 
   const done = settled === plan?.generation;
+  async function inspect(card: Card, element: HTMLElement, target: EventTarget | null,
+    modality: "pointer" | "keyboard", select = false) {
+    if (!plan || !done || plan.generation !== serial.current || layer.current?.inert || document.hidden) return;
+    const ticket = ++request.current;
+    const hit = readHit(card.id, element, target, modality);
+    if (!hit) { onGround(undefined); return; }
+    const input = { ...hit, stamp: plan.stamp, frameId: frameId.current, revision: plan.revision ?? plan.stamp.baseRev };
+    let result: ProseContext | undefined;
+    if (plan.revision !== undefined) {
+      onGround(undefined);
+      await reported.current;
+      if (ticket !== request.current || plan.generation !== serial.current) return;
+      result = await invoke<ProseContext | undefined>("scene_ground", { hit: input }).catch(() => undefined);
+    } else {
+      const regions = paragraphs(card, card.band);
+      const p = hit.regionId ? regions.find(p => p.id === hit.regionId) : regions[0];
+      if (p) {
+        const text = hit.selection ? p.text.slice(hit.selection.start, hit.selection.end) : p.text;
+        result = { ...input, band: card.band, contentVersion: [plan.stamp.viewEpoch, plan.generation, card.id].join("/"),
+          excerpt: Array.from(text).slice(0,160).join(""), scope: "preview" };
+      }
+    }
+    if (ticket !== request.current || plan.generation !== serial.current || document.hidden) return;
+    onGround(result);
+    if (result && select && hit.modality !== "text") onSelect(card.id);
+  }
   return <>
     {blocked && <div role="alert">Saved scene could not be verified for this window. Resize to retry.
       <button type="button" onClick={onPreview}>Continue with local notes</button>
@@ -156,8 +187,15 @@ export function SceneField({ target, onSelect, onCommit, onRestored, onPreview }
         style={{ width: item.rect.w, height: item.rect.h }}>
         {exiting ? <div className={"ghost " + face(item)} aria-hidden="true" inert>{body(item)}</div> :
           item.band === "focus" ? <article className={"node " + face(item)} tabIndex={0}
+            onPointerUp={e => {
+              if (window.getSelection()?.isCollapsed === false) void inspect(item, e.currentTarget, e.target, "pointer");
+            }}
+            onClick={e => {
+              if (window.getSelection()?.isCollapsed !== false) void inspect(item, e.currentTarget, e.target, "pointer");
+            }}
+            onKeyUp={e => { if (e.key === "Enter" || (e.shiftKey && e.key.startsWith("Arrow"))) void inspect(item, e.currentTarget, e.target, "keyboard"); }}
             aria-label={paragraphs(item,item.band)[0]?.text.slice(0,80)}>{body(item)}</article> :
-            <button type="button" className="node related summary" onClick={() => onSelect(item.id)}>{body(item)}</button>}
+            <button type="button" className="node related summary" onClick={e => void inspect(item, e.currentTarget, e.target, e.detail === 0 ? "keyboard" : "pointer", true)}>{body(item)}</button>}
         {!done && (from.contentMorph !== Number(item.band === "focus") || to.contentMorph !== from.contentMorph) &&
           <div className={"ghost " + face(other)} aria-hidden="true" inert>{body(other)}</div>}
       </div>;

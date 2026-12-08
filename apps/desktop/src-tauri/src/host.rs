@@ -244,6 +244,16 @@ impl SceneHost {
         self.delivery = Some(channel);
     }
 
+    pub fn ground(&mut self, hit: &Value) -> Option<Value> {
+        if !self.usable_view || self.clock.read() != self.admitted_at {
+            return None;
+        }
+        let context = self.presentations.ground(hit, self.profile.head)?;
+        // An explicit user target supersedes the open scheduler turn.
+        self.close_turn();
+        Some(context)
+    }
+
     pub fn acknowledge(&mut self, ack: &Value) -> bool {
         self.clock.read() == self.admitted_at && self.presentations.ack(ack, self.profile.head)
     }

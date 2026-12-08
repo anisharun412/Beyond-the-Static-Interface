@@ -88,6 +88,59 @@ impl Presentations {
         Ok(json!({"display":display,"sourceFrame":frame,"rendered":rendered}))
     }
 
+    pub fn ground(&self, hit: &Value, head: i64) -> Option<Value> {
+        let run = self.current.as_ref()?;
+        if run.revision != head
+            || hit["revision"] != head
+            || hit["stamp"] != run.plan["stamp"]
+            || hit["frameId"].as_u64()? != run.settled?
+        {
+            return None;
+        }
+        let id = hit["nodeId"].as_str()?;
+        let item = &run.plan["tracks"]
+            .as_array()?
+            .iter()
+            .find(|t| t["item"]["id"] == id)?["item"];
+        let modality = hit["modality"].as_str()?;
+        if !matches!(modality, "pointer" | "keyboard" | "text")
+            || (modality == "text") != hit.get("selection").is_some()
+        {
+            return None;
+        }
+        let regions = item["regions"].as_array()?;
+        let region = match hit.get("regionId") {
+            Some(region_id) => regions.iter().find(|r| r["id"] == *region_id)?,
+            None if modality != "text" => regions.first()?,
+            None => return None,
+        };
+        let start = usize::try_from(region["start"].as_u64()?).ok()?;
+        let end = usize::try_from(region["end"].as_u64()?).ok()?;
+        let utf16: Vec<_> = item["text"].as_str()?.encode_utf16().collect();
+        let paragraph = utf16.get(start..end)?;
+        let slice = if let Some(selection) = hit.get("selection") {
+            let a = usize::try_from(selection["start"].as_u64()?).ok()?;
+            let b = usize::try_from(selection["end"].as_u64()?).ok()?;
+            if a >= b {
+                return None;
+            }
+            paragraph.get(a..b)?
+        } else {
+            paragraph
+        };
+        let excerpt: String = String::from_utf16(slice).ok()?.chars().take(160).collect();
+        let mut context = json!({"nodeId":id,"stamp":run.plan["stamp"],"frameId":run.settled?,
+            "revision":head,"modality":modality,"band":item["band"],"scope":"committed",
+            "contentVersion":item["contentVersion"].as_str()?,"excerpt":excerpt});
+        if hit.get("regionId").is_some() {
+            context["regionId"] = region["id"].clone();
+        }
+        if let Some(range) = hit.get("selection") {
+            context["selection"] = json!({"start":range["start"],"end":range["end"]});
+        }
+        Some(context)
+    }
+
     pub fn ack(&mut self, ack: &Value, head: i64) -> bool {
         let Some(run) = self.current.as_mut() else {
             return false;

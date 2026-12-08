@@ -5,7 +5,7 @@ import { createCatalog } from "@ls/catalog";
 import { createSolver } from "@ls/layout-worker";
 import { layoutNodes, restore, sample } from "@ls/presentation";
 import type { Note, Projection } from "@ls/presentation";
-import type { SolveRequest, SolveResult } from "@ls/protocol";
+import type { ProseContext, SolveRequest, SolveResult } from "@ls/protocol";
 import { SceneField } from "./SceneField";
 import type { Release, Target } from "./SceneField";
 import "./style.css";
@@ -51,6 +51,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
   const [index, setIndex] = useState(0);
   const [revision, setRevision] = useState(initial.rev);
   const [release, setRelease] = useState<Release>();
+  const [context, setContext] = useState<ProseContext>();
   const [draft, setDraft] = useState("");
   const [layout, setLayout] = useState<SolveResult>();
   const [expected, setExpected] = useState(0);
@@ -106,6 +107,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
   }, [selected, size, initial, revision, notes, catalog]);
 
   function accept(release: Release) {
+    setContext(undefined);
     const cards = release.plan.tracks.map(t => t.item);
     setNotes(cards);
     setIndex(cards.findIndex(c => c.band === "focus"));
@@ -114,22 +116,26 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
   }
   function cycle(step: number) {
     if (restoring) return;
+    setContext(undefined);
     setRelease(undefined);
     setIndex(i => (i + notes.length + step) % notes.length);
   }
   function add() {
     const text = draft.trim();
     if (restoring || !text || notes.length >= 64 || !catalog.accepts(catalog.ref, {text})) return;
-    const next: Note = { id: crypto.randomUUID(), text, source: "Local note", causeOf: selected?.id,
+    const next: Note = { id: crypto.randomUUID(), text, source: "Local note", causeOf: context?.nodeId ?? selected?.id,
+      ...(context && { reference: context }),
       intentQ: 600, intentAtMs: initial.activeMs };
     setRelease(undefined);
     setNotes([...notes, next]);
     setIndex(notes.length);
     setDraft("");
+    setContext(undefined);
     input.current?.focus();
   }
   function dismiss() {
     if (selected.source === "Saved") return;
+    setContext(undefined);
     const remaining = notes.filter(n => selected.source === "Sample" ? n.source !== "Sample" : n.id !== selected.id);
     setIndex(Math.max(0, Math.min(index, remaining.length-1)));
     setNotes(remaining);
@@ -159,7 +165,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
   const full = notes.length >= 64;
   return <section className={active ? "workspace open" : "workspace"} aria-label="DyUI workspace"
     onKeyDown={event => {
-      if (event.target === input.current || !active || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.target === input.current || !active || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
         event.preventDefault();
         cycle(event.key === "ArrowLeft" ? -1 : 1);
@@ -167,7 +173,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
       }
     }}>
     <section className="field" ref={field} tabIndex={-1} aria-label="Scene">
-      <SceneField target={live ?? target} onCommit={accept} onRestored={() => setRestoring(false)}
+      <SceneField onGround={setContext} target={live ?? target} onCommit={accept} onRestored={() => setRestoring(false)}
         onPreview={() => { setNotes([]); setRestoring(false); input.current?.focus(); }} onSelect={id => {
         setRelease(undefined);
         const next = notes.findIndex(n => n.id === id);
@@ -191,6 +197,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
         </button>}
       </nav>}
       <form onSubmit={e => { e.preventDefault(); add(); }}>
+        {selected?.reference && <small className="reference" title={selected.reference.excerpt}>In reply to “{selected.reference.excerpt}”</small>}
         <textarea rows={2} aria-label="New local note" ref={input} maxLength={8192}
           value={draft} onChange={e => setDraft(e.target.value)}
           placeholder={active ? "Add another thought…" : "What’s on your mind?"}
@@ -198,7 +205,9 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); add(); }
           }}/>
         <footer>
-          <span className="hint">{full ? "Remove a note to add more" : "Local preview · Unsaved"}</span>
+          {context ? <button type="button" className="context" aria-label={"Clear reference: " + context.excerpt}
+            title={"Clear reference: " + context.excerpt} onClick={() => setContext(undefined)}>↳ {context.excerpt} ×</button> :
+          <span className="hint">{full ? "Remove a note to add more" : "Local preview · Unsaved"}</span>}
           <button type="submit" className="submit" aria-label="Add note" disabled={restoring || !draft.trim() || full}><Arrow/></button>
         </footer>
       </form>

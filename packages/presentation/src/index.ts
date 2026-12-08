@@ -1,5 +1,5 @@
 import { createCatalog, describe } from "@ls/catalog";
-import type { ComponentRef, Json, LayoutInputNode, Band } from "@ls/protocol";
+import type { ComponentRef, Json, LayoutInputNode, Band, ProseContext } from "@ls/protocol";
 
 type Catalog = Awaited<ReturnType<typeof createCatalog>>;
 export interface Note {
@@ -8,6 +8,7 @@ export interface Note {
   headingLevel?: number;
   source: "Sample" | "Local note" | "Saved";
   causeOf?: string;
+  reference?: ProseContext;
   intentQ: number;
   intentAtMs: number;
 }
