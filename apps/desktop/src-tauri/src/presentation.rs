@@ -61,9 +61,22 @@ impl Binding<'_> {
     }
 }
 
+impl Verified {
+    fn rendered(&self) -> Vec<Value> {
+        self.plan["tracks"]
+            .as_array()
+            .expect("verified tracks")
+            .iter()
+            .filter(|t| t["verb"] != "contract")
+            .map(|t| json!({"item":t["item"],"pose":t["to"],"velocity":{}}))
+            .collect()
+    }
+}
+
 #[derive(Default)]
 pub struct Presentations {
     pub current: Option<Verified>,
+    last_settled: Option<Value>,
     pub started_rev: i64,
     pub settled_rev: i64,
 }
@@ -79,13 +92,18 @@ impl Presentations {
             .filter(|p| p.revision == head && p.display == *display)
             .ok_or(Error::Denied)?;
         let frame = run.settled.ok_or(Error::Denied)?;
-        let rendered: Vec<_> = run.plan["tracks"]
-            .as_array()
-            .ok_or(Error::Protocol)?
-            .iter()
-            .map(|t| json!({"item":t["item"],"pose":t["to"],"velocity":{}}))
-            .collect();
-        Ok(json!({"display":display,"sourceFrame":frame,"rendered":rendered}))
+        Ok(json!({"display":display,"sourceFrame":frame,"rendered":run.rendered()}))
+    }
+
+    pub fn restore_source(&self, display: &Value, head: i64, witness: Option<&Value>) -> Value {
+        if let Some(old) = self.last_settled.as_ref().filter(|old| {
+            Some(&old["witness"]) == witness
+                && old["revision"] == head
+                && old["witness"]["stamp"]["viewEpoch"] == display["epoch"]
+        }) {
+            return json!({"display":display,"sourceFrame":old["witness"]["frameId"],"rendered":old["rendered"]});
+        }
+        json!({"display":display,"sourceFrame":0,"rendered":[]})
     }
 
     pub fn ground(&self, hit: &Value, head: i64) -> Option<Value> {
@@ -101,7 +119,7 @@ impl Presentations {
         let item = &run.plan["tracks"]
             .as_array()?
             .iter()
-            .find(|t| t["item"]["id"] == id)?["item"];
+            .find(|t| t["item"]["id"] == id && t["verb"] != "contract")?["item"];
         let modality = hit["modality"].as_str()?;
         if !matches!(modality, "pointer" | "keyboard" | "text")
             || (modality == "text") != hit.get("selection").is_some()
@@ -166,6 +184,10 @@ impl Presentations {
             {
                 run.settled = Some(frame);
                 self.settled_rev = head;
+                self.last_settled = Some(
+                    json!({"witness":{"stamp":run.plan["stamp"],"frameId":frame},
+                    "revision":head,"rendered":run.rendered()}),
+                );
             }
             _ => return false,
         }

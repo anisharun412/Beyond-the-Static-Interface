@@ -28,6 +28,8 @@ fn scene_restore_plan(
     state: tauri::State<'_, std::sync::Mutex<host::SceneHost>>,
     display: serde_json::Value,
     revision: i64,
+    focus_id: Option<String>,
+    witness: Option<serde_json::Value>,
     delivery: tauri::ipc::Channel<serde_json::Value>,
 ) -> Result<serde_json::Value, &'static str> {
     if window.label() != "main" {
@@ -35,7 +37,7 @@ fn scene_restore_plan(
     }
     let mut host = state.lock().map_err(|_| "Unavailable")?;
     let plan = host
-        .restore_plan(&display, revision)
+        .restore_plan(&display, revision, focus_id.as_deref(), witness.as_ref())
         .map_err(|_| "Plan unavailable")?;
     host.subscribe(delivery);
     Ok(plan)
@@ -107,23 +109,26 @@ fn main() {
             let Some(state) = window.try_state::<std::sync::Mutex<host::SceneHost>>() else {
                 return;
             };
-            if matches!(
+            if !matches!(
                 event,
                 tauri::WindowEvent::Resized(_)
                     | tauri::WindowEvent::Focused(_)
                     | tauri::WindowEvent::Destroyed
             ) {
-                if let Some(clock) = window.try_state::<host::ViewClock>() {
-                    clock.invalidate();
-                }
+                return;
             }
+            let Some(clock) = window.try_state::<host::ViewClock>() else {
+                return;
+            };
+            let generation = clock.invalidate();
             let Ok(mut host) = state.lock() else { return };
+            host.observe_window_change(generation);
             match event {
                 tauri::WindowEvent::Focused(focused) => host.focus(*focused),
                 tauri::WindowEvent::Resized(size) => {
                     host.viewport(size.width > 0 && size.height > 0)
                 }
-                tauri::WindowEvent::Destroyed => host.close_turn(),
+                tauri::WindowEvent::Destroyed => host.viewport(false),
                 _ => {}
             }
         })

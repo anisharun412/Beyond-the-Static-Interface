@@ -15,6 +15,7 @@ export interface Display {
 }
 export interface View {
   display: Display;
+  focusId?: string;
   sourceFrame: number;
   rendered: Sample<Card>[];
 }
@@ -37,12 +38,14 @@ export async function verifyPlan(state: SceneState, catalog: Catalog, view: View
       await sha256({ component: n.component, props: n.props }) !== n.semanticContentHash)
       throw new SceneError("CONTENT_MISMATCH");
   }
+  const focusId = restore && view.focusId !== undefined ? view.focusId : nodes[0].id;
+  if (!nodes.some(n => n.id === focusId)) throw new SceneError("INVALID_VIEW");
   const stamp: SolveRequest["stamp"] = { version: 1, sessionId: state.sessionId, candidateId,
     baseRev, viewEpoch: epoch, displayGeneration: display.generation, layoutGeneration: generation };
   const q: SolveRequest = {
     stamp, solveId: generation, safe: { x: 18, y: 18, w: w-36, h: h-36 },
     exclusions: [{ x: Math.floor((w-boxW)/2), y: h-bottom-boxH, w: boxW, h: boxH }],
-    activeMs: state.activeMs, focus: [{ id: nodes[0].id, omegaQ: 1000 }],
+    activeMs: state.activeMs, focus: [{ id: focusId, omegaQ: 1000 }],
     links: nodes.flatMap(n => n.causeOf ? [[n.causeOf,n.id] as [string,string]] : []),
     nodes: nodes.map(({id,intentQ,intentAtMs}) => ({ id, intentQ, intentAtMs, prior: .5, touches: [],
       minSize: { focus: prose.lod.focus.minSize, field: prose.lod.field.minSize } })),
@@ -60,7 +63,7 @@ export async function verifyPlan(state: SceneState, catalog: Catalog, view: View
   try { auditContrast(theme.color.text, theme.color.surface); }
   catch { throw new SceneError("LOW_CONTRAST"); }
 
-  const layout = compact ? [{ id: nodes[0].id, band: "focus" as const, rect: reading }] : result.layout;
+  const layout = compact ? [{ id: focusId, band: "focus" as const, rect: reading }] : result.layout;
   const next: Card[] = layout.map(({ id, band, rect }) => {
     if (theme.band[band].opacity !== 1 || prose.lod[band].textMinPx * theme.band[band].textScale < 12)
       throw new SceneError("ILLEGIBLE");
@@ -81,7 +84,10 @@ export async function verifyPlan(state: SceneState, catalog: Catalog, view: View
   const plan = compile({ stamp, sourceFrame, rendered, next, viewport: { w,h },
     reducedMotion, mode: restore ? "restore" : "live" });
   const tracks = new Map(plan.tracks.map(t => [t.item.id,t]));
-  if (tracks.size !== next.length || plan.tracks.length !== next.length) throw new SceneError("COVERAGE");
+  const exits = plan.tracks.filter(t => t.verb === "contract");
+  if (tracks.size !== plan.tracks.length || tracks.size !== next.length + exits.length ||
+    exits.some(t => !restore || !rendered.some(s => s.item.id === t.item.id) || t.to.opacity !== 0))
+    throw new SceneError("COVERAGE");
   for (const goal of next) {
     const t = tracks.get(goal.id);
     const source = rendered.find(s => s.item.id === goal.id);

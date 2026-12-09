@@ -31,7 +31,7 @@ export function play(layer: HTMLElement, tracks: Track<Card>[], reduced: boolean
       const mix = t.item.band === "focus" ? pose.contentMorph : 1 - pose.contentMorph;
       face.style.opacity = String(back ? mix : 1);
       if (back) back.style.opacity = String(1 - mix);
-      return { item: t.item, pose, velocity };
+      return { item: t.item, pose, velocity, ...(back && mix < 1 && t.back && { back: t.back }) };
     }
     return { t, channels, draw };
   });

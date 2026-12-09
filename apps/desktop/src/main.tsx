@@ -64,6 +64,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
   const generation = useRef(0);
   const selected = notes[index];
   const active = !!selected;
+  const savedView = isTauri() && active && notes.every(note => note.source === "Saved");
 
   useLayoutEffect(() => {
     const box = composer.current!;
@@ -90,6 +91,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
   }, []);
 
   useLayoutEffect(() => {
+    if (savedView) return;
     const solveId = ++generation.current;
     setExpected(solveId);
     if (!selected || !size.w || !size.h) return;
@@ -104,7 +106,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
       links: notes.flatMap(n => n.causeOf ? [[n.causeOf, n.id] as [string,string]] : []),
     };
     client.current?.submit(request);
-  }, [selected, size, initial, revision, notes, catalog]);
+  }, [selected, size, initial, revision, notes, catalog, savedView]);
 
   function accept(release: Release) {
     setContext(undefined);
@@ -143,25 +145,25 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
   }
   const live = useMemo<Target | undefined>(() => {
     if (!release || release.plan.stamp.displayGeneration !== size.generation) return;
-    return { stamp: release.plan.stamp, next: release.plan.tracks.map(t => t.item), viewport: size, live: release };
-  }, [release, size]);
+    return { stamp: release.plan.stamp, next: release.plan.tracks.map(t => t.item), viewport: size,
+      live: release, restoreDisplay: { ...size, epoch }, focusId: selected?.id };
+  }, [release, size, selected]);
   const target = useMemo<Target | undefined>(() => {
     if (!size.w || !size.h) return;
     const stamp: SolveRequest["stamp"] = { version: 1, sessionId: "view", viewEpoch: epoch,
       baseRev: revision, candidateId: selected?.id ?? "", layoutGeneration: expected,
       displayGeneration: size.generation };
     if (!selected) return { stamp, viewport: size, next: [] };
+    if (savedView) return { stamp, viewport: size, next: [], restoreDisplay: { ...size, epoch }, focusId: selected.id };
     if (!layoutFailed && (layout?.solveId !== expected || layout.stamp.displayGeneration !== size.generation ||
       layout.stamp.candidateId !== selected.id)) return;
-    const restoreDisplay = isTauri() && selected.source === "Saved" && index === 0 &&
-      notes.length === initial.nodes.length ? { ...size, epoch } : undefined;
     if (!layout || layoutFailed || layout.status === "infeasible") {
       const rect = { x: 12, y: 12, w: Math.max(1, size.w-24), h: Math.max(1, size.h-size.boxH-size.bottom-36) };
-      return { stamp, viewport: size, restoreDisplay, next: [{ ...selected, rect, band: "focus", compact: true }] };
+      return { stamp, viewport: size, next: [{ ...selected, rect, band: "focus", compact: true }] };
     }
-    return { stamp: layout.stamp, viewport: size, restoreDisplay, next: layout.layout.map(({id,rect,band}) =>
+    return { stamp: layout.stamp, viewport: size, next: layout.layout.map(({id,rect,band}) =>
       ({ ...notes.find(n => n.id === id)!, band, rect })) };
-  }, [size, expected, notes, selected, initial, revision, index, layout, layoutFailed]);
+  }, [size, expected, notes, selected, revision, savedView, layout, layoutFailed]);
   const full = notes.length >= 64;
   return <section className={active ? "workspace open" : "workspace"} aria-label="DyUI workspace"
     onKeyDown={event => {
@@ -174,7 +176,10 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
     }}>
     <section className="field" ref={field} tabIndex={-1} aria-label="Scene">
       <SceneField onGround={setContext} target={live ?? target} onCommit={accept} onRestored={() => setRestoring(false)}
-        onPreview={() => { setNotes([]); setRestoring(false); input.current?.focus(); }} onSelect={id => {
+        onPreview={() => {
+          setNotes([]); setIndex(0); setRelease(undefined); setContext(undefined);
+          setRestoring(false); input.current?.focus();
+        }} onSelect={id => {
         setRelease(undefined);
         const next = notes.findIndex(n => n.id === id);
         if (next >= 0) setIndex(next);

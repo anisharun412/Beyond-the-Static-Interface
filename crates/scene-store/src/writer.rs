@@ -68,6 +68,16 @@ pub trait AdmissionFence {
     fn verified_candidate(&self, request: &SubmitBatch) -> Option<&Candidate>;
     /// Reconcile each independently computed envelope digest before COMMIT.
     fn matches_event(&self, ordinal: usize, hash: &str) -> bool;
+    /// A host with independently changing admission state holds its generation
+    /// guard across this final commit. Serialized callers already own that guard.
+    fn commit_if_current(
+        &self,
+        request: &SubmitBatch,
+        commit: impl FnOnce() -> Result<(), Error>,
+    ) -> Result<(), Error> {
+        self.verified_candidate(request).ok_or(Error::NotAdmitted)?;
+        commit()
+    }
 }
 
 fn check_numbers(value: &Value) -> Result<(), Error> {
@@ -182,7 +192,7 @@ impl SceneStore {
         tx.execute("INSERT INTO batch_receipt(session_id,turn_id,batch_id,beat_no,request_hash,first_seq,last_seq,receipt_json)
                     VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
             params![session,b.turn_id,b.batch_id,next,request_hash,head+1,seq,receipt])?;
-        tx.commit()?;
+        fence.commit_if_current(request, || Ok(tx.commit()?))?;
         Ok(receipt)
     }
 }

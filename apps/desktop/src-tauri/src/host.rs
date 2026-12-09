@@ -8,10 +8,7 @@ use dyui_scene_store::{
 use serde_json::{json, Value};
 use std::{
     path::Path,
-    sync::{
-        atomic::{AtomicU64, Ordering},
-        Arc,
-    },
+    sync::{Arc, RwLock},
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
 use ulid::Ulid;
@@ -46,13 +43,15 @@ fn wall() -> Result<i64> {
 // Window callbacks signal invalidation before waiting for the host mutex.
 // This also fences a slow sidecar response inside the native writer transaction.
 #[derive(Clone, Default)]
-pub struct ViewClock(Arc<AtomicU64>);
+pub struct ViewClock(Arc<RwLock<u64>>);
 impl ViewClock {
-    pub fn invalidate(&self) {
-        self.0.fetch_add(1, Ordering::SeqCst);
+    pub fn invalidate(&self) -> u64 {
+        let mut epoch = self.0.write().expect("window generation lock");
+        *epoch += 1;
+        *epoch
     }
     fn read(&self) -> u64 {
-        self.0.load(Ordering::SeqCst)
+        *self.0.read().expect("window generation lock")
     }
 }
 
@@ -69,7 +68,23 @@ struct Fence<'a> {
 
 impl AdmissionFence for Fence<'_> {
     fn matches_event(&self, ordinal: usize, hash: &str) -> bool {
-        self.clock.read() == self.admitted_at && self.prepared_events[ordinal]["hash"] == hash
+        self.prepared_events[ordinal]["hash"] == hash
+    }
+
+    fn commit_if_current(
+        &self,
+        _request: &SubmitBatch,
+        commit: impl FnOnce() -> std::result::Result<(), dyui_scene_store::Error>,
+    ) -> std::result::Result<(), dyui_scene_store::Error> {
+        let generation = self
+            .clock
+            .0
+            .read()
+            .map_err(|_| dyui_scene_store::Error::NotAdmitted)?;
+        if *generation != self.admitted_at {
+            return Err(dyui_scene_store::Error::NotAdmitted);
+        }
+        commit()
     }
 
     fn verified_candidate(&self, request: &SubmitBatch) -> Option<&Candidate> {
@@ -153,6 +168,12 @@ impl SceneHost {
         self.clock.clone()
     }
 
+    pub fn observe_window_change(&mut self, generation: u64) {
+        self.presentations.current = None;
+        self.close_turn();
+        self.admitted_at = generation;
+    }
+
     pub fn session_id(&self) -> &str {
         &self.profile.session_id
     }
@@ -198,19 +219,23 @@ impl SceneHost {
 
     /// Called by the trusted scheduler after the first usable viewport measurement.
     pub fn open_background_turn(&mut self) -> Result<String> {
-        if self.controller.is_none() || !self.usable_view || self.focused_since.is_some() {
+        if self.clock.read() != self.admitted_at
+            || self.controller.is_none()
+            || !self.usable_view
+            || self.focused_since.is_some()
+        {
             return Err(Error::Denied);
         }
         self.close_turn();
         let turn = id();
-        self.admitted_at = self.clock.read();
         self.turn = Some(turn.clone());
         Ok(turn)
     }
 
     /// Private scheduler API. Telemetry cannot issue a turn or submit operations.
     pub fn open_foreground_turn(&mut self, display: &Value) -> Result<String> {
-        if !valid_display(display)
+        if self.clock.read() != self.admitted_at
+            || !valid_display(display)
             || !self.usable_view
             || self.focused_since.is_none()
             || self.controller.is_none()
@@ -221,7 +246,6 @@ impl SceneHost {
         self.close_turn();
         self.foreground = Some(source);
         let turn = id();
-        self.admitted_at = self.clock.read();
         self.turn = Some(turn.clone());
         Ok(turn)
     }
@@ -245,7 +269,10 @@ impl SceneHost {
     }
 
     pub fn ground(&mut self, hit: &Value) -> Option<Value> {
-        if !self.usable_view || self.clock.read() != self.admitted_at {
+        if self.focused_since.is_none()
+            || !self.usable_view
+            || self.clock.read() != self.admitted_at
+        {
             return None;
         }
         let context = self.presentations.ground(hit, self.profile.head)?;
@@ -270,10 +297,18 @@ impl SceneHost {
         }
     }
 
-    /// A cold view can only request a plan for the already committed head.
-    pub fn restore_plan(&mut self, display: &Value, revision: i64) -> Result<Value> {
-        if self.turn.is_some()
+    /// Replan the committed head on focus, resize, resume or initial restore.
+    pub fn restore_plan(
+        &mut self,
+        display: &Value,
+        revision: i64,
+        focus: Option<&str>,
+        witness: Option<&Value>,
+    ) -> Result<Value> {
+        if self.clock.read() != self.admitted_at
             || !self.usable_view
+            || focus.is_some_and(|id| id.is_empty() || id.len() > 128)
+            || (self.turn.is_some() && self.foreground.is_none())
             || revision == 0
             || revision != self.profile.head
             || !valid_display(display)
@@ -282,9 +317,13 @@ impl SceneHost {
         }
         self.close_turn();
         self.presentations.current = None;
-        self.admitted_at = self.clock.read();
         let candidate = json!(id());
-        let view = json!({"display":display,"sourceFrame":0,"rendered":[]});
+        let mut view = self
+            .presentations
+            .restore_source(display, revision, witness);
+        if let Some(id) = focus {
+            view["focusId"] = json!(id);
+        }
         let response = self.controller.as_mut().ok_or(Error::Denied)?.call(json!({
             "type":"restorePlan","view":view,"candidateId":candidate,"generation":self.generation
         }))?;
@@ -302,7 +341,11 @@ impl SceneHost {
             theme: &self.theme,
         };
         self.presentations.current = Some(binding.verify(&response["gate"])?);
-        self.release(display, revision, 0)
+        self.release(
+            display,
+            revision,
+            view["sourceFrame"].as_u64().ok_or(Error::Protocol)?,
+        )
     }
 
     pub fn close_turn(&mut self) {

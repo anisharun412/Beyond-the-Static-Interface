@@ -33,6 +33,31 @@ fn mismatched_controller_hash_rolls_back_the_entire_beat() {
     assert!(store.lookup(&request()).unwrap().is_none());
 }
 
+#[test]
+fn invalidation_after_event_checks_rolls_back_receipt_and_events() {
+    struct Revoked(Candidate, std::cell::Cell<bool>);
+    impl AdmissionFence for Revoked {
+        fn verified_candidate(&self, _: &SubmitBatch) -> Option<&Candidate> {
+            self.1.get().then_some(&self.0)
+        }
+        fn matches_event(&self, ordinal: usize, _: &str) -> bool {
+            if ordinal + 1 == self.0.events.len() {
+                self.1.set(false);
+            }
+            true
+        }
+    }
+    let (_dir, mut store) = profile();
+    let fence = Revoked(candidate(), std::cell::Cell::new(true));
+    assert!(matches!(
+        store.commit_agent(&request(), &fence),
+        Err(Error::NotAdmitted)
+    ));
+    assert!(store.lookup(&request()).unwrap().is_none());
+    assert_eq!(count(&store.db, "SELECT head_seq FROM session"), 0);
+    assert_eq!(count(&store.db, "SELECT count(*) FROM event"), 0);
+}
+
 fn request() -> SubmitBatch {
     SubmitBatch {
         session_id: "s".into(),

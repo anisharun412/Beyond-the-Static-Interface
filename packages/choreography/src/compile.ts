@@ -11,7 +11,7 @@ export interface Item {
 
 export type Pose = Rect & { opacity: number; contentMorph: number };
 export type Velocity = Partial<Record<keyof Pose, number>>;
-export interface Sample<T extends Item> { item: T; pose: Pose; velocity: Velocity }
+export interface Sample<T extends Item> { item: T; pose: Pose; velocity: Velocity; back?: T }
 export type Mode = "live" | "restore" | "reconcile" | "step" | "scrub";
 
 const limits = {
@@ -23,6 +23,7 @@ type Verb = keyof typeof limits;
 export interface Track<T extends Item> {
   item: T;
   previous?: T;
+  back?: T;
   verb: Verb | "hold";
   from: Pose;
   to: Pose;
@@ -94,13 +95,16 @@ export function compile<T extends Item>(req: Request<T>) {
     const base = phi * (160 * Math.log1p(delta / 400) + 500 * Math.sqrt(distance / diagonal) + 400 * dwell);
     const [min, max] = verb === "hold" ? [0, 0] : limits[verb];
     let duration = Math.round(Math.min(max, Math.max(min, base)) / speed);
+    if (!Number.isSafeInteger(duration)) throw new Error("Invalid motion duration");
     const pulse = reducedMotion && (verb === "advance" || verb === "recede");
     if (reducedMotion) {
       duration = Math.min(duration, 120);
       if (verb === "contract") to = { ...from, opacity: 0 };
       else from = { ...from, ...item.rect, y: item.rect.y + (verb === "materialize" ? 4 : 0) };
     }
-    tracks.push({ item, previous, from, to, velocity: reducedMotion ? {} : sample?.velocity ?? {},
+    const back = sample?.back && previous?.band === item.band && sameContent(previous, item)
+      ? sample.back : previous && (verb === "morph" || previous.band !== item.band) ? previous : undefined;
+    tracks.push({ item, previous, ...(back && { back }), from, to, velocity: reducedMotion ? {} : sample?.velocity ?? {},
       start: 0, duration, verb, pulse });
   }
 

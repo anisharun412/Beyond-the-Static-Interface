@@ -152,12 +152,14 @@ fn foreground_receipt_precedes_release_and_acks_are_ordered() {
     }));
     assert!(host.release(&view, 2, 0).is_err());
     // The resize callback has signalled a change but is waiting on the broker mutex.
-    host.view_clock().invalidate();
+    let changed = host.view_clock().invalidate();
+    assert!(host.open_foreground_turn(&view).is_err());
     assert!(matches!(
         host.submit(&batch),
         Err(Error::Store(dyui_scene_store::Error::NotAdmitted))
     ));
     assert_eq!(host.projection().unwrap()["rev"], 0);
+    host.observe_window_change(changed);
     host.viewport(true);
     let fresh = host.open_foreground_turn(&view).unwrap();
     batch.agent_beat.turn_id = fresh.clone();
@@ -216,7 +218,7 @@ fn foreground_receipt_precedes_release_and_acks_are_ordered() {
     drop(host);
     let mut reopened = SceneHost::open(dir.path(), &resources()).unwrap();
     reopened.viewport(true);
-    let restored = reopened.restore_plan(&view, 3).unwrap();
+    let restored = reopened.restore_plan(&view, 3, None, None).unwrap();
     assert_eq!(restored["mode"], "restore");
     assert_eq!(restored["sourceFrame"], 0);
     assert_ne!(
@@ -267,4 +269,65 @@ fn interaction_uses_only_the_witnessed_prose_range() {
     assert_eq!(host.ground(&hit).unwrap()["excerpt"], "A😀Z");
     host.interrupt(&plan["stamp"]);
     assert!(host.ground(&hit).is_none());
+}
+
+#[test]
+fn saved_focus_and_resize_issue_fresh_groundable_plans() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let mut view = display();
+    let mut batch = foreground(&mut host, &view);
+    batch.ops.push(
+        json!({"type":"spawn","ref":"b","component":host.component(),"props":{"text":"Second"}}),
+    );
+    let receipt = host.submit(&batch).unwrap();
+    let first = host.release(&view, 3, 0).unwrap();
+    let a = receipt["refMap"]["a"].as_str().unwrap();
+    let acknowledge = |host: &mut SceneHost, plan: &serde_json::Value, frame: u64| {
+        for (phase, id) in [("started", frame - 1), ("settled", frame)] {
+            assert!(host.acknowledge(
+                &json!({"stamp":plan["stamp"],"revision":3,"frameId":id,"phase":phase})
+            ));
+        }
+    };
+    acknowledge(&mut host, &first, 2);
+    let witness = json!({"stamp":first["stamp"],"frameId":2});
+    host.interrupt(&first["stamp"]);
+    let next = host
+        .restore_plan(&view, 3, Some(a), Some(&witness))
+        .unwrap();
+    assert_eq!(next["sourceFrame"], 2);
+    let track = next["tracks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["item"]["id"] == a)
+        .unwrap();
+    assert_eq!(track["verb"], "advance");
+    acknowledge(&mut host, &next, 4);
+    let hit =
+        json!({"stamp":next["stamp"],"revision":3,"frameId":4,"nodeId":a,"modality":"keyboard"});
+    assert_eq!(host.ground(&hit).unwrap()["scope"], "committed");
+    let witness = json!({"stamp":next["stamp"],"frameId":4});
+    host.viewport(true);
+    view["generation"] = json!(2);
+    view["w"] = json!(390);
+    view["h"] = json!(560);
+    view["boxW"] = json!(360);
+    let compact = host
+        .restore_plan(&view, 3, Some(a), Some(&witness))
+        .unwrap();
+    assert_eq!(compact["sourceFrame"], 4);
+    assert!(host.ground(&hit).is_none());
+    acknowledge(&mut host, &compact, 6);
+    let departed = compact["tracks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["verb"] == "contract")
+        .unwrap();
+    let invisible = json!({"stamp":compact["stamp"],"revision":3,"frameId":6,"nodeId":departed["item"]["id"],"modality":"keyboard"});
+    assert!(host.ground(&invisible).is_none());
+    assert!(host.restore_plan(&view, 3, Some("missing"), None).is_err());
+    assert_eq!(host.projection().unwrap()["rev"], 3);
 }

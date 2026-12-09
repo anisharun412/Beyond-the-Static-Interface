@@ -10,6 +10,7 @@ import type { Card } from "./playback";
 
 export type Target = Pick<Request<Card>, "stamp" | "next" | "viewport"> & {
   live?: Release;
+  focusId?: string;
   restoreDisplay?: { w: number; h: number; boxW: number; boxH: number; bottom: number; generation: number; epoch: string };
 };
 type Timeline = ReturnType<typeof compile<Card>>;
@@ -60,9 +61,11 @@ export function SceneField({ target, onSelect, onGround, onCommit, onRestored, o
         setPlan({ ...target.live.plan, viewport: target.viewport, revision: target.live.revision, generation });
         return;
       }
-      if (!frameId.current && target.restoreDisplay) {
+      if (target.restoreDisplay) {
         const display = { ...target.restoreDisplay, reducedMotion: query.matches };
-        const revision = target.stamp.baseRev;
+        const revision = target.live?.revision ?? target.stamp.baseRev;
+        const prior = witnessed.current;
+        const witness = prior ? { stamp: prior.stamp, frameId: frameId.current } : undefined;
         const el = layer.current!;
         el.inert = true;
         el.dataset.phase = "verifying";
@@ -77,12 +80,13 @@ export function SceneField({ target, onSelect, onGround, onCommit, onRestored, o
           witnessed.current = undefined;
           onCommit({ plan, revision });
         });
-        void invoke<Timeline>("scene_restore_plan", { display, revision, delivery }).then(approved => {
+        void invoke<Timeline>("scene_restore_plan", { display, revision, delivery, focusId: target.focusId, witness }).then(approved => {
           if (generation !== serial.current) return;
           const { stamp } = approved;
-          if (approved.mode !== "restore" || approved.sourceFrame !== 0 || stamp.baseRev !== revision ||
+          if (approved.mode !== "restore" || (approved.sourceFrame !== 0 && approved.sourceFrame !== witness?.frameId) || stamp.baseRev !== revision ||
               stamp.displayGeneration !== display.generation || stamp.viewEpoch !== display.epoch ||
-              approved.reducedMotion !== display.reducedMotion || !approved.tracks.length) {
+              approved.reducedMotion !== display.reducedMotion || !approved.tracks.some(t => t.verb !== "contract" &&
+                t.item.id === target.focusId && t.item.band === "focus")) {
             throw new Error("Stale release");
           }
           setPlan({ ...approved, viewport: display, revision, generation });
@@ -98,10 +102,12 @@ export function SceneField({ target, onSelect, onGround, onCommit, onRestored, o
         reducedMotion: query.matches }), viewport: target.viewport, generation });
     }
     retarget();
+    if (target?.restoreDisplay) window.addEventListener("focus", retarget);
     query.addEventListener("change", retarget);
     document.addEventListener("visibilitychange", retarget);
     return () => {
       serial.current++;
+      window.removeEventListener("focus", retarget);
       query.removeEventListener("change", retarget);
       document.removeEventListener("visibilitychange", retarget);
       stop.current?.();
@@ -115,11 +121,10 @@ export function SceneField({ target, onSelect, onGround, onCommit, onRestored, o
     el.inert = true;
     el.dataset.phase = "ready";
     el.dataset.generation = String(generation);
-    let delivery = Promise.resolve();
     function report(phase: string) {
       if (plan?.revision === undefined) return;
       const ack = { phase, stamp, revision: plan.revision, frameId: frameId.current };
-      reported.current = delivery = delivery.then(async () => { await invoke("scene_presentation", { ack }); })
+      reported.current = reported.current.then(async () => { await invoke("scene_presentation", { ack }); })
         .catch(() => { /* Lost telemetry never grants a new presentation. */ });
     }
     const cancel = play(el, tracks, plan.reducedMotion, next => {
@@ -178,10 +183,10 @@ export function SceneField({ target, onSelect, onGround, onCommit, onRestored, o
       <button type="button" onClick={onPreview}>Continue with local notes</button>
     </div>}
     <div className="motion-layer" ref={layer}>
-    {plan?.tracks.map(({item, previous, verb, from, to}) => {
+    {plan?.tracks.map(({item, back, verb, from, to}) => {
       const exiting = verb === "contract";
       if (done && exiting) return null;
-      const other: Card = verb === "morph" && previous ? previous :
+      const other: Card = back ??
         { ...item, band: item.band === "focus" ? "field" : "focus" };
       return <div className="moving" key={item.id} data-verb={verb}
         style={{ width: item.rect.w, height: item.rect.h }}>

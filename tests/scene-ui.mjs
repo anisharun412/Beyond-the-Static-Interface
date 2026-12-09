@@ -179,6 +179,7 @@ try {
   await page.addInitScript(component => {
     window.isTauri = true;
     window.acks = [];
+    window.requests = [];
     window.__TAURI_INTERNALS__ = { transformCallback: () => 1, async invoke(command, args) {
       if (command === "scene_ground") {
         window.lastHit = args.hit;
@@ -190,28 +191,33 @@ try {
       }
       if (command === "scene_restore_plan") {
         if (sessionStorage.rejectRestore) throw new Error("Rejected by gate");
-        const { display, revision } = args;
+        const { display, revision, focusId, witness } = args;
+        window.requests.push({revision,focusId,witness});
+        const generation = 6 + window.requests.length;
         const stamp = { version: 1, sessionId: "test", candidateId: "native-restore",
-          baseRev: revision, viewEpoch: display.epoch, layoutGeneration: 7, displayGeneration: display.generation };
+          baseRev: revision, viewEpoch: display.epoch, layoutGeneration: generation, displayGeneration: display.generation };
         const rect = { x: 12, y: 12, w: display.w-24, h: display.h-display.boxH-display.bottom-36 };
-        const item = { id: "restored", source: "Saved", text: "From the saved scene", intentQ: 0,
+        const item = { id: focusId, source: "Saved", text: revision === 2 ? "Committed second view" :
+          focusId === "other" ? "Another saved note" : "From the saved scene", intentQ: 0,
           intentAtMs: 0, compact: true, rect, band: "focus" };
         const to = { ...rect, opacity: 1, contentMorph: 1 };
         window.deliver = sourceFrame => args.delivery.onmessage({
-          revision: 2, plan: { stamp: { ...stamp, candidateId: "second", layoutGeneration: 8 },
+          revision: 2, plan: { stamp: { ...stamp, candidateId: "second", layoutGeneration: generation + 1 },
             mode: "live", sourceFrame, reducedMotion: display.reducedMotion,
             tracks: [{ item: { ...item, text: "Committed second view" }, from: to, to,
               velocity: {}, verb: "hold", start: 0, duration: 0, pulse: false }] },
         });
         return new Promise(resolve => {
-          window.publish = () => resolve({ stamp, mode: "restore", sourceFrame: 0,
+          window.publish = () => resolve({ stamp, mode: "restore", sourceFrame: witness?.frameId ?? 0,
             reducedMotion: display.reducedMotion, tracks: [{ item, from: { ...to, opacity: 0 }, to,
               velocity: {}, verb: "materialize", start: 0, duration: 100, pulse: false }] });
+          if (witness) window.publish();
         });
       }
       if (command !== "scene_projection") throw new Error("Unexpected native command");
-      return { rev: 1, activeMs: 0, total: 1, nodes: [
+      return { rev: 1, activeMs: 0, total: 2, nodes: [
         { id:"restored", component, props:{text:"From the saved scene"}, intentQ:0, intentAtMs:0 },
+        { id:"other", component, props:{text:"Another saved note"}, intentQ:0, intentAtMs:0 },
       ] };
     } };
   }, catalog.ref);
@@ -244,7 +250,20 @@ try {
   assert.deepEqual(hit.stamp,acks[1].stamp);
   await page.evaluate(() => window.deliver(0));
   assert.match(await focus.textContent(), /From the saved scene/);
-  await page.evaluate(frame => window.deliver(frame), acks[1].frameId);
+  await button("Next note").click();
+  await focus.getByText("Another saved note").waitFor();
+  await settled();
+  await focus.press("Enter");
+  await page.waitForFunction(() => window.lastHit.nodeId === "other");
+  const warm = await page.evaluate(() => window.requests.at(-1));
+  assert.equal(warm.focusId, "other");
+  assert.equal(warm.witness.frameId, acks[1].frameId);
+  await page.setViewportSize({ width: 840, height: 740 });
+  await page.waitForFunction(() => window.acks.at(-1)?.phase === "settled" &&
+    window.acks.at(-1).stamp.displayGeneration > window.lastHit.stamp.displayGeneration);
+  await focus.press("Enter");
+  await page.waitForFunction(() => window.lastHit.frameId === window.acks.at(-1).frameId);
+  await page.evaluate(() => window.deliver(window.lastHit.frameId));
   await page.waitForFunction(() => window.acks.some(a => a.revision === 2 && a.phase === "settled"));
   assert.match(await focus.textContent(), /Committed second view/);
   await page.evaluate(() => { sessionStorage.rejectRestore = "1"; });

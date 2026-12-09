@@ -82,3 +82,16 @@ test("long causal chains flag overruns and exploration bypasses familiarity", ()
   }
   assert.throws(() => plan(chain, [], { speed: 0 }), /policy/);
 });
+
+test("a resize during a prose crossfade retains the outgoing text", () => {
+  const old = card("a", { text: "Original" }), updated = card("a", { text: "Revised" });
+  const [first] = plan([updated], [sample(old)]).tracks;
+  assert.equal(first.back.text, "Original");
+  const middle = { ...sample(updated), pose: { ...first.to, contentMorph: .4 }, back: first.back };
+  const [resized] = plan([{ ...updated, rect: { ...updated.rect, w: 300 } }], [middle]).tracks;
+  assert.equal(resized.from.contentMorph, .4);
+  assert.equal(resized.back.text, "Original");
+  const [promoted] = plan([{ ...updated, band: "focus" }], [sample(old)]).tracks;
+  assert.equal(promoted.back.text, "Original");
+  assert.throws(() => plan([updated], [], { speed: Number.MIN_VALUE }), /duration/);
+});
