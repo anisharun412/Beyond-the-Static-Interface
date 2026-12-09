@@ -252,6 +252,8 @@ fn interaction_uses_only_the_witnessed_prose_range() {
         plan["tracks"][0]["item"]["contentVersion"]
     );
     assert_eq!(ctx["scope"], "committed");
+    assert!(host.open_foreground_turn(&view).is_ok());
+    assert_eq!(host.projection().unwrap()["rev"], 2);
     for (field, invalid) in [
         ("regionId", json!("paragraph-9")),
         ("revision", json!(1)),

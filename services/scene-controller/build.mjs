@@ -1,6 +1,6 @@
 import { build } from "esbuild";
-import { createHash } from "node:crypto";
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -8,14 +8,34 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const out = resolve(root, "apps/desktop/src-tauri/gen/controller");
 mkdirSync(out, { recursive: true });
 const sha = data => createHash("sha256").update(data).digest("hex");
+// Native tests and Tauri packaging can read the same resource directory.
+// Publish complete files and leave running copies of the same build in place.
+function publish(name, bytes, digest = sha(bytes)) {
+  const path = resolve(out, name);
+  try {
+    if (sha(readFileSync(path)) === digest) return;
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  const temporary = path + "." + randomUUID() + ".tmp";
+  try {
+    writeFileSync(temporary, bytes, { flag: "wx" });
+    renameSync(temporary, path);
+  } finally {
+    rmSync(temporary, { force: true });
+  }
+}
 const runtime = resolve(root, "node_modules/node-win-x64/bin/node.exe");
 // Official v24.23.0 SHASUMS256.txt, win-x64/node.exe.
 const pinned = "1a86b01b32f129527aaf4226c334a8f75a0d318fd021c9f05112f3b8bac08c25";
-if (sha(readFileSync(runtime)) !== pinned) throw new Error("Unexpected Windows Node runtime");
-copyFileSync(runtime, resolve(out, "node.exe"));
-copyFileSync(resolve(root, "services/scene-controller/NODE-LICENSE.txt"), resolve(out, "NODE-LICENSE.txt"));
+const node = readFileSync(runtime);
+if (sha(node) !== pinned) throw new Error("Unexpected Windows Node runtime");
+publish("node.exe", node, pinned);
+publish("NODE-LICENSE.txt", readFileSync(resolve(root, "services/scene-controller/NODE-LICENSE.txt")));
 
 const options = { absWorkingDir: root, bundle: true, platform: "node", target: "node24", format: "esm", write: false };
+const agent = (await build({ ...options, entryPoints: ["services/agent-runtime/sidecar.mjs"] })).outputFiles[0].contents;
+writeFileSync(resolve(process.argv[2], "agent.base64"), Buffer.from(agent).toString("base64"));
 const prose = (await build({ ...options, entryPoints: ["packages/catalog/src/prose.ts"] })).outputFiles[0].contents;
 const controller = (await build({
   ...options, entryPoints: ["services/scene-controller/sidecar.mjs"],
@@ -26,8 +46,8 @@ const controller = (await build({
     }));
   } }],
 })).outputFiles[0].contents;
-writeFileSync(resolve(out, "controller.mjs"), controller);
-writeFileSync(resolve(out, "prose.mjs"), prose);
+publish("controller.mjs", controller);
+publish("prose.mjs", prose);
 writeFileSync(resolve(process.argv[2], "checksums.json"), JSON.stringify({
   "node.exe": pinned, "controller.mjs": sha(controller), "prose.mjs": sha(prose),
 }));

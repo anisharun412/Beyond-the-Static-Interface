@@ -19,7 +19,7 @@
     "desktop:dev": "npm run tauri -w @ls/desktop -- dev",
     "desktop:build": "npm run tauri -w @ls/desktop -- build",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/repository.test.mjs tests/scene.test.mjs tests/catalog.test.mjs tests/layout.test.mjs tests/choreography.test.mjs",
+    "test": "node --experimental-strip-types --test tests/repository.test.mjs tests/scene.test.mjs tests/catalog.test.mjs tests/layout.test.mjs tests/choreography.test.mjs tests/agent.test.mjs",
     "test:scene-ui": "node --experimental-strip-types tests/scene-ui.mjs",
     "check": "npm run typecheck && npm test && npm run build"
   },

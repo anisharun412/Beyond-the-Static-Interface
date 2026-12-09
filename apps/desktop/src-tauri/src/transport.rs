@@ -13,6 +13,27 @@ use std::{
 const MAX_FRAME: usize = 2 * 1024 * 1024;
 const CHECKSUMS: &str = include_str!(concat!(env!("OUT_DIR"), "/checksums.json"));
 
+pub(crate) fn verify_resource(file: &mut fs::File, expected: &Value) -> Result<()> {
+    let mut digest = Sha256::new();
+    let mut buffer = [0; 16 * 1024];
+    loop {
+        let count = file.read(&mut buffer)?;
+        if count == 0 {
+            break;
+        }
+        digest.update(&buffer[..count]);
+    }
+    let hash: String = digest
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    if *expected != hash {
+        return Err(Error::Protocol);
+    }
+    Ok(())
+}
+
 pub struct Controller {
     child: Child,
     input: mpsc::Sender<Vec<u8>>,
@@ -43,14 +64,7 @@ impl Controller {
     pub fn start(dir: &Path) -> Result<Self> {
         let checks: Value = serde_json::from_str(CHECKSUMS)?;
         for name in ["node.exe", "controller.mjs", "prose.mjs"] {
-            let bytes = fs::read(dir.join(name))?;
-            let hash: String = Sha256::digest(bytes)
-                .iter()
-                .map(|b| format!("{b:02x}"))
-                .collect();
-            if checks[name] != hash {
-                return Err(Error::Protocol);
-            }
+            verify_resource(&mut fs::File::open(dir.join(name))?, &checks[name])?;
         }
         let script = dir.join("controller.mjs");
         let mut cmd = Command::new(dir.join("node.exe"));

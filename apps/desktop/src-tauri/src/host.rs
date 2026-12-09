@@ -98,6 +98,10 @@ impl AdmissionFence for Fence<'_> {
 }
 
 pub struct SceneHost {
+    #[cfg(windows)]
+    agent: Option<crate::agent_process::Runtime>,
+    resources: std::path::PathBuf,
+    pending_scope: Option<Value>,
     clock: ViewClock,
     admitted_at: u64,
     store: SceneStore,
@@ -147,6 +151,10 @@ impl SceneHost {
             return Err(Error::Protocol);
         }
         Ok(Self {
+            #[cfg(windows)]
+            agent: None,
+            resources: resources.to_owned(),
+            pending_scope: None,
             store,
             clock: ViewClock::default(),
             admitted_at: 0,
@@ -227,9 +235,7 @@ impl SceneHost {
             return Err(Error::Denied);
         }
         self.close_turn();
-        let turn = id();
-        self.turn = Some(turn.clone());
-        Ok(turn)
+        self.admit_agent(None)
     }
 
     /// Private scheduler API. Telemetry cannot issue a turn or submit operations.
@@ -243,11 +249,53 @@ impl SceneHost {
             return Err(Error::Denied);
         }
         let source = self.presentations.source(display, self.profile.head)?;
+        let scope = self.pending_scope.take();
         self.close_turn();
+        let turn = self.admit_agent(scope)?;
         self.foreground = Some(source);
+        Ok(turn)
+    }
+
+    fn admit_agent(&mut self, scope: Option<Value>) -> Result<String> {
+        let snapshot = self.projection()?;
         let turn = id();
+        let nodes: Vec<_> = snapshot["nodes"]
+            .as_array()
+            .ok_or(Error::Protocol)?
+            .iter()
+            .map(|node| {
+                let text = node["props"]["text"].as_str().unwrap_or_default();
+                json!({"id":node["id"], "kind":node["component"]["kind"],
+                    "excerpt":text.chars().take(160).collect::<String>()})
+            })
+            .collect();
+        let handoff = json!({"type":"open","version":1,"turn":turn,"revision":self.profile.head,
+            "nodes":nodes,"scope":scope,"tools":[]});
+        let received = self.exchange_agent(&handoff)?;
+        if received
+            != json!({"type":"received","version":1,"turn":turn,"revision":self.profile.head,
+            "nodeCount":nodes.len(),"scopedNode":handoff["scope"]["nodeId"]})
+        {
+            return Err(Error::Protocol);
+        }
+        if self.clock.read() != self.admitted_at {
+            return Err(Error::Denied);
+        }
         self.turn = Some(turn.clone());
         Ok(turn)
+    }
+
+    #[cfg(windows)]
+    fn exchange_agent(&mut self, handoff: &Value) -> Result<Value> {
+        if self.agent.is_none() {
+            self.agent = Some(crate::agent_process::Runtime::stage(&self.resources)?);
+        }
+        self.agent.as_ref().ok_or(Error::Denied)?.exchange(handoff)
+    }
+
+    #[cfg(not(windows))]
+    fn exchange_agent(&mut self, _: &Value) -> Result<Value> {
+        Err(Error::Denied)
     }
 
     pub fn release(&self, display: &Value, revision: i64, source_frame: u64) -> Result<Value> {
@@ -278,6 +326,13 @@ impl SceneHost {
         let context = self.presentations.ground(hit, self.profile.head)?;
         // An explicit user target supersedes the open scheduler turn.
         self.close_turn();
+        // Presentation stamps and native witnesses stay with their verifier.
+        self.pending_scope = Some(json!({
+            "nodeId":context["nodeId"], "revision":context["revision"],
+            "regionId":context["regionId"], "contentVersion":context["contentVersion"],
+            "excerpt":context["excerpt"], "selection":context["selection"],
+            "modality":context["modality"]
+        }));
         Some(context)
     }
 
@@ -349,6 +404,7 @@ impl SceneHost {
     }
 
     pub fn close_turn(&mut self) {
+        self.pending_scope = None;
         self.foreground = None;
         self.generation += 1;
         self.turn = None;

@@ -6,6 +6,7 @@ fn main() {
         "../../../packages/choreography/src",
         "../../../packages/protocol/src",
         "../../../services/scene-controller",
+        "../../../services/agent-runtime",
         "../../../package-lock.json",
     ] {
         println!("cargo:rerun-if-changed={path}");
