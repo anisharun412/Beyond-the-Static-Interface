@@ -100,7 +100,29 @@ async fn scene_ask(
     utterance: String,
     reference: Option<serde_json::Value>,
     started: tauri::ipc::Channel<String>,
-) -> Result<String, &'static str> {
+) -> Result<serde_json::Value, &'static str> {
+    run_agent(window, display, utterance, reference, started, false).await
+}
+
+#[tauri::command]
+async fn scene_create_note(
+    window: tauri::WebviewWindow,
+    display: serde_json::Value,
+    utterance: String,
+    reference: Option<serde_json::Value>,
+    started: tauri::ipc::Channel<String>,
+) -> Result<serde_json::Value, &'static str> {
+    run_agent(window, display, utterance, reference, started, true).await
+}
+
+async fn run_agent(
+    window: tauri::WebviewWindow,
+    display: serde_json::Value,
+    utterance: String,
+    reference: Option<serde_json::Value>,
+    started: tauri::ipc::Channel<String>,
+    create_note: bool,
+) -> Result<serde_json::Value, &'static str> {
     if !scene_agent_available(window.clone())
         || utterance.trim().is_empty()
         || utterance.encode_utf16().count() > 4096
@@ -113,7 +135,7 @@ async fn scene_ask(
         let question = state
             .lock()
             .map_err(|_| "Scene unavailable")?
-            .begin_question(&display, reference.as_ref())
+            .begin_question(&display, reference.as_ref(), create_note)
             .map_err(|_| {
                 "The scene changed. Select the reference again or clear it before retrying."
             })?;
@@ -131,17 +153,18 @@ async fn scene_ask(
                     .run(utterance)
                     .map_err(|_| "Claude could not finish this question")
             });
-        if !state
-            .lock()
-            .map_err(|_| "Scene unavailable")?
-            .finish_question(turn, revision)
-        {
-            return Err("Question cancelled");
-        }
-        result?["text"]
-            .as_str()
-            .map(str::to_owned)
-            .ok_or("Invalid answer")
+        let mut host = state.lock().map_err(|_| "Scene unavailable")?;
+        let completed = result.and_then(|reply| {
+            host.complete_agent_turn(&question, &reply).map_err(|_| {
+                if create_note {
+                    "The note could not be accepted for this view."
+                } else {
+                    "Question cancelled"
+                }
+            })
+        });
+        host.finish_question(turn, revision);
+        completed
     })
     .await
     .map_err(|_| "Scene unavailable")?;
@@ -188,6 +211,7 @@ fn main() {
             scene_ground,
             scene_agent_available,
             scene_ask,
+            scene_create_note,
             scene_cancel_question
         ])
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {

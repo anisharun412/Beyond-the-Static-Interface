@@ -4,7 +4,9 @@ On Windows x64, **Ask Claude** starts one text-only SDK turn. The trusted scene 
 
 ## Running a turn
 
-Install the workspace dependencies with `npm ci`. The lockfile supplies the official SDK and Windows CLI. In the environment that starts DyUI, set `DYUI_ANTHROPIC_API_KEY` to an Anthropic API credential and `DYUI_AGENT_MODEL` to a Messages API model ID available to that account. Start the desktop app, type a question on an empty or saved scene and choose **Ask Claude**. A live question sends the message and bounded scene context to Anthropic and uses the configured account. **Cancel question** closes the turn. Changes to the witnessed view also revoke admission.
+Install the workspace dependencies with `npm ci`. The lockfile supplies the official SDK and Windows CLI. In the environment that starts DyUI, set `DYUI_ANTHROPIC_API_KEY` to an Anthropic API credential and `DYUI_AGENT_MODEL` to a Messages API model ID available to that account. Start the desktop app, type a question on an empty or saved scene and choose **Ask Claude**. A live question sends the message and bounded scene context to Anthropic and uses the configured account. **Cancel request** closes the active turn. Clearing a reference also requests cancellation. Information already sent to the provider stays with that request.
+
+Choose **Create scene note** to save a generated prose card. The SDK returns one `spawn_prose` proposal. Rust verifies the active turn and revision, supplies the registered component and identity, and links the note to the referenced node when present. The scene controller validates the candidate layout and the SQLite writer records the event and receipt before display. A malformed proposal or infeasible layout leaves the draft available to revise. Ordinary questions return text to the composer.
 
 ## Process and gateway ownership
 
@@ -16,6 +18,6 @@ Rust resolves the reference against the settled frame and gives the trusted coor
 
 ## Verification
 
-Run `npm run check` for the workspace, `cargo +stable test --locked -p dyui-desktop` for the Windows boundary and native admission checks, then `cargo +stable build --locked -p dyui-desktop` and `node --test tests/agent-windows.test.mjs` for the real SDK and CLI. The Windows tests use synthetic scenes and an in-memory provider fixture. They cover an unscoped answer, an answer requiring evidence absent from the prompt, and cancellation during provider I/O.
+Run `npm run check` for the workspace, `cargo +stable test --locked -p dyui-desktop` for the Windows boundary and native admission checks, then `cargo +stable build --locked -p dyui-desktop` and `node --test tests/agent-windows.test.mjs` for the real SDK and CLI. The Windows tests use synthetic scenes and an in-memory provider fixture. They cover an unscoped answer, an answer requiring evidence absent from the prompt, a prose proposal from an explicit creation request, and cancellation during provider I/O.
 
 [Anthropic TypeScript SDK reference](https://code.claude.com/docs/en/agent-sdk/typescript) · [Anthropic Messages API](https://platform.claude.com/docs/en/api/messages/create) · [Microsoft AppContainer launch guide](https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer)

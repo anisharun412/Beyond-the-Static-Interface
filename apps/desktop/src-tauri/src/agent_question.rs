@@ -19,6 +19,7 @@ pub fn configured() -> bool {
         .all(|k| std::env::var(k).is_ok_and(|v| !v.trim().is_empty()))
 }
 pub struct Question {
+    pub create_note: bool,
     pub handoff: Value,
     pub evidence: Option<Value>,
     pub resources: PathBuf,
@@ -83,7 +84,8 @@ impl Question {
             let pipe = input.as_mut().ok_or(Error::Protocol)?;
             serde_json::to_writer(
                 &mut *pipe,
-                &json!({"handoff":self.handoff,"utterance":utterance,"evidence":self.evidence}),
+                &json!({"handoff":self.handoff,"utterance":utterance,"evidence":self.evidence,
+                    "createNote":self.create_note}),
             )?;
             pipe.write_all(b"\n")?;
             loop {

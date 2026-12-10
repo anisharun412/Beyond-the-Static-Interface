@@ -27,7 +27,7 @@ send({ kind: "ready" });
 const controller = new AbortController();
 const first = await lines.next();
 if (first.done) throw new Error("Missing turn");
-const { handoff, utterance, model, canReadSelection } = JSON.parse(first.value);
+const { handoff, utterance, model, canReadSelection, createNote } = JSON.parse(first.value);
 const cliPath = resolve("claude.exe");
 let cli;
 let provider;
@@ -85,7 +85,7 @@ const pump = receive().catch(() => {}).finally(() => {
 });
 try {
   const answer = await runAgentTurn({ cliPath, workspace: process.env.LOCALAPPDATA, model,
-    gatewayUrl: gateway.url, gatewayTicket: gateway.ticket, spawn,
+    gatewayUrl: gateway.url, gatewayTicket: gateway.ticket, spawn, createNote,
     readSelection: canReadSelection ? readSelection : undefined }, handoff, utterance, controller.signal);
   send({ kind: "done", answer });
 } catch {

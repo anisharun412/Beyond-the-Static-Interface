@@ -184,7 +184,22 @@ try {
       if (command === "scene_agent_available") return true;
       if (command === "scene_ask") {
         window.asked = { utterance: args.utterance, reference: args.reference };
+        if (args.reference) {
+          const latest = window.acks.at(-1);
+          if (latest?.phase !== "settled" || latest.frameId !== args.reference.frameId ||
+              latest.stamp.layoutGeneration !== args.reference.stamp.layoutGeneration) throw "Stale fixture reference";
+        }
+        if (window.deferQuestion) {
+          window.startQuestion = () => args.started.onmessage("pending-turn");
+          return new Promise(resolve => { window.finishQuestion = () => resolve("Late fixture answer"); });
+        }
         return "A grounded fixture answer.";
+      }
+      if (command === "scene_cancel_question") { window.cancelled = args; return; }
+      if (command === "scene_create_note") {
+        window.noteRequest = args.utterance;
+        sessionStorage.createdNote = "1";
+        return { revision: 1, nodeId: "new-note" };
       }
       if (command === "scene_ground") {
         window.lastHit = args.hit;
@@ -202,7 +217,7 @@ try {
         const stamp = { version: 1, sessionId: "test", candidateId: "native-restore",
           baseRev: revision, viewEpoch: display.epoch, layoutGeneration: generation, displayGeneration: display.generation };
         const rect = { x: 12, y: 12, w: display.w-24, h: display.h-display.boxH-display.bottom-36 };
-        const item = { id: focusId, source: "Saved", text: revision === 2 ? "Committed second view" :
+        const item = { id: focusId, source: "Saved", text: focusId === "new-note" ? "Local harvest" : revision === 2 ? "Committed second view" :
           focusId === "other" ? "Another saved note" : "From the saved scene", intentQ: 0,
           intentAtMs: 0, compact: true, rect, band: "focus" };
         const to = { ...rect, opacity: 1, contentMorph: 1 };
@@ -216,10 +231,13 @@ try {
           window.publish = () => resolve({ stamp, mode: "restore", sourceFrame: witness?.frameId ?? 0,
             reducedMotion: display.reducedMotion, tracks: [{ item, from: { ...to, opacity: 0 }, to,
               velocity: {}, verb: "materialize", start: 0, duration: 100, pulse: false }] });
-          if (witness) window.publish();
+          if (witness || sessionStorage.createdNote) window.publish();
         });
       }
       if (command !== "scene_projection") throw new Error("Unexpected native command");
+      if (sessionStorage.emptyScene) return sessionStorage.createdNote
+        ? { rev: 1, activeMs: 0, total: 1, nodes: [{ id:"new-note",component,props:{text:"Local harvest"},intentQ:0,intentAtMs:0 }] }
+        : { rev: 0, activeMs: 0, total: 0, nodes: [] };
       return { rev: 1, activeMs: 0, total: 2, nodes: [
         { id:"restored", component, props:{text:"From the saved scene"}, intentQ:0, intentAtMs:0 },
         { id:"other", component, props:{text:"Another saved note"}, intentQ:0, intentAtMs:0 },
@@ -292,6 +310,7 @@ try {
   await input.fill("Explain this note.");
   await button("Ask Claude").click();
   await page.getByRole("status", { name: "Claude response" }).waitFor();
+  assert.match(await page.getByRole("status", { name: "Claude response" }).textContent(), /A grounded fixture answer/);
   const asked = await page.evaluate(() => window.asked);
   const lastHit = await page.evaluate(() => window.lastHit);
   assert.equal(asked.utterance, "Explain this note.");
@@ -300,6 +319,32 @@ try {
   assert.equal(asked.reference.frameId, lastHit.frameId);
   assert.equal(await input.inputValue(), "Explain this note.");
   await button("Dismiss").click();
+  await settled();
+  await focus.locator(".paragraph").first().click();
+  await button("Clear reference: From the saved scene").waitFor();
+  await page.evaluate(() => { window.deferQuestion = true; });
+  await button("Ask Claude").click();
+  await page.waitForFunction(() => !!window.finishQuestion);
+  await button("Clear reference: From the saved scene").click();
+  await page.evaluate(() => window.startQuestion());
+  await page.waitForFunction(() => window.cancelled?.turn === "pending-turn");
+  assert.equal(await page.evaluate(() => window.cancelled.revision), 1);
+  await page.evaluate(() => window.finishQuestion());
+  await button("Ask Claude").waitFor();
+  assert.equal(await page.getByText("Late fixture answer").count(), 0);
+  await page.evaluate(() => { sessionStorage.emptyScene = "1"; });
+  await page.reload();
+  await input.fill("Draft a harvest note");
+  await button("Create scene note").click();
+  await focus.waitFor();
+  await settled();
+  assert.match(await focus.textContent(), /Local harvest/);
+  assert.equal(await page.evaluate(() => window.noteRequest), "Draft a harvest note");
+  assert.equal(await input.inputValue(), "");
+  await page.reload();
+  await focus.waitFor();
+  await settled();
+  assert.match(await focus.textContent(), /Local harvest/);
   assert.deepEqual(errors, []);
   console.log("Chromium scene smoke test passed");
 } finally {

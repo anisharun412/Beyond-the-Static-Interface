@@ -137,6 +137,92 @@ fn foreground_blocker_leaves_no_events_or_release() {
 }
 
 #[test]
+fn explicit_note_turn_commits_one_valid_proposal_and_recovers_it_on_reopen() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(directory.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let display = display();
+    let response = |q: &crate::agent_question::Question, text: &str| {
+        json!({
+            "turn":q.handoff["turn"],"revision":q.handoff["revision"],"text":text
+        })
+    };
+    let proposal = r#"{"type":"spawn_prose","text":"Local harvest"}"#;
+    let read = host.begin_question(&display, None, false).unwrap();
+    assert!(!host.finish_question(read.handoff["turn"].as_str().unwrap(), 99));
+    assert_eq!(
+        host.complete_agent_turn(&read, &response(&read, proposal))
+            .unwrap(),
+        proposal
+    );
+    assert_eq!(host.projection().unwrap()["rev"], 0);
+
+    let cancelled = host.begin_question(&display, None, true).unwrap();
+    host.finish_question(cancelled.handoff["turn"].as_str().unwrap(), 0);
+    assert!(host
+        .complete_agent_turn(&cancelled, &response(&cancelled, proposal))
+        .is_err());
+
+    let write = host.begin_question(&display, None, true).unwrap();
+    for invalid in [
+        "null",
+        "An ordinary answer",
+        r#"{"type":"delete","text":"X"}"#,
+        r#"{"type":"spawn_prose","text":"X","component":"other"}"#,
+        r#"{"type":"spawn_prose","text":" "}"#,
+    ] {
+        assert!(host
+            .complete_agent_turn(&write, &response(&write, invalid))
+            .is_err());
+    }
+    assert_eq!(host.projection().unwrap()["rev"], 0);
+    let receipt = host
+        .complete_agent_turn(&write, &response(&write, proposal))
+        .unwrap();
+    assert_eq!(receipt["revision"], 1);
+    assert!(host
+        .complete_agent_turn(&write, &response(&write, proposal))
+        .is_err());
+    drop(host);
+    let mut reopened = SceneHost::open(directory.path(), &resources()).unwrap();
+    let saved = reopened.projection().unwrap();
+    assert_eq!(saved["rev"], 1);
+    assert_eq!(saved["nodes"][0]["id"], receipt["nodeId"]);
+    assert_eq!(saved["nodes"][0]["props"]["text"], "Local harvest");
+    reopened.viewport(true);
+    reopened.focus(true);
+    let plan = reopened
+        .restore_plan(&display, 1, receipt["nodeId"].as_str(), None)
+        .unwrap();
+    for (phase, frame) in [("started", 1), ("settled", 2)] {
+        assert!(
+            reopened.acknowledge(&json!({"stamp":plan["stamp"], "revision":1,
+            "phase":phase,"frameId":frame}))
+        );
+    }
+    let reference = reopened
+        .ground(&json!({"nodeId":receipt["nodeId"],"stamp":plan["stamp"],
+        "frameId":2,"revision":1,"modality":"pointer","regionId":"paragraph-0"}))
+        .unwrap();
+    let follow_up = reopened
+        .begin_question(&display, Some(&reference), true)
+        .unwrap();
+    let second = reopened
+        .complete_agent_turn(&follow_up, &response(&follow_up, proposal))
+        .unwrap();
+    assert_eq!(second["revision"], 2);
+    let projection = reopened.projection().unwrap();
+    let added = projection["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|node| node["id"] == second["nodeId"])
+        .unwrap();
+    assert_eq!(added["causeOf"], receipt["nodeId"]);
+}
+
+#[test]
 fn foreground_receipt_precedes_release_and_acks_are_ordered() {
     let dir = tempfile::tempdir().unwrap();
     let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
@@ -236,7 +322,7 @@ fn interaction_uses_only_the_witnessed_prose_range() {
     let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
     let view = display();
     let mut batch = foreground(&mut host, &view);
-    let selected_paragraph = format!("A😀Z{}", "x".repeat(166));
+    let selected_paragraph = format!("A😀Z{}", "x".repeat(4094));
     batch.ops[0]["props"]["text"] = json!(format!("Heading\n\n{selected_paragraph}"));
     let receipt = host.submit(&batch).unwrap();
     let plan = host.release(&view, 2, 0).unwrap();
@@ -253,7 +339,7 @@ fn interaction_uses_only_the_witnessed_prose_range() {
         plan["tracks"][0]["item"]["contentVersion"]
     );
     assert_eq!(ctx["scope"], "committed");
-    let question = host.begin_question(&view, Some(&ctx)).unwrap();
+    let question = host.begin_question(&view, Some(&ctx), false).unwrap();
     assert_eq!(question.handoff["scope"]["excerpt"], "😀");
     assert_eq!(
         question.evidence,
@@ -266,8 +352,8 @@ fn interaction_uses_only_the_witnessed_prose_range() {
         .load(std::sync::atomic::Ordering::Acquire));
     let mut stale = ctx.clone();
     stale["frameId"] = json!(0);
-    assert!(host.begin_question(&view, Some(&stale)).is_err());
-    let follow_up = host.begin_question(&view, Some(&ctx)).unwrap();
+    assert!(host.begin_question(&view, Some(&stale), false).is_err());
+    let follow_up = host.begin_question(&view, Some(&ctx), false).unwrap();
     assert_eq!(follow_up.handoff["scope"], question.handoff["scope"]);
     assert_eq!(host.projection().unwrap()["rev"], 2);
     for (field, invalid) in [
@@ -289,12 +375,14 @@ fn interaction_uses_only_the_witnessed_prose_range() {
         paragraph["excerpt"],
         selected_paragraph.chars().take(160).collect::<String>()
     );
-    let referenced = host.begin_question(&view, Some(&paragraph)).unwrap();
+    let referenced = host.begin_question(&view, Some(&paragraph), false).unwrap();
     assert_eq!(
         referenced.evidence,
-        Some(json!({"text":selected_paragraph,"truncated":false}))
+        Some(
+            json!({"text":selected_paragraph.chars().take(4096).collect::<String>(),"truncated":true})
+        )
     );
-    let plain = host.begin_question(&view, None).unwrap();
+    let plain = host.begin_question(&view, None, false).unwrap();
     assert!(plain.evidence.is_none());
     assert!(plain.handoff["scope"].is_null());
     host.interrupt(&plan["stamp"]);

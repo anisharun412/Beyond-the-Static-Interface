@@ -55,9 +55,9 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
   const [draft, setDraft] = useState("");
   const [agentAvailable, setAgentAvailable] = useState(false);
   const [asking, setAsking] = useState(false);
-  const [agentTurn, setAgentTurn] = useState("");
   const [answer, setAnswer] = useState("");
-  const questionPending = useRef(false);
+  const questionPending = useRef<{ turn?: string; revision: number; cancelled: boolean } | undefined>(undefined);
+  const shownRevision = useRef(initial.rev);
   useEffect(() => {
     if (isTauri()) void invoke<boolean>("scene_agent_available").then(setAgentAvailable).catch(() => {});
   }, []);
@@ -74,23 +74,59 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
   const active = !!selected;
   const savedView = isTauri() && active && notes.every(note => note.source === "Saved");
 
-  async function ask() {
+  function cancelPending() {
+    const request = questionPending.current;
+    if (!request || request.cancelled) return;
+    request.cancelled = true;
+    if (request.turn) void invoke("scene_cancel_question", { turn: request.turn, revision: request.revision }).catch(() => {});
+  }
+
+  async function ask(createNote = false) {
     if (questionPending.current || !draft.trim()) return;
-    questionPending.current = true;
+    const request = { revision, cancelled: false, turn: "" };
+    questionPending.current = request;
     setAsking(true);
     const started = new Channel<string>();
-    started.onmessage = setAgentTurn;
+    started.onmessage = turn => {
+      request.turn = turn;
+      if (request.cancelled) void invoke("scene_cancel_question", { turn, revision }).catch(() => {});
+    };
     try {
-      const text = await invoke<string>("scene_ask", { utterance: draft, started,
+      const args = { utterance: draft, started,
         reference: context?.scope === "committed" ? context : null, display: { ...size, epoch,
-          reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches } });
-      setAnswer(text);
+          reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches } };
+      if (!createNote) {
+        const text = await invoke<string>("scene_ask", args);
+        if (!request.cancelled) setAnswer(text);
+        return;
+      }
+      const receipt = await invoke<{ revision: number; nodeId: string }>("scene_create_note", args);
+      setDraft(current => current === draft ? "" : current);
+      setContext(undefined);
+      setAnswer("");
+      // The first commit has no subscribed view. A lost live delivery uses the
+      // same verified restore as a reopened scene, starting at the durable head.
+      if (shownRevision.current < receipt.revision) {
+        try {
+          const projection = await invoke<Projection>("scene_projection");
+          if (projection.rev < receipt.revision) throw new Error("Stale projection");
+          if (shownRevision.current < projection.rev) {
+            const cards = restore(projection, catalog);
+            if (!cards.length) throw new Error("Missing committed notes");
+            shownRevision.current = projection.rev;
+            setRevision(projection.rev);
+            setRelease(undefined);
+            setNotes(cards);
+            setIndex(Math.max(0, cards.findIndex(card => card.id === receipt.nodeId)));
+            setRestoring(true);
+          }
+        } catch { setAnswer("Note saved. Reopen the scene to display it."); }
+      }
     } catch (error) {
-      setAnswer(typeof error === "string" ? error : "Claude could not finish this question.");
+      if (!request.cancelled) setAnswer(typeof error === "string" ? error : "Claude could not finish this request.");
     } finally {
-      questionPending.current = false;
+      questionPending.current = undefined;
       setAsking(false);
-      setAgentTurn("");
     }
   }
 
@@ -137,8 +173,10 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
   }, [selected, size, initial, revision, notes, catalog, savedView]);
 
   function accept(release: Release) {
+    if (release.revision <= shownRevision.current) return;
+    shownRevision.current = release.revision;
     setContext(undefined);
-    const cards = release.plan.tracks.map(t => t.item);
+    const cards = release.plan.tracks.filter(t => t.verb !== "contract").map(t => t.item);
     setNotes(cards);
     setIndex(cards.findIndex(c => c.band === "focus"));
     setRevision(release.revision);
@@ -146,6 +184,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
   }
   function cycle(step: number) {
     if (restoring) return;
+    cancelPending();
     setContext(undefined);
     setRelease(undefined);
     setIndex(i => (i + notes.length + step) % notes.length);
@@ -153,6 +192,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
   function add() {
     const text = draft.trim();
     if (restoring || !text || notes.length >= 64 || !catalog.accepts(catalog.ref, {text})) return;
+    cancelPending();
     const next: Note = { id: crypto.randomUUID(), text, source: "Local note", causeOf: context?.nodeId ?? selected?.id,
       ...(context && { reference: context }),
       intentQ: 600, intentAtMs: initial.activeMs };
@@ -203,8 +243,9 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
       }
     }}>
     <section className="field" ref={field} tabIndex={-1} aria-label="Scene">
-      <SceneField onGround={setContext} target={live ?? target} onCommit={accept} onRestored={() => setRestoring(false)}
+      <SceneField onGround={next => { cancelPending(); setContext(next); }} target={live ?? target} onCommit={accept} onRestored={() => setRestoring(false)}
         onPreview={() => {
+          cancelPending();
           setNotes([]); setIndex(0); setRelease(undefined); setContext(undefined);
           setRestoring(false); input.current?.focus();
         }} onSelect={id => {
@@ -241,16 +282,17 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
           }}/>
         <footer>
           {context ? <button type="button" className="context" aria-label={"Clear reference: " + context.excerpt}
-            title={"Clear reference: " + context.excerpt} onClick={() => setContext(undefined)}>↳ {context.excerpt} ×</button> :
+            title={"Clear reference: " + context.excerpt} onClick={() => { cancelPending(); setContext(undefined); }}>↳ {context.excerpt} ×</button> :
           <span className="hint">{full ? "Remove a note to add more" : "Local preview · Unsaved"}</span>}
           {agentAvailable && (asking || !active || savedView) &&
-            <button type="button" className="agent-action" disabled={asking ? !agentTurn : restoring || !draft.trim() || draft.length > 4096}
-              onClick={() => { if (asking) void invoke("scene_cancel_question", {turn: agentTurn, revision}).catch(() => {});
-                else void ask(); }}>{asking ? "Cancel question" : "Ask Claude"}</button>}
+            <><button type="button" className="agent-action" disabled={!asking && (restoring || !draft.trim() || draft.length > 4096)}
+              onClick={() => { if (asking) cancelPending(); else void ask(); }}>{asking ? "Cancel request" : "Ask Claude"}</button>
+              <button type="button" disabled={asking || restoring || !draft.trim() || draft.length > 4096}
+                onClick={() => void ask(true)}>Create scene note</button></>}
           <button type="submit" className="submit" aria-label="Add note" disabled={restoring || !draft.trim() || full}><Arrow/></button>
         </footer>
       </form>
-      {!active && <button className="sample" onClick={() => { setNotes(sample()); setIndex(0); field.current?.focus(); }}>
+      {!active && <button className="sample" onClick={() => { cancelPending(); setNotes(sample()); setIndex(0); field.current?.focus(); }}>
         <Artwork/><span><small>Try a sample scene</small>The blue hour</span><Arrow direction="right"/>
       </button>}
     </div>

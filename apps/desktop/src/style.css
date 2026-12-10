@@ -41,6 +41,11 @@ textarea::placeholder { color: #697571; opacity: 1 }
 footer, nav, nav button, .submit { display: flex; align-items: center }
 footer { justify-content: space-between; margin-top: 8px }
 .agent-action { margin-left: auto; padding: 6px 10px; min-width: 8em }
+footer:has(.agent-action) { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 6px }
+footer:has(.agent-action) .hint { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+footer .agent-action { grid-column: 2 }
+.agent-action + button { padding: 6px; color: var(--accent-1); white-space: nowrap }
+.agent-action:disabled, .agent-action + button:disabled { opacity: .55; cursor: default }
 .agent-answer { max-height: 10rem; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px }
 .agent-answer button { display: block; margin-top: 6px }
 .hint, nav, .sample small { font-size: 13px; color: #586660 }
@@ -88,6 +93,8 @@ nav svg { width: 16px }
   .open form { display: flex; align-items: center; gap: 8px }
   .open .hint { display: none }
   .open textarea { height: 25px }
+  .open form:has(.agent-action) { display: block }
+  footer .agent-action { min-width: 0; padding-inline: 4px; white-space: nowrap }
 }
 @media (max-height: 370px) {
   .brand { display: none }

@@ -44,6 +44,13 @@ test("a scoped SDK turn reads the witnessed selection through the broker", async
   assert.deepEqual(answer, { turn: handoff.turn, revision: 7, text: "Orchard number seven." });
 });
 
+test("an explicit creation turn returns a prose proposal through the pinned SDK", async t => {
+  const reply = await packagedQuestion(t, { handoff, createNote: true, utterance: "Draft a harvest note" });
+  assert.equal(reply.turn, handoff.turn);
+  assert.equal(reply.revision, 7);
+  assert.deepEqual(JSON.parse(reply.text), { type: "spawn_prose", text: "Local harvest" });
+});
+
 test("cancelling during provider I/O closes the Windows turn", async () => {
   const controller = new AbortController();
   let reached = false;

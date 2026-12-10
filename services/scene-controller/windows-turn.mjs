@@ -7,7 +7,7 @@ const trace = debuglog("dyui-turn");
 
 // One native bridge per turn. The caller owns admission, model selection and
 // the provider credential. The Windows child receives a private environment.
-export async function runWindowsTurn({ executable, resources, handoff, utterance, evidence, model, send, signal }) {
+export async function runWindowsTurn({ executable, resources, handoff, utterance, evidence, createNote = false, model, send, signal }) {
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(180_000)]);
   deadline.throwIfAborted();
   const scoped = evidence != null;
@@ -60,7 +60,7 @@ export async function runWindowsTurn({ executable, resources, handoff, utterance
       if (["ready", "spawn", "provider", "done", "failed", "cliInput", "cliEnd", "cliKill"].includes(event.kind)) trace("SDK %s", event.kind);
       if (event.kind === "ready" && !ready) {
         ready = true;
-        sdkInput({ handoff, utterance, model, canReadSelection: scoped });
+        sdkInput({ handoff, utterance, model, canReadSelection: scoped, createNote });
       } else if (event.kind === "spawn" && ready && !spawned) {
         spawned = true;
         write(event);

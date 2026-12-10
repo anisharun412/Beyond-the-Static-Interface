@@ -11,10 +11,10 @@ if (first.done) process.exit(1);
 const controller = new AbortController();
 void lines.next().then(() => controller.abort(), () => controller.abort());
 try {
-  const { handoff, utterance, evidence } = JSON.parse(first.value);
+  const { handoff, utterance, evidence, createNote } = JSON.parse(first.value);
   const answer = await runWindowsTurn({ executable: process.argv[2], resources: process.argv[3],
     model: process.env.DYUI_AGENT_MODEL, send: anthropicMessages(process.env.DYUI_ANTHROPIC_API_KEY),
-    signal: controller.signal, handoff, utterance, evidence });
+    signal: controller.signal, handoff, utterance, evidence, createNote });
   process.stdout.write(JSON.stringify(answer));
 } catch {
   process.exitCode = 1;

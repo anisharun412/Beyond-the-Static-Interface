@@ -13,6 +13,10 @@ globalThis.fetch = async (url, request) => {
   const toolName = "mcp__scene__read_selection";
   const secret = "Orchard number seven.";
   let block = { type: "text", text: "In September." };
+  if (JSON.stringify(body.messages).includes("Draft a harvest note")) {
+    assert.match(JSON.stringify(body.system), /spawn_prose/);
+    block.text = JSON.stringify({ type: "spawn_prose", text: "Local harvest" });
+  }
   if (scoped) {
     assert.deepEqual(body.tools.map(t => t.name), [toolName]);
     assert.ok(!JSON.stringify(body.messages[0]).includes(secret));

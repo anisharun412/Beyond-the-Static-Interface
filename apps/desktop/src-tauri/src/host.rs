@@ -428,6 +428,7 @@ impl SceneHost {
         &mut self,
         display: &Value,
         reference: Option<&Value>,
+        create_note: bool,
     ) -> Result<crate::agent_question::Question> {
         // A follow-up can reuse a selection while its original frame is current.
         // Re-derive the excerpt from the native presentation for every question.
@@ -453,6 +454,7 @@ impl SceneHost {
         let cancelled = Arc::new(std::sync::atomic::AtomicBool::new(false));
         self.question_cancel = Some(cancelled.clone());
         Ok(crate::agent_question::Question {
+            create_note,
             handoff,
             evidence,
             cancelled,
@@ -463,12 +465,71 @@ impl SceneHost {
     }
 
     pub(crate) fn finish_question(&mut self, turn: &str, revision: i64) -> bool {
-        if self.question_cancel.is_none() || self.turn.as_deref() != Some(turn) {
+        if self.question_cancel.is_none()
+            || self.turn.as_deref() != Some(turn)
+            || self.profile.head != revision
+        {
             return false;
         }
-        let current = self.clock.read() == self.admitted_at && self.profile.head == revision;
+        let current = self.clock.read() == self.admitted_at;
         self.close_turn();
         current
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn complete_agent_turn(
+        &mut self,
+        question: &crate::agent_question::Question,
+        reply: &Value,
+    ) -> Result<Value> {
+        let turn = question.handoff["turn"].as_str().ok_or(Error::Protocol)?;
+        let revision = question.handoff["revision"]
+            .as_i64()
+            .ok_or(Error::Protocol)?;
+        if self.turn.as_deref() != Some(turn)
+            || self.foreground.is_none()
+            || self.question_cancel.is_none()
+            || self.clock.read() != question.epoch
+            || self.profile.head != revision
+            || reply["turn"] != turn
+            || reply["revision"] != revision
+        {
+            return Err(Error::Denied);
+        }
+        let text = reply["text"].as_str().ok_or(Error::Protocol)?;
+        if !question.create_note {
+            return Ok(json!(text));
+        }
+        // The SDK can propose only prose. The broker supplies every authority-bearing field.
+        #[derive(serde::Deserialize)]
+        #[serde(tag = "type", deny_unknown_fields)]
+        enum Proposal {
+            #[serde(rename = "spawn_prose")]
+            SpawnProse { text: String },
+        }
+        let Proposal::SpawnProse { text } = serde_json::from_str(text)?;
+        if text.trim().is_empty() || text.encode_utf16().count() > 8192 {
+            return Err(Error::Denied);
+        }
+        let mut op =
+            json!({"type":"spawn","ref":"note","component":self.component,"props":{"text":text}});
+        if let Some(node) = question.handoff["scope"]["nodeId"].as_str() {
+            op["cause"] = json!(node);
+        }
+        let receipt = self.submit(&SubmitBatch {
+            session_id: self.session_id().into(),
+            correlation: turn.into(),
+            alias_scope: Some(turn.into()),
+            base_rev: revision,
+            agent_beat: dyui_scene_store::AgentBeat {
+                version: 1,
+                turn_id: turn.into(),
+                batch_id: "note".into(),
+                beat_no: 1,
+            },
+            ops: vec![op],
+        })?;
+        Ok(json!({"revision":receipt["rev"],"nodeId":receipt["refMap"]["note"]}))
     }
 
     pub fn submit(&mut self, request: &SubmitBatch) -> Result<Value> {
