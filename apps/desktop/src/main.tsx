@@ -12,6 +12,7 @@ import "./style.css";
 
 declare const PROSE_DIGEST: string;
 type Catalog = Awaited<ReturnType<typeof createCatalog>>;
+type NoteReceipt = { revision: number; nodeId: string };
 const root = createRoot(document.getElementById("root")!);
 const epoch = crypto.randomUUID();
 
@@ -56,6 +57,8 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
   const [agentAvailable, setAgentAvailable] = useState(false);
   const [asking, setAsking] = useState(false);
   const [answer, setAnswer] = useState("");
+  const [undisplayed, setUndisplayed] = useState<NoteReceipt>();
+  const viewIntent = useRef(0);
   const questionPending = useRef<{ turn?: string; revision: number; cancelled: boolean } | undefined>(undefined);
   const shownRevision = useRef(initial.rev);
   useEffect(() => {
@@ -75,14 +78,39 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
   const savedView = isTauri() && active && notes.every(note => note.source === "Saved");
 
   function cancelPending() {
+    viewIntent.current++;
     const request = questionPending.current;
     if (!request || request.cancelled) return;
     request.cancelled = true;
     if (request.turn) void invoke("scene_cancel_question", { turn: request.turn, revision: request.revision }).catch(() => {});
   }
 
+  async function showSavedNote(receipt: NoteReceipt) {
+    const intent = ++viewIntent.current;
+    try {
+      const projection = await invoke<Projection>("scene_projection");
+      if (intent !== viewIntent.current) return;
+      if (projection.rev < receipt.revision) throw new Error("Stale projection");
+      if (shownRevision.current < projection.rev) {
+        const cards = restore(projection, catalog);
+        if (!cards.length) throw new Error("Missing committed notes");
+        shownRevision.current = projection.rev;
+        setRevision(projection.rev);
+        setRelease(undefined);
+        setContext(undefined);
+        setNotes(cards);
+        setIndex(Math.max(0, cards.findIndex(card => card.id === receipt.nodeId)));
+        setRestoring(true);
+      }
+      setUndisplayed(undefined);
+    } catch {
+      // Retain the receipt. A retry reads the committed scene without another SDK turn.
+    }
+  }
+
   async function ask(createNote = false) {
     if (questionPending.current || !draft.trim()) return;
+    viewIntent.current++;
     const request = { revision, cancelled: false, turn: "" };
     questionPending.current = request;
     setAsking(true);
@@ -100,27 +128,16 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
         if (!request.cancelled) setAnswer(text);
         return;
       }
-      const receipt = await invoke<{ revision: number; nodeId: string }>("scene_create_note", args);
+      const receipt = await invoke<NoteReceipt>("scene_create_note", args);
+      if (shownRevision.current < receipt.revision) setUndisplayed(receipt);
+      if (request.cancelled) return;
       setDraft(current => current === draft ? "" : current);
       setContext(undefined);
       setAnswer("");
       // The first commit has no subscribed view. A lost live delivery uses the
       // same verified restore as a reopened scene, starting at the durable head.
       if (shownRevision.current < receipt.revision) {
-        try {
-          const projection = await invoke<Projection>("scene_projection");
-          if (projection.rev < receipt.revision) throw new Error("Stale projection");
-          if (shownRevision.current < projection.rev) {
-            const cards = restore(projection, catalog);
-            if (!cards.length) throw new Error("Missing committed notes");
-            shownRevision.current = projection.rev;
-            setRevision(projection.rev);
-            setRelease(undefined);
-            setNotes(cards);
-            setIndex(Math.max(0, cards.findIndex(card => card.id === receipt.nodeId)));
-            setRestoring(true);
-          }
-        } catch { setAnswer("Note saved. Reopen the scene to display it."); }
+        await showSavedNote(receipt);
       }
     } catch (error) {
       if (!request.cancelled) setAnswer(typeof error === "string" ? error : "Claude could not finish this request.");
@@ -175,6 +192,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
   function accept(release: Release) {
     if (release.revision <= shownRevision.current) return;
     shownRevision.current = release.revision;
+    setUndisplayed(old => old && old.revision > release.revision ? old : undefined);
     setContext(undefined);
     const cards = release.plan.tracks.filter(t => t.verb !== "contract").map(t => t.item);
     setNotes(cards);
@@ -271,6 +289,10 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
         </button>}
       </nav>}
       <form onSubmit={e => { e.preventDefault(); add(); }}>
+        {undisplayed && <div className="notice" role="status">Note saved.
+          {(!active || savedView) && <button type="button" disabled={asking || restoring}
+            onClick={() => void showSavedNote(undisplayed)}>Show saved note</button>}
+        </div>}
         {answer && <div className="agent-answer" role="status" aria-label="Claude response">{answer}
           <button type="button" onClick={() => setAnswer("")}>Dismiss</button></div>}
         {selected?.reference && <small className="reference" title={selected.reference.excerpt}>In reply to “{selected.reference.excerpt}”</small>}

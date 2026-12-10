@@ -197,8 +197,10 @@ try {
       }
       if (command === "scene_cancel_question") { window.cancelled = args; return; }
       if (command === "scene_create_note") {
+        window.creations = (window.creations ?? 0) + 1;
         window.noteRequest = args.utterance;
         sessionStorage.createdNote = "1";
+        if (window.deferCreation) await new Promise(resolve => { window.finishCreation = resolve; });
         return { revision: 1, nodeId: "new-note" };
       }
       if (command === "scene_ground") {
@@ -235,6 +237,7 @@ try {
         });
       }
       if (command !== "scene_projection") throw new Error("Unexpected native command");
+      if (window.missProjection) { window.missProjection = false; throw "Scene unavailable"; }
       if (sessionStorage.emptyScene) return sessionStorage.createdNote
         ? { rev: 1, activeMs: 0, total: 1, nodes: [{ id:"new-note",component,props:{text:"Local harvest"},intentQ:0,intentAtMs:0 }] }
         : { rev: 0, activeMs: 0, total: 0, nodes: [] };
@@ -335,16 +338,40 @@ try {
   await page.evaluate(() => { sessionStorage.emptyScene = "1"; });
   await page.reload();
   await input.fill("Draft a harvest note");
+  await page.evaluate(() => { window.missProjection = true; sessionStorage.rejectRestore = "1"; });
   await button("Create scene note").click();
+  await button("Show saved note").click();
+  await button("Retry saved view").waitFor();
+  assert.equal(await focus.count(), 0);
+  await page.evaluate(() => { delete sessionStorage.rejectRestore; });
+  await button("Retry saved view").click();
   await focus.waitFor();
   await settled();
   assert.match(await focus.textContent(), /Local harvest/);
   assert.equal(await page.evaluate(() => window.noteRequest), "Draft a harvest note");
+  assert.equal(await page.evaluate(() => window.creations), 1);
   assert.equal(await input.inputValue(), "");
   await page.reload();
   await focus.waitFor();
   await settled();
   assert.match(await focus.textContent(), /Local harvest/);
+  await page.evaluate(() => { delete sessionStorage.createdNote; });
+  await page.reload();
+  await page.evaluate(() => { window.deferCreation = true; });
+  await input.fill("A note that commits just before cancellation");
+  await button("Create scene note").click();
+  await page.waitForFunction(() => !!window.finishCreation);
+  await button("Try a sample scene").click();
+  await page.evaluate(() => window.finishCreation());
+  await page.getByText("Note saved.", { exact: true }).waitFor();
+  assert.equal(await input.inputValue(), "A note that commits just before cancellation");
+  assert.equal(await button("Show saved note").count(), 0);
+  await button("Close sample").click();
+  await button("Show saved note").click();
+  await focus.waitFor();
+  await settled();
+  assert.match(await focus.textContent(), /Local harvest/);
+  assert.equal(await page.evaluate(() => window.creations), 1);
   assert.deepEqual(errors, []);
   console.log("Chromium scene smoke test passed");
 } finally {

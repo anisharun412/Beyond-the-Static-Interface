@@ -41,6 +41,7 @@ export function SceneField({ target, onSelect, onGround, onCommit, onRestored, o
   const reported = useRef<Promise<void>>(Promise.resolve());
   const serial = useRef(0);
   const [blocked, setBlocked] = useState(false);
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
   const [plan, setPlan] = useState<Plan>();
   const [settled, setSettled] = useState(0);
   const stop = useRef<(() => void) | undefined>(undefined);
@@ -112,7 +113,7 @@ export function SceneField({ target, onSelect, onGround, onCommit, onRestored, o
       document.removeEventListener("visibilitychange", retarget);
       stop.current?.();
     };
-  }, [target]);
+  }, [target, restoreAttempt]);
 
   useLayoutEffect(() => {
     if (!plan || plan.generation !== serial.current) return;
@@ -179,7 +180,8 @@ export function SceneField({ target, onSelect, onGround, onCommit, onRestored, o
     if (result && select && hit.modality !== "text") onSelect(card.id);
   }
   return <>
-    {blocked && <div role="alert">Saved scene could not be verified for this window. Resize to retry.
+    {blocked && <div role="alert">Saved scene could not be verified for this window.
+      <button type="button" onClick={() => setRestoreAttempt(n => n + 1)}>Retry saved view</button>
       <button type="button" onClick={onPreview}>Continue with local notes</button>
     </div>}
     <div className="motion-layer" ref={layer}>

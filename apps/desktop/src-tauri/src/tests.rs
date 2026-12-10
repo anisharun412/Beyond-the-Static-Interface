@@ -223,6 +223,56 @@ fn explicit_note_turn_commits_one_valid_proposal_and_recovers_it_on_reopen() {
 }
 
 #[test]
+fn controller_loss_before_commit_revokes_the_turn_without_writing() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let batch = foreground(&mut host, &display());
+    host.stop_controller_on("submit");
+    assert!(matches!(host.submit(&batch), Err(Error::Disconnected)));
+    assert_eq!(host.projection().unwrap()["rev"], 0);
+    assert!(host.submit(&batch).is_err());
+    assert!(host.open_foreground_turn(&display()).is_ok());
+}
+
+#[test]
+fn lost_commit_ack_recovers_the_receipt_and_restores_a_fresh_presentation() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let view = display();
+    let batch = foreground(&mut host, &view);
+    host.stop_controller_on("committed");
+    let receipt = host.submit(&batch).unwrap();
+    assert_eq!(receipt["rev"], 2);
+    assert!(host.release(&view, 2, 0).is_err());
+    assert_eq!(host.submit(&batch).unwrap(), receipt);
+    let snapshot = host.projection().unwrap();
+    assert_eq!(snapshot["rev"], 2);
+    assert_eq!(snapshot["nodes"].as_array().unwrap().len(), 1);
+    assert_eq!(snapshot["nodes"][0]["id"], receipt["refMap"]["a"]);
+    let plan = host.restore_plan(&view, 2, None, None).unwrap();
+    for (phase, frame) in [("started", 1), ("settled", 2)] {
+        assert!(host.acknowledge(
+            &json!({"stamp":plan["stamp"],"revision":2,"phase":phase,"frameId":frame})
+        ));
+    }
+    let witness = json!({"stamp":plan["stamp"],"frameId":2});
+    host.stop_controller_on("restorePlan");
+    let restored = host.restore_plan(&view, 2, None, Some(&witness)).unwrap();
+    assert_ne!(restored["stamp"], plan["stamp"]);
+    assert_eq!(restored["sourceFrame"], 0);
+    assert!(host.open_foreground_turn(&view).is_err());
+    for (phase, frame) in [("started", 3), ("settled", 4)] {
+        assert!(host.acknowledge(
+            &json!({"stamp":restored["stamp"],"revision":2,"phase":phase,"frameId":frame})
+        ));
+    }
+    host.stop_controller_on("projection");
+    // Admission began against the previous frame, so a read retry may not grant it.
+    assert!(host.open_foreground_turn(&view).is_err());
+    assert_eq!(host.projection().unwrap(), snapshot);
+}
+
+#[test]
 fn foreground_receipt_precedes_release_and_acks_are_ordered() {
     let dir = tempfile::tempdir().unwrap();
     let mut host = SceneHost::open(dir.path(), &resources()).unwrap();

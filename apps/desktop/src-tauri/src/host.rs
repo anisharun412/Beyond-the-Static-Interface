@@ -23,6 +23,8 @@ pub enum Error {
     Json(#[from] serde_json::Error),
     #[error("trusted controller unavailable or invalid response")]
     Protocol,
+    #[error("scene controller disconnected")]
+    Disconnected,
     #[error("scene admission denied")]
     Denied,
     #[error("scene validation rejected the batch: {0}")]
@@ -113,6 +115,7 @@ pub struct SceneHost {
     generation: u64,
     component: Value,
     theme: Value,
+    catalog_digest: String,
     foreground: Option<Value>,
     presentations: Presentations,
     delivery: Option<tauri::ipc::Channel<Value>>,
@@ -133,25 +136,7 @@ impl SceneHost {
         std::fs::create_dir_all(dir)?;
         let mut store = SceneStore::open(dir.join("scene.sqlite3"))?;
         let profile = store.bootstrap(seed, &controller.module_digest, &id(), wall()?)?;
-        if controller.call(json!({"type":"open","sessionId":profile.session_id}))?["type"]
-            != "opened"
-        {
-            return Err(Error::Protocol);
-        }
-        let mut seq = 0;
-        while seq < profile.head {
-            let range = store.next_range(&profile.session_id, seq + 1)?;
-            let last = range["last"].as_i64().ok_or(Error::Protocol)?;
-            let ack = controller.call(json!({"type":"restore","range":range}))?;
-            if ack["type"] != "restored" || ack["rev"] != last || last > profile.head {
-                return Err(Error::Protocol);
-            }
-            seq = last;
-        }
-        let ack = controller.call(json!({"type":"ready","head":profile.head}))?;
-        if ack["type"] != "ready" || ack["rev"] != profile.head {
-            return Err(Error::Protocol);
-        }
+        Self::replay_session(&mut controller, &store, &profile)?;
         Ok(Self {
             #[cfg(windows)]
             agent: None,
@@ -168,12 +153,85 @@ impl SceneHost {
             generation: 0,
             component,
             theme: seed["theme"]["hash"].clone(),
+            catalog_digest: dyui_scene_store::canonical_hash(seed)?,
             foreground: None,
             presentations: Presentations::default(),
             delivery: None,
             focused_since: None,
             usable_view: false,
         })
+    }
+
+    fn replay_session(
+        channel: &mut Controller,
+        store: &SceneStore,
+        profile: &Profile,
+    ) -> Result<()> {
+        if channel.call(json!({"type":"open","sessionId":profile.session_id}))?["type"] != "opened"
+        {
+            return Err(Error::Protocol);
+        }
+        let mut seq = 0;
+        while seq < profile.head {
+            let range = store.next_range(&profile.session_id, seq + 1)?;
+            let last = range["last"]
+                .as_i64()
+                .filter(|n| *n > seq && *n <= profile.head)
+                .ok_or(Error::Protocol)?;
+            let ack = channel.call(json!({"type":"restore","range":range}))?;
+            if ack["type"] != "restored" || ack["rev"] != last {
+                return Err(Error::Protocol);
+            }
+            seq = last;
+        }
+        let ack = channel.call(json!({"type":"ready","head":profile.head}))?;
+        if ack["type"] != "ready" || ack["rev"] != profile.head {
+            return Err(Error::Protocol);
+        }
+        Ok(())
+    }
+
+    fn restart_controller(&mut self) -> Result<()> {
+        let mut controller = Controller::start(&self.resources)?;
+        let init = controller.call(json!({"type":"init"}))?;
+        if init["type"] != "catalog"
+            || dyui_scene_store::canonical_hash(&init["seed"])? != self.catalog_digest
+        {
+            return Err(Error::Protocol);
+        }
+        Self::replay_session(&mut controller, &self.store, &self.profile)?;
+        self.controller = Some(controller);
+        Ok(())
+    }
+
+    fn discard_controller(&mut self) {
+        self.controller.take();
+        self.close_turn();
+        self.presentations = Presentations::default();
+        self.delivery = None;
+    }
+
+    #[cfg(test)]
+    pub(super) fn stop_controller_on(&mut self, command: &'static str) {
+        self.controller.as_mut().unwrap().stop_on = Some(command);
+    }
+
+    // Only read operations may run again. All retries build their witnesses anew.
+    fn read_replica(&mut self, read: impl Fn(&mut Self) -> Result<Value>) -> Result<Value> {
+        let had_controller = self.controller.is_some();
+        if !had_controller {
+            self.restart_controller()?;
+        }
+        let mut result = read(self);
+        if had_controller && matches!(result, Err(Error::Disconnected)) {
+            self.discard_controller();
+            self.restart_controller()?;
+            result = read(self);
+        }
+        if matches!(result, Err(Error::Protocol | Error::Disconnected)) {
+            self.discard_controller();
+        }
+        result
     }
 
     pub fn view_clock(&self) -> ViewClock {
@@ -193,6 +251,10 @@ impl SceneHost {
     /// Only expose the active session's bounded read model. The caller cannot
     /// choose a session, pass a database path or send controller instructions.
     pub fn projection(&mut self) -> Result<Value> {
+        self.read_replica(Self::read_projection)
+    }
+
+    fn read_projection(&mut self) -> Result<Value> {
         let channel = self.controller.as_mut().ok_or(Error::Denied)?;
         let data = channel.call(json!({"type":"projection"}))?;
         if data["type"] != "projection"
@@ -232,7 +294,6 @@ impl SceneHost {
     /// Called by the trusted scheduler after the first usable viewport measurement.
     pub fn open_background_turn(&mut self) -> Result<String> {
         if self.clock.read() != self.admitted_at
-            || self.controller.is_none()
             || !self.usable_view
             || self.focused_since.is_some()
         {
@@ -248,7 +309,6 @@ impl SceneHost {
             || !valid_display(display)
             || !self.usable_view
             || self.focused_since.is_none()
-            || self.controller.is_none()
         {
             return Err(Error::Denied);
         }
@@ -261,7 +321,11 @@ impl SceneHost {
     }
 
     fn admit_agent(&mut self, scope: Option<Value>) -> Result<String> {
+        let generation = self.generation;
         let snapshot = self.projection()?;
+        if self.generation != generation {
+            return Err(Error::Denied);
+        }
         let turn = id();
         let nodes: Vec<_> = snapshot["nodes"]
             .as_array()
@@ -369,6 +433,16 @@ impl SceneHost {
         focus: Option<&str>,
         witness: Option<&Value>,
     ) -> Result<Value> {
+        self.read_replica(|host| host.restore_current(display, revision, focus, witness))
+    }
+
+    fn restore_current(
+        &mut self,
+        display: &Value,
+        revision: i64,
+        focus: Option<&str>,
+        witness: Option<&Value>,
+    ) -> Result<Value> {
         if self.clock.read() != self.admitted_at
             || !self.usable_view
             || focus.is_some_and(|id| id.is_empty() || id.len() > 128)
@@ -391,8 +465,11 @@ impl SceneHost {
         let response = self.controller.as_mut().ok_or(Error::Denied)?.call(json!({
             "type":"restorePlan","view":view,"candidateId":candidate,"generation":self.generation
         }))?;
-        if response["type"] != "restoration" {
+        if response["type"] == "rejected" {
             return Err(Error::Denied);
+        }
+        if response["type"] != "restoration" {
+            return Err(Error::Protocol);
         }
         let binding = Binding {
             session: self.session_id(),
@@ -555,7 +632,14 @@ impl SceneHost {
         ) {
             self.controller = Some(channel);
         } else {
-            self.close_turn();
+            drop(channel);
+            self.discard_controller();
+            // A dead pipe after COMMIT cannot turn a durable success into a rejected
+            // proposal. The stored request hash binds this receipt to the exact beat.
+            if let Some(receipt) = self.store.lookup(request)? {
+                self.profile.head = receipt["durableRev"].as_i64().ok_or(Error::Protocol)?;
+                return Ok(receipt);
+            }
         }
         result
     }

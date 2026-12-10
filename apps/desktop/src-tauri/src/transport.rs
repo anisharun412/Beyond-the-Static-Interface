@@ -35,6 +35,8 @@ pub(crate) fn verify_resource(file: &mut fs::File, expected: &Value) -> Result<(
 }
 
 pub struct Controller {
+    #[cfg(test)]
+    pub(super) stop_on: Option<&'static str>,
     child: Child,
     input: mpsc::Sender<Vec<u8>>,
     output: mpsc::Receiver<Value>,
@@ -100,6 +102,8 @@ impl Controller {
             }
         });
         Ok(Self {
+            #[cfg(test)]
+            stop_on: None,
             child,
             input,
             output,
@@ -108,16 +112,21 @@ impl Controller {
     }
 
     pub fn call(&mut self, request: Value) -> Result<Value> {
+        #[cfg(test)]
+        if self.stop_on.is_some() && request["type"].as_str() == self.stop_on {
+            self.child.kill()?;
+            self.child.wait()?;
+        }
         let bytes = serde_json::to_vec(&request)?;
         if bytes.len() > MAX_FRAME {
             return Err(Error::Protocol);
         }
-        self.input.send(bytes).map_err(|_| Error::Protocol)?;
+        self.input.send(bytes).map_err(|_| Error::Disconnected)?;
         self.output
             .recv_timeout(Duration::from_secs(10))
             .map_err(|_| {
                 let _ = self.child.kill();
-                Error::Protocol
+                Error::Disconnected
             })
     }
 }
