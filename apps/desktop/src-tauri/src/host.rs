@@ -50,7 +50,7 @@ impl ViewClock {
         *epoch += 1;
         *epoch
     }
-    fn read(&self) -> u64 {
+    pub(crate) fn read(&self) -> u64 {
         *self.0.read().expect("window generation lock")
     }
 }
@@ -102,6 +102,8 @@ pub struct SceneHost {
     agent: Option<crate::agent_process::Runtime>,
     resources: std::path::PathBuf,
     pending_scope: Option<Value>,
+    admitted_handoff: Option<Value>,
+    question_cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
     clock: ViewClock,
     admitted_at: u64,
     store: SceneStore,
@@ -155,6 +157,8 @@ impl SceneHost {
             agent: None,
             resources: resources.to_owned(),
             pending_scope: None,
+            admitted_handoff: None,
+            question_cancel: None,
             store,
             clock: ViewClock::default(),
             admitted_at: 0,
@@ -281,6 +285,7 @@ impl SceneHost {
         if self.clock.read() != self.admitted_at {
             return Err(Error::Denied);
         }
+        self.admitted_handoff = Some(handoff);
         self.turn = Some(turn.clone());
         Ok(turn)
     }
@@ -404,10 +409,45 @@ impl SceneHost {
     }
 
     pub fn close_turn(&mut self) {
+        self.admitted_handoff = None;
+        if let Some(flag) = self.question_cancel.take() {
+            flag.store(true, std::sync::atomic::Ordering::Release);
+        }
         self.pending_scope = None;
         self.foreground = None;
         self.generation += 1;
         self.turn = None;
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn begin_question(
+        &mut self,
+        display: &Value,
+        use_reference: bool,
+    ) -> Result<crate::agent_question::Question> {
+        if !use_reference {
+            self.pending_scope = None;
+        }
+        self.open_foreground_turn(display)?;
+        let handoff = self.admitted_handoff.take().ok_or(Error::Denied)?;
+        let cancelled = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.question_cancel = Some(cancelled.clone());
+        Ok(crate::agent_question::Question {
+            handoff,
+            cancelled,
+            clock: self.clock.clone(),
+            epoch: self.admitted_at,
+            resources: self.resources.clone(),
+        })
+    }
+
+    pub(crate) fn finish_question(&mut self, turn: &str, revision: i64) -> bool {
+        if self.question_cancel.is_none() || self.turn.as_deref() != Some(turn) {
+            return false;
+        }
+        let current = self.clock.read() == self.admitted_at && self.profile.head == revision;
+        self.close_turn();
+        current
     }
 
     pub fn submit(&mut self, request: &SubmitBatch) -> Result<Value> {

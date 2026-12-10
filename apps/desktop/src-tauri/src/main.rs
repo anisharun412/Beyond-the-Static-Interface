@@ -1,7 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 #[cfg(windows)]
+mod agent_bridge;
+#[cfg(windows)]
 mod agent_process;
+#[cfg(windows)]
+mod agent_question;
 pub mod host;
 mod presentation;
 #[cfg(test)]
@@ -76,13 +80,113 @@ fn scene_presentation(
     host.acknowledge(&ack)
 }
 
+#[tauri::command]
+fn scene_agent_available(window: tauri::WebviewWindow) -> bool {
+    #[cfg(windows)]
+    {
+        window.label() == "main" && agent_question::configured()
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = window;
+        false
+    }
+}
+
+#[tauri::command]
+async fn scene_ask(
+    window: tauri::WebviewWindow,
+    display: serde_json::Value,
+    utterance: String,
+    use_reference: bool,
+    started: tauri::ipc::Channel<String>,
+) -> Result<String, &'static str> {
+    if !scene_agent_available(window.clone())
+        || utterance.trim().is_empty()
+        || utterance.encode_utf16().count() > 4096
+    {
+        return Err("Claude is unavailable for this question");
+    }
+    #[cfg(windows)]
+    return tauri::async_runtime::spawn_blocking(move || {
+        let state = window.state::<std::sync::Mutex<host::SceneHost>>();
+        let question = state
+            .lock()
+            .map_err(|_| "Scene unavailable")?
+            .begin_question(&display, use_reference)
+            .map_err(|_| "The scene changed. Try the question again.")?;
+        let turn = question.handoff["turn"]
+            .as_str()
+            .ok_or("Scene unavailable")?;
+        let revision = question.handoff["revision"]
+            .as_i64()
+            .ok_or("Scene unavailable")?;
+        let result = started
+            .send(turn.to_owned())
+            .map_err(|_| "Question cancelled")
+            .and_then(|_| {
+                question
+                    .run(utterance)
+                    .map_err(|_| "Claude could not finish this question")
+            });
+        if !state
+            .lock()
+            .map_err(|_| "Scene unavailable")?
+            .finish_question(turn, revision)
+        {
+            return Err("Question cancelled");
+        }
+        result?["text"]
+            .as_str()
+            .map(str::to_owned)
+            .ok_or("Invalid answer")
+    })
+    .await
+    .map_err(|_| "Scene unavailable")?;
+    #[cfg(not(windows))]
+    Err("Windows agent unavailable")
+}
+
+#[tauri::command]
+fn scene_cancel_question(
+    window: tauri::WebviewWindow,
+    turn: String,
+    revision: i64,
+    state: tauri::State<'_, std::sync::Mutex<host::SceneHost>>,
+) {
+    if window.label() == "main" {
+        if let Ok(mut host) = state.lock() {
+            host.finish_question(&turn, revision);
+        }
+    }
+}
+
 fn main() {
+    #[cfg(windows)]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--agent-bridge")) {
+        let resources = std::env::args_os()
+            .nth(2)
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| {
+                std::env::current_exe()
+                    .unwrap()
+                    .with_file_name("controller")
+            });
+        if let Err(error) = agent_bridge::serve(&resources) {
+            eprintln!("Agent bridge failed: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             scene_projection,
             scene_restore_plan,
             scene_presentation,
-            scene_ground
+            scene_ground,
+            scene_agent_available,
+            scene_ask,
+            scene_cancel_question
         ])
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Some(window) = app.get_webview_window("main") {

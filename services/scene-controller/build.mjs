@@ -34,6 +34,17 @@ publish("node.exe", node, pinned);
 publish("NODE-LICENSE.txt", readFileSync(resolve(root, "services/scene-controller/NODE-LICENSE.txt")));
 
 const options = { absWorkingDir: root, bundle: true, platform: "node", target: "node24", format: "esm", write: false };
+const provider = (await build({ ...options, entryPoints: ["services/scene-controller/provider-runner.mjs"] })).outputFiles[0].contents;
+publish("provider-runner.mjs", provider);
+const sdkWorker = (await build({ ...options, entryPoints: ["services/agent-runtime/sdk-worker.mjs"],
+  banner: { js: 'import { createRequire as createNodeRequire } from "node:module"; const require = createNodeRequire(import.meta.url);' },
+})).outputFiles[0].contents;
+const cliPackage = resolve(root, "node_modules/@anthropic-ai/claude-agent-sdk-win32-x64");
+const cli = readFileSync(resolve(cliPackage, "claude.exe"));
+const cliHash = sha(cli);
+publish("sdk-worker.mjs", sdkWorker);
+publish("claude.exe", cli, cliHash);
+publish("CLAUDE-LICENSE.md", readFileSync(resolve(cliPackage, "LICENSE.md")));
 const agent = (await build({ ...options, entryPoints: ["services/agent-runtime/sidecar.mjs"] })).outputFiles[0].contents;
 writeFileSync(resolve(process.argv[2], "agent.base64"), Buffer.from(agent).toString("base64"));
 const prose = (await build({ ...options, entryPoints: ["packages/catalog/src/prose.ts"] })).outputFiles[0].contents;
@@ -50,4 +61,6 @@ publish("controller.mjs", controller);
 publish("prose.mjs", prose);
 writeFileSync(resolve(process.argv[2], "checksums.json"), JSON.stringify({
   "node.exe": pinned, "controller.mjs": sha(controller), "prose.mjs": sha(prose),
+  "sdk-worker.mjs": sha(sdkWorker), "claude.exe": cliHash,
+  "provider-runner.mjs": sha(provider),
 }));

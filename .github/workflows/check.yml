@@ -18,4 +18,6 @@ jobs:
       - run: cargo +stable test --locked -p dyui-scene-store
       - run: cargo +stable test --locked -p dyui-scene-store controller_round_trip -- --ignored
       - run: cargo +stable test --locked -p dyui-desktop
+      - run: cargo +stable build --locked -p dyui-desktop
+      - run: node --test tests/agent-windows.test.mjs
       - run: npm run desktop:build

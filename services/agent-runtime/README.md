@@ -1,9 +1,19 @@
 # P3 agent runtime
 
-Step 8 implements the initial P3 process handoff on Windows x64. When a trusted scheduler opens a turn, the native broker sends the current revision, up to 24 semantic node summaries and the most recent valid grounded selection for a foreground turn. Each excerpt is limited to 160 Unicode code points. The worker reads one envelope, acknowledges the turn and exits. The broker checks the acknowledgement and window generation before admitting the turn.
+On Windows x64, **Ask Claude** starts one text-only SDK turn. The trusted scene broker admits the current foreground view and supplies the durable revision, up to 24 node excerpts and an optional grounded reference. The answer appears in the composer. Adding a local note remains a separate action.
 
-The host stages a digest-verified Node executable in a disposable directory. A fresh Windows AppContainer profile receives read and execute access there. The host launches Node suspended, checks its package SID and empty capability set, then resumes it. Only the two private pipe handles enter the child. A single-process job terminates the worker on timeout or host exit. The worker's compiled module is embedded in the host. The host constructs its environment from the Windows system path and the disposable profile paths. Normal shutdown removes the runtime copy and profile.
+## Running a turn
 
-Run `cargo +stable test --locked -p dyui-desktop` for the native process checks and `npm test` for the handoff contract. The desktop composer still runs locally. The provider gateway, SDK reasoning loop and broker tool grants are later milestones.
+Install the workspace dependencies with `npm ci`. The lockfile supplies the official SDK and Windows CLI. In the environment that starts DyUI, set `DYUI_ANTHROPIC_API_KEY` to an Anthropic API credential and `DYUI_AGENT_MODEL` to a Messages API model ID available to that account. Start the desktop app, type a question on an empty or saved scene and choose **Ask Claude**. A live question sends the message and bounded scene context to Anthropic and uses the configured account. **Cancel question** closes the turn. Changes to the witnessed view also revoke admission.
 
-LLD-C §1 defines the agent handoff. The launcher uses Microsoft's documented process attributes and job lifetime rules. [Launch an AppContainer](https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer) · [Windows job objects](https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects)
+## Process and gateway ownership
+
+The trusted provider runner owns the credential. It forwards validated text requests for the configured model to the Anthropic Messages endpoint over HTTPS. A fresh Windows AppContainer hosts the SDK worker and official CLI. The native bridge launches both executables suspended and checks each token before execution. Each process has its own single-process job. The worker checks host-loopback isolation before receiving scene data, then binds an ephemeral package-local HTTP listener. The CLI receives a turn-specific bearer ticket. The worker and broker exchange bounded messages over private pipes. Closing the turn aborts the upstream request and releases both process jobs.
+
+The SDK receives an empty tool list and one application prompt. Session persistence and project settings are disabled. The UI only accepts a text answer for the admitted turn and revision. The source and lockfile pin the SDK. The native build records digests for the staged CLI, JavaScript modules and Node runtime.
+
+## Verification
+
+Run `npm run check` for the workspace, `cargo +stable test --locked -p dyui-desktop` for the Windows boundary and native admission checks, then `cargo +stable build --locked -p dyui-desktop` and `node --test tests/agent-windows.test.mjs` for the real SDK and CLI. The Windows tests use synthetic scenes and an in-memory provider fixture. They cover the answer path and cancellation during provider I/O and require no provider credentials.
+
+[Anthropic TypeScript SDK reference](https://code.claude.com/docs/en/agent-sdk/typescript) · [Anthropic Messages API](https://platform.claude.com/docs/en/api/messages/create) · [Microsoft AppContainer launch guide](https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer)

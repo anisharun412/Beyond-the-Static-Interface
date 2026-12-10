@@ -181,6 +181,11 @@ try {
     window.acks = [];
     window.requests = [];
     window.__TAURI_INTERNALS__ = { transformCallback: () => 1, async invoke(command, args) {
+      if (command === "scene_agent_available") return true;
+      if (command === "scene_ask") {
+        window.asked = { utterance: args.utterance, useReference: args.useReference };
+        return "A grounded fixture answer.";
+      }
       if (command === "scene_ground") {
         window.lastHit = args.hit;
         return { ...args.hit, scope:"committed", excerpt:"From the saved scene", contentVersion:"v1", band:"focus" };
@@ -277,6 +282,19 @@ try {
   await settled();
   assert.match(await focus.textContent(), /Kept in the local preview/);
   assert.equal(await page.evaluate(() => window.acks.length), 0);
+  await page.evaluate(() => { delete sessionStorage.rejectRestore; });
+  await page.reload();
+  await page.waitForFunction(() => !!window.publish);
+  await page.evaluate(() => window.publish());
+  await settled();
+  await focus.locator(".paragraph").first().click();
+  await button("Clear reference: From the saved scene").waitFor();
+  await input.fill("Explain this note.");
+  await button("Ask Claude").click();
+  await page.getByRole("status", { name: "Claude response" }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.asked), { utterance: "Explain this note.", useReference: true });
+  assert.equal(await input.inputValue(), "Explain this note.");
+  await button("Dismiss").click();
   assert.deepEqual(errors, []);
   console.log("Chromium scene smoke test passed");
 } finally {

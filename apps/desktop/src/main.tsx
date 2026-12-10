@@ -1,6 +1,6 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { createCatalog } from "@ls/catalog";
 import { createSolver } from "@ls/layout-worker";
 import { layoutNodes, restore, sample } from "@ls/presentation";
@@ -53,6 +53,14 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
   const [release, setRelease] = useState<Release>();
   const [context, setContext] = useState<ProseContext>();
   const [draft, setDraft] = useState("");
+  const [agentAvailable, setAgentAvailable] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [agentTurn, setAgentTurn] = useState("");
+  const [answer, setAnswer] = useState("");
+  const questionPending = useRef(false);
+  useEffect(() => {
+    if (isTauri()) void invoke<boolean>("scene_agent_available").then(setAgentAvailable).catch(() => {});
+  }, []);
   const [layout, setLayout] = useState<SolveResult>();
   const [expected, setExpected] = useState(0);
   const [layoutFailed, setLayoutFailed] = useState(false);
@@ -65,6 +73,26 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
   const selected = notes[index];
   const active = !!selected;
   const savedView = isTauri() && active && notes.every(note => note.source === "Saved");
+
+  async function ask() {
+    if (questionPending.current || !draft.trim()) return;
+    questionPending.current = true;
+    setAsking(true);
+    const started = new Channel<string>();
+    started.onmessage = setAgentTurn;
+    try {
+      const text = await invoke<string>("scene_ask", { utterance: draft, started,
+        useReference: context?.scope === "committed", display: { ...size, epoch,
+          reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches } });
+      setAnswer(text);
+    } catch (error) {
+      setAnswer(typeof error === "string" ? error : "Claude could not finish this question.");
+    } finally {
+      questionPending.current = false;
+      setAsking(false);
+      setAgentTurn("");
+    }
+  }
 
   useLayoutEffect(() => {
     const box = composer.current!;
@@ -202,6 +230,8 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
         </button>}
       </nav>}
       <form onSubmit={e => { e.preventDefault(); add(); }}>
+        {answer && <div className="agent-answer" role="status" aria-label="Claude response">{answer}
+          <button type="button" onClick={() => setAnswer("")}>Dismiss</button></div>}
         {selected?.reference && <small className="reference" title={selected.reference.excerpt}>In reply to “{selected.reference.excerpt}”</small>}
         <textarea rows={2} aria-label="New local note" ref={input} maxLength={8192}
           value={draft} onChange={e => setDraft(e.target.value)}
@@ -213,6 +243,10 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
           {context ? <button type="button" className="context" aria-label={"Clear reference: " + context.excerpt}
             title={"Clear reference: " + context.excerpt} onClick={() => setContext(undefined)}>↳ {context.excerpt} ×</button> :
           <span className="hint">{full ? "Remove a note to add more" : "Local preview · Unsaved"}</span>}
+          {agentAvailable && (asking || !active || savedView) &&
+            <button type="button" className="agent-action" disabled={asking ? !agentTurn : restoring || !draft.trim() || draft.length > 4096}
+              onClick={() => { if (asking) void invoke("scene_cancel_question", {turn: agentTurn, revision}).catch(() => {});
+                else void ask(); }}>{asking ? "Cancel question" : "Ask Claude"}</button>}
           <button type="submit" className="submit" aria-label="Add note" disabled={restoring || !draft.trim() || full}><Arrow/></button>
         </footer>
       </form>

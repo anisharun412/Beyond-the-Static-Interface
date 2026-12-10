@@ -40,6 +40,9 @@ textarea { width: 100%; resize: none; display: block; outline: none !important; 
 textarea::placeholder { color: #697571; opacity: 1 }
 footer, nav, nav button, .submit { display: flex; align-items: center }
 footer { justify-content: space-between; margin-top: 8px }
+.agent-action { margin-left: auto; padding: 6px 10px; min-width: 8em }
+.agent-answer { max-height: 10rem; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px }
+.agent-answer button { display: block; margin-top: 6px }
 .hint, nav, .sample small { font-size: 13px; color: #586660 }
 .submit { justify-content: center; border-radius: 50%; color: white; background: var(--accent-1); width: 40px; height: 40px }
 .submit:hover { background: #104d44 }

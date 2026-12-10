@@ -88,9 +88,16 @@ fn system_dir() -> io::Result<PathBuf> {
     Ok(OsString::from_wide(&buffer[..n]).into())
 }
 
+pub(super) struct Worker {
+    pub send: io::PipeWriter,
+    pub receive: io::PipeReader,
+    pub process: OwnedHandle,
+    pub job: OwnedHandle,
+}
+
 pub(crate) struct Runtime {
     // The open executable denies writes and replacement for this runtime's lifetime.
-    _image: File,
+    images: Vec<File>,
     directory: tempfile::TempDir,
     system_dir: PathBuf,
     data_dir: PathBuf,
@@ -169,7 +176,7 @@ impl Runtime {
             return Err(Error::Denied);
         }
         Ok(Self {
-            _image: image,
+            images: vec![image],
             directory,
             system_dir,
             data_dir,
@@ -177,24 +184,31 @@ impl Runtime {
         })
     }
 
-    pub fn exchange(&self, request: &Value) -> Result<Value> {
-        let module = include_str!(concat!(env!("OUT_DIR"), "/agent.base64"));
-        self.run(
-            &format!("await import('data:text/javascript;base64,{module}')"),
-            request,
-        )
-    }
-
-    // The entry point is chosen by the host binary. Only the pipe carries turn data.
-    fn run(&self, entry: &str, request: &Value) -> Result<Value> {
-        let bytes = serde_json::to_vec(request)?;
-        if bytes.len() > 32 * 1024 {
-            return Err(Error::Protocol);
+    pub(super) fn stage_sdk(&mut self, resources: &Path) -> Result<()> {
+        let manifest: Value =
+            serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/checksums.json")))?;
+        for name in ["sdk-worker.mjs", "claude.exe"] {
+            let path = self.directory.path().join(name);
+            std::fs::copy(resources.join(name), &path)?;
+            let mut image = OpenOptions::new().read(true).share_mode(1).open(path)?;
+            crate::transport::verify_resource(&mut image, &manifest[name])?;
+            self.images.push(image);
         }
+        Ok(())
+    }
+    pub(super) fn data_dir(&self) -> &Path {
+        &self.data_dir
+    }
+    pub(super) fn launch(&self, image: &str, args: &str, extra: &[(&str, &str)]) -> Result<Worker> {
         let sid = Sid::derive(&self.profile.0)?;
-        let (input, mut send) = io::pipe()?;
-        let (mut receive, output) = io::pipe()?;
-        let handles = [input.as_raw_handle(), output.as_raw_handle()];
+        let (input, send) = io::pipe()?;
+        let (receive, output) = io::pipe()?;
+        let (mut errors, error_output) = io::pipe()?;
+        let handles = [
+            input.as_raw_handle(),
+            output.as_raw_handle(),
+            error_output.as_raw_handle(),
+        ];
         for handle in handles {
             check(unsafe {
                 SetHandleInformation(handle, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT)
@@ -221,28 +235,31 @@ impl Runtime {
         startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
         startup.StartupInfo.hStdInput = handles[0];
         startup.StartupInfo.hStdOutput = handles[1];
-        startup.StartupInfo.hStdError = handles[1];
+        startup.StartupInfo.hStdError = handles[2];
         startup.lpAttributeList = attrs.ptr();
-        let exe = wide(self.directory.path().join("node.exe").as_os_str());
+        let exe = wide(self.directory.path().join(image).as_os_str());
         let cwd = wide(self.directory.path().as_os_str());
-        let args = format!(
-            "node.exe --no-addons --disable-proto=throw --input-type=module -e \"{entry}\""
-        );
-        let mut cmd = wide(OsStr::new(&args));
+        let mut cmd = wide(OsStr::new(args));
         let temp = self.data_dir.join("Temp");
-        let mut env = Vec::new();
-        for (key, path) in [
-            ("LOCALAPPDATA=", self.data_dir.as_path()),
-            (
-                "SystemRoot=",
-                self.system_dir.parent().ok_or(Error::Denied)?,
-            ),
-            ("TEMP=", temp.as_path()),
-            ("TMP=", temp.as_path()),
-            ("USERPROFILE=", self.data_dir.as_path()),
+        let root = self.system_dir.parent().ok_or(Error::Denied)?;
+        let mut values = std::collections::BTreeMap::<String, OsString>::new();
+        for (key, value) in [
+            ("APPDATA", self.data_dir.as_path()),
+            ("LOCALAPPDATA", &self.data_dir),
+            ("SYSTEMROOT", root),
+            ("TEMP", &temp),
+            ("TMP", &temp),
+            ("USERPROFILE", &self.data_dir),
         ] {
-            let mut entry = OsString::from(key);
-            entry.push(path);
+            values.insert(key.into(), value.as_os_str().to_owned());
+        }
+        for (key, value) in extra {
+            values.insert(key.to_string(), OsString::from(value));
+        }
+        let mut env = Vec::new();
+        for (key, value) in values {
+            let mut entry = OsString::from(key + "=");
+            entry.push(value);
             env.extend(wide(&entry));
         }
         env.push(0);
@@ -267,11 +284,44 @@ impl Runtime {
         }
         let process = unsafe { OwnedHandle::from_raw_handle(info.hProcess) };
         let thread = unsafe { OwnedHandle::from_raw_handle(info.hThread) };
-        drop((input, output));
+        drop((input, output, error_output));
         verify_token(&process, &sid)?;
         if unsafe { ResumeThread(thread.as_raw_handle()) } == u32::MAX {
             return Err(io::Error::last_os_error().into());
         }
+        std::thread::spawn(move || {
+            let _ = io::copy(&mut errors, &mut io::sink());
+        });
+        Ok(Worker {
+            send,
+            receive,
+            process,
+            job,
+        })
+    }
+    pub fn exchange(&self, request: &Value) -> Result<Value> {
+        let module = include_str!(concat!(env!("OUT_DIR"), "/agent.base64"));
+        self.run(
+            &format!("await import('data:text/javascript;base64,{module}')"),
+            request,
+        )
+    }
+
+    // The entry point is chosen by the host binary. Only the pipe carries turn data.
+    fn run(&self, entry: &str, request: &Value) -> Result<Value> {
+        let bytes = serde_json::to_vec(request)?;
+        if bytes.len() > 32 * 1024 {
+            return Err(Error::Protocol);
+        }
+        let args = format!(
+            "node.exe --no-addons --disable-proto=throw --input-type=module -e \"{entry}\""
+        );
+        let Worker {
+            mut send,
+            mut receive,
+            process,
+            job,
+        } = self.launch("node.exe", &args, &[])?;
         let writer = std::thread::spawn(move || send.write_all(&bytes));
         let reader = std::thread::spawn(move || {
             let mut bytes = Vec::new();
@@ -419,6 +469,32 @@ mod tests {
             Runtime::stage(source.path()),
             Err(Error::Protocol)
         ));
+    }
+
+    #[test]
+    fn package_local_gateway_transport() {
+        let unrelated = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let resources = Path::new(env!("CARGO_MANIFEST_DIR")).join("gen/controller");
+        let runtime = Runtime::stage(&resources).unwrap();
+        let fixture = "import net from 'node:net'; import fs from 'node:fs'; \
+            const port=JSON.parse(fs.readFileSync(0,'utf8')); \
+            const server=net.createServer(s=>s.end()); \
+            const connect=p=>new Promise(resolve=>{const s=net.connect(p,'127.0.0.1'); \
+            const done=v=>{s.destroy();resolve(v)};s.once('connect',()=>done(true)); \
+            s.once('error',e=>done(e.code));s.setTimeout(1500,()=>done('timeout'))}); \
+            const local=await new Promise(resolve=>{server.once('error',e=>resolve(e.code)); \
+            server.listen(0,'127.0.0.1',()=>resolve(server.address().port))}); \
+            const inside=typeof local==='number'?await connect(local):local; \
+            const outside=await connect(port);server.close(); \
+            fs.writeFileSync(1,JSON.stringify({inside,outside}));";
+        let report = runtime
+            .run(
+                fixture,
+                &serde_json::json!(unrelated.local_addr().unwrap().port()),
+            )
+            .unwrap();
+        assert_eq!(report["inside"], true, "{report}");
+        assert_ne!(report["outside"], true, "{report}");
     }
 
     #[test]

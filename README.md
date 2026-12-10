@@ -22,6 +22,8 @@ Try changing focus twice in quick succession or resizing the window while a note
 
 ## Run the Windows desktop shell
 
+The Windows composer offers **Ask Claude** when `DYUI_ANTHROPIC_API_KEY` and `DYUI_AGENT_MODEL` are set in the app's launch environment. It sends your question and bounded context from the saved scene through the provider gateway. The SDK and Windows CLI install with the workspace. [Configuration and offline checks](services/agent-runtime/README.md)
+
 Install the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisites/) including Rust with the MSVC toolchain, Microsoft C++ Build Tools with the Windows SDK, and the WebView2 runtime. After `npm ci`, run one of the following from the repository root.
 
 | Command | Purpose |
