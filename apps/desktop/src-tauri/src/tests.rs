@@ -236,7 +236,8 @@ fn interaction_uses_only_the_witnessed_prose_range() {
     let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
     let view = display();
     let mut batch = foreground(&mut host, &view);
-    batch.ops[0]["props"]["text"] = json!("Heading\n\nA😀Z");
+    let selected_paragraph = format!("A😀Z{}", "x".repeat(166));
+    batch.ops[0]["props"]["text"] = json!(format!("Heading\n\n{selected_paragraph}"));
     let receipt = host.submit(&batch).unwrap();
     let plan = host.release(&view, 2, 0).unwrap();
     let ack = |phase: &str, frame| json!({"stamp":plan["stamp"],"revision":2,"phase":phase,"frameId":frame});
@@ -254,6 +255,10 @@ fn interaction_uses_only_the_witnessed_prose_range() {
     assert_eq!(ctx["scope"], "committed");
     let question = host.begin_question(&view, Some(&ctx)).unwrap();
     assert_eq!(question.handoff["scope"]["excerpt"], "😀");
+    assert_eq!(
+        question.evidence,
+        Some(json!({"text":"😀","truncated":false}))
+    );
     assert_eq!(question.handoff["revision"], 2);
     assert!(host.finish_question(question.handoff["turn"].as_str().unwrap(), 2));
     assert!(question
@@ -279,7 +284,19 @@ fn interaction_uses_only_the_witnessed_prose_range() {
     }
     hit["modality"] = json!("keyboard");
     hit.as_object_mut().unwrap().remove("selection");
-    assert_eq!(host.ground(&hit).unwrap()["excerpt"], "A😀Z");
+    let paragraph = host.ground(&hit).unwrap();
+    assert_eq!(
+        paragraph["excerpt"],
+        selected_paragraph.chars().take(160).collect::<String>()
+    );
+    let referenced = host.begin_question(&view, Some(&paragraph)).unwrap();
+    assert_eq!(
+        referenced.evidence,
+        Some(json!({"text":selected_paragraph,"truncated":false}))
+    );
+    let plain = host.begin_question(&view, None).unwrap();
+    assert!(plain.evidence.is_none());
+    assert!(plain.handoff["scope"].is_null());
     host.interrupt(&plan["stamp"]);
     assert!(host.ground(&hit).is_none());
 }

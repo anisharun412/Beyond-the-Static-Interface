@@ -13,7 +13,7 @@ const handoff = { type: "open", version: 1, revision: 7, turn: "01J0000000000000
   nodes: [{ id: "note", kind: "prose", excerpt: "Apples ripen in September." }], scope: null, tools: [] };
 const options = { executable, resources, model, handoff, utterance: "When do the apples ripen?" };
 
-test("the packaged provider runner answers while its native cancellation pipe stays open", async t => {
+async function packagedQuestion(t, question) {
   const env = { DYUI_AGENT_MODEL: model, DYUI_ANTHROPIC_API_KEY: "fixture-only" };
   for (const key of ["SystemRoot", "LOCALAPPDATA", "APPDATA", "USERPROFILE", "TEMP", "TMP"]) {
     if (process.env[key]) env[key] = process.env[key];
@@ -25,10 +25,23 @@ test("the packaged provider runner answers while its native cancellation pipe st
   const exited = once(child, "close");
   const chunks = [];
   child.stdout.on("data", chunk => chunks.push(chunk));
-  child.stdin.write(JSON.stringify({ handoff, utterance: options.utterance }) + "\n");
+  child.stdin.write(JSON.stringify(question) + "\n");
   const [code] = await exited;
   assert.equal(code, 0);
-  assert.deepEqual(JSON.parse(Buffer.concat(chunks)), { turn: handoff.turn, revision: 7, text: "In September." });
+  return JSON.parse(Buffer.concat(chunks));
+}
+
+test("the packaged provider runner answers while its native cancellation pipe stays open", async t => {
+  const reply = await packagedQuestion(t, { handoff, utterance: options.utterance });
+  assert.deepEqual(reply, { turn: handoff.turn, revision: 7, text: "In September." });
+});
+
+test("a scoped SDK turn reads the witnessed selection through the broker", async t => {
+  const excerpt = "A".repeat(160);
+  const scope = { nodeId: "note", revision: 7, contentVersion: "fixture-version", excerpt };
+  const evidence = { text: excerpt + "Orchard number seven.", truncated: false };
+  const answer = await packagedQuestion(t, { handoff: { ...handoff, scope }, evidence, utterance: "Read the selection" });
+  assert.deepEqual(answer, { turn: handoff.turn, revision: 7, text: "Orchard number seven." });
 });
 
 test("cancelling during provider I/O closes the Windows turn", async () => {

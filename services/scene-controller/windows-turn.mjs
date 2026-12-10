@@ -7,9 +7,17 @@ const trace = debuglog("dyui-turn");
 
 // One native bridge per turn. The caller owns admission, model selection and
 // the provider credential. The Windows child receives a private environment.
-export async function runWindowsTurn({ executable, resources, handoff, utterance, model, send, signal }) {
+export async function runWindowsTurn({ executable, resources, handoff, utterance, evidence, model, send, signal }) {
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(180_000)]);
   deadline.throwIfAborted();
+  const scoped = evidence != null;
+  if (scoped && (!handoff.scope || handoff.scope.revision !== handoff.revision ||
+      typeof evidence.text !== "string" || [...evidence.text].length > 4096 ||
+      typeof evidence.truncated !== "boolean" ||
+      [...evidence.text].slice(0, 160).join("") !== handoff.scope.excerpt)) {
+    throw new Error("Invalid selection evidence");
+  }
+  let releasedEvidence;
   const bridge = spawn(executable, ["--agent-bridge", resources], {
     windowsHide: true, stdio: ["pipe", "pipe", "ignore"], env: { SystemRoot: process.env.SystemRoot,
       TEMP: process.env.TEMP, TMP: process.env.TMP, LOCALAPPDATA: process.env.LOCALAPPDATA,
@@ -52,14 +60,18 @@ export async function runWindowsTurn({ executable, resources, handoff, utterance
       if (["ready", "spawn", "provider", "done", "failed", "cliInput", "cliEnd", "cliKill"].includes(event.kind)) trace("SDK %s", event.kind);
       if (event.kind === "ready" && !ready) {
         ready = true;
-        sdkInput({ handoff, utterance, model });
+        sdkInput({ handoff, utterance, model, canReadSelection: scoped });
       } else if (event.kind === "spawn" && ready && !spawned) {
         spawned = true;
         write(event);
       } else if (spawned && ["cliInput", "cliEnd", "cliKill"].includes(event.kind)) {
         write(event);
+      } else if (spawned && event.kind === "readSelection" && scoped && requests > 0 && releasedEvidence === undefined &&
+          event.turn === handoff.turn && event.revision === handoff.revision) {
+        releasedEvidence = JSON.stringify({ text: evidence.text, truncated: evidence.truncated });
+        sdkInput({ kind: "selection", text: releasedEvidence });
       } else if (spawned && event.kind === "provider") {
-        const message = boundedMessages(event.message, model);
+        const message = boundedMessages(event.message, model, scoped, releasedEvidence);
         if (!message || event.id !== ++requests || requests > 4 ||
             Buffer.byteLength(JSON.stringify(message)) > 256 * 1024) throw new Error("Unauthorized provider request");
         const response = await send(message, deadline);

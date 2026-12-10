@@ -431,25 +431,30 @@ impl SceneHost {
     ) -> Result<crate::agent_question::Question> {
         // A follow-up can reuse a selection while its original frame is current.
         // Re-derive the excerpt from the native presentation for every question.
-        self.pending_scope = match reference {
+        let (scope, evidence) = match reference {
             Some(hit) => {
-                let context = self
+                let (context, text) = self
                     .presentations
-                    .ground(hit, self.profile.head)
+                    .grounded_text(hit, self.profile.head)
                     .ok_or(Error::Denied)?;
                 if &context != hit {
                     return Err(Error::Denied);
                 }
-                Some(Self::agent_scope(&context))
+                let mut chars = text.chars();
+                let excerpt: String = chars.by_ref().take(4096).collect();
+                let evidence = json!({"text":excerpt, "truncated":chars.next().is_some()});
+                (Some(Self::agent_scope(&context)), Some(evidence))
             }
-            None => None,
+            None => (None, None),
         };
+        self.pending_scope = scope;
         self.open_foreground_turn(display)?;
         let handoff = self.admitted_handoff.take().ok_or(Error::Denied)?;
         let cancelled = Arc::new(std::sync::atomic::AtomicBool::new(false));
         self.question_cancel = Some(cancelled.clone());
         Ok(crate::agent_question::Question {
             handoff,
+            evidence,
             cancelled,
             clock: self.clock.clone(),
             epoch: self.admitted_at,

@@ -177,6 +177,7 @@ pub fn serve(resources: &Path) -> Result<()> {
                     ("CLAUDE_CONFIG_DIR", config),
                     ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1"),
                     ("DISABLE_AUTOUPDATER", "1"),
+                    ("ENABLE_TOOL_SEARCH", "false"),
                     ("CLAUDE_CODE_ENTRYPOINT", "sdk-ts"),
                 ];
                 cli = Some(Peer::attach(

@@ -27,10 +27,18 @@ send({ kind: "ready" });
 const controller = new AbortController();
 const first = await lines.next();
 if (first.done) throw new Error("Missing turn");
-const { handoff, utterance, model } = JSON.parse(first.value);
+const { handoff, utterance, model, canReadSelection } = JSON.parse(first.value);
 const cliPath = resolve("claude.exe");
 let cli;
 let provider;
+let selection;
+function readSelection() {
+  if (!selection) {
+    selection = Promise.withResolvers();
+    send({ kind: "readSelection", turn: handoff.turn, revision: handoff.revision });
+  }
+  return selection.promise;
+}
 let sequence = 0;
 const gateway = await openTurnGateway({ model, signal: controller.signal, send(message) {
   if (provider) throw new Error("Provider already busy");
@@ -64,6 +72,8 @@ async function receive() {
       const pending = provider;
       provider = undefined;
       pending.resolve(new Response(Buffer.from(event.bodyBase64, "base64"), { status: event.status }));
+    } else if (event.kind === "selection" && selection && typeof event.text === "string") {
+      selection.resolve(event.text);
     } else if (event.kind === "cancel") break;
     else throw new Error("Invalid broker reply");
   }
@@ -71,10 +81,12 @@ async function receive() {
 const pump = receive().catch(() => {}).finally(() => {
   controller.abort();
   provider?.reject(new Error("Turn closed"));
+  selection?.reject(new Error("Turn closed"));
 });
 try {
   const answer = await runAgentTurn({ cliPath, workspace: process.env.LOCALAPPDATA, model,
-    gatewayUrl: gateway.url, gatewayTicket: gateway.ticket, spawn }, handoff, utterance, controller.signal);
+    gatewayUrl: gateway.url, gatewayTicket: gateway.ticket, spawn,
+    readSelection: canReadSelection ? readSelection : undefined }, handoff, utterance, controller.signal);
   send({ kind: "done", answer });
 } catch {
   send({ kind: "failed" });

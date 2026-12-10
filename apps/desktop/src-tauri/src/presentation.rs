@@ -107,6 +107,10 @@ impl Presentations {
     }
 
     pub fn ground(&self, hit: &Value, head: i64) -> Option<Value> {
+        self.grounded_text(hit, head).map(|(context, _)| context)
+    }
+
+    pub fn grounded_text(&self, hit: &Value, head: i64) -> Option<(Value, String)> {
         let run = self.current.as_ref()?;
         if run.revision != head
             || hit["revision"] != head
@@ -146,7 +150,8 @@ impl Presentations {
         } else {
             paragraph
         };
-        let excerpt: String = String::from_utf16(slice).ok()?.chars().take(160).collect();
+        let text = String::from_utf16(slice).ok()?;
+        let excerpt: String = text.chars().take(160).collect();
         let mut context = json!({"nodeId":id,"stamp":run.plan["stamp"],"frameId":run.settled?,
             "revision":head,"modality":modality,"band":item["band"],"scope":"committed",
             "contentVersion":item["contentVersion"].as_str()?,"excerpt":excerpt});
@@ -156,7 +161,7 @@ impl Presentations {
         if let Some(range) = hit.get("selection") {
             context["selection"] = json!({"start":range["start"],"end":range["end"]});
         }
-        Some(context)
+        Some((context, text))
     }
 
     pub fn ack(&mut self, ack: &Value, head: i64) -> bool {

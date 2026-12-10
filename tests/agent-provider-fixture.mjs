@@ -9,14 +9,31 @@ globalThis.fetch = async (url, request) => {
   assert.match(JSON.stringify(body.messages), /Apples ripen in September/);
   const message = { id: "msg_fixture", type: "message", role: "assistant", model,
     content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 20, output_tokens: 0 } };
-  const block = { type: "text", text: "In September." };
-  if (!body.stream) return Response.json({ ...message, content: [block], stop_reason: "end_turn" });
+  const scoped = JSON.stringify(body.messages).includes("Read the selection");
+  const toolName = "mcp__scene__read_selection";
+  const secret = "Orchard number seven.";
+  let block = { type: "text", text: "In September." };
+  if (scoped) {
+    assert.deepEqual(body.tools.map(t => t.name), [toolName]);
+    assert.ok(!JSON.stringify(body.messages[0]).includes(secret));
+    const result = body.messages.at(-1).content[0];
+    if (result.type === "tool_result") {
+      assert.equal(result.tool_use_id, "toolu_fixture");
+      assert.ok(JSON.parse(result.content).text.endsWith(secret));
+      block.text = secret;
+    } else {
+      block = { type: "tool_use", name: toolName, id: "toolu_fixture", input: {} };
+    }
+  } else assert.equal(body.tools, undefined);
+  const stop_reason = block.type === "tool_use" ? "tool_use" : "end_turn";
+  if (!body.stream) return Response.json({ ...message, content: [block], stop_reason });
   const events = [
     { type: "message_start", message },
-    { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
-    { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: block.text } },
+    { type: "content_block_start", index: 0, content_block: block.type === "text" ? { type: "text", text: "" } : block },
+    { type: "content_block_delta", index: 0, delta: block.type === "text" ?
+      { type: "text_delta", text: block.text } : { type: "input_json_delta", partial_json: "{}" } },
     { type: "content_block_stop", index: 0 },
-    { type: "message_delta", delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 4 } },
+    { type: "message_delta", delta: { stop_reason, stop_sequence: null }, usage: { output_tokens: 4 } },
     { type: "message_stop" },
   ];
   // SSE comments are ignored by the CLI. Exercise a valid response whose

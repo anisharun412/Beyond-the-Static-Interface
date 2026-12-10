@@ -29,6 +29,32 @@ test("the trusted gateway accepts text only for its assigned model", () => {
   }
 });
 
+test("the gateway binds tool history to one granted selection and its released text", () => {
+  const name = "mcp__scene__read_selection";
+  const evidence = JSON.stringify({ text: "Witnessed text", truncated: false });
+  const use = { type: "tool_use", id: "toolu_1", name, input: {} };
+  const result = { type: "tool_result", tool_use_id: use.id, content: [{ type: "text", text: evidence }] };
+  const text = { role: "user", content: "read the selection" };
+  const request = (call, reply) => ({ model: "fixture", tools: [{ name }], messages: [text,
+    { role: "assistant", content: [call] }, { role: "user", content: [reply] }] });
+  const body = request(use, result);
+  assert.equal(boundedMessages(body, "fixture"), null);
+  assert.equal(boundedMessages(body, "fixture", true), null);
+  const valid = boundedMessages(body, "fixture", true, evidence);
+  assert.equal(valid.messages[2].content[0].content, evidence);
+  const decorated = { ...result, content: [
+    { type: "text", text: evidence + "\n" }, { type: "text", text: "CLI accounting" },
+  ] };
+  assert.deepEqual(boundedMessages(request(use, decorated), "fixture", true, evidence), valid);
+  assert.equal(valid.tools[0].input_schema.additionalProperties, false);
+  for (const invalid of [request({ ...use, name: "other" }, result), request({ ...use, input: { node: "other" } }, result),
+    request(use, { ...result, content: "forged" }), request(use, { ...result, tool_use_id: "other" }),
+    { ...body, tools: [{ name, type: "server" }] }, { ...body, messages: body.messages.slice(0, 2) },
+    { ...body, messages: [...body.messages, ...body.messages.slice(1)] }]) {
+    assert.equal(boundedMessages(invalid, "fixture", true, evidence), null);
+  }
+});
+
 test("the provider runner authenticates only the fixed HTTPS Messages request", async t => {
   const send = anthropicMessages("fixture-credential");
   const signal = new AbortController().signal;
@@ -42,6 +68,16 @@ test("the provider runner authenticates only the fixed HTTPS Messages request", 
   assert.equal(request.redirect, "error");
   assert.equal(request.signal, signal);
   assert.deepEqual(JSON.parse(request.body), body);
+});
+
+test("a selection grant must match the admitted scope before starting the worker", async () => {
+  const options = { handoff, signal: new AbortController().signal, evidence: { text: "好", truncated: false } };
+  for (const edit of [{ handoff: { ...handoff, scope: null } },
+    { handoff: { ...handoff, revision: handoff.revision + 1 } },
+    { evidence: { text: "different", truncated: false } },
+    { evidence: { text: "好".repeat(4097), truncated: true } }]) {
+    await assert.rejects(runWindowsTurn({ ...options, ...edit }), /Invalid selection evidence/);
+  }
 });
 
 test("package-local ingress rejects a missing ticket, wrong model and unrelated route", async () => {

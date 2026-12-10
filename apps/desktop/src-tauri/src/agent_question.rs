@@ -20,6 +20,7 @@ pub fn configured() -> bool {
 }
 pub struct Question {
     pub handoff: Value,
+    pub evidence: Option<Value>,
     pub resources: PathBuf,
     pub cancelled: Arc<AtomicBool>,
     pub clock: ViewClock,
@@ -82,7 +83,7 @@ impl Question {
             let pipe = input.as_mut().ok_or(Error::Protocol)?;
             serde_json::to_writer(
                 &mut *pipe,
-                &json!({"handoff":self.handoff,"utterance":utterance}),
+                &json!({"handoff":self.handoff,"utterance":utterance,"evidence":self.evidence}),
             )?;
             pipe.write_all(b"\n")?;
             loop {
