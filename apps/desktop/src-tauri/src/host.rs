@@ -332,13 +332,17 @@ impl SceneHost {
         // An explicit user target supersedes the open scheduler turn.
         self.close_turn();
         // Presentation stamps and native witnesses stay with their verifier.
-        self.pending_scope = Some(json!({
+        self.pending_scope = Some(Self::agent_scope(&context));
+        Some(context)
+    }
+
+    fn agent_scope(context: &Value) -> Value {
+        json!({
             "nodeId":context["nodeId"], "revision":context["revision"],
             "regionId":context["regionId"], "contentVersion":context["contentVersion"],
             "excerpt":context["excerpt"], "selection":context["selection"],
             "modality":context["modality"]
-        }));
-        Some(context)
+        })
     }
 
     pub fn acknowledge(&mut self, ack: &Value) -> bool {
@@ -423,11 +427,23 @@ impl SceneHost {
     pub(crate) fn begin_question(
         &mut self,
         display: &Value,
-        use_reference: bool,
+        reference: Option<&Value>,
     ) -> Result<crate::agent_question::Question> {
-        if !use_reference {
-            self.pending_scope = None;
-        }
+        // A follow-up can reuse a selection while its original frame is current.
+        // Re-derive the excerpt from the native presentation for every question.
+        self.pending_scope = match reference {
+            Some(hit) => {
+                let context = self
+                    .presentations
+                    .ground(hit, self.profile.head)
+                    .ok_or(Error::Denied)?;
+                if &context != hit {
+                    return Err(Error::Denied);
+                }
+                Some(Self::agent_scope(&context))
+            }
+            None => None,
+        };
         self.open_foreground_turn(display)?;
         let handoff = self.admitted_handoff.take().ok_or(Error::Denied)?;
         let cancelled = Arc::new(std::sync::atomic::AtomicBool::new(false));

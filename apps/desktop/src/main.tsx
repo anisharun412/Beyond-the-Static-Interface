@@ -82,7 +82,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
     started.onmessage = setAgentTurn;
     try {
       const text = await invoke<string>("scene_ask", { utterance: draft, started,
-        useReference: context?.scope === "committed", display: { ...size, epoch,
+        reference: context?.scope === "committed" ? context : null, display: { ...size, epoch,
           reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches } });
       setAnswer(text);
     } catch (error) {

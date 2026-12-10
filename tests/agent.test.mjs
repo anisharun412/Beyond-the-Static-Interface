@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import childProcess from "node:child_process";
+import { EventEmitter } from "node:events";
+import { syncBuiltinESMExports } from "node:module";
+import { PassThrough } from "node:stream";
+import { runWindowsTurn } from "../services/scene-controller/windows-turn.mjs";
 import { acknowledgeHandoff } from "../services/agent-runtime/src/index.ts";
 import { anthropicMessages, boundedMessages } from "../services/scene-controller/provider-gateway.mjs";
 import { openTurnGateway } from "../services/agent-runtime/ingress.mjs";
@@ -61,5 +66,27 @@ test("P3 rejects stale context, oversized projections and tool grants", () => {
   for (const edit of [{ revision: 3 }, { scope: {} }, { turn: "" }, { tools: ["submit"] },
     { nodes: Array(25).fill(node) }, { nodes: [{ ...node, excerpt: "😀".repeat(161) }] }]) {
     assert.throws(() => acknowledgeHandoff({ ...handoff, ...edit }));
+  }
+});
+
+test("cancellation reaps a silent bridge that ignores EOF", async t => {
+  const bridge = Object.assign(new EventEmitter(), {
+    stdin: new PassThrough(), stdout: new PassThrough(),
+    kill: t.mock.fn(() => { bridge.stdout.end(); bridge.emit("close", null); }),
+  });
+  const spawn = t.mock.method(childProcess, "spawn", () => bridge);
+  syncBuiltinESMExports();
+  try {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const controller = new AbortController();
+    const pending = runWindowsTurn({ executable: "fixture", signal: controller.signal });
+    controller.abort(new Error("Cancelled before ready"));
+    assert.equal(bridge.stdin.writableEnded, true);
+    t.mock.timers.tick(15_000);
+    assert.equal(bridge.kill.mock.callCount(), 1);
+    await assert.rejects(pending, /Cancelled before ready/);
+  } finally {
+    spawn.mock.restore();
+    syncBuiltinESMExports();
   }
 });

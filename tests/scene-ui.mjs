@@ -183,7 +183,7 @@ try {
     window.__TAURI_INTERNALS__ = { transformCallback: () => 1, async invoke(command, args) {
       if (command === "scene_agent_available") return true;
       if (command === "scene_ask") {
-        window.asked = { utterance: args.utterance, useReference: args.useReference };
+        window.asked = { utterance: args.utterance, reference: args.reference };
         return "A grounded fixture answer.";
       }
       if (command === "scene_ground") {
@@ -292,7 +292,12 @@ try {
   await input.fill("Explain this note.");
   await button("Ask Claude").click();
   await page.getByRole("status", { name: "Claude response" }).waitFor();
-  assert.deepEqual(await page.evaluate(() => window.asked), { utterance: "Explain this note.", useReference: true });
+  const asked = await page.evaluate(() => window.asked);
+  const lastHit = await page.evaluate(() => window.lastHit);
+  assert.equal(asked.utterance, "Explain this note.");
+  assert.deepEqual(asked.reference.stamp, lastHit.stamp);
+  assert.equal(asked.reference.nodeId, lastHit.nodeId);
+  assert.equal(asked.reference.frameId, lastHit.frameId);
   assert.equal(await input.inputValue(), "Explain this note.");
   await button("Dismiss").click();
   assert.deepEqual(errors, []);

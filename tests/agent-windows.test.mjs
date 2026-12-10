@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runWindowsTurn } from "../services/scene-controller/windows-turn.mjs";
 
@@ -10,27 +13,22 @@ const handoff = { type: "open", version: 1, revision: 7, turn: "01J0000000000000
   nodes: [{ id: "note", kind: "prose", excerpt: "Apples ripen in September." }], scope: null, tools: [] };
 const options = { executable, resources, model, handoff, utterance: "When do the apples ripen?" };
 
-function fixture(body) {
-  assert.equal(body.model, model);
-  assert.match(JSON.stringify(body.messages), /Apples ripen in September/);
-  const message = { id: "msg_fixture", type: "message", role: "assistant", model,
-    content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 20, output_tokens: 0 } };
-  const block = { type: "text", text: "In September." };
-  if (!body.stream) return Response.json({ ...message, content: [block], stop_reason: "end_turn" });
-  const events = [
-    { type: "message_start", message },
-    { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
-    { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: block.text } },
-    { type: "content_block_stop", index: 0 },
-    { type: "message_delta", delta: { stop_reason: "end_turn", stop_sequence: null }, usage: { output_tokens: 4 } },
-    { type: "message_stop" },
-  ];
-  return new Response(events.map(e => "event: " + e.type + "\ndata: " + JSON.stringify(e) + "\n\n").join(""));
-}
-
-test("the packaged SDK completes one authenticated Windows turn with a fixture provider", async () => {
-  const answer = await runWindowsTurn({ ...options, send: fixture, signal: new AbortController().signal });
-  assert.deepEqual(answer, { turn: handoff.turn, revision: 7, text: "In September." });
+test("the packaged provider runner answers while its native cancellation pipe stays open", async t => {
+  const env = { DYUI_AGENT_MODEL: model, DYUI_ANTHROPIC_API_KEY: "fixture-only" };
+  for (const key of ["SystemRoot", "LOCALAPPDATA", "APPDATA", "USERPROFILE", "TEMP", "TMP"]) {
+    if (process.env[key]) env[key] = process.env[key];
+  }
+  const preload = new URL("./agent-provider-fixture.mjs", import.meta.url).href;
+  const child = spawn(join(resources, "node.exe"), ["--import", preload, join(resources, "provider-runner.mjs"), executable, resources],
+    { env, windowsHide: true, timeout: 190_000, stdio: ["pipe", "pipe", "ignore"] });
+  t.after(() => child.kill());
+  const exited = once(child, "close");
+  const chunks = [];
+  child.stdout.on("data", chunk => chunks.push(chunk));
+  child.stdin.write(JSON.stringify({ handoff, utterance: options.utterance }) + "\n");
+  const [code] = await exited;
+  assert.equal(code, 0);
+  assert.deepEqual(JSON.parse(Buffer.concat(chunks)), { turn: handoff.turn, revision: 7, text: "In September." });
 });
 
 test("cancelling during provider I/O closes the Windows turn", async () => {

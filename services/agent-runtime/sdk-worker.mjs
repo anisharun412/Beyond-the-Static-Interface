@@ -63,7 +63,7 @@ async function receive() {
     } else if (event.kind === "response" && provider?.id === event.id) {
       const pending = provider;
       provider = undefined;
-      pending.resolve(new Response(event.body, { status: event.status }));
+      pending.resolve(new Response(Buffer.from(event.bodyBase64, "base64"), { status: event.status }));
     } else if (event.kind === "cancel") break;
     else throw new Error("Invalid broker reply");
   }

@@ -26,7 +26,12 @@ export async function runWindowsTurn({ executable, resources, handoff, utterance
     bridge.stdin.write(JSON.stringify(frame) + "\n");
   }
   const sdkInput = frame => write({ kind: "sdkInput", text: JSON.stringify(frame) + "\n" });
-  const stop = () => { if (!bridge.stdin.writableEnded) bridge.stdin.end(); };
+  let fallback;
+  const stop = () => {
+    // Arm the watchdog even when stdout is silent and the read loop is pending.
+    fallback ??= setTimeout(() => bridge.kill(), 15_000);
+    if (!bridge.stdin.writableEnded) bridge.stdin.end();
+  };
   deadline.addEventListener("abort", stop, { once: true });
   let requests = 0;
   let spawned = false;
@@ -60,13 +65,14 @@ export async function runWindowsTurn({ executable, resources, handoff, utterance
         const response = await send(message, deadline);
         const chunks = [];
         let size = 0;
-        if (response.ok) for await (const chunk of response.body) {
+        if (!response.ok) await response.body?.cancel();
+        else for await (const chunk of response.body) {
           size += chunk.length;
           if (size > 1024 * 1024) throw new Error("Provider response too large");
           chunks.push(chunk);
         }
         sdkInput({ kind: "response", id: event.id, status: response.status,
-          body: response.ok ? Buffer.concat(chunks).toString("utf8") : "{}" });
+          bodyBase64: response.ok ? Buffer.concat(chunks).toString("base64") : "e30=" });
       } else if (event.kind === "done" && requests > 0 && event.answer?.turn === handoff.turn &&
           event.answer.revision === handoff.revision && typeof event.answer.text === "string" &&
           event.answer.text.length <= 8192 && event.answer.text.trim()) {
@@ -78,7 +84,6 @@ export async function runWindowsTurn({ executable, resources, handoff, utterance
   } finally {
     deadline.removeEventListener("abort", stop);
     stop();
-    const fallback = setTimeout(() => bridge.kill(), 15_000);
     try { await exited; } finally { clearTimeout(fallback); replies.close(); }
   }
 }

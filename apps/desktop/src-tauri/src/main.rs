@@ -98,7 +98,7 @@ async fn scene_ask(
     window: tauri::WebviewWindow,
     display: serde_json::Value,
     utterance: String,
-    use_reference: bool,
+    reference: Option<serde_json::Value>,
     started: tauri::ipc::Channel<String>,
 ) -> Result<String, &'static str> {
     if !scene_agent_available(window.clone())
@@ -113,8 +113,10 @@ async fn scene_ask(
         let question = state
             .lock()
             .map_err(|_| "Scene unavailable")?
-            .begin_question(&display, use_reference)
-            .map_err(|_| "The scene changed. Try the question again.")?;
+            .begin_question(&display, reference.as_ref())
+            .map_err(|_| {
+                "The scene changed. Select the reference again or clear it before retrying."
+            })?;
         let turn = question.handoff["turn"]
             .as_str()
             .ok_or("Scene unavailable")?;

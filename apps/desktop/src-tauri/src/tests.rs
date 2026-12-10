@@ -252,13 +252,18 @@ fn interaction_uses_only_the_witnessed_prose_range() {
         plan["tracks"][0]["item"]["contentVersion"]
     );
     assert_eq!(ctx["scope"], "committed");
-    let question = host.begin_question(&view, true).unwrap();
+    let question = host.begin_question(&view, Some(&ctx)).unwrap();
     assert_eq!(question.handoff["scope"]["excerpt"], "😀");
     assert_eq!(question.handoff["revision"], 2);
     assert!(host.finish_question(question.handoff["turn"].as_str().unwrap(), 2));
     assert!(question
         .cancelled
         .load(std::sync::atomic::Ordering::Acquire));
+    let mut stale = ctx.clone();
+    stale["frameId"] = json!(0);
+    assert!(host.begin_question(&view, Some(&stale)).is_err());
+    let follow_up = host.begin_question(&view, Some(&ctx)).unwrap();
+    assert_eq!(follow_up.handoff["scope"], question.handoff["scope"]);
     assert_eq!(host.projection().unwrap()["rev"], 2);
     for (field, invalid) in [
         ("regionId", json!("paragraph-9")),
