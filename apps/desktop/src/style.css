@@ -65,6 +65,10 @@ footer .agent-action { grid-column: 2 }
 nav { justify-content: center; gap: 10px; margin-bottom: 8px; font-variant-numeric: tabular-nums }
 nav button { min-height: 34px; padding: 0 9px; justify-content: center; border-radius: 18px; color: var(--accent-1) }
 nav svg { width: 16px }
+.history { flex-wrap: wrap; padding: 10px 14px; border-radius: 20px; background: #ffffffee; border: 1px solid #ced9d3 }
+.history span { margin-right: auto; font-size: 14px; color: #475751 }
+nav button:disabled { opacity: .5; cursor: default }
+.resume { display: block; margin: 0 auto 8px; padding: 6px 12px; color: var(--accent-1) }
 .notice { text-align: center; font-size: 14px; padding: 6px; color: var(--accent-3) }
 .field { position: absolute; inset: 0; outline: none }
 .moving { position: absolute; top: 0; left: 0; transform-origin: 0 0 }

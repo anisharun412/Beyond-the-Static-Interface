@@ -42,7 +42,15 @@ An earlier Step 12 installer could open a window and exit before displaying the 
 
 ### A note was saved but is missing from the view
 
-If the composer displays **Note saved**, choose **Show saved note** to load the committed scene. If the scene reports that verification failed, choose **Retry saved view**. Both actions work from the saved data without another Claude request. [Controller recovery](services/scene-controller/README.md)
+If the composer displays **Note saved**, choose **Show saved note** to load the committed scene. If verification fails, choose **Retry saved view**. Both actions read saved data without another Claude request. If you choose **Continue with local notes**, copy out any preview text you want to keep, then remove the local notes or close the sample. Choose **Return to saved scene** from the empty workspace. You can also use this button if the initial read fails. [Controller recovery](services/scene-controller/README.md)
+
+## Browse saved versions on Windows
+
+Open a saved scene with at least two completed saves and choose **History**. **Earlier** and **Later** move between previous versions. Revision numbers can skip because a save may contain several events. DyUI fits each version to the current window. A historical view is read-only and cannot supply a reference to Claude.
+
+Choose **Back to latest** or press Escape to return to the saved scene with your draft intact. The app clears the old selection and verifies the latest view before you can reference it again. History excludes unsaved local notes and sample scenes.
+
+## Check recovery and playback
 
 Run `cargo test --locked -p dyui-scene-store` to exercise the native [SQLite writer and recovery tests](crates/scene-store/migrations/README.md) without launching the desktop shell. After `npm ci`, run `cargo test --locked -p dyui-scene-store -- --include-ignored` to also send a background beat from the TypeScript controller through SQLite and replay it in Node. The repository tracks both Cargo and npm lockfiles.
 
@@ -50,4 +58,4 @@ Run `cargo test --locked -p dyui-scene-store` to exercise the native [SQLite wri
 
 Read the [architecture and directory map](docs/architecture.md) first. The [design index](docs/design/README.md) connects it to the canonical research record and all three Eraser LLDs. Each reserved package has an entry point and a README describing its owner. The initial shell requires no API keys.
 
-The original skeleton ZIP and `dyui.bundle` contain the initial scaffold. Use a checkout containing Step 12 and the Windows startup repair to build the version described here.
+The original skeleton ZIP and `dyui.bundle` contain the initial scaffold. Use a checkout containing Step 13 and the Windows startup repair to build the version described here.

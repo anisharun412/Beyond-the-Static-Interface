@@ -211,7 +211,7 @@ try {
         window.acks.push(args.ack);
         return true;
       }
-      if (command === "scene_restore_plan") {
+      if (command === "scene_restore_plan" || command === "scene_history_plan") {
         if (sessionStorage.rejectRestore) throw new Error("Rejected by gate");
         const { display, revision, focusId, witness } = args;
         window.requests.push({revision,focusId,witness});
@@ -223,6 +223,14 @@ try {
           focusId === "other" ? "Another saved note" : "From the saved scene", intentQ: 0,
           intentAtMs: 0, compact: true, rect, band: "focus" };
         const to = { ...rect, opacity: 1, contentMorph: 1 };
+        if (command === "scene_history_plan") {
+          if (args.head !== 5 || ![1, 3].includes(revision) || witness || args.delivery) throw new Error("Invalid history request");
+          if (window.rejectHistory) throw new Error("History unavailable");
+          return { previousRev: revision === 3 ? 1 : null, plan: {
+            stamp, mode: "restore", sourceFrame: 0, reducedMotion: display.reducedMotion,
+            tracks: [{ item: { ...item, id: "past", text: "Saved version " + revision }, from: to, to,
+              velocity: {}, verb: "hold", start: 0, duration: 0, pulse: false }] } };
+        }
         window.deliver = sourceFrame => args.delivery.onmessage({
           revision: 2, plan: { stamp: { ...stamp, candidateId: "second", layoutGeneration: generation + 1 },
             mode: "live", sourceFrame, reducedMotion: display.reducedMotion,
@@ -233,15 +241,20 @@ try {
           window.publish = () => resolve({ stamp, mode: "restore", sourceFrame: witness?.frameId ?? 0,
             reducedMotion: display.reducedMotion, tracks: [{ item, from: { ...to, opacity: 0 }, to,
               velocity: {}, verb: "materialize", start: 0, duration: 100, pulse: false }] });
-          if (witness || sessionStorage.createdNote) window.publish();
+          if (witness || sessionStorage.createdNote || sessionStorage.historyFixture) window.publish();
         });
       }
       if (command !== "scene_projection") throw new Error("Unexpected native command");
-      if (window.missProjection) { window.missProjection = false; throw "Scene unavailable"; }
+      if (window.missProjection || sessionStorage.failStartup) {
+        window.missProjection = false;
+        delete sessionStorage.failStartup;
+        throw "Scene unavailable";
+      }
       if (sessionStorage.emptyScene) return sessionStorage.createdNote
         ? { rev: 1, activeMs: 0, total: 1, nodes: [{ id:"new-note",component,props:{text:"Local harvest"},intentQ:0,intentAtMs:0 }] }
         : { rev: 0, activeMs: 0, total: 0, nodes: [] };
-      return { rev: 1, activeMs: 0, total: 2, nodes: [
+      return { rev: sessionStorage.historyFixture ? 5 : 1, previousRev: sessionStorage.historyFixture ? 3 : null,
+        activeMs: 0, total: 2, nodes: [
         { id:"restored", component, props:{text:"From the saved scene"}, intentQ:0, intentAtMs:0 },
         { id:"other", component, props:{text:"Another saved note"}, intentQ:0, intentAtMs:0 },
       ] };
@@ -303,10 +316,13 @@ try {
   await settled();
   assert.match(await focus.textContent(), /Kept in the local preview/);
   assert.equal(await page.evaluate(() => window.acks.length), 0);
+  assert.equal(await button("Return to saved scene").count(), 0);
+  await button("Remove note").click();
   await page.evaluate(() => { delete sessionStorage.rejectRestore; });
-  await page.reload();
+  await button("Return to saved scene").click();
   await page.waitForFunction(() => !!window.publish);
   await page.evaluate(() => window.publish());
+  await focus.getByText("From the saved scene").waitFor();
   await settled();
   await focus.locator(".paragraph").first().click();
   await button("Clear reference: From the saved scene").waitFor();
@@ -335,6 +351,51 @@ try {
   await page.evaluate(() => window.finishQuestion());
   await button("Ask Claude").waitFor();
   assert.equal(await page.getByText("Late fixture answer").count(), 0);
+  await page.evaluate(() => { sessionStorage.historyFixture = "1"; sessionStorage.failStartup = "1"; });
+  await page.reload();
+  await button("Return to saved scene").waitFor();
+  assert.equal(await button("Create scene note").count(), 0);
+  await button("Return to saved scene").click();
+  await focus.waitFor();
+  await settled();
+  await input.fill("Keep this draft");
+  await button("History").click();
+  await focus.getByText("Saved version 3").waitFor();
+  await settled();
+  assert.equal(await form.count(), 0);
+  assert.equal(await button("Later").isDisabled(), true);
+  await focus.locator(".paragraph").click();
+  assert.equal(await page.evaluate(() => window.lastHit), undefined);
+  await button("Earlier").click();
+  await focus.getByText("Saved version 1").waitFor();
+  await settled();
+  assert.equal(await button("Earlier").isDisabled(), true);
+  await page.evaluate(() => { window.rejectHistory = true; });
+  await button("Later").click();
+  await button("Retry saved view").waitFor();
+  assert.equal(await button("Continue with local notes").count(), 0);
+  await page.evaluate(() => { window.rejectHistory = false; });
+  await button("Retry saved view").click();
+  await focus.getByText("Saved version 3").waitFor();
+  await settled();
+  await page.evaluate(() => { sessionStorage.rejectRestore = "1"; });
+  await button("Back to latest").click();
+  await button("Retry saved view").waitFor();
+  assert.equal(await focus.count(), 0);
+  assert.equal(await button("Add note").isDisabled(), true);
+  await page.evaluate(() => { delete sessionStorage.rejectRestore; });
+  await button("Retry saved view").click();
+  await focus.getByText("From the saved scene").waitFor();
+  await settled();
+  assert.equal(await input.inputValue(), "Keep this draft");
+  assert.ok(await page.evaluate(() => window.acks.every(ack => ack.revision === 5) && !window.requests.at(-1).witness));
+  await button("History").click();
+  await focus.getByText("Saved version 3").waitFor();
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press("Escape");
+  await focus.getByText("From the saved scene").waitFor();
+  await settled();
+  await page.evaluate(() => { delete sessionStorage.historyFixture; });
   await page.evaluate(() => { sessionStorage.emptyScene = "1"; });
   await page.reload();
   await input.fill("Draft a harvest note");

@@ -32,7 +32,13 @@ Step 11 implements the first foreground scene mutation from the SDK. **Create sc
 
 Step 12 handles a controller disconnect at the commit boundary. Rust revokes the turn, clears the old presentation witnesses and checks SQLite for the receipt matching the submitted request hash. A matching receipt establishes that the note was saved. On the next projection or restore, the host starts the checksum-verified controller, checks the catalog against the original session catalog, and replays complete receipt ranges up to the durable revision. An interrupted read can retry once. The renderer requests a fresh verified presentation before accepting input on the recovered scene.
 
-Start with the native schema, writer and receipt retry tests in LLD-A. Exercise a fixture beat through P1b and a local component across W1, L5 and L6. Ground one real click against a visible node. Then attach P3 to the same broker and verify the Windows process boundary before granting tools. Keep external writes disabled until the independent native consent tests pass.
+If the user switches to the local preview after a failed restore, the renderer offers another projection read once the preview is empty. This path accepts the same durable revision and preserves the draft. It never resubmits a beat.
+
+Step 13 adds read-only history for the active session. The projection includes the previous complete revision. Rust looks up a receipt by its last sequence number and uses the preceding sequence before its first event as the next cursor. The first receipt has no predecessor. The main window calls `scene_history_plan` with the expected live head, a past revision and measured display. The host rejects stale heads, partial receipts and requests during a turn.
+
+Each history read starts a separate verified controller and replays complete receipts from the beginning through the requested revision. The host checks its restore plan against the current display and catalog. Entering history clears live presentation witnesses, pending input and delivery. The historical plan has no live channel, frame acknowledgments or grounding authority. Returning to the head requires a fresh verified restore. This design keeps the writable controller intact. Replay time grows with the number of receipts up to the requested version.
+
+Keep external writes disabled until the independent native consent tests pass.
 
 The [native host](../apps/desktop/src-tauri/src/host.rs) starts a separate, checksum-verified Node process over private pipes. It installs the [prose catalog and default theme](../packages/catalog/src/index.ts) in one transaction and restores complete receipt ranges in the controller. SQL and file paths stay in Rust. The single-instance plugin focuses the existing window on a second launch.
 

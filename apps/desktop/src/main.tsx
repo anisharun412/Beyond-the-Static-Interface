@@ -51,6 +51,12 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
   const [restoring, setRestoring] = useState(() => isTauri() && initial.nodes.length > 0);
   const [index, setIndex] = useState(0);
   const [revision, setRevision] = useState(initial.rev);
+  const [previousRevision, setPreviousRevision] = useState(initial.previousRev);
+  const [history, setHistory] = useState<number[]>([]);
+  const historyRevision = history.at(-1);
+  const [earlier, setEarlier] = useState<number | null>();
+  const [resumeSaved, setResumeSaved] = useState(Boolean(warning));
+  const [loadError, setLoadError] = useState(warning);
   const [release, setRelease] = useState<Release>();
   const [context, setContext] = useState<ProseContext>();
   const [draft, setDraft] = useState("");
@@ -85,26 +91,29 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
     if (request.turn) void invoke("scene_cancel_question", { turn: request.turn, revision: request.revision }).catch(() => {});
   }
 
-  async function showSavedNote(receipt: NoteReceipt) {
+  async function showSavedNote(receipt?: NoteReceipt) {
     const intent = ++viewIntent.current;
     try {
       const projection = await invoke<Projection>("scene_projection");
       if (intent !== viewIntent.current) return;
-      if (projection.rev < receipt.revision) throw new Error("Stale projection");
-      if (shownRevision.current < projection.rev) {
+      if (projection.rev < (receipt?.revision ?? shownRevision.current)) throw new Error("Stale projection");
+      if (!receipt || shownRevision.current < projection.rev) {
         const cards = restore(projection, catalog);
-        if (!cards.length) throw new Error("Missing committed notes");
+        if (!cards.length && projection.rev) throw new Error("Missing committed notes");
         shownRevision.current = projection.rev;
         setRevision(projection.rev);
+        setPreviousRevision(projection.previousRev);
         setRelease(undefined);
         setContext(undefined);
         setNotes(cards);
-        setIndex(Math.max(0, cards.findIndex(card => card.id === receipt.nodeId)));
-        setRestoring(true);
+        setIndex(Math.max(0, cards.findIndex(card => card.id === receipt?.nodeId)));
+        setRestoring(cards.length > 0);
       }
       setUndisplayed(undefined);
+      setResumeSaved(false);
+      setLoadError("");
     } catch {
-      // Retain the receipt. A retry reads the committed scene without another SDK turn.
+      if (intent === viewIntent.current) setLoadError("Could not load the saved scene. Try again.");
     }
   }
 
@@ -161,7 +170,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
     observer.observe(document.documentElement);
     measure();
     return () => observer.disconnect();
-  }, [active]);
+  }, [active, historyRevision !== undefined]);
 
   useLayoutEffect(() => {
     const fail = () => setLayoutFailed(true);
@@ -198,8 +207,28 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
     setNotes(cards);
     setIndex(cards.findIndex(c => c.band === "focus"));
     setRevision(release.revision);
+    setPreviousRevision(release.plan.stamp.baseRev || null);
+    setResumeSaved(false);
+    setLoadError("");
     setRelease(release);
   }
+  function browse(versions: number[]) {
+    cancelPending();
+    setRelease(undefined);
+    setContext(undefined);
+    setEarlier(undefined);
+    setRestoring(versions.length === 0);
+    setHistory(versions);
+  }
+  useEffect(() => {
+    if (historyRevision === undefined) return;
+    // Changing versions can disable the focused button and move focus to the document.
+    const leave = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.isComposing && !event.defaultPrevented) browse([]);
+    };
+    window.addEventListener("keydown", leave);
+    return () => window.removeEventListener("keydown", leave);
+  }, [historyRevision]);
   function cycle(step: number) {
     if (restoring) return;
     cancelPending();
@@ -240,7 +269,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
       baseRev: revision, candidateId: selected?.id ?? "", layoutGeneration: expected,
       displayGeneration: size.generation };
     if (!selected) return { stamp, viewport: size, next: [] };
-    if (savedView) return { stamp, viewport: size, next: [], restoreDisplay: { ...size, epoch }, focusId: selected.id };
+    if (savedView) return { stamp, viewport: size, next: [], restoreDisplay: { ...size, epoch }, focusId: selected.id, historyRevision };
     if (!layoutFailed && (layout?.solveId !== expected || layout.stamp.displayGeneration !== size.generation ||
       layout.stamp.candidateId !== selected.id)) return;
     if (!layout || layoutFailed || layout.status === "infeasible") {
@@ -249,10 +278,11 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
     }
     return { stamp: layout.stamp, viewport: size, next: layout.layout.map(({id,rect,band}) =>
       ({ ...notes.find(n => n.id === id)!, band, rect })) };
-  }, [size, expected, notes, selected, revision, savedView, layout, layoutFailed]);
+  }, [size, expected, notes, selected, revision, savedView, layout, layoutFailed, historyRevision]);
   const full = notes.length >= 64;
   return <section className={active ? "workspace open" : "workspace"} aria-label="DyUI workspace"
     onKeyDown={event => {
+      if (historyRevision !== undefined) return;
       if (event.target === input.current || !active || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
         event.preventDefault();
@@ -262,8 +292,10 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
     }}>
     <section className="field" ref={field} tabIndex={-1} aria-label="Scene">
       <SceneField onGround={next => { cancelPending(); setContext(next); }} target={live ?? target} onCommit={accept} onRestored={() => setRestoring(false)}
+        onHistory={setEarlier}
         onPreview={() => {
           cancelPending();
+          setResumeSaved(true);
           setNotes([]); setIndex(0); setRelease(undefined); setContext(undefined);
           setRestoring(false); input.current?.focus();
         }} onSelect={id => {
@@ -274,13 +306,24 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
       }}/>
     </section>
     <div ref={composer} className="composer">
+      {historyRevision !== undefined ? <nav className="history" aria-label="Saved scene history">
+        <span aria-live="polite">Revision {historyRevision} · Read-only</span>
+        <button disabled={!earlier} onClick={() => earlier && browse([...history, earlier])}>Earlier</button>
+        <button disabled={history.length < 2} onClick={() => browse(history.slice(0, -1))}>Later</button>
+        <button autoFocus onClick={() => browse([])}>Back to latest</button>
+      </nav> : <>
       {!active && <div className="brand"><Mark/><h1>DyUI</h1></div>}
-      {warning && <div className="notice" role="alert">{warning}</div>}
+      {loadError && <div className="notice" role="alert">{loadError}</div>}
+      {resumeSaved && !active && !undisplayed && <button type="button" className="resume" onClick={() => void showSavedNote()}>
+        Return to saved scene
+      </button>}
       {layoutFailed && <div className="notice" role="alert">Layout unavailable. Showing one note at a time.</div>}
       {initial.total > initial.nodes.length && notes.some(n => n.source === "Saved") && <div className="notice">
         Showing {initial.nodes.length} of {initial.total} saved notes
       </div>}
       {active && <nav aria-label="Scene navigation" inert={restoring}>
+        {savedView && !!previousRevision && <button disabled={asking || !!undisplayed}
+          onClick={() => browse([previousRevision])}>History</button>}
         {notes.length > 1 && <button aria-label="Previous note" onClick={() => cycle(-1)}><Arrow direction="left"/></button>}
         <span aria-live="polite">{index + 1} / {notes.length}</span>
         {notes.length > 1 && <button aria-label="Next note" onClick={() => cycle(1)}><Arrow direction="right"/></button>}
@@ -306,7 +349,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
           {context ? <button type="button" className="context" aria-label={"Clear reference: " + context.excerpt}
             title={"Clear reference: " + context.excerpt} onClick={() => { cancelPending(); setContext(undefined); }}>↳ {context.excerpt} ×</button> :
           <span className="hint">{full ? "Remove a note to add more" : "Local preview · Unsaved"}</span>}
-          {agentAvailable && (asking || !active || savedView) &&
+          {agentAvailable && (asking || (!resumeSaved && !undisplayed && (!active || savedView))) &&
             <><button type="button" className="agent-action" disabled={!asking && (restoring || !draft.trim() || draft.length > 4096)}
               onClick={() => { if (asking) cancelPending(); else void ask(); }}>{asking ? "Cancel request" : "Ask Claude"}</button>
               <button type="button" disabled={asking || restoring || !draft.trim() || draft.length > 4096}
@@ -317,6 +360,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
       {!active && <button className="sample" onClick={() => { cancelPending(); setNotes(sample()); setIndex(0); field.current?.focus(); }}>
         <Artwork/><span><small>Try a sample scene</small>The blue hour</span><Arrow direction="right"/>
       </button>}
+      </>}
     </div>
   </section>;
 }

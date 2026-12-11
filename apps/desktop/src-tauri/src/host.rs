@@ -1,6 +1,6 @@
 //! Private broker API. Only the host may open or revoke a turn.
 //! A mutable borrow under the managed mutex spans preparation and commit.
-use crate::presentation::{Binding, Presentations};
+use crate::presentation::{Binding, Presentations, Verified};
 use crate::transport::Controller;
 use dyui_scene_store::{
     AdmissionFence, Candidate, Event, Presentation, Profile, SceneStore, SubmitBatch,
@@ -136,7 +136,7 @@ impl SceneHost {
         std::fs::create_dir_all(dir)?;
         let mut store = SceneStore::open(dir.join("scene.sqlite3"))?;
         let profile = store.bootstrap(seed, &controller.module_digest, &id(), wall()?)?;
-        Self::replay_session(&mut controller, &store, &profile)?;
+        Self::replay_session(&mut controller, &store, &profile.session_id, profile.head)?;
         Ok(Self {
             #[cfg(windows)]
             agent: None,
@@ -165,18 +165,18 @@ impl SceneHost {
     fn replay_session(
         channel: &mut Controller,
         store: &SceneStore,
-        profile: &Profile,
+        session: &str,
+        head: i64,
     ) -> Result<()> {
-        if channel.call(json!({"type":"open","sessionId":profile.session_id}))?["type"] != "opened"
-        {
+        if channel.call(json!({"type":"open","sessionId":session}))?["type"] != "opened" {
             return Err(Error::Protocol);
         }
         let mut seq = 0;
-        while seq < profile.head {
-            let range = store.next_range(&profile.session_id, seq + 1)?;
+        while seq < head {
+            let range = store.next_range(session, seq + 1)?;
             let last = range["last"]
                 .as_i64()
-                .filter(|n| *n > seq && *n <= profile.head)
+                .filter(|n| *n > seq && *n <= head)
                 .ok_or(Error::Protocol)?;
             let ack = channel.call(json!({"type":"restore","range":range}))?;
             if ack["type"] != "restored" || ack["rev"] != last {
@@ -184,14 +184,14 @@ impl SceneHost {
             }
             seq = last;
         }
-        let ack = channel.call(json!({"type":"ready","head":profile.head}))?;
-        if ack["type"] != "ready" || ack["rev"] != profile.head {
+        let ack = channel.call(json!({"type":"ready","head":head}))?;
+        if ack["type"] != "ready" || ack["rev"] != head {
             return Err(Error::Protocol);
         }
         Ok(())
     }
 
-    fn restart_controller(&mut self) -> Result<()> {
+    fn controller_at(&self, revision: i64) -> Result<Controller> {
         let mut controller = Controller::start(&self.resources)?;
         let init = controller.call(json!({"type":"init"}))?;
         if init["type"] != "catalog"
@@ -199,9 +199,8 @@ impl SceneHost {
         {
             return Err(Error::Protocol);
         }
-        Self::replay_session(&mut controller, &self.store, &self.profile)?;
-        self.controller = Some(controller);
-        Ok(())
+        Self::replay_session(&mut controller, &self.store, self.session_id(), revision)?;
+        Ok(controller)
     }
 
     fn discard_controller(&mut self) {
@@ -220,12 +219,12 @@ impl SceneHost {
     fn read_replica(&mut self, read: impl Fn(&mut Self) -> Result<Value>) -> Result<Value> {
         let had_controller = self.controller.is_some();
         if !had_controller {
-            self.restart_controller()?;
+            self.controller = Some(self.controller_at(self.profile.head)?);
         }
         let mut result = read(self);
         if had_controller && matches!(result, Err(Error::Disconnected)) {
             self.discard_controller();
-            self.restart_controller()?;
+            self.controller = Some(self.controller_at(self.profile.head)?);
             result = read(self);
         }
         if matches!(result, Err(Error::Protocol | Error::Disconnected)) {
@@ -251,7 +250,13 @@ impl SceneHost {
     /// Only expose the active session's bounded read model. The caller cannot
     /// choose a session, pass a database path or send controller instructions.
     pub fn projection(&mut self) -> Result<Value> {
-        self.read_replica(Self::read_projection)
+        let mut projection = self.read_replica(Self::read_projection)?;
+        if self.profile.head > 0 {
+            projection["previousRev"] = json!(self
+                .store
+                .previous_revision(self.session_id(), self.profile.head)?);
+        }
+        Ok(projection)
     }
 
     fn read_projection(&mut self) -> Result<Value> {
@@ -322,7 +327,7 @@ impl SceneHost {
 
     fn admit_agent(&mut self, scope: Option<Value>) -> Result<String> {
         let generation = self.generation;
-        let snapshot = self.projection()?;
+        let snapshot = self.read_replica(Self::read_projection)?;
         if self.generation != generation {
             return Err(Error::Denied);
         }
@@ -465,6 +470,52 @@ impl SceneHost {
         let response = self.controller.as_mut().ok_or(Error::Denied)?.call(json!({
             "type":"restorePlan","view":view,"candidateId":candidate,"generation":self.generation
         }))?;
+        self.presentations.current =
+            Some(self.verify_restore(&response, &candidate, &view, revision)?);
+        self.release(
+            display,
+            revision,
+            view["sourceFrame"].as_u64().ok_or(Error::Protocol)?,
+        )
+    }
+
+    /// Fold a historical prefix in a separate process. Its plan never becomes
+    /// the live interaction witness, delivery channel or writable replica.
+    pub fn history_plan(&mut self, display: &Value, head: i64, revision: i64) -> Result<Value> {
+        if head != self.profile.head
+            || revision <= 0
+            || revision >= head
+            || self.turn.is_some()
+            || !self.usable_view
+            || !valid_display(display)
+            || self.clock.read() != self.admitted_at
+        {
+            return Err(Error::Denied);
+        }
+        let previous = self.store.previous_revision(self.session_id(), revision)?;
+        self.presentations = Presentations::default();
+        self.pending_scope = None;
+        self.delivery = None;
+        self.generation += 1;
+        let mut reader = self.controller_at(revision)?;
+        let candidate = json!(id());
+        let view = json!({"display":display,"sourceFrame":0,"rendered":[]});
+        let response = reader.call(json!({"type":"restorePlan","view":view,
+            "candidateId":candidate,"generation":self.generation}))?;
+        let verified = self.verify_restore(&response, &candidate, &view, revision)?;
+        if self.clock.read() != self.admitted_at {
+            return Err(Error::Denied);
+        }
+        Ok(json!({"plan":verified.plan,"previousRev":previous}))
+    }
+
+    fn verify_restore(
+        &self,
+        response: &Value,
+        candidate: &Value,
+        view: &Value,
+        revision: i64,
+    ) -> Result<Verified> {
         if response["type"] == "rejected" {
             return Err(Error::Denied);
         }
@@ -473,20 +524,15 @@ impl SceneHost {
         }
         let binding = Binding {
             session: self.session_id(),
-            candidate: &candidate,
+            candidate,
             generation: self.generation,
             base: revision,
             ops: &[],
-            view: &view,
+            view,
             component: &self.component,
             theme: &self.theme,
         };
-        self.presentations.current = Some(binding.verify(&response["gate"])?);
-        self.release(
-            display,
-            revision,
-            view["sourceFrame"].as_u64().ok_or(Error::Protocol)?,
-        )
+        binding.verify(&response["gate"])
     }
 
     pub fn close_turn(&mut self) {

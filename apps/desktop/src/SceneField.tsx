@@ -10,6 +10,7 @@ import type { Card } from "./playback";
 
 export type Target = Pick<Request<Card>, "stamp" | "next" | "viewport"> & {
   live?: Release;
+  historyRevision?: number;
   focusId?: string;
   restoreDisplay?: { w: number; h: number; boxW: number; boxH: number; bottom: number; generation: number; epoch: string };
 };
@@ -28,10 +29,11 @@ function body(card: Card) {
 
 const face = (card: Card) => card.band === "focus" ? (card.compact ? "focus compact" : "focus") : "summary";
 
-export function SceneField({ target, onSelect, onGround, onCommit, onRestored, onPreview }: {
+export function SceneField({ target, onSelect, onGround, onCommit, onRestored, onPreview, onHistory }: {
   target?: Target; onSelect: (id: string) => void; onCommit: (release: Release) => void;
   onGround: (context: ProseContext | undefined) => void;
   onRestored: () => void; onPreview: () => void;
+  onHistory: (previous: number | null) => void;
 }) {
   const layer = useRef<HTMLDivElement>(null);
   const samples = useRef<Sample<Card>[]>([]);
@@ -64,8 +66,38 @@ export function SceneField({ target, onSelect, onGround, onCommit, onRestored, o
       }
       if (target.restoreDisplay) {
         const display = { ...target.restoreDisplay, reducedMotion: query.matches };
+        const historyRevision = target.historyRevision;
+        if (historyRevision !== undefined) {
+          witnessed.current = undefined;
+          layer.current!.inert = true;
+          layer.current!.dataset.phase = "verifying";
+          setPlan(undefined);
+          // Order the frozen read after interrupting the old live frame. A return
+          // to the head must also wait for any in-flight historical read.
+          reported.current = reported.current.then(async () => {
+            if (generation !== serial.current) return;
+            const { plan, previousRev } = await invoke<{ plan: Timeline; previousRev: number | null }>(
+              "scene_history_plan", { display, head: target.stamp.baseRev, revision: historyRevision });
+            if (generation !== serial.current) return;
+            if (plan.mode !== "restore" || plan.sourceFrame !== 0 || plan.stamp.baseRev !== historyRevision ||
+                plan.stamp.viewEpoch !== display.epoch || plan.stamp.displayGeneration !== display.generation ||
+                plan.reducedMotion !== display.reducedMotion || !plan.tracks.some(t => t.item.band === "focus") ||
+                (previousRev !== null && (!Number.isSafeInteger(previousRev) || previousRev <= 0 || previousRev >= historyRevision))) {
+              throw new Error("Stale history");
+            }
+            onHistory(previousRev);
+            setPlan({ ...plan, viewport: display, generation });
+          }).catch(() => { if (generation === serial.current) setBlocked(true); });
+          return;
+        }
         const revision = target.live?.revision ?? target.stamp.baseRev;
         const prior = witnessed.current;
+        // A frozen version must disappear before the live controls return,
+        // even if the new verification fails or takes a long time.
+        if (!prior) {
+          setPlan(undefined);
+          samples.current = [];
+        }
         const witness = prior ? { stamp: prior.stamp, frameId: frameId.current } : undefined;
         const el = layer.current!;
         el.inert = true;
@@ -81,7 +113,9 @@ export function SceneField({ target, onSelect, onGround, onCommit, onRestored, o
           witnessed.current = undefined;
           onCommit({ plan, revision });
         });
-        void invoke<Timeline>("scene_restore_plan", { display, revision, delivery, focusId: target.focusId, witness }).then(approved => {
+        void reported.current.then(async () => {
+          if (generation !== serial.current) return;
+          const approved = await invoke<Timeline>("scene_restore_plan", { display, revision, delivery, focusId: target.focusId, witness });
           if (generation !== serial.current) return;
           const { stamp } = approved;
           if (approved.mode !== "restore" || (approved.sourceFrame !== 0 && approved.sourceFrame !== witness?.frameId) || stamp.baseRev !== revision ||
@@ -133,8 +167,8 @@ export function SceneField({ target, onSelect, onGround, onCommit, onRestored, o
       frameId.current++;
     }, phase => {
       if (serial.current !== generation) return;
-      if (phase === "started" && plan.revision !== undefined && mode === "restore") onRestored();
       if (phase === "settled") {
+        if (plan.revision !== undefined && mode === "restore") onRestored();
         samples.current = samples.current.filter((_,i) => tracks[i].verb !== "contract");
         if (plan.revision !== undefined) witnessed.current = plan;
         setSettled(generation);
@@ -153,11 +187,11 @@ export function SceneField({ target, onSelect, onGround, onCommit, onRestored, o
   }, [plan]);
 
   const done = settled === plan?.generation;
-  async function inspect(card: Card, element: HTMLElement, target: EventTarget | null,
+  async function inspect(card: Card, element: HTMLElement, eventTarget: EventTarget | null,
     modality: "pointer" | "keyboard", select = false) {
-    if (!plan || !done || plan.generation !== serial.current || layer.current?.inert || document.hidden) return;
+    if (target?.historyRevision !== undefined || !plan || !done || plan.generation !== serial.current || layer.current?.inert || document.hidden) return;
     const ticket = ++request.current;
-    const hit = readHit(card.id, element, target, modality);
+    const hit = readHit(card.id, element, eventTarget, modality);
     if (!hit) { onGround(undefined); return; }
     const input = { ...hit, stamp: plan.stamp, frameId: frameId.current, revision: plan.revision ?? plan.stamp.baseRev };
     let result: ProseContext | undefined;
@@ -182,7 +216,7 @@ export function SceneField({ target, onSelect, onGround, onCommit, onRestored, o
   return <>
     {blocked && <div role="alert">Saved scene could not be verified for this window.
       <button type="button" onClick={() => setRestoreAttempt(n => n + 1)}>Retry saved view</button>
-      <button type="button" onClick={onPreview}>Continue with local notes</button>
+      {target?.historyRevision === undefined && <button type="button" onClick={onPreview}>Continue with local notes</button>}
     </div>}
     <div className="motion-layer" ref={layer}>
     {plan?.tracks.map(({item, back, verb, from, to}) => {
@@ -202,7 +236,8 @@ export function SceneField({ target, onSelect, onGround, onCommit, onRestored, o
             }}
             onKeyUp={e => { if (e.key === "Enter" || (e.shiftKey && e.key.startsWith("Arrow"))) void inspect(item, e.currentTarget, e.target, "keyboard"); }}
             aria-label={paragraphs(item,item.band)[0]?.text.slice(0,80)}>{body(item)}</article> :
-            <button type="button" className="node related summary" onClick={e => void inspect(item, e.currentTarget, e.target, e.detail === 0 ? "keyboard" : "pointer", true)}>{body(item)}</button>}
+            <button type="button" className="node related summary" disabled={target?.historyRevision !== undefined}
+              onClick={e => void inspect(item, e.currentTarget, e.target, e.detail === 0 ? "keyboard" : "pointer", true)}>{body(item)}</button>}
         {!done && (from.contentMorph !== Number(item.band === "focus") || to.contentMorph !== from.contentMorph) &&
           <div className={"ghost " + face(other)} aria-hidden="true" inert>{body(other)}</div>}
       </div>;

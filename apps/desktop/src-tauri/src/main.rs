@@ -50,6 +50,26 @@ fn scene_restore_plan(
 }
 
 #[tauri::command]
+async fn scene_history_plan(
+    window: tauri::WebviewWindow,
+    display: serde_json::Value,
+    head: i64,
+    revision: i64,
+) -> Result<serde_json::Value, &'static str> {
+    if window.label() != "main" {
+        return Err("Unavailable");
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = window.state::<std::sync::Mutex<host::SceneHost>>();
+        let mut host = state.lock().map_err(|_| "Scene unavailable")?;
+        host.history_plan(&display, head, revision)
+            .map_err(|_| "History unavailable")
+    })
+    .await
+    .map_err(|_| "Scene unavailable")?
+}
+
+#[tauri::command]
 fn scene_ground(
     window: tauri::WebviewWindow,
     state: tauri::State<'_, std::sync::Mutex<host::SceneHost>>,
@@ -207,6 +227,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             scene_projection,
             scene_restore_plan,
+            scene_history_plan,
             scene_presentation,
             scene_ground,
             scene_agent_available,

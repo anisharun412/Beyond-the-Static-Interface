@@ -236,6 +236,49 @@ fn explicit_note_turn_commits_one_valid_proposal_and_recovers_it_on_reopen() {
 }
 
 #[test]
+fn history_reads_complete_beats_without_replacing_the_live_scene() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let first = request(&mut host);
+    let original = host.submit(&first).unwrap();
+    assert_eq!(original["rev"], 2);
+    assert!(host.projection().unwrap()["previousRev"].is_null());
+    let mut next = request(&mut host);
+    next.base_rev = 2;
+    next.ops[0]["props"]["text"] = json!("Newer text");
+    host.submit(&next).unwrap();
+    host.focus(true);
+    let view = display();
+    let live = host.projection().unwrap();
+    assert_eq!(live["previousRev"], 2);
+    let current = host.restore_plan(&view, 4, None, None).unwrap();
+    for (phase, frame) in [("started", 1), ("settled", 2)] {
+        assert!(host.acknowledge(
+            &json!({"stamp":current["stamp"],"revision":4,"phase":phase,"frameId":frame})
+        ));
+    }
+    for invalid in [-1, 0, 1, 3, 4, 5] {
+        assert!(host.history_plan(&view, 4, invalid).is_err());
+    }
+    assert!(host.history_plan(&view, 5, 2).is_err());
+    let past = host.history_plan(&view, 4, 2).unwrap();
+    assert!(past["previousRev"].is_null());
+    let plan = &past["plan"];
+    assert_eq!(plan["stamp"]["baseRev"], 2);
+    assert_eq!(plan["tracks"].as_array().unwrap().len(), 1);
+    assert_eq!(plan["tracks"][0]["item"]["id"], original["refMap"]["a"]);
+    assert_eq!(plan["tracks"][0]["item"]["text"], "Hello 图");
+    assert!(!host
+        .acknowledge(&json!({"stamp":plan["stamp"],"phase":"started","revision":2,"frameId":3})));
+    assert!(host.open_foreground_turn(&view).is_err());
+    assert_eq!(host.projection().unwrap(), live);
+    let latest = host.restore_plan(&view, 4, None, None).unwrap();
+    assert_eq!(latest["sourceFrame"], 0);
+    assert_eq!(latest["tracks"].as_array().unwrap().len(), 2);
+    assert_eq!(host.submit(&first).unwrap(), original);
+}
+
+#[test]
 fn controller_loss_before_commit_revokes_the_turn_without_writing() {
     let dir = tempfile::tempdir().unwrap();
     let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
