@@ -61,16 +61,11 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
   const [release, setRelease] = useState<Release>();
   const [context, setContext] = useState<ProseContext>();
   const [draft, setDraft] = useState("");
-  const [provider, setProvider] = useState<ProviderStatus>("offline");
-  const agentAvailable = provider !== "offline";
+  const [provider, setProvider] = useState<ProviderStatus>({ source: "offline", model: null });
+  const agentAvailable = provider.source !== "offline";
   const [saving, setSaving] = useState(false);
   const savePending = useRef(false);
   const [total, setTotal] = useState(initial.total);
-  async function refreshProvider() {
-    const next = await invoke<ProviderStatus>("scene_agent_status").catch(() => "offline" as const);
-    setProvider(next);
-    return next;
-  }
   const [asking, setAsking] = useState(false);
   const [answer, setAnswer] = useState("");
   const [undisplayed, setUndisplayed] = useState<NoteReceipt>();
@@ -78,7 +73,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
   const questionPending = useRef<{ turn?: string; revision: number; cancelled: boolean } | undefined>(undefined);
   const shownRevision = useRef(initial.rev);
   useEffect(() => {
-    if (isTauri()) void refreshProvider();
+    if (isTauri()) void invoke<ProviderStatus>("scene_agent_status").then(setProvider).catch(() => {});
   }, []);
   const [layout, setLayout] = useState<SolveResult>();
   const [expected, setExpected] = useState(0);
@@ -402,7 +397,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
             <button type="submit" className="submit" aria-label="Add note" disabled={restoring || !draft.trim() || full}><Arrow/></button>}
         </footer>
       </form>
-      {persistent && <ClaudeSettings status={provider} refresh={refreshProvider}/>}
+      {persistent && <ClaudeSettings status={provider} onChange={setProvider} disabled={asking || saving}/>}
       {!active && <button className="sample" disabled={saving} onClick={() => { cancelPending(); setNotes(sample()); setIndex(0); field.current?.focus(); }}>
         <Artwork/><span><small>Try a sample scene</small>The blue hour</span><Arrow direction="right"/>
       </button>}

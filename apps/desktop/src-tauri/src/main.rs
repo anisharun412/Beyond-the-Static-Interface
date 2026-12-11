@@ -128,29 +128,42 @@ async fn scene_save_note(
 }
 
 #[tauri::command]
-fn scene_agent_status(window: tauri::WebviewWindow) -> &'static str {
-    #[cfg(windows)]
-    if window.label() == "main" {
-        if let Some(config) = provider_config::load() {
-            return config.source;
-        }
+fn scene_agent_status(window: tauri::WebviewWindow) -> Result<serde_json::Value, &'static str> {
+    if window.label() != "main" {
+        return Err("Unavailable");
     }
-    "offline"
+    #[cfg(windows)]
+    return Ok(serde_json::json!(provider_config::status()?));
+    #[cfg(not(windows))]
+    Ok(serde_json::json!({"source":"offline","model":null}))
 }
 
 #[tauri::command]
-fn scene_open_credentials(window: tauri::WebviewWindow) -> Result<(), &'static str> {
-    #[cfg(windows)]
-    if window.label() == "main" {
-        let root = std::env::var_os("SystemRoot").ok_or("Windows unavailable")?;
-        return std::process::Command::new(
-            std::path::PathBuf::from(root).join("System32/control.exe"),
-        )
-        .args(["/name", "Microsoft.CredentialManager"])
-        .spawn()
-        .map(|_| ())
-        .map_err(|_| "Open Credential Manager from the Windows Start menu.");
+fn scene_save_provider(
+    window: tauri::WebviewWindow,
+    model: String,
+    key: Option<String>,
+) -> Result<serde_json::Value, &'static str> {
+    if window.label() != "main" {
+        return Err("Unavailable");
     }
+    #[cfg(windows)]
+    return Ok(serde_json::json!(provider_config::save(
+        &model,
+        key.as_deref()
+    )?));
+    #[cfg(not(windows))]
+    Err("Unavailable")
+}
+
+#[tauri::command]
+fn scene_remove_provider(window: tauri::WebviewWindow) -> Result<serde_json::Value, &'static str> {
+    if window.label() != "main" {
+        return Err("Unavailable");
+    }
+    #[cfg(windows)]
+    return Ok(serde_json::json!(provider_config::remove()?));
+    #[cfg(not(windows))]
     Err("Unavailable")
 }
 
@@ -184,7 +197,7 @@ async fn run_agent(
     started: tauri::ipc::Channel<String>,
     create_note: bool,
 ) -> Result<serde_json::Value, &'static str> {
-    if scene_agent_status(window.clone()) == "offline"
+    if window.label() != "main"
         || utterance.trim().is_empty()
         || utterance.encode_utf16().count() > 4096
     {
@@ -192,6 +205,9 @@ async fn run_agent(
     }
     #[cfg(windows)]
     return tauri::async_runtime::spawn_blocking(move || {
+        if provider_config::load().is_none() {
+            return Err("Claude is unavailable for this question");
+        }
         let state = window.state::<std::sync::Mutex<host::SceneHost>>();
         let question = state
             .lock()
@@ -272,7 +288,8 @@ fn main() {
             scene_presentation,
             scene_ground,
             scene_agent_status,
-            scene_open_credentials,
+            scene_save_provider,
+            scene_remove_provider,
             scene_ask,
             scene_create_note,
             scene_save_note,

@@ -31,11 +31,11 @@ button { cursor: pointer }
 .brand, .sample { position: absolute; left: 50%; transform: translateX(-50%); display: flex; align-items: center }
 .brand { bottom: calc(100% + 35px); gap: 12px; color: var(--accent-1) }
 h1 { margin: 0; font-size: 34px; font-weight: 600; letter-spacing: -1.8px; color: #173730 }
-form {
+.composer > form {
   background: #ffffffee; padding: 19px 14px 13px 21px; border: 1px solid #ced9d3;
   border-radius: 25px; box-shadow: 0 16px 48px -15px #23473e25, 0 3px 8px #16372907;
 }
-form:focus-within { border-color: #508e83; box-shadow: 0 0 0 3px #14645712, 0 14px 46px -20px #14645745 }
+.composer > form:focus-within { border-color: #508e83; box-shadow: 0 0 0 3px #14645712, 0 14px 46px -20px #14645745 }
 textarea { width: 100%; resize: none; display: block; outline: none !important; font-size: 19px; line-height: 1.45 }
 textarea::placeholder { color: #697571; opacity: 1 }
 footer, nav, nav button, .submit { display: flex; align-items: center }
@@ -58,23 +58,59 @@ footer .agent-action { grid-column: 2 }
 .sample svg:first-child { border-radius: 9px }
 .sample svg:last-child { margin-left: 9px; color: #59716c }
 .sample:hover, nav button:hover { background: #1464570c; color: var(--accent-1) }
-.open form { padding: 12px 12px 10px 18px; border-radius: 20px }
+.open .composer > form { padding: 12px 12px 10px 18px; border-radius: 20px }
 .open textarea { font-size: 16px; height: 28px }
 .open footer { margin-top: 0 }
 .open .submit { width: 35px; height: 35px }
 .submit.save { width: auto; padding: 0 17px; border-radius: 22px; font-size: 14px; font-weight: 600; white-space: nowrap }
 .brand:has(p) { bottom: calc(100% + 25px); width: 100%; justify-content: center; flex-wrap: wrap }
 .brand p { flex-basis: 100%; margin: 0; text-align: center; color: #475751; font-size: 15px }
-.provider { display: block; color: var(--accent-1); margin: 8px auto 0; padding: 3px 8px; font-size: 13px }
-.provider:hover, .settings-actions button:hover { text-decoration: underline }
-dialog { width: min(480px, 92vw); max-height: 85vh; overflow: auto; padding: 26px; border: 1px solid #ced9d3; border-radius: 22px; color: #233c36; font-size: 14px }
-dialog::backdrop { background: #142e2850 }
-dialog h2 { margin: 0; font-size: 22px }
-dialog ol { padding-left: 22px }
-dialog li + li { margin-top: 8px }
-.connection { color: var(--accent-1); font-weight: 600 }
-.settings-actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; color: var(--accent-1) }
-.settings-actions button:last-child { margin-left: auto; background: var(--accent-1); color: white; padding: 8px 14px; border-radius: 20px }
+.provider { display: flex; align-items: center; gap: 6px; color: #415953; margin: 8px auto 0; padding: 4px 10px; border-radius: 8px; font-size: 13px }
+.provider:hover, .preferences button:hover { background: #e7efec }
+.preferences { width: min(724px, 94vw); max-height: 92vh; padding: 0; overflow: auto; color: #1e342f; font-size: 14px;
+  border: 1px solid #d4dfda; border-radius: 20px; box-shadow: 0 22px 90px #102a2340; background: #fff }
+.preferences::backdrop { background: #142e2859; backdrop-filter: blur(4px) }
+.prefs-frame { display: grid; grid-template-columns: 185px minmax(0, 1fr); min-height: 460px; position: relative }
+.preferences aside { padding: 25px 14px; background: #f4f7f5; border-right: 1px solid #e2ebe6 }
+.preferences h2 { font-size: 19px; margin: 0 10px 24px; letter-spacing: -.5px }
+.preferences aside button { display: flex; width: 100%; align-items: center; gap: 10px; border-radius: 9px; padding: 10px 12px; margin: 4px 0 }
+.preferences aside button[aria-pressed=true] { background: #dcece6; color: #125246; font-weight: 600 }
+.prefs-close { position: absolute; right: 16px; top: 19px; padding: 8px; border-radius: 50%; display: flex }
+.prefs-content { padding: 26px 32px; min-width: 0 }
+.prefs-heading { display: flex; align-items: center; gap: 12px }
+.prefs-heading span { font-size: 12px; padding: 3px 10px; color: #53615e; background: #eef1f0; border-radius: 20px }
+.prefs-heading .configured { color: #0a5941; background: #def3e8 }
+.preferences h3 { font-size: 21px; margin: 0; letter-spacing: -.6px }
+.preferences p { margin: 8px 0 20px; color: #51615b; line-height: 1.55 }
+.prefs-form label { display: block; margin-top: 16px; font-weight: 600 }
+.prefs-form :is(select, input) { display: block; margin-top: 6px; width: 100%; height: 40px; border: 1px solid #c9d5cf;
+  border-radius: 9px; background: white; color: #1e342f; padding: 0 11px; font: 400 14px "Segoe UI", system-ui }
+.prefs-form small { display: flex; align-items: center; gap: 5px; color: #53635d; margin-top: 8px; font-size: 12px }
+.prefs-form small svg { width: 14px }
+.prefs-form .prefs-disclosure { font-size: 13px; margin: 18px 0; padding: 12px 14px; background: #f4f7f5; border-radius: 10px }
+.prefs-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end }
+.prefs-actions button { padding: 9px 15px; border-radius: 10px; font-weight: 600; font-size: 14px }
+.prefs-actions .primary { color: white; background: #146457 }
+.prefs-actions .primary:hover { background: #104d44 }
+.prefs-actions .disconnect { margin-right: auto; color: #973c30 }
+.prefs-actions .danger, .prefs-actions .danger:hover { color: white; background: #983c30 }
+.preferences button:disabled { opacity: .55; cursor: default }
+.prefs-info { overflow-wrap: anywhere; border-top: 1px solid #e2ebe6; padding-top: 18px }
+.prefs-info h4 { margin: 0; font-size: 16px }
+.preferences :is([role=alert],[role=status]) { margin-top: 12px; color: #146457; font-size: 13px }
+.preferences [role=alert] { color: #973c30 }
+.preferences dl div { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 13px 0; border-top: 1px solid #e2ebe6 }
+.preferences dd { margin: 0 }
+.preferences kbd { font: 13px "Segoe UI",system-ui; padding: 3px 8px; border-radius: 6px; background: #eef3f0; white-space: nowrap }
+@media (max-width: 640px) {
+  .prefs-frame { display: block; min-height: 0 }
+  .preferences aside { display: flex; flex-wrap: wrap; padding: 14px 16px 8px; gap: 6px; border: 0 }
+  .preferences h2 { width: 100%; margin: 0 0 6px }
+  .preferences aside button { width: auto; margin: 0; padding: 7px 10px }
+  .prefs-close { top: 10px }
+  .prefs-content { padding: 18px }
+  .prefs-actions button { padding: 8px 10px }
+}
 nav { justify-content: center; gap: 10px; margin-bottom: 8px; font-variant-numeric: tabular-nums }
 nav button { min-height: 34px; padding: 0 9px; justify-content: center; border-radius: 18px; color: var(--accent-1) }
 nav svg { width: 16px }
@@ -118,7 +154,7 @@ nav button:disabled { opacity: .5; cursor: default }
   .composer { --bottom: 12px; width: calc(100% - 24px) }
   .brand { bottom: calc(100% + 14px) }
   .sample { top: calc(100% + 12px) }
-  .open form { display: flex; align-items: center; gap: 8px }
+  .open .composer > form { display: flex; align-items: center; gap: 8px }
   .open .hint { display: none }
   .open textarea { height: 25px }
   .open form:has(.agent-action) { display: block }

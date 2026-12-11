@@ -19,7 +19,7 @@ try {
   page.on("pageerror", error => errors.push(error.message));
   page.on("console", msg => { if (msg.type() === "error") errors.push(msg.text()); });
   await page.goto(server.resolvedUrls.local[0]);
-  const form = page.locator("form");
+  const form = page.locator(".composer > form");
   const settled = () => page.locator('.motion-layer[data-phase="settled"]').waitFor({ state: "attached" });
   const focus = page.locator("article");
   const button = name => page.getByRole("button", { name });
@@ -181,7 +181,8 @@ try {
     window.acks = [];
     window.requests = [];
     window.__TAURI_INTERNALS__ = { transformCallback: () => 1, async invoke(command, args) {
-      if (command === "scene_agent_status") return "environment";
+      if (command === "scene_agent_status") return window.localSettings
+        ? { source: "offline", model: null } : { source: "environment", model: "claude-test" };
       if (command === "scene_ask") {
         window.asked = { utterance: args.utterance, reference: args.reference };
         if (args.reference) {
@@ -471,6 +472,32 @@ try {
   await settled();
   assert.match(await focus.textContent(), /Local harvest/);
   assert.equal(await page.evaluate(() => window.creations), 1);
+  await page.setViewportSize({ width: 390, height: 740 });
+  const settings = page.getByRole("button", { name: "Settings", exact: true });
+  const key = page.getByLabel("Anthropic API key", { exact: true });
+  await settings.click();
+  await page.getByText("Managed", { exact: true }).waitFor();
+  assert.equal(await key.count(), 0);
+  await button("Shortcuts").click();
+  await page.getByText("Keyboard shortcuts").waitFor();
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => { window.localSettings = true; });
+  await settings.click();
+  await key.waitFor();
+  await shot("settings-narrow");
+  assert.ok(await page.locator("dialog").evaluate(d => d.scrollWidth <= d.clientWidth));
+  await page.getByRole("combobox", { name: "Model" }).selectOption("custom");
+  const custom = page.getByLabel("Model ID", { exact: true });
+  await custom.fill("claude-test-1");
+  assert.ok(await custom.evaluate(input => input.checkValidity()));
+  await key.fill("unsaved");
+  await button("Save settings").click();
+  await page.locator("dialog").getByRole("alert").waitFor();
+  await page.keyboard.press("Escape");
+  await settings.click();
+  assert.equal(await key.inputValue(), "");
+  await button("Close settings").click();
+  await focus.waitFor();
   assert.deepEqual(errors, []);
   console.log("Chromium scene smoke test passed");
 } finally {

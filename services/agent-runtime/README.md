@@ -4,9 +4,11 @@ On Windows x64, **Ask Claude** returns text in the composer. **Create scene note
 
 ## Running a turn
 
-Installed builds bundle the SDK and Windows CLI. **Save note** and history work without an account. To enable Claude, choose **Set up Claude** and open **Windows Credentials** in Credential Manager. Add a generic credential using the address `DyUI/Anthropic`, your Messages API model ID as the user name and your Anthropic API key as the password. Choose **Check setup** in DyUI. This checks local configuration only. To disconnect, remove that entry and check again.
+Installed builds bundle the SDK and Windows CLI. **Save note** and history work without an account. Open **Settings → Claude** with **Ctrl+,** or the button under the composer. Choose a model or enter a custom Claude API model ID, paste an Anthropic API key and choose **Save settings**. **Configured** means the model and key are stored locally. Only a live request can confirm access to that model.
 
-Developers can also supply both `DYUI_ANTHROPIC_API_KEY` and `DYUI_AGENT_MODEL` in the launch environment. A complete pair takes precedence. The native host reads one pair at a time and supplies it to the trusted provider runner. The WebView receives only the configuration source. The app never asks for a Claude subscription password.
+DyUI uses Windows Credential Manager behind the scenes and recognizes an existing `DyUI/Anthropic` entry. Leave the key field empty to change just the model, or paste a replacement key. **Disconnect → Remove key** removes the entry and keeps your notes and history.
+
+Developers can also supply both `DYUI_ANTHROPIC_API_KEY` and `DYUI_AGENT_MODEL` in the launch environment. A complete pair takes precedence and makes Settings read-only. The native host supplies the pair to the trusted provider runner. Settings sends newly entered keys to the host and clears the field on success or dismissal. The host returns only the configuration source and model. The app never asks for a Claude subscription password.
 
 Type a question on an empty or saved scene and choose **Ask Claude**. A live question sends the message and bounded scene context to Anthropic and uses the configured account. **Cancel request** closes the active turn. Clearing a reference also requests cancellation. Information already sent to the provider stays with that request.
 

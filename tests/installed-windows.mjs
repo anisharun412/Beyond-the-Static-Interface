@@ -57,8 +57,7 @@ async function launch(run) {
       await page.locator('.motion-layer[data-phase="settled"]').waitFor({state:"attached"});
     };
     await input.waitFor();
-    await button("Set up Claude").waitFor();
-    assert.equal(await button("Ask Claude").count(), 0);
+    await button("Settings").waitFor();
     await run({ page, input, button, settled });
     assert.deepEqual(errors, []);
   } catch (error) {
@@ -83,10 +82,12 @@ async function launch(run) {
 const notes = ["Morning walk by the river", "Pack a sketchbook for Saturday", "Meet at the footbridge at nine"];
 await launch(async ({ page, input, button, settled }) => {
   await page.screenshot({path:output + "/welcome.png"});
-  await button("Set up Claude").click();
-  await button("Check setup").click();
-  await page.getByText(/No complete configuration/).waitFor();
-  await button("Done").click();
+  await button("Settings").click();
+  await page.getByText("Offline", { exact: true }).waitFor();
+  await page.locator("dialog").screenshot({ path: output + "/settings.png" });
+  assert.ok(await button("Save settings").isDisabled());
+  await button("Close settings").click();
+  assert.equal(await button("Ask Claude").count(), 0);
   assert.equal(await button("Save note").isDisabled(), true);
   for (const [index, text] of notes.entries()) {
     await input.fill(text);
@@ -98,9 +99,41 @@ await launch(async ({ page, input, button, settled }) => {
     console.log("Saved and displayed note", index + 1);
   }
   await page.screenshot({path:output + "/saved.png"});
+  await page.keyboard.press("Control+,");
+  const key = page.getByLabel("Anthropic API key", { exact: true });
+  const model = page.getByRole("combobox", { name: "Model" });
+  assert.equal(await key.getAttribute("type"), "password");
+  await key.fill("invalid");
+  await button("Save settings").click();
+  await page.locator("dialog").getByRole("alert").waitFor();
+  await key.fill("sk-ant-offline-fixture-only");
+  await button("Save settings").click();
+  await page.getByText(/Settings saved/).waitFor();
+  assert.equal(await key.inputValue(), "");
+  await model.selectOption("claude-haiku-5-5");
+  await button("Save settings").click();
+  await page.getByText(/Settings saved/).waitFor();
+  await page.locator("dialog").screenshot({ path: output + "/configured.png" });
+  await button("Close settings").click();
+  await button("Ask Claude").waitFor();
+  console.log("Saved a disposable credential and changed models without supplying a second key");
 });
 await launch(async ({ page, input, button, settled }) => {
   await settled(notes[2]);
+  await button("Ask Claude").waitFor();
+  await button("Settings").click();
+  await page.getByText("Configured", { exact: true }).waitFor();
+  assert.equal(await page.getByLabel("Anthropic API key", { exact: true }).inputValue(), "");
+  assert.equal(await page.getByRole("combobox", { name: "Model" }).inputValue(), "claude-haiku-5-5");
+  await button("Disconnect").click();
+  await button("Cancel").click();
+  await button("Disconnect").click();
+  await button("Remove key").click();
+  await page.getByText(/Claude disconnected/).waitFor();
+  await button("Close settings").click();
+  assert.equal(await button("Ask Claude").count(), 0);
+  await settled(notes[2]);
+  console.log("Verified settings after restart and disconnected without losing notes");
   await input.fill("Keep this draft");
   await button("History").click();
   await settled(notes[1]);

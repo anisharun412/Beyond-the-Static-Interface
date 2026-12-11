@@ -46,7 +46,7 @@ Step 15 adds `scene_save_note` for direct offline entry. The WebView supplies te
 
 The controller and native writer bind the same author into the event hash. The normal admission fence, receipt, lost-response recovery, projection and history apply. The schema already supports system events. On crowded displays the local action can focus one scrollable article while the projection keeps the most recent 24 notes available for navigation. The agent path still requires full coverage. Older saves remain accessible through history.
 
-The debug-only installed test selects a separate profile by a random 32-digit hexadecimal ID and disables provider configuration. The test launches the installed executable with a child-specific WebView2 data directory and a temporary local debugging port. It checks that the isolated SQLite file exists before typing. Release builds ignore the test profile selector.
+The debug-only installed test selects a separate profile by a random 32-digit hexadecimal ID. Settings uses a separate session credential for that ID, ignores environment credentials and blocks live provider turns. The test launches the installed executable with a child-specific WebView2 data directory and a temporary local debugging port. It checks that the isolated SQLite file exists before typing. Release builds ignore the test profile selector.
 
 Keep external writes disabled until the independent native consent tests pass.
 

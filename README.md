@@ -28,7 +28,7 @@ Try changing focus twice in quick succession or resizing the window while a note
 
 ## Run the Windows desktop shell
 
-Choose **Set up Claude** for optional Windows Credential Manager instructions. **Ask Claude** returns an answer in the composer. **Create scene note** asks Claude to draft a prose card for validation and saving. These two actions send the request and bounded scene context through the provider gateway and may incur API charges. Ordinary **Save note** uses neither action. [Configuration and offline checks](services/agent-runtime/README.md)
+For optional Claude features, open **Settings → Claude** under the composer or press **Ctrl+,**. Choose a model, paste an Anthropic API key and choose **Save settings**. Saving settings stays local. **Ask Claude** returns an answer in the composer. **Create scene note** asks Claude to draft a prose card for validation and saving. These two actions send the request and bounded scene context through the provider gateway and may incur API charges. Ordinary **Save note** uses neither action. [Configuration and offline checks](services/agent-runtime/README.md)
 
 Install the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisites/) including Rust with the MSVC toolchain, Microsoft C++ Build Tools with the Windows SDK, and the WebView2 runtime. After `npm ci`, run one of the following from the repository root.
 
@@ -38,7 +38,7 @@ Install the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisit
 | `npm run desktop:build` | Compile the release shell and build the Windows NSIS installer. |
 | `npm run check` | Type-check the workspace, check module boundaries and build the web shell. |
 | `npm run test:scene-ui` | After building, run the browser checks in installed Edge. Set `DYUI_BROWSER=chrome` to use Chrome or `DYUI_SCREENSHOTS=1` to capture previews in `target/scene-preview`. |
-| `node tests/installed-windows.mjs` | Close DyUI first. Requires the installed 0.1.0 debug build in the default per-user folder. Exercises the real WebView2 window, offline saves, restart, history and draft retention using an isolated profile. |
+| `node tests/installed-windows.mjs` | Close DyUI first. Requires the matching 0.1.1 debug build in the default per-user folder. Exercises WebView2, offline saves, Settings, restart, disconnection, history and draft retention using an isolated profile and a disposable key. |
 | `cargo test --locked -p dyui-desktop` | Exercise the packaged controller, catalog and profile recovery on Windows x64 with disposable databases. |
 
 The Windows x64 build includes its own pinned Node runtime. Keep npm optional dependencies enabled. The desktop profile lives under the Tauri local app-data directory for `dev.dyui.desktop`. Browser preview does not open this profile.
@@ -67,4 +67,4 @@ Run `cargo test --locked -p dyui-scene-store` to exercise the native [SQLite wri
 
 Read the [architecture and directory map](docs/architecture.md) first. The [design index](docs/design/README.md) connects it to the canonical research record and all three Eraser LLDs. Each reserved package has an entry point and a README describing its owner. The initial shell requires no API keys.
 
-The original skeleton ZIP and `dyui.bundle` contain the initial scaffold. Use a checkout containing Step 15 to build version 0.1.0.
+The original skeleton ZIP and `dyui.bundle` contain the initial scaffold. Version 0.1.1 adds in-app Claude settings to Step 15.
