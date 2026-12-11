@@ -181,7 +181,7 @@ try {
     window.acks = [];
     window.requests = [];
     window.__TAURI_INTERNALS__ = { transformCallback: () => 1, async invoke(command, args) {
-      if (command === "scene_agent_available") return true;
+      if (command === "scene_agent_status") return "environment";
       if (command === "scene_ask") {
         window.asked = { utterance: args.utterance, reference: args.reference };
         if (args.reference) {
@@ -268,14 +268,14 @@ try {
   await input.fill("Draft while waiting");
   await input.press("Enter");
   assert.equal(await input.inputValue(), "Draft while waiting");
-  assert.equal(await button("Add note").isDisabled(), true);
+  assert.equal(await button("Save note").isDisabled(), true);
   assert.equal(await page.locator("nav").evaluate(nav => nav.inert), true);
   assert.equal(await focus.count(), 0);
   await page.evaluate(() => window.publish());
   await focus.waitFor();
   await settled();
   assert.match(await focus.textContent(), /From the saved scene/);
-  assert.equal(await button("Add note").isEnabled(), true);
+  assert.equal(await button("Save note").isEnabled(), true);
   assert.equal(await button("Remove note").count(), 0);
   await page.waitForFunction(() => window.acks.length === 2);
   const acks = await page.evaluate(() => window.acks);
@@ -391,7 +391,7 @@ try {
   await button("Back to latest").click();
   await button("Retry saved view").waitFor();
   assert.equal(await focus.count(), 0);
-  assert.equal(await button("Add note").isDisabled(), true);
+  assert.equal(await button("Save note").isDisabled(), true);
   await page.evaluate(() => { delete sessionStorage.rejectRestore; });
   await button("Retry saved view").click();
   await focus.getByText("From the saved scene").waitFor();

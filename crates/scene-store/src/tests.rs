@@ -127,6 +127,7 @@ fn invalid_theme_rolls_back_registration_and_conflicting_versions_stay_immutable
 
 fn candidate() -> Candidate {
     Candidate {
+        author: Author::Agent,
         id: "plan".into(),
         txn: "tx".into(),
         presentation: Presentation::Pending,

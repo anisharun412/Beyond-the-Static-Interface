@@ -8,6 +8,7 @@ import type { Note, Projection } from "@ls/presentation";
 import type { ProseContext, SolveRequest, SolveResult } from "@ls/protocol";
 import { SceneField } from "./SceneField";
 import { HistoryBar } from "./HistoryBar";
+import { ClaudeSettings, type ProviderStatus } from "./ClaudeSettings";
 import type { Release, Target } from "./SceneField";
 import "./style.css";
 
@@ -60,7 +61,16 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
   const [release, setRelease] = useState<Release>();
   const [context, setContext] = useState<ProseContext>();
   const [draft, setDraft] = useState("");
-  const [agentAvailable, setAgentAvailable] = useState(false);
+  const [provider, setProvider] = useState<ProviderStatus>("offline");
+  const agentAvailable = provider !== "offline";
+  const [saving, setSaving] = useState(false);
+  const savePending = useRef(false);
+  const [total, setTotal] = useState(initial.total);
+  async function refreshProvider() {
+    const next = await invoke<ProviderStatus>("scene_agent_status").catch(() => "offline" as const);
+    setProvider(next);
+    return next;
+  }
   const [asking, setAsking] = useState(false);
   const [answer, setAnswer] = useState("");
   const [undisplayed, setUndisplayed] = useState<NoteReceipt>();
@@ -68,7 +78,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
   const questionPending = useRef<{ turn?: string; revision: number; cancelled: boolean } | undefined>(undefined);
   const shownRevision = useRef(initial.rev);
   useEffect(() => {
-    if (isTauri()) void invoke<boolean>("scene_agent_available").then(setAgentAvailable).catch(() => {});
+    if (isTauri()) void refreshProvider();
   }, []);
   const [layout, setLayout] = useState<SolveResult>();
   const [expected, setExpected] = useState(0);
@@ -82,6 +92,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
   const selected = notes[index];
   const active = !!selected;
   const savedView = isTauri() && active && notes.every(note => note.source === "Saved");
+  const persistent = isTauri() && !resumeSaved && (!active || savedView);
 
   function cancelPending() {
     viewIntent.current++;
@@ -103,6 +114,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
         shownRevision.current = projection.rev;
         setRevision(projection.rev);
         setSaveCount(projection.saveCount);
+        setTotal(projection.total);
         setRelease(undefined);
         setContext(undefined);
         setNotes(cards);
@@ -114,6 +126,28 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
       setLoadError("");
     } catch {
       if (intent === viewIntent.current) setLoadError("Could not load the saved scene. Try again.");
+    }
+  }
+
+  async function save(text: string) {
+    if (savePending.current || undisplayed || asking || historyPosition !== undefined) return;
+    savePending.current = true;
+    setSaving(true);
+    const submitted = draft;
+    try {
+      const receipt = await invoke<NoteReceipt>("scene_save_note", {
+        revision, text, reference: context?.scope === "committed" ? context : null,
+        display: { ...size, epoch, reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches },
+      });
+      setDraft(current => current === submitted ? "" : current);
+      setContext(undefined);
+      setUndisplayed(receipt);
+      await showSavedNote(receipt);
+    } catch (error) {
+      setLoadError(typeof error === "string" ? error : "Could not save. Your draft is still here.");
+    } finally {
+      savePending.current = false;
+      setSaving(false);
     }
   }
 
@@ -208,11 +242,12 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
     setIndex(cards.findIndex(c => c.band === "focus"));
     setRevision(release.revision);
     setSaveCount(count => count + 1);
+    setTotal(count => count + 1);
     setResumeSaved(false);
     setLoadError("");
     setRelease(release);
   }
-  const canBrowse = savedView && saveCount > 1 && !asking && !undisplayed && !restoring;
+  const canBrowse = savedView && saveCount > 1 && !asking && !undisplayed && !restoring && !saving;
   function browse(position?: number) {
     cancelPending();
     setRelease(undefined);
@@ -236,7 +271,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
     return () => window.removeEventListener("keydown", navigate);
   }, [historyPosition, canBrowse, saveCount]);
   function cycle(step: number) {
-    if (restoring) return;
+    if (restoring || saving) return;
     cancelPending();
     setContext(undefined);
     setRelease(undefined);
@@ -245,6 +280,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
   function add() {
     const text = draft.trim();
     if (restoring || !text || notes.length >= 64 || !catalog.accepts(catalog.ref, {text})) return;
+    if (persistent) { void save(text); return; }
     cancelPending();
     const next: Note = { id: crypto.randomUUID(), text, source: "Local note", causeOf: context?.nodeId ?? selected?.id,
       ...(context && { reference: context }),
@@ -296,7 +332,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
         field.current?.focus();
       }
     }}>
-    <section className="field" ref={field} tabIndex={-1} aria-label="Scene">
+    <section className="field" ref={field} tabIndex={-1} aria-label="Scene" inert={saving}>
       <SceneField onGround={next => { cancelPending(); setContext(next); }} target={live ?? target} onCommit={accept} onRestored={() => setRestoring(false)}
         onHistory={setHistoryRevision}
         onPreview={() => {
@@ -314,18 +350,21 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
     <div ref={composer} className="composer">
       {historyPosition !== undefined ? <HistoryBar position={historyPosition} last={saveCount - 1}
         revision={historyRevision} onSeek={browse}/> : <>
-      {!active && <div className="brand"><Mark/><h1>DyUI</h1></div>}
+      {!active && <div className="brand"><Mark/><h1>DyUI</h1>
+        {persistent && <p>Save notes on this device. History opens after your second save.</p>}
+      </div>}
       {loadError && <div className="notice" role="alert">{loadError}</div>}
       {resumeSaved && !active && !undisplayed && <button type="button" className="resume" onClick={() => void showSavedNote()}>
         Return to saved scene
       </button>}
       {layoutFailed && <div className="notice" role="alert">Layout unavailable. Showing one note at a time.</div>}
-      {initial.total > initial.nodes.length && notes.some(n => n.source === "Saved") && <div className="notice">
-        Showing {initial.nodes.length} of {initial.total} saved notes
+      {total > notes.length && savedView && <div className="notice">
+        Showing {notes.length} of {total} saved notes
       </div>}
-      {active && <nav aria-label="Scene navigation" inert={restoring}>
-        {savedView && saveCount > 1 && <button disabled={!canBrowse} aria-keyshortcuts="Control+Shift+H"
-          title="History (Ctrl+Shift+H)" onClick={() => browse(saveCount - 1)}>History</button>}
+      {active && <nav aria-label="Scene navigation" inert={restoring || saving}>
+        {savedView && <button disabled={!canBrowse} aria-keyshortcuts="Control+Shift+H"
+          title={saveCount < 2 ? "Save one more note to open history" : "History (Ctrl+Shift+H)"}
+          onClick={() => browse(saveCount - 1)}>History</button>}
         {notes.length > 1 && <button aria-label="Previous note" onClick={() => cycle(-1)}><Arrow direction="left"/></button>}
         <span aria-live="polite">{index + 1} / {notes.length}</span>
         {notes.length > 1 && <button aria-label="Next note" onClick={() => cycle(1)}><Arrow direction="right"/></button>}
@@ -335,7 +374,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
       </nav>}
       <form onSubmit={e => { e.preventDefault(); add(); }}>
         {undisplayed && <div className="notice" role="status">Note saved.
-          {(!active || savedView) && <button type="button" disabled={asking || restoring}
+          {(!active || savedView) && <button type="button" disabled={asking || restoring || saving}
             onClick={() => void showSavedNote(undisplayed)}>Show saved note</button>}
         </div>}
         {answer && <div className="agent-answer" role="status" aria-label="Claude response">{answer}
@@ -343,23 +382,28 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
         {selected?.reference && <small className="reference" title={selected.reference.excerpt}>In reply to “{selected.reference.excerpt}”</small>}
         <textarea rows={2} aria-label="New local note" ref={input} maxLength={8192}
           value={draft} onChange={e => setDraft(e.target.value)}
-          placeholder={active ? "Add another thought…" : "What’s on your mind?"}
+          placeholder={persistent ? (active ? "Write another note…" : "Write your first note…") : "What’s on your mind?"}
           onKeyDown={e => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); add(); }
           }}/>
         <footer>
           {context ? <button type="button" className="context" aria-label={"Clear reference: " + context.excerpt}
             title={"Clear reference: " + context.excerpt} onClick={() => { cancelPending(); setContext(undefined); }}>↳ {context.excerpt} ×</button> :
-          <span className="hint">{full ? "Remove a note to add more" : "Local preview · Unsaved"}</span>}
+          <span className="hint">{persistent ? (saveCount === 1 ? "Saved · One more save unlocks history" :
+            saveCount ? "Saved on this device" : "Enter to save · Shift+Enter for a new line") :
+            full ? "Remove a note to add more" : "Local preview · Unsaved"}</span>}
           {agentAvailable && (asking || (!resumeSaved && !undisplayed && (!active || savedView))) &&
-            <><button type="button" className="agent-action" disabled={!asking && (restoring || !draft.trim() || draft.length > 4096)}
+            <><button type="button" className="agent-action" disabled={!asking && (saving || restoring || !draft.trim() || draft.length > 4096)}
               onClick={() => { if (asking) cancelPending(); else void ask(); }}>{asking ? "Cancel request" : "Ask Claude"}</button>
-              <button type="button" disabled={asking || restoring || !draft.trim() || draft.length > 4096}
+              <button type="button" disabled={asking || saving || restoring || !draft.trim() || draft.length > 4096}
                 onClick={() => void ask(true)}>Create scene note</button></>}
-          <button type="submit" className="submit" aria-label="Add note" disabled={restoring || !draft.trim() || full}><Arrow/></button>
+          {persistent ? <button type="submit" className="submit save" disabled={saving || asking || restoring || !!undisplayed || !draft.trim()}>
+            {saving ? "Saving…" : "Save note"}</button> :
+            <button type="submit" className="submit" aria-label="Add note" disabled={restoring || !draft.trim() || full}><Arrow/></button>}
         </footer>
       </form>
-      {!active && <button className="sample" onClick={() => { cancelPending(); setNotes(sample()); setIndex(0); field.current?.focus(); }}>
+      {persistent && <ClaudeSettings status={provider} refresh={refreshProvider}/>}
+      {!active && <button className="sample" disabled={saving} onClick={() => { cancelPending(); setNotes(sample()); setIndex(0); field.current?.focus(); }}>
         <Artwork/><span><small>Try a sample scene</small>The blue hour</span><Arrow direction="right"/>
       </button>}
       </>}

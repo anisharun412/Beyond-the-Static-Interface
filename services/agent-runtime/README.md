@@ -4,7 +4,11 @@ On Windows x64, **Ask Claude** returns text in the composer. **Create scene note
 
 ## Running a turn
 
-Install the workspace dependencies with `npm ci`. The lockfile supplies the official SDK and Windows CLI. In the environment that starts DyUI, set `DYUI_ANTHROPIC_API_KEY` to an Anthropic API credential and `DYUI_AGENT_MODEL` to a Messages API model ID available to that account. Start the desktop app, type a question on an empty or saved scene and choose **Ask Claude**. A live question sends the message and bounded scene context to Anthropic and uses the configured account. **Cancel request** closes the active turn. Clearing a reference also requests cancellation. Information already sent to the provider stays with that request.
+Installed builds bundle the SDK and Windows CLI. **Save note** and history work without an account. To enable Claude, choose **Set up Claude** and open **Windows Credentials** in Credential Manager. Add a generic credential using the address `DyUI/Anthropic`, your Messages API model ID as the user name and your Anthropic API key as the password. Choose **Check setup** in DyUI. This checks local configuration only. To disconnect, remove that entry and check again.
+
+Developers can also supply both `DYUI_ANTHROPIC_API_KEY` and `DYUI_AGENT_MODEL` in the launch environment. A complete pair takes precedence. The native host reads one pair at a time and supplies it to the trusted provider runner. The WebView receives only the configuration source. The app never asks for a Claude subscription password.
+
+Type a question on an empty or saved scene and choose **Ask Claude**. A live question sends the message and bounded scene context to Anthropic and uses the configured account. **Cancel request** closes the active turn. Clearing a reference also requests cancellation. Information already sent to the provider stays with that request.
 
 Choose **Create scene note** to save a generated prose card. The SDK returns one `spawn_prose` proposal. Rust verifies the active turn and revision, supplies the registered component and identity, and links the note to the referenced node when present. The scene controller validates the candidate layout and the SQLite writer records the event and receipt before display. A malformed proposal or infeasible layout leaves the draft available to revise. Ordinary questions return text to the composer.
 

@@ -2,7 +2,13 @@
 
 A Windows-first desktop workspace for Living Scene. The Tauri host starts a private Node controller and restores the active SQLite session. React displays a read-only projection of its 24 most recently updated live nodes. The browser preview works without a profile.
 
-## Start here
+## Use the installed Windows app
+
+Open DyUI, type a note and choose **Save note** or press Enter. Shift+Enter inserts a line break. The app saves the note on this device through SQLite. Claude is optional. After your second save, choose **History** to read a previous version. Use **Back to latest** to resume writing. Closing and reopening restores the saved scene.
+
+The sample is temporary. Choose **Close sample** to return to the normal workspace before writing a note you want to keep. If verification fails and you choose the local preview, **Add note** only changes the preview. Look for **Save note** to confirm that you are in the persistent workspace.
+
+## Start the browser preview
 
 Install Node.js 24 LTS with npm. Open a terminal at the repository root (the folder containing this README).
 
@@ -22,7 +28,7 @@ Try changing focus twice in quick succession or resizing the window while a note
 
 ## Run the Windows desktop shell
 
-The Windows composer offers **Ask Claude** and **Create scene note** when `DYUI_ANTHROPIC_API_KEY` and `DYUI_AGENT_MODEL` are set in the app's launch environment. Ask Claude returns an answer in the composer. Create scene note asks Claude to draft one prose card and saves it after the scene broker validates it. Both actions send the request and bounded scene context through the provider gateway. The SDK and Windows CLI install with the workspace. [Configuration and offline checks](services/agent-runtime/README.md)
+Choose **Set up Claude** for optional Windows Credential Manager instructions. **Ask Claude** returns an answer in the composer. **Create scene note** asks Claude to draft a prose card for validation and saving. These two actions send the request and bounded scene context through the provider gateway and may incur API charges. Ordinary **Save note** uses neither action. [Configuration and offline checks](services/agent-runtime/README.md)
 
 Install the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisites/) including Rust with the MSVC toolchain, Microsoft C++ Build Tools with the Windows SDK, and the WebView2 runtime. After `npm ci`, run one of the following from the repository root.
 
@@ -32,6 +38,7 @@ Install the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisit
 | `npm run desktop:build` | Compile the release shell and build the Windows NSIS installer. |
 | `npm run check` | Type-check the workspace, check module boundaries and build the web shell. |
 | `npm run test:scene-ui` | After building, run the browser checks in installed Edge. Set `DYUI_BROWSER=chrome` to use Chrome or `DYUI_SCREENSHOTS=1` to capture previews in `target/scene-preview`. |
+| `node tests/installed-windows.mjs` | Close DyUI first. Requires the installed 0.1.0 debug build in the default per-user folder. Exercises the real WebView2 window, offline saves, restart, history and draft retention using an isolated profile. |
 | `cargo test --locked -p dyui-desktop` | Exercise the packaged controller, catalog and profile recovery on Windows x64 with disposable databases. |
 
 The Windows x64 build includes its own pinned Node runtime. Keep npm optional dependencies enabled. The desktop profile lives under the Tauri local app-data directory for `dev.dyui.desktop`. Browser preview does not open this profile.
@@ -60,4 +67,4 @@ Run `cargo test --locked -p dyui-scene-store` to exercise the native [SQLite wri
 
 Read the [architecture and directory map](docs/architecture.md) first. The [design index](docs/design/README.md) connects it to the canonical research record and all three Eraser LLDs. Each reserved package has an entry point and a README describing its owner. The initial shell requires no API keys.
 
-The original skeleton ZIP and `dyui.bundle` contain the initial scaffold. Use a checkout containing Step 14 and the Windows startup repair to build the version described here.
+The original skeleton ZIP and `dyui.bundle` contain the initial scaffold. Use a checkout containing Step 15 to build version 0.1.0.

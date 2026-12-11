@@ -65,6 +65,8 @@ export interface CatalogReader {
 }
 
 export interface Stamps {
+  /** Assigned by the native broker. Never part of a caller's SubmitBatch. */
+  readonly author?: "agent" | "system";
   readonly txn: string;
   readonly eventIds: readonly string[];
   readonly activeMs: number;
@@ -78,6 +80,8 @@ function nodeId(sessionId: string, txn: string, ordinal: number, semanticContent
 export async function prepare(state: SceneState, batch: SubmitBatch, stamps: Stamps, catalog: CatalogReader) {
   if (batch.sessionId !== state.sessionId || batch.baseRev !== state.rev) throw new SceneError("STALE");
   const { turnId } = batch.agentBeat;
+  if (stamps.author === "system" && (batch.ops.length !== 1 || batch.ops[0].type !== "spawn" ||
+      batch.ops[0].ref !== "note" || !turnId.startsWith("local-"))) throw new SceneError("NOT_ADMITTED");
   if (batch.aliasScope !== undefined && batch.aliasScope !== turnId) throw new SceneError("E2001", "aliasScope");
   if (stamps.activeMs < state.activeMs || stamps.eventIds.length !== batch.ops.length ||
       new Set(stamps.eventIds).size !== stamps.eventIds.length) throw new SceneError("E4001");
@@ -111,7 +115,7 @@ export async function prepare(state: SceneState, batch: SubmitBatch, stamps: Sta
     }
     const body = {
       eventId: stamps.eventIds[ordinal], sessionId: batch.sessionId, seq: working.rev + 1,
-      schemaVersion: 1, author: "agent", txn: stamps.txn, correlation: batch.correlation,
+      schemaVersion: 1, author: stamps.author ?? "agent", txn: stamps.txn, correlation: batch.correlation,
       activeMs: stamps.activeMs, wallMs: stamps.wallMs, prevHash: working.hash, type: payload.type, payload,
     } as const;
     const event = parseEvent({ ...body, hash: await sha256(body) });
@@ -149,6 +153,8 @@ export async function replay(state: SceneState, ranges: readonly CommittedRange[
           hash !== await sha256(body)) throw new SceneError("E7002");
       seen.add(body.eventId);
       const op = body.payload;
+      if (body.author === "system" && (range.events.length !== 1 || op.type !== "spawn" ||
+          op.ref !== "note" || !op.turnId.startsWith("local-"))) throw new SceneError("E7002");
       if (op.type === "spawn" && (op.semanticContentHash !== await sha256({ component: op.component, props: op.props }) ||
           op.id !== await nodeId(state.sessionId, txn, ordinal, op.semanticContentHash))) throw new SceneError("E7002");
       state = fold(state, event);

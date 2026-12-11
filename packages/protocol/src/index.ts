@@ -93,7 +93,7 @@ export interface AgentEvent {
   readonly sessionId: string;
   readonly seq: number;
   readonly schemaVersion: 1;
-  readonly author: "agent";
+  readonly author: "agent" | "system";
   readonly txn: string;
   readonly correlation: string;
   readonly activeMs: number;

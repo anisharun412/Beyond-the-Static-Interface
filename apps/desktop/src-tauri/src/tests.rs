@@ -236,6 +236,54 @@ fn explicit_note_turn_commits_one_valid_proposal_and_recovers_it_on_reopen() {
 }
 
 #[test]
+fn offline_notes_survive_restart_without_an_agent_or_a_duplicate_commit() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let view = display();
+    host.viewport(true);
+    host.focus(true);
+    assert!(host.save_note(&view, 0, "  ", None).is_err());
+    assert!(host
+        .save_note(&view, 0, "invalid", Some(&json!({})))
+        .is_err());
+    host.stop_controller_on("committed");
+    let first = host.save_note(&view, 0, "Local α", None).unwrap();
+    assert_eq!(first["revision"], 1);
+    assert!(host.save_note(&view, 0, "Local α", None).is_err());
+    let plan = host.restore_plan(&view, 1, None, None).unwrap();
+    assert!(host.save_note(&view, 1, "Too early", None).is_err());
+    for (phase, frame) in [("started", 1), ("settled", 2)] {
+        assert!(host.acknowledge(
+            &json!({"stamp":plan["stamp"],"revision":1,"phase":phase,"frameId":frame})
+        ));
+    }
+    let second = host
+        .save_note(&view, 1, "Line one\n\nLine two", None)
+        .unwrap();
+    assert_eq!(second["revision"], 2);
+    drop(host);
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let live = host.projection().unwrap();
+    assert_eq!(live["saveCount"], 2);
+    assert_eq!(live["nodes"][0]["props"]["text"], "Line one\n\nLine two");
+    host.viewport(true);
+    host.focus(true);
+    let state = std::sync::Mutex::new(host);
+    let past = SceneHost::history_plan(&state, &view, 2, 1).unwrap();
+    assert_eq!(past["plan"]["tracks"][0]["item"]["text"], "Local α");
+    assert!(state
+        .lock()
+        .unwrap()
+        .save_note(&view, 2, "Frozen", None)
+        .is_err());
+    let store = dyui_scene_store::SceneStore::open(dir.path().join("scene.sqlite3")).unwrap();
+    let range = store
+        .next_range(state.lock().unwrap().session_id(), 1)
+        .unwrap();
+    assert_eq!(range["events"][0]["author"], "system");
+}
+
+#[test]
 fn history_reads_complete_beats_without_replacing_the_live_scene() {
     let dir = tempfile::tempdir().unwrap();
     let mut host = SceneHost::open(dir.path(), &resources()).unwrap();

@@ -3,7 +3,7 @@
 use crate::presentation::{Binding, Presentations, Verified};
 use crate::transport::Controller;
 use dyui_scene_store::{
-    AdmissionFence, Candidate, Event, Presentation, Profile, SceneStore, SubmitBatch,
+    AdmissionFence, Author, Candidate, Event, Presentation, Profile, SceneStore, SubmitBatch,
 };
 use serde_json::{json, Value};
 use std::{
@@ -709,31 +709,101 @@ impl SceneHost {
             SpawnProse { text: String },
         }
         let Proposal::SpawnProse { text } = serde_json::from_str(text)?;
+        self.commit_note(
+            turn,
+            revision,
+            &text,
+            question.handoff["scope"]["nodeId"].as_str(),
+            Author::Agent,
+        )
+    }
+
+    /// A direct save is a single broker-built system operation. No agent turn,
+    /// provider handoff, arbitrary operation or renderer-supplied identity.
+    pub fn save_note(
+        &mut self,
+        display: &Value,
+        revision: i64,
+        text: &str,
+        reference: Option<&Value>,
+    ) -> Result<Value> {
+        if revision != self.profile.head
+            || self.turn.is_some()
+            || !self.usable_view
+            || self.focused_since.is_none()
+            || self.clock.read() != self.admitted_at
+            || !valid_display(display)
+        {
+            return Err(Error::Denied);
+        }
+        let source = self.presentations.source(display, revision)?;
+        let cause = match reference {
+            Some(hit) => {
+                let (context, _) = self
+                    .presentations
+                    .grounded_text(hit, revision)
+                    .ok_or(Error::Denied)?;
+                if &context != hit {
+                    return Err(Error::Denied);
+                }
+                Some(hit["nodeId"].as_str().ok_or(Error::Denied)?)
+            }
+            None => None,
+        };
+        if self.controller.is_none() {
+            self.controller = Some(self.recover_controller()?);
+        }
+        self.close_turn();
+        let turn = format!("local-{}", id());
+        self.turn = Some(turn.clone());
+        self.foreground = Some(source);
+        let result = self.commit_note(&turn, revision, text, cause, Author::System);
+        if self.turn.is_some() {
+            self.close_turn();
+        }
+        result
+    }
+
+    fn commit_note(
+        &mut self,
+        turn: &str,
+        revision: i64,
+        text: &str,
+        cause: Option<&str>,
+        author: Author,
+    ) -> Result<Value> {
         if text.trim().is_empty() || text.encode_utf16().count() > 8192 {
             return Err(Error::Denied);
         }
         let mut op =
             json!({"type":"spawn","ref":"note","component":self.component,"props":{"text":text}});
-        if let Some(node) = question.handoff["scope"]["nodeId"].as_str() {
+        if let Some(node) = cause {
             op["cause"] = json!(node);
         }
-        let receipt = self.submit(&SubmitBatch {
-            session_id: self.session_id().into(),
-            correlation: turn.into(),
-            alias_scope: Some(turn.into()),
-            base_rev: revision,
-            agent_beat: dyui_scene_store::AgentBeat {
-                version: 1,
-                turn_id: turn.into(),
-                batch_id: "note".into(),
-                beat_no: 1,
+        let receipt = self.submit_as(
+            &SubmitBatch {
+                session_id: self.session_id().into(),
+                correlation: turn.into(),
+                alias_scope: Some(turn.into()),
+                base_rev: revision,
+                agent_beat: dyui_scene_store::AgentBeat {
+                    version: 1,
+                    turn_id: turn.into(),
+                    batch_id: "note".into(),
+                    beat_no: 1,
+                },
+                ops: vec![op],
             },
-            ops: vec![op],
-        })?;
+            author,
+        )?;
         Ok(json!({"revision":receipt["rev"],"nodeId":receipt["refMap"]["note"]}))
     }
 
     pub fn submit(&mut self, request: &SubmitBatch) -> Result<Value> {
+        self.submit_as(request, Author::Agent)
+    }
+
+    fn submit_as(&mut self, request: &SubmitBatch, author: Author) -> Result<Value> {
         if request.session_id != self.profile.session_id {
             return Err(Error::Denied);
         }
@@ -748,7 +818,7 @@ impl SceneHost {
             return Err(Error::Denied);
         }
         let mut channel = self.controller.take().ok_or(Error::Denied)?;
-        let result = self.send(&mut channel, request);
+        let result = self.send(&mut channel, request, author);
         // A broken protocol cannot reuse the old turn or a partially advanced replica.
         if matches!(
             result,
@@ -768,8 +838,13 @@ impl SceneHost {
         result
     }
 
-    fn send(&mut self, channel: &mut Controller, request: &SubmitBatch) -> Result<Value> {
-        let mut stamp = json!({"generation":self.generation,"candidateId":id(),"txn":id(),
+    fn send(
+        &mut self,
+        channel: &mut Controller,
+        request: &SubmitBatch,
+        author: Author,
+    ) -> Result<Value> {
+        let mut stamp = json!({"author":author.name(),"generation":self.generation,"candidateId":id(),"txn":id(),
             "eventIds":request.ops.iter().map(|_|id()).collect::<Vec<_>>(),
             "activeMs":self.profile.active_ms,"wallMs":wall()?});
         if let Some(view) = &self.foreground {
@@ -783,7 +858,7 @@ impl SceneHost {
                 response["code"].as_str().ok_or(Error::Protocol)?.to_owned(),
             ));
         }
-        let plan = decode_plan(&response, request, &stamp, &self.component)?;
+        let plan = decode_plan(&response, request, &stamp, &self.component, author)?;
         let verified = if let Some(view) = &self.foreground {
             let binding = Binding {
                 session: self.session_id(),
@@ -826,6 +901,11 @@ impl SceneHost {
             return Err(Error::Protocol);
         }
         self.presentations.current = verified;
+        // Direct saves re-read the bounded projection so that even in compact
+        // mode the user can navigate to the other notes.
+        if author == Author::System {
+            self.delivery = None;
+        }
         if let Some(view) = &self.foreground {
             if let Some(sink) = &self.delivery {
                 if let Ok(plan) = self.release(
@@ -848,6 +928,7 @@ fn decode_plan(
     request: &SubmitBatch,
     stamp: &Value,
     component: &Value,
+    author: Author,
 ) -> Result<Candidate> {
     let original = serde_json::to_value(request)?;
     if response["type"] != "prepared"
@@ -876,7 +957,7 @@ fn decode_plan(
             || e["txn"] != stamp["txn"]
             || e["seq"] != request.base_rev + i as i64 + 1
             || e["correlation"] != request.correlation
-            || e["author"] != "agent"
+            || e["author"] != author.name()
             || e["schemaVersion"] != 1
             || e["eventId"] != stamp["eventIds"][i]
             || e["activeMs"] != stamp["activeMs"]
@@ -927,6 +1008,7 @@ fn decode_plan(
         return Err(Error::Protocol);
     }
     Ok(Candidate {
+        author,
         id: stamp["candidateId"].as_str().ok_or(Error::Protocol)?.into(),
         txn: stamp["txn"].as_str().ok_or(Error::Protocol)?.into(),
         presentation: if stamp.get("view").is_some() {

@@ -13,11 +13,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub fn configured() -> bool {
-    ["DYUI_ANTHROPIC_API_KEY", "DYUI_AGENT_MODEL"]
-        .iter()
-        .all(|k| std::env::var(k).is_ok_and(|v| !v.trim().is_empty()))
-}
 pub struct Question {
     pub create_note: bool,
     pub handoff: Value,
@@ -56,13 +51,15 @@ impl Question {
             "USERPROFILE",
             "TEMP",
             "TMP",
-            "DYUI_AGENT_MODEL",
-            "DYUI_ANTHROPIC_API_KEY",
         ] {
             if let Some(value) = std::env::var_os(key) {
                 command.env(key, value);
             }
         }
+        let provider = crate::provider_config::load().ok_or(Error::Denied)?;
+        command
+            .env("DYUI_AGENT_MODEL", provider.model)
+            .env("DYUI_ANTHROPIC_API_KEY", provider.key);
         let mut child = command
             .arg(self.resources.join("provider-runner.mjs"))
             .arg(std::env::current_exe()?)

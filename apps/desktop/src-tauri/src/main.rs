@@ -8,6 +8,8 @@ mod agent_process;
 mod agent_question;
 pub mod host;
 mod presentation;
+#[cfg(windows)]
+mod provider_config;
 #[cfg(test)]
 mod tests;
 mod transport;
@@ -103,16 +105,53 @@ fn scene_presentation(
 }
 
 #[tauri::command]
-fn scene_agent_available(window: tauri::WebviewWindow) -> bool {
+async fn scene_save_note(
+    window: tauri::WebviewWindow,
+    display: serde_json::Value,
+    revision: i64,
+    text: String,
+    reference: Option<serde_json::Value>,
+) -> Result<serde_json::Value, &'static str> {
+    if window.label() != "main" {
+        return Err("Unavailable");
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = window.state::<std::sync::Mutex<host::SceneHost>>();
+        let mut host = state.lock().map_err(|_| "Scene unavailable")?;
+        host.save_note(&display, revision, &text, reference.as_ref())
+            .map_err(|_| {
+                "Could not save this note. Keep your draft and retry after the scene settles."
+            })
+    })
+    .await
+    .map_err(|_| "Scene unavailable")?
+}
+
+#[tauri::command]
+fn scene_agent_status(window: tauri::WebviewWindow) -> &'static str {
     #[cfg(windows)]
-    {
-        window.label() == "main" && agent_question::configured()
+    if window.label() == "main" {
+        if let Some(config) = provider_config::load() {
+            return config.source;
+        }
     }
-    #[cfg(not(windows))]
-    {
-        let _ = window;
-        false
+    "offline"
+}
+
+#[tauri::command]
+fn scene_open_credentials(window: tauri::WebviewWindow) -> Result<(), &'static str> {
+    #[cfg(windows)]
+    if window.label() == "main" {
+        let root = std::env::var_os("SystemRoot").ok_or("Windows unavailable")?;
+        return std::process::Command::new(
+            std::path::PathBuf::from(root).join("System32/control.exe"),
+        )
+        .args(["/name", "Microsoft.CredentialManager"])
+        .spawn()
+        .map(|_| ())
+        .map_err(|_| "Open Credential Manager from the Windows Start menu.");
     }
+    Err("Unavailable")
 }
 
 #[tauri::command]
@@ -145,7 +184,7 @@ async fn run_agent(
     started: tauri::ipc::Channel<String>,
     create_note: bool,
 ) -> Result<serde_json::Value, &'static str> {
-    if !scene_agent_available(window.clone())
+    if scene_agent_status(window.clone()) == "offline"
         || utterance.trim().is_empty()
         || utterance.encode_utf16().count() > 4096
     {
@@ -232,9 +271,11 @@ fn main() {
             scene_history_plan,
             scene_presentation,
             scene_ground,
-            scene_agent_available,
+            scene_agent_status,
+            scene_open_credentials,
             scene_ask,
             scene_create_note,
+            scene_save_note,
             scene_cancel_question
         ])
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -244,10 +285,19 @@ fn main() {
             }
         }))
         .setup(|app| {
-            let mut host = host::SceneHost::open(
-                &app.path().app_local_data_dir()?,
-                &app.path().resource_dir()?.join("controller"),
-            )?;
+            let profile = app.path().app_local_data_dir()?;
+            // Debug smoke tests run the installed binary against a separate, named
+            // profile. The caller cannot supply a path or override the real profile.
+            #[cfg(debug_assertions)]
+            let profile = match std::env::var("DYUI_TEST_PROFILE") {
+                Ok(name) if name.len() == 32 && name.bytes().all(|b| b.is_ascii_hexdigit()) => {
+                    profile.join("test-profiles").join(name)
+                }
+                Ok(_) => return Err("Invalid test profile".into()),
+                Err(_) => profile,
+            };
+            let mut host =
+                host::SceneHost::open(&profile, &app.path().resource_dir()?.join("controller"))?;
             if let Some(window) = app.get_webview_window("main") {
                 let size = window.inner_size()?;
                 host.viewport(size.width > 0 && size.height > 0);

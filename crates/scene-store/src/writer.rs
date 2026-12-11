@@ -52,7 +52,22 @@ pub struct Event {
     pub snapshots: BTreeSet<String>,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+pub enum Author {
+    Agent,
+    System,
+}
+impl Author {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Agent => "agent",
+            Self::System => "system",
+        }
+    }
+}
+
 pub struct Candidate {
+    pub author: Author,
     pub id: String,
     pub txn: String,
     pub presentation: Presentation,
@@ -177,7 +192,7 @@ impl SceneStore {
         let mut ids = Vec::with_capacity(candidate.events.len());
         for (ordinal, event) in candidate.events.iter().enumerate() {
             seq += 1;
-            prev = append(&tx, request, &candidate.txn, event, seq, &prev)?;
+            prev = append(&tx, request, candidate, event, seq, &prev)?;
             if !fence.matches_event(ordinal, &prev) {
                 return Err(Error::Integrity);
             }
@@ -200,15 +215,17 @@ impl SceneStore {
 fn append(
     tx: &Transaction<'_>,
     request: &SubmitBatch,
-    txn: &str,
+    candidate: &Candidate,
     e: &Event,
     seq: i64,
     prev: &str,
 ) -> Result<String, Error> {
     let session = &request.session_id;
+    let txn = &candidate.txn;
+    let author = candidate.author.name();
     let mut envelope = json!({
         "eventId":e.id,"seq":seq,"sessionId":session,"schemaVersion":e.schema_version,
-        "author":"agent","txn":txn,"correlation":request.correlation,"type":e.kind,
+        "author":author,"txn":txn,"correlation":request.correlation,"type":e.kind,
         "payload":e.payload,"activeMs":e.active_ms,"wallMs":e.wall_ms,"prevHash":prev
     });
     if let Some(id) = &e.causation {
@@ -218,7 +235,7 @@ fn append(
     tx.execute(
         "INSERT INTO event(session_id,seq,event_id,txn_id,correlation_id,causation_id,author,type,
                 schema_version,payload,active_ms,wall_ms,prev_hash,hash)
-                VALUES (?1,?2,?3,?4,?5,?6,'agent',?7,?8,?9,?10,?11,?12,?13)",
+                VALUES (?1,?2,?3,?4,?5,?6,?14,?7,?8,?9,?10,?11,?12,?13)",
         params![
             session,
             seq,
@@ -232,7 +249,8 @@ fn append(
             e.active_ms,
             e.wall_ms,
             prev,
-            digest
+            digest,
+            author
         ],
     )?;
     for key in &e.components {

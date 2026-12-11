@@ -22,6 +22,22 @@ test("spawn and promote resolve in order and replay only at complete boundaries"
   assert.equal(controller.snapshot().nodes.size, 1);
 });
 
+test("offline notes and agent beats share one replayable log without sharing author authority", async () => {
+  const { controller, host, writer } = fixture();
+  await controller.submit(batch([spawn()]));
+  const local = batch([spawn("note")], 1, 1);
+  local.aliasScope = local.agentBeat.turnId = "local-test";
+  await assert.rejects(controller.submit({ ...local, author: "system" }), { code: "E1001" });
+  const admit = host.admit.bind(host);
+  host.admit = request => ({ ...admit(request), author: "system" });
+  await assert.rejects(controller.submit({ ...local, ops: [spawn("other")] }), { code: "NOT_ADMITTED" });
+  await controller.submit(local);
+  host.admit = admit;
+  await controller.submit(batch([spawn("after")], 2, 2));
+  assert.deepEqual(writer.ranges.map(range => range.events[0].author), ["agent", "system", "agent"]);
+  assert.deepEqual(await replay(emptyScene("s"), writer.ranges, 3), controller.snapshot());
+});
+
 test("invalid input, forged authority and unsafe numbers never reach the writer", async () => {
   const { controller, writer } = fixture();
   for (const [request, code] of [

@@ -1,0 +1,119 @@
+// Run after installing a debug build, with DyUI closed. Only the child gets
+// WebView2 automation flags. Never exercise the user's normal database.
+import assert from "node:assert/strict";
+import { spawn, execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync } from "node:fs";
+import { createServer } from "node:net";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { chromium } from "playwright-core";
+
+assert.equal(process.platform, "win32");
+const exe = join(process.env.LOCALAPPDATA, "DyUI", "dyui-desktop.exe");
+const id = randomUUID().replaceAll("-", "");
+const root = join(process.env.LOCALAPPDATA, "dev.dyui.desktop", "test-profiles", id);
+const db = join(root, "scene.sqlite3");
+assert.ok(existsSync(exe) && !existsSync(root));
+const output = "target/installed-test";
+mkdirSync(output, { recursive: true });
+console.log("Testing", exe, "with disposable profile", id);
+
+async function launch(run) {
+  const server = createServer();
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const port = server.address().port;
+  await new Promise(resolve => server.close(resolve));
+  const env = { ...process.env, DYUI_TEST_PROFILE: id,
+    WEBVIEW2_USER_DATA_FOLDER: join(root, "WebView"),
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=" + port };
+  delete env.DYUI_AGENT_MODEL;
+  delete env.DYUI_ANTHROPIC_API_KEY;
+  const child = spawn(exe, [], { env, windowsHide: false, stdio: "ignore" });
+  let browser, page;
+  try {
+    const endpoint = "http://127.0.0.1:" + port;
+    for (let n = 0; n < 240; n++) {
+      assert.equal(child.exitCode, null, "DyUI exited early. Close any other instance before testing.");
+      if (existsSync(db) && (await fetch(endpoint + "/json/version").catch(() => null))?.ok) break;
+      await delay(250);
+    }
+    assert.ok(existsSync(db), "Isolated profile missing. Refusing to enter test notes.");
+    browser = await chromium.connectOverCDP(endpoint, { timeout: 15000 });
+    for (let n = 0; n < 80 && !page; n++) {
+      page = browser.contexts().flatMap(c => c.pages()).find(p =>
+        /^https?:\/\/tauri\.localhost\//.test(p.url()));
+      if (!page) await delay(250);
+    }
+    assert.ok(page, "The installed Tauri WebView did not load");
+    page.setDefaultTimeout(25000);
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await page.bringToFront();
+    const input = page.getByRole("textbox", { name: "New local note" });
+    const button = name => page.getByRole("button", { name, exact: true });
+    const settled = async text => {
+      await page.locator("article").getByText(text, { exact: true }).waitFor();
+      await page.locator('.motion-layer[data-phase="settled"]').waitFor({state:"attached"});
+    };
+    await input.waitFor();
+    await button("Set up Claude").waitFor();
+    assert.equal(await button("Ask Claude").count(), 0);
+    await run({ page, input, button, settled });
+    assert.deepEqual(errors, []);
+  } catch (error) {
+    if (page) {
+      console.error((await page.locator("body").innerText({timeout:3000}).catch(() => "")).slice(0,800));
+      await page.screenshot({path:output + "/failure.png", timeout:4000}).catch(() => {});
+    }
+    throw error;
+  } finally {
+    await browser?.close().catch(() => {});
+    if (child.exitCode === null) {
+      // Only ask the exact test child to close, never terminate a pre-existing window.
+      execFileSync("powershell.exe", ["-NoProfile", "-Command",
+        "$p=Get-Process -Id " + child.pid + " -ErrorAction SilentlyContinue; if ($p) { $null=$p.CloseMainWindow() }"],
+        { windowsHide: true });
+      for (let n = 0; n < 100 && child.exitCode === null; n++) await delay(150);
+      assert.notEqual(child.exitCode, null, "Test window did not close normally");
+    }
+  }
+}
+
+const notes = ["Morning walk by the river", "Pack a sketchbook for Saturday", "Meet at the footbridge at nine"];
+await launch(async ({ page, input, button, settled }) => {
+  await page.screenshot({path:output + "/welcome.png"});
+  await button("Set up Claude").click();
+  await button("Check setup").click();
+  await page.getByText(/No complete configuration/).waitFor();
+  await button("Done").click();
+  assert.equal(await button("Save note").isDisabled(), true);
+  for (const [index, text] of notes.entries()) {
+    await input.fill(text);
+    if (index === 1) await input.press("Enter");
+    else await button("Save note").click();
+    await settled(text);
+    assert.equal(await input.inputValue(), "");
+    assert.equal(await button("History").isDisabled(), index === 0);
+    console.log("Saved and displayed note", index + 1);
+  }
+  await page.screenshot({path:output + "/saved.png"});
+});
+await launch(async ({ page, input, button, settled }) => {
+  await settled(notes[2]);
+  await input.fill("Keep this draft");
+  await button("History").click();
+  await settled(notes[1]);
+  assert.equal(await input.count(), 0);
+  await page.getByRole("slider").press("Home");
+  await settled(notes[0]);
+  await page.screenshot({path:output + "/history.png"});
+  await button("Back to latest").click();
+  await settled(notes[2]);
+  assert.equal(await input.inputValue(), "Keep this draft");
+  await button("Next note").click();
+  await settled(notes[1]);
+  await input.fill("");
+  console.log("Reopened saved notes, visited two historical versions and returned with the draft intact");
+});
+console.log("Installed DyUI offline test passed");

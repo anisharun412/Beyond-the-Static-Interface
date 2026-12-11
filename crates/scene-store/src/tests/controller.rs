@@ -59,6 +59,7 @@ fn controller_round_trip() {
     }
     assert_eq!(write["presentation"], "background");
     let plan = Candidate {
+        author: Author::Agent,
         id: admission["candidateId"].as_str().unwrap().into(),
         txn: admission["txn"].as_str().unwrap().into(),
         presentation: Presentation::Background,

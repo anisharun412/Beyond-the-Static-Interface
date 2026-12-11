@@ -61,7 +61,7 @@ const batch = z.strictObject({
 });
 const event = z.strictObject({
   eventId: name, sessionId: name, seq: z.int().positive(), schemaVersion: z.literal(1),
-  author: z.literal("agent"), txn: name, correlation: name, activeMs: clock, wallMs: clock,
+  author: z.enum(["agent", "system"]), txn: name, correlation: name, activeMs: clock, wallMs: clock,
   prevHash: digest, hash: digest, type: z.enum(["spawn", "promote"]),
   payload: z.discriminatedUnion("type", [
     spawn.extend({ id: digest, cause: digest.optional(), turnId: name, semanticContentHash: digest }),

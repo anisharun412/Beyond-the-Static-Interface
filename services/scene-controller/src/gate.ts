@@ -21,7 +21,7 @@ export interface View {
 }
 
 export async function verifyPlan(state: SceneState, catalog: Catalog, view: View,
-  candidateId: string, generation: number, baseRev: number, opsHash: string, restore = false) {
+  candidateId: string, generation: number, baseRev: number, opsHash: string, restore = false, localNote = false) {
   const { display, sourceFrame, rendered } = view;
   const { w, h, boxW, boxH, bottom, epoch, reducedMotion } = display;
   if (![w,h,boxW,boxH,bottom,display.generation,sourceFrame].every(n => Number.isSafeInteger(n) && n >= 0)
@@ -31,7 +31,7 @@ export async function verifyPlan(state: SceneState, catalog: Catalog, view: View
   const { components: [prose], theme } = catalog.manifest();
   // This gate understands only the registered opaque prose bands. No implicit
   // evictions, unverified data components or unsupported compositing modes.
-  if ((!restore && state.nodes.size > 24) || !state.nodes.size) throw new SceneError("CAPACITY");
+  if ((!restore && !localNote && state.nodes.size > 24) || !state.nodes.size) throw new SceneError("CAPACITY");
   const nodes = [...state.nodes.values()].sort((a,b) => b.lastSeq - a.lastSeq).slice(0,24);
   for (const n of nodes) {
     if (!catalog.accepts(n.component, n.props) ||
@@ -51,9 +51,10 @@ export async function verifyPlan(state: SceneState, catalog: Catalog, view: View
       minSize: { focus: prose.lod.focus.minSize, field: prose.lod.field.minSize } })),
   };
   const result = solve(q);
-  // A saved session can reopen on a smaller screen. Only a read-only restore
-  // may narrow the projection to one scrollable article above the composer.
-  const compact = restore && result.status === "infeasible";
+  // A direct save can focus the new article on a crowded display. All older
+  // notes remain in the log. Agent proposals still require full coverage.
+  const compact = (restore && result.status === "infeasible") ||
+    (localNote && (result.status !== "ok" || result.layout.length !== nodes.length));
   const reading = { x: 12, y: 12, w: w-24, h: h-boxH-bottom-36 };
   if (compact && (reading.w < prose.lod.focus.minSize.w || reading.h < prose.lod.focus.minSize.h))
     throw new SceneError("UNSAFE_LAYOUT");
@@ -86,7 +87,7 @@ export async function verifyPlan(state: SceneState, catalog: Catalog, view: View
   const tracks = new Map(plan.tracks.map(t => [t.item.id,t]));
   const exits = plan.tracks.filter(t => t.verb === "contract");
   if (tracks.size !== plan.tracks.length || tracks.size !== next.length + exits.length ||
-    exits.some(t => !restore || !rendered.some(s => s.item.id === t.item.id) || t.to.opacity !== 0))
+    exits.some(t => (!restore && !localNote) || !rendered.some(s => s.item.id === t.item.id) || t.to.opacity !== 0))
     throw new SceneError("COVERAGE");
   for (const goal of next) {
     const t = tracks.get(goal.id);

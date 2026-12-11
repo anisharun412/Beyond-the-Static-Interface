@@ -18,7 +18,7 @@ Run `cargo test --locked -p dyui-desktop` on Windows x64 after `npm ci`. The bui
 
 ## Foreground admission
 
-Only the native scheduler API can open a foreground turn. The controller verifies the proposed prose content against the installed catalog, solves layout with the measured composer exclusion and compiles motion from the last settled source. It checks coverage, causal order, budget and body contrast. This first implementation rejects unsupported modes, capacity loss and over-budget plans. At most 24 prose cards are supported per foreground scene. Read-only restore may show a subset or a single scrollable article.
+The native broker owns foreground admission. It can start an agent turn or admit a direct local save without P3. The controller checks the installed catalog, measured composer exclusion, coverage, causal order, motion budget and contrast. Agent proposals require full coverage and support at most 24 prose cards. A direct save can use a compact presentation while the full history stays available. Direct saves use a system-authored, single-note operation. The renderer and agent cannot set the author.
 
 The private response binds the normalized operation hash, session, candidate, revisions, view, component, theme and timeline. The broker recomputes the binding before calling the SQLite writer. A window invalidation fences stale work even while the broker waits for Node. A pending receipt records durable acceptance. The host sends the timeline through the restored view's channel after validating the commit reply. Exact retries return the stored receipt without repeating delivery.
 
