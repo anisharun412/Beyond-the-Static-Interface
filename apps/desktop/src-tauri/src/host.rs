@@ -134,6 +134,7 @@ impl AdmissionFence for Fence<'_> {
 }
 
 pub struct SceneHost {
+    view_id: String,
     #[cfg(windows)]
     agent: Option<crate::agent_process::Runtime>,
     resources: std::path::PathBuf,
@@ -186,6 +187,7 @@ impl SceneHost {
             |first| Ok(store.next_range(&profile.session_id, first)?),
         )?;
         Ok(Self {
+            view_id: id(),
             #[cfg(windows)]
             agent: None,
             resources: resources.to_owned(),
@@ -326,11 +328,98 @@ impl SceneHost {
         &self.profile.session_id
     }
 
+    pub fn check_view(&self, view: &str) -> Result<()> {
+        if view == self.view_id {
+            Ok(())
+        } else {
+            Err(Error::Denied)
+        }
+    }
+
+    pub fn chat_command(&mut self, view: &str, action: ChatAction) -> Result<Value> {
+        self.check_view(view)?;
+        match action {
+            ChatAction::List { query, offset } => {
+                return Ok(json!(self.store.chats(&query, offset)?))
+            }
+            ChatAction::Messages { before } => {
+                return Ok(json!(self
+                    .store
+                    .recent_messages(self.session_id(), before)?))
+            }
+            ChatAction::Draft { text, mode } => {
+                self.store.save_draft(self.session_id(), &text, &mode)?
+            }
+            ChatAction::Rename { id, title } => self.store.rename_chat(&id, &title)?,
+            ChatAction::Restore { id } => self.store.set_archived(&id, false)?,
+            ChatAction::Archive { id } if id != self.session_id() => {
+                self.store.set_archived(&id, true)?
+            }
+            ChatAction::Archive { .. } => {
+                return self.switch_chat(self.store.latest_history()?, true)
+            }
+            ChatAction::New => return self.switch_chat(None, false),
+            ChatAction::Open { id } if id != self.session_id() => {
+                return self.switch_chat(Some(id), false)
+            }
+            ChatAction::Open { .. } => (),
+        }
+        Ok(Value::Null)
+    }
+
+    fn switch_chat(&mut self, target: Option<String>, archive: bool) -> Result<Value> {
+        let fresh = target.is_none();
+        let profile = match target {
+            Some(target) => self.store.session_profile(&target)?,
+            None => Profile {
+                session_id: id(),
+                head: 0,
+                active_ms: 0,
+            },
+        };
+        let mut controller = Self::new_controller(&self.resources, &self.catalog_digest)?;
+        let ends = Self::replay_session(
+            &mut controller,
+            &profile.session_id,
+            profile.head,
+            |first| Ok(self.store.next_range(&profile.session_id, first)?),
+        )?;
+        self.store
+            .switch_chat(&self.profile.session_id, &profile, fresh, archive, wall()?)?;
+        self.close_turn();
+        self.frozen = None;
+        self.presentations = Presentations::default();
+        self.delivery = None;
+        self.controller = Some(controller);
+        self.profile = profile;
+        self.save_ends = ends;
+        self.view_id = id();
+        if self.focused_since.is_some() {
+            self.focused_since = Some(Instant::now())
+        }
+        self.projection()
+    }
+
+    pub fn message(&mut self, turn: &str, role: &str, text: &str) -> Result<()> {
+        Ok(self.store.record_message(
+            &self.profile.session_id,
+            turn,
+            role,
+            text,
+            self.profile.head,
+        )?)
+    }
+
     /// Only expose the active session's bounded read model. The caller cannot
     /// choose a session, pass a database path or send controller instructions.
     pub fn projection(&mut self) -> Result<Value> {
         let mut projection = self.read_replica(Self::read_projection)?;
         projection["saveCount"] = json!(self.save_ends.len());
+        projection["viewId"] = json!(self.view_id);
+        projection["sessionId"] = json!(self.session_id());
+        let (draft, mode) = self.store.draft(self.session_id())?;
+        projection["draft"] = json!(draft);
+        projection["mode"] = json!(mode);
         Ok(projection)
     }
 
@@ -426,8 +515,13 @@ impl SceneHost {
                     "excerpt":text.chars().take(160).collect::<String>()})
             })
             .collect();
+        let messages = self.store.recent_messages(self.session_id(), None)?;
+        let conversation:Vec<_>=messages.iter().skip(messages.len().saturating_sub(8)).map(|message|{
+            json!({"role":message["role"],"revision":message["revision"],
+                "excerpt":message["body"].as_str().unwrap_or_default().chars().take(320).collect::<String>()})
+        }).collect();
         let handoff = json!({"type":"open","version":1,"turn":turn,"revision":self.profile.head,
-            "nodes":nodes,"scope":scope,"tools":[]});
+            "conversation":conversation,"nodes":nodes,"scope":scope,"tools":[]});
         let received = self.exchange_agent(&handoff)?;
         if received
             != json!({"type":"received","version":1,"turn":turn,"revision":self.profile.head,
@@ -566,15 +660,28 @@ impl SceneHost {
 
     /// Positions are one-based save numbers, never arbitrary event offsets.
     /// Window callbacks can invalidate a read while Node is starting or replaying.
+    #[cfg(test)]
     pub fn history_plan(
         state: &Mutex<Self>,
         display: &Value,
         head: i64,
         position: usize,
     ) -> Result<Value> {
+        Self::scoped_history_plan(state, display, head, position, None)
+    }
+    pub fn scoped_history_plan(
+        state: &Mutex<Self>,
+        display: &Value,
+        head: i64,
+        position: usize,
+        expected_view: Option<&str>,
+    ) -> Result<Value> {
         let lock = || state.lock().map_err(|_| Error::Denied);
         let (revision, generation, session, resources, digest, cached) = {
             let mut host = lock()?;
+            if let Some(view) = expected_view {
+                host.check_view(view)?;
+            }
             if head != host.profile.head
                 || position == 0
                 || position >= host.save_ends.len()
@@ -960,6 +1067,19 @@ impl SceneHost {
         }
         Ok(receipt)
     }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ChatAction {
+    List { query: String, offset: u32 },
+    Messages { before: Option<i64> },
+    Draft { text: String, mode: String },
+    Rename { id: String, title: String },
+    Archive { id: String },
+    Restore { id: String },
+    New,
+    Open { id: String },
 }
 
 fn decode_plan(

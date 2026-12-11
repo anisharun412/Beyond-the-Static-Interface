@@ -9,6 +9,56 @@ fn resources() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("gen/controller")
 }
 
+#[test]
+fn chat_switch_invalidates_old_view_and_restores_messages_and_draft() {
+    use crate::host::ChatAction;
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let first = host.projection().unwrap();
+    let view = first["viewId"].as_str().unwrap();
+    host.chat_command(
+        view,
+        ChatAction::Draft {
+            text: "resume here".into(),
+            mode: "flow".into(),
+        },
+    )
+    .unwrap();
+    host.message("turn", "user", "Where is the test?").unwrap();
+    let second = host.chat_command(view, ChatAction::New).unwrap();
+    assert!(host.chat_command(view, ChatAction::New).is_err());
+    assert_eq!(second["draft"], "");
+    let other_view = second["viewId"].as_str().unwrap();
+    assert_eq!(
+        host.chat_command(other_view, ChatAction::Messages { before: None })
+            .unwrap(),
+        json!([])
+    );
+    let back = host
+        .chat_command(
+            other_view,
+            ChatAction::Archive {
+                id: second["sessionId"].as_str().unwrap().into(),
+            },
+        )
+        .unwrap();
+    assert_eq!(first["sessionId"], back["sessionId"]);
+    assert_ne!(first["viewId"], back["viewId"]);
+    drop(host);
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let reopened = host.projection().unwrap();
+    assert_eq!(reopened["sessionId"], first["sessionId"]);
+    assert_eq!(reopened["draft"], "resume here");
+    assert_eq!(reopened["mode"], "flow");
+    let messages = host
+        .chat_command(
+            reopened["viewId"].as_str().unwrap(),
+            ChatAction::Messages { before: None },
+        )
+        .unwrap();
+    assert_eq!(messages[0]["body"], "Where is the test?");
+}
+
 #[cfg(windows)]
 #[test]
 fn installed_controller_opens_from_a_verbatim_resource_path() {
@@ -58,7 +108,7 @@ fn packaged_controller_commits_and_recovers() {
     let restored = host.projection().unwrap();
     assert_eq!(restored["nodes"][0]["id"], original["refMap"]["a"]);
     assert_eq!(restored["nodes"][0]["intentQ"], 700);
-    assert!(restored.get("sessionId").is_none());
+    assert_eq!(restored["sessionId"], host.session_id());
     assert_eq!(host.submit(&batch).unwrap(), original);
     batch.ops[0]["props"]["text"] = json!("changed");
     assert!(matches!(
@@ -462,7 +512,11 @@ fn history_reads_complete_beats_without_replacing_the_live_scene() {
     assert_eq!(host.projection().unwrap()["saveCount"], 2);
     drop(host);
     let mut reopened = SceneHost::open(dir.path(), &resources()).unwrap();
-    assert_eq!(reopened.projection().unwrap(), live);
+    let restored_projection = reopened.projection().unwrap();
+    assert_ne!(live["viewId"], restored_projection["viewId"]);
+    let mut expected = live.clone();
+    expected["viewId"] = restored_projection["viewId"].clone();
+    assert_eq!(restored_projection, expected);
     reopened.viewport(true);
     let state = std::sync::Mutex::new(reopened);
     let restored = SceneHost::history_plan(&state, &view, 4, 1).unwrap();

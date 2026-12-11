@@ -207,6 +207,30 @@ impl SceneStore {
         tx.execute("INSERT INTO batch_receipt(session_id,turn_id,batch_id,beat_no,request_hash,first_seq,last_seq,receipt_json)
                     VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
             params![session,b.turn_id,b.batch_id,next,request_hash,head+1,seq,receipt])?;
+        // The visible chat entry and its scene revision survive (or roll back) together.
+        if let [op] = request.ops.as_slice() {
+            if op["type"] == "spawn" {
+                let props = &op["props"];
+                let body = props["text"].as_str().map(String::from).or_else(|| {
+                    props["steps"].as_array().map(|steps| {
+                        steps
+                            .iter()
+                            .filter_map(Value::as_str)
+                            .collect::<Vec<_>>()
+                            .join(" → ")
+                    })
+                });
+                if let Some(body) = body {
+                    let local =
+                        b.turn_id.starts_with("local-") && candidate.author.name() == "system";
+                    if local || candidate.author.name() == "agent" {
+                        tx.execute("INSERT INTO chat_message(session_id,turn_id,role,body,revision) VALUES(?1,?2,?3,?4,?5)",
+                            params![session,format!("{}:{}",b.turn_id,b.batch_id),if local {"user"}else{"assistant"},body,seq])?;
+                        tx.execute("UPDATE session SET title=substr(trim(?2),1,60) WHERE session_id=?1 AND title IS NULL",params![session,body])?;
+                    }
+                }
+            }
+        }
         fence.commit_if_current(request, || Ok(tx.commit()?))?;
         Ok(receipt)
     }

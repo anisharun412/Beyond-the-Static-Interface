@@ -1,4 +1,14 @@
-# Living Scene alignment at Step 16
+# Living Scene alignment
+
+## Step 17 · Desktop and sessions
+
+The 0.2.1 desktop opens on a full-screen field. Enter uses Claude for scene creation when configured and saves text locally when offline. The command menu exposes explicit local editing and the blue-hour walkthrough. Chats and Settings overlay the field. The left edge opens chats after 350 ms, and the top edge reveals Settings. Keyboard equivalents include Ctrl+K, Ctrl+N, Ctrl+, and F11.
+
+For FR-37–44, each chat owns its scene, messages, draft, composer mode, title and archive status. The host replays the destination before switching the active SQLite row and discards the old display subscription and turn. Each activation gets a new view identity, including a return to the same chat. The time scrubber still reads committed states within one chat. Chats created before transcript storage retain their visual history.
+
+The [installed upgrade and session checks](../tests/installed-windows.mjs) exercise the two-chat scenario and compare pre-upgrade event hashes on a copied test profile. The [native regression tests](../apps/desktop/src-tauri/src/tests.rs) cover stale views and durable drafts. Connected-display selection and Windows assistive technology need hardware evaluation.
+
+## Step 16 · Registered components
 
 The desktop should turn a question or data into an explanation a person can inspect, interrupt and revisit. A useful test is to follow one thing across a change. Can the user still find it, select a meaningful part, ask about that part and recover the prior state?
 
@@ -35,4 +45,4 @@ These cover parts of AT-02, AT-04, AT-07, AT-13, AT-14 and AT-16. The broader sc
 
 For the next component, start with a concrete input and expected interaction. Identify the SRS requirements, define the content contract and provenance, then exercise mixed content across Focus, Field, selection, history and restart. Retain previous component identities. Keep geometry and motion in the host and compiler. Update this table with evidence and gaps at each step.
 
-The next recommended example is a small dataset shared by a table and chart, with a selectable value tied to its source row and version. Resolve the initial supported input format and data contract first. Preserve offline text and flows throughout.
+The first release gate combines sessions, agent-directed beats and interruptible playback. Exercise two unrelated prompts, a grounded interruption and a restart before advancing to the shared CSV table and chart. Later gates cover spatial recovery, projects and tools, simulated workflow replay, extensibility and voice.

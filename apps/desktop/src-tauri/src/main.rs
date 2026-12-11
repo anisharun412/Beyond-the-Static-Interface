@@ -16,6 +16,81 @@ mod transport;
 use tauri::Manager;
 
 #[tauri::command]
+fn scene_displays(window: tauri::WebviewWindow) -> Result<serde_json::Value, &'static str> {
+    if window.label() != "main" {
+        return Err("Unavailable");
+    }
+    let current = window
+        .current_monitor()
+        .map_err(|_| "Display unavailable")?;
+    let monitors = window
+        .available_monitors()
+        .map_err(|_| "Display unavailable")?;
+    Ok(serde_json::json!(monitors
+        .iter()
+        .map(|m| {
+            let p = m.position();
+            serde_json::json!({"id":format!("{},{}",p.x,p.y),"label":m.name(),
+            "width":m.size().width,"height":m.size().height,
+            "selected":current.as_ref().is_some_and(|c|c.position()==p)})
+        })
+        .collect::<Vec<_>>()))
+}
+
+#[tauri::command]
+fn scene_select_display(window: tauri::WebviewWindow, id: String) -> Result<(), &'static str> {
+    if window.label() != "main" {
+        return Err("Unavailable");
+    }
+    let monitors = window
+        .available_monitors()
+        .map_err(|_| "Display unavailable")?;
+    let monitor = monitors
+        .iter()
+        .find(|m| format!("{},{}", m.position().x, m.position().y) == id)
+        .ok_or("Display disconnected")?;
+    window
+        .set_fullscreen(false)
+        .map_err(|_| "Display unavailable")?;
+    window
+        .set_position(*monitor.position())
+        .map_err(|_| "Could not move the window")?;
+    window
+        .set_fullscreen(true)
+        .map_err(|_| "Could not enter full screen")
+}
+
+#[tauri::command]
+fn scene_toggle_fullscreen(window: tauri::WebviewWindow) -> Result<(), &'static str> {
+    if window.label() != "main" {
+        return Err("Unavailable");
+    }
+    let current = window.is_fullscreen().map_err(|_| "Display unavailable")?;
+    window
+        .set_fullscreen(!current)
+        .map_err(|_| "Display unavailable")
+}
+
+#[tauri::command]
+async fn scene_chat(
+    window: tauri::WebviewWindow,
+    view: String,
+    action: host::ChatAction,
+) -> Result<serde_json::Value, &'static str> {
+    if window.label() != "main" {
+        return Err("Unavailable");
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = window.state::<std::sync::Mutex<host::SceneHost>>();
+        let mut host = state.lock().map_err(|_| "Chat unavailable")?;
+        host.chat_command(&view, action)
+            .map_err(|_| "Chat changed or could not be saved. Reopen Chats and try again.")
+    })
+    .await
+    .map_err(|_| "Chat unavailable")?
+}
+
+#[tauri::command]
 fn scene_projection(
     window: tauri::WebviewWindow,
     state: tauri::State<'_, std::sync::Mutex<host::SceneHost>>,
@@ -44,6 +119,8 @@ fn scene_restore_plan(
         return Err("Unavailable");
     }
     let mut host = state.lock().map_err(|_| "Unavailable")?;
+    host.check_view(display["epoch"].as_str().unwrap_or(""))
+        .map_err(|_| "View changed")?;
     let plan = host
         .restore_plan(&display, revision, focus_id.as_deref(), witness.as_ref())
         .map_err(|_| "Plan unavailable")?;
@@ -66,8 +143,14 @@ async fn scene_history_plan(
         static SEEK: std::sync::Mutex<()> = std::sync::Mutex::new(());
         let _seek = SEEK.try_lock().map_err(|_| "History busy")?;
         let state = window.state::<std::sync::Mutex<host::SceneHost>>();
-        host::SceneHost::history_plan(&state, &display, head, position)
-            .map_err(|_| "History unavailable")
+        host::SceneHost::scoped_history_plan(
+            &state,
+            &display,
+            head,
+            position,
+            display["epoch"].as_str(),
+        )
+        .map_err(|_| "History unavailable")
     })
     .await
     .map_err(|_| "Scene unavailable")?
@@ -118,6 +201,8 @@ async fn scene_save_content(
     tauri::async_runtime::spawn_blocking(move || {
         let state = window.state::<std::sync::Mutex<host::SceneHost>>();
         let mut host = state.lock().map_err(|_| "Scene unavailable")?;
+        host.check_view(display["epoch"].as_str().unwrap_or(""))
+            .map_err(|_| "View changed")?;
         host.save_content(&display, revision, content, reference.as_ref())
             .map_err(|_| {
                 "Could not save this item. Keep your draft and retry after the scene settles."
@@ -209,13 +294,30 @@ async fn run_agent(
             return Err("Claude is unavailable for this question");
         }
         let state = window.state::<std::sync::Mutex<host::SceneHost>>();
-        let question = state
-            .lock()
-            .map_err(|_| "Scene unavailable")?
-            .begin_question(&display, reference.as_ref(), create_note)
-            .map_err(|_| {
-                "The scene changed. Select the reference again or clear it before retrying."
-            })?;
+        let question = {
+            let mut host = state.lock().map_err(|_| "Scene unavailable")?;
+            host.check_view(display["epoch"].as_str().unwrap_or(""))
+                .map_err(|_| "View changed")?;
+            let question = host
+                .begin_question(&display, reference.as_ref(), create_note)
+                .map_err(|_| {
+                    "The scene changed. Select the reference again or clear it before retrying."
+                })?;
+            if host
+                .message(
+                    question.handoff["turn"]
+                        .as_str()
+                        .ok_or("Turn unavailable")?,
+                    "user",
+                    &utterance,
+                )
+                .is_err()
+            {
+                host.close_turn();
+                return Err("Could not save this message");
+            }
+            question
+        };
         let turn = question.handoff["turn"]
             .as_str()
             .ok_or("Scene unavailable")?;
@@ -232,13 +334,18 @@ async fn run_agent(
             });
         let mut host = state.lock().map_err(|_| "Scene unavailable")?;
         let completed = result.and_then(|reply| {
-            host.complete_agent_turn(&question, &reply).map_err(|_| {
+            let result = host.complete_agent_turn(&question, &reply).map_err(|_| {
                 if create_note {
                     "The scene item could not be accepted for this view."
                 } else {
                     "Question cancelled"
                 }
-            })
+            })?;
+            if !create_note {
+                host.message(turn, "assistant", result.as_str().ok_or("Invalid answer")?)
+                    .map_err(|_| "Could not save the answer")?;
+            }
+            Ok(result)
         });
         host.finish_question(turn, revision);
         completed
@@ -282,6 +389,10 @@ fn main() {
     }
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
+            scene_chat,
+            scene_toggle_fullscreen,
+            scene_displays,
+            scene_select_display,
             scene_projection,
             scene_restore_plan,
             scene_history_plan,

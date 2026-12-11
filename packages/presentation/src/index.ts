@@ -12,6 +12,10 @@ export type SceneItem = Content & {
 }
 
 export interface Projection {
+  sessionId?: string;
+  viewId?: string;
+  draft?: string;
+  mode?: "prompt" | "text" | "flow";
   rev: number;
   saveCount: number;
   activeMs: number;

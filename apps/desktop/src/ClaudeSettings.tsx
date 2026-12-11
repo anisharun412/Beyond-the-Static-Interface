@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { createPortal } from "react-dom";
 
 export type ProviderStatus = { source: "offline" | "environment" | "windows"; model: string | null };
 const models = [
@@ -27,7 +28,15 @@ export function ClaudeSettings({ status, onChange, disabled }: {
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const secret = useRef<HTMLInputElement>(null);
-  const [section, setSection] = useState<"claude" | "keys">("claude");
+  const [section, setSection] = useState<"claude" | "keys" | "display">("claude");
+  type Display = {id:string;label:string|null;width:number;height:number;selected:boolean};
+  const [displays,setDisplays]=useState<Display[]>([]);
+  async function loadDisplays(){
+    clearKey();setConfirm(false);setError("");setSection("display");setPending(true);
+    try{setDisplays(await invoke<Display[]>("scene_displays"));}
+    catch{setError("Could not read the connected monitors.");}
+    finally{setPending(false);}
+  }
   const [model, setModel] = useState("");
   const [custom, setCustom] = useState("");
   const [pending, setPending] = useState(false);
@@ -36,6 +45,9 @@ export function ClaudeSettings({ status, onChange, disabled }: {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const saved = status.source === "windows";
+  const [top,setTop]=useState(false);
+  const timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
+  useEffect(()=>()=>clearTimeout(timer.current),[]);
   const managed = status.source === "environment";
   const selected = (model === "custom" ? custom : model).trim();
 
@@ -99,10 +111,13 @@ export function ClaudeSettings({ status, onChange, disabled }: {
   }
 
   return <>
+    {createPortal(<div className={"top-controls"+(top?" revealed":"")}
+      onPointerEnter={()=>{timer.current=setTimeout(()=>setTop(true),350);}}
+      onPointerLeave={()=>{clearTimeout(timer.current);setTop(false);}}>
     <button ref={trigger} type="button" className="provider" aria-keyshortcuts="Control+,"
       aria-haspopup="dialog" title="Settings (Ctrl+,)" disabled={disabled} onClick={() => void open()}>
       <Icon name="settings"/>Settings
-    </button>
+    </button></div>,document.body)}
     <dialog ref={dialog} className="preferences" aria-labelledby="settings-title" onClose={clearKey}
       onCancel={event => { if (pending) event.preventDefault(); }} onKeyDown={event => event.stopPropagation()}>
       <div className="prefs-frame">
@@ -112,6 +127,7 @@ export function ClaudeSettings({ status, onChange, disabled }: {
           <button aria-pressed={section === "keys"} disabled={pending} onClick={() => {
             clearKey(); setConfirm(false); setSection("keys");
           }}><Icon name="keys"/>Shortcuts</button>
+          <button disabled={pending} aria-pressed={section==="display"} onClick={()=>void loadDisplays()}>Display</button>
         </aside>
         <button className="prefs-close" aria-label="Close settings" disabled={pending}
           onClick={() => dialog.current?.close()}><Icon name="close"/></button>
@@ -119,8 +135,17 @@ export function ClaudeSettings({ status, onChange, disabled }: {
           <h3>Keyboard shortcuts</h3>
           <p>Notes and history work offline.</p>
           <dl>{[["Save a scene item", "Enter"], ["New line", "Shift + Enter"], ["Previous or next item", "←  →"],
-            ["Open history", "Ctrl + Shift + H"], ["Back to latest", "Esc"], ["Open settings", "Ctrl + ,"]].map(([label, keys]) =>
+            ["New chat","Ctrl + N"],["Commands","Ctrl + K"],["Toggle full screen","F11"],
+            ["Open scene history", "Ctrl + Shift + H"], ["Back to latest", "Esc"], ["Open settings", "Ctrl + ,"]].map(([label, keys]) =>
               <div key={label}><dt>{label}</dt><dd><kbd>{keys}</kbd></dd></div>)}</dl>
+        </section> : section==="display" ? <section className="prefs-content">
+          <h3>Scene display</h3>
+          <p>Choose the monitor for the scene. Motion follows your Windows animation setting.</p>
+          {displays.map((d,i)=><button key={d.id} type="button" disabled={pending} aria-pressed={d.selected}
+            onClick={async()=>{setPending(true);try{await invoke("scene_select_display",{id:d.id});await loadDisplays();}
+              catch{setError("Could not move the scene to that display.");}finally{setPending(false);}}}>
+            {d.label || "Display "+(i+1)} · {d.width} × {d.height}{d.selected?" · Current":""}</button>)}
+          {error && <p role="alert">{error}</p>}
         </section> : <section className="prefs-content">
           <div className="prefs-heading"><h3>Claude</h3>
             <span className={status.source === "offline" ? "" : "configured"}>

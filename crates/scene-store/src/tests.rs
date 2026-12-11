@@ -169,7 +169,7 @@ fn profile_settings_and_session_switch_are_durable() {
     assert!(store.create_session("s", 3).is_err());
     drop(store);
     let db = SceneStore::open(dir.path().join("scene.db")).unwrap().db;
-    assert_eq!(count(&db, "PRAGMA user_version"), 1);
+    assert_eq!(count(&db, "PRAGMA user_version"), 2);
     assert_eq!(count(&db, "PRAGMA foreign_keys"), 1);
     assert_eq!(count(&db, "PRAGMA recursive_triggers"), 1);
     assert_eq!(count(&db, "PRAGMA synchronous"), 2);
@@ -202,6 +202,29 @@ fn refuses_unknown_profiles_without_adopting_them() {
         assert_eq!(count(&db, "SELECT id FROM legacy"), 42);
         assert_eq!(count(&db, "PRAGMA user_version"), v);
     }
+}
+
+#[test]
+fn migrates_registered_v1_profiles_in_place() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("scene.sqlite3");
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(include_str!("../migrations/001_initial.sql"))
+        .unwrap();
+    db.pragma_update(None, "application_id", super::APPLICATION_ID)
+        .unwrap();
+    db.pragma_update(None, "user_version", 1).unwrap();
+    db.execute(
+        "INSERT INTO session(session_id,title,status,created_wall,last_active_wall,schema_version)
+        VALUES('old','Legacy scene','active',1,2,1)",
+        [],
+    )
+    .unwrap();
+    drop(db);
+    let store = SceneStore::open(&path).unwrap();
+    assert_eq!(store.chats("legacy", 0).unwrap()[0]["id"], "old");
+    assert_eq!(store.draft("old").unwrap(), ("".into(), "prompt".into()));
+    assert!(store.recent_messages("old", None).unwrap().is_empty());
 }
 
 #[test]

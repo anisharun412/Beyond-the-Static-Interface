@@ -4,9 +4,9 @@ A Windows-first desktop workspace for Living Scene. The Tauri host starts a priv
 
 ## Use the installed Windows app
 
-Open DyUI and choose **Flow** in the composer. Enter `Build → Test → Deploy` and press Enter or choose **Save flow**. Use arrows, `->` or Shift+Enter between 2–8 steps. Select a step with the pointer or Tab and Enter, then add a related note. This is an illustration and cannot run a workflow.
+Open DyUI and type in the centered composer. Offline, Enter saves a local note. With Claude configured, Enter asks for a scene item. Use **Commands** or **Ctrl+K** to choose **Write a local note**, **Create a local flow**, or the interactive blue-hour example. For a flow, enter `Build → Test → Deploy` and choose **Save flow**. Select the test step with the pointer or Tab and Enter before adding a related note.
 
-For plain text, choose **Text** and **Save note** or press Enter. Shift+Enter inserts a line break. The app saves the note on this device through SQLite. Claude is optional. After your second save, choose **History** to read a previous version. Use **Back to latest** to resume writing. Closing and reopening restores the saved scene.
+Press **Ctrl+N** for a new chat. Dwell at the left edge or use **Commands → Chat history** to reopen, search, rename, archive or restore a chat and read its transcript. Each chat keeps its own scene and draft. Within a chat, **History** becomes available after the second save. Choose **Back to latest** to resume writing. Use **Ctrl+,** for Settings and **F11** to leave or enter full screen.
 
 The sample is temporary. Choose **Close sample** to return to the normal workspace before writing a note you want to keep. If verification fails and you choose the local preview, **Add to preview** only changes the preview. Look for **Save note** to confirm that you are in the persistent workspace.
 
@@ -30,7 +30,7 @@ Try changing focus twice in quick succession or resizing the window while a note
 
 ## Run the Windows desktop shell
 
-For optional Claude features, open **Settings → Claude** under the composer or press **Ctrl+,**. Choose a model, paste an Anthropic API key and choose **Save settings**. Saving settings stays local. **Ask Claude** returns an answer in the composer. **Create with Claude** in Text mode requests one prose item or flow diagram for validation and saving. These two actions send the request and bounded scene context through the provider gateway and may incur API charges. Ordinary **Save note** uses neither action. [Configuration and offline checks](services/agent-runtime/README.md)
+For optional Claude features, open **Settings → Claude** from the top edge or press **Ctrl+,**. Choose a model, paste an Anthropic API key and choose **Save settings**. Saving settings stays local. **Ask Claude** returns an answer in the composer. **Create with Claude** in Text mode requests one prose item or flow diagram for validation and saving. Claude actions send the request, recent conversation excerpts and bounded scene context through the provider gateway and may incur API charges. Ordinary **Save note** uses neither action. [Configuration and offline checks](services/agent-runtime/README.md)
 
 Install the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisites/) including Rust with the MSVC toolchain, Microsoft C++ Build Tools with the Windows SDK, and the WebView2 runtime. After `npm ci`, run one of the following from the repository root.
 
@@ -40,7 +40,7 @@ Install the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisit
 | `npm run desktop:build` | Compile the release shell and build the Windows NSIS installer. |
 | `npm run check` | Type-check the workspace, check module boundaries and build the web shell. |
 | `npm run test:scene-ui` | After building, run the browser checks in installed Edge. Set `DYUI_BROWSER=chrome` to use Chrome or `DYUI_SCREENSHOTS=1` to capture previews in `target/scene-preview`. |
-| `node tests/installed-windows.mjs` | Close DyUI first. Requires the matching 0.2.0 debug build in the default per-user folder. Exercises WebView2, offline saves, Settings, restart, disconnection, step selection, mixed scene history and draft retention using an isolated profile and a disposable key. |
+| `node tests/installed-windows.mjs` | Close DyUI first. Requires the matching 0.2.1 debug build in the default per-user folder. Exercises WebView2, offline saves, Settings, restart, disconnection, step selection, mixed scene history and draft retention using an isolated profile and a disposable key. |
 | `cargo test --locked -p dyui-desktop` | Exercise the packaged controller, catalog and profile recovery on Windows x64 with disposable databases. |
 
 The Windows x64 build includes its own pinned Node runtime. Keep npm optional dependencies enabled. The desktop profile lives under the Tauri local app-data directory for `dev.dyui.desktop`. Browser preview does not open this profile.
@@ -69,4 +69,4 @@ Run `cargo test --locked -p dyui-scene-store` to exercise the native [SQLite wri
 
 Read the [architecture and directory map](docs/architecture.md) first. The [design index](docs/design/README.md) connects it to the canonical research record and all three Eraser LLDs. Each reserved package has an entry point and a README describing its owner. The initial shell requires no API keys.
 
-The original skeleton ZIP and `dyui.bundle` contain the initial scaffold. Version 0.2.0 adds interactive flow diagrams to Step 16. See the [Living Scene alignment review](docs/living-scene-alignment.md) for coverage and remaining work.
+The original skeleton ZIP and `dyui.bundle` contain the initial scaffold. Version 0.2.1 adds local chat sessions to the interactive flow diagrams introduced in 0.2.0. See the [Living Scene alignment review](docs/living-scene-alignment.md) for coverage and remaining work.

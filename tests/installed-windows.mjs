@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -79,12 +79,45 @@ async function launch(run) {
   }
 }
 
+// Exercise a real pre-upgrade install, then migrate a SQLite backup of that
+// disposable profile with the new install. The original remains available.
+const fixture=join(output,"upgrade-fixture.json");
+function eventHashes(path){
+  return execFileSync("python",["-c",
+    "import pathlib,sqlite3,sys,json; db=sqlite3.connect(pathlib.Path(sys.argv[1]).as_uri()+'?mode=ro',uri=True); print(json.dumps(db.execute('SELECT session_id,seq,hash FROM event ORDER BY session_id,seq').fetchall()))",
+    path],{encoding:"utf8"}).trim();
+}
+if(process.argv.includes("--seed-upgrade")){
+  await launch(async({page,input,button,settled})=>{
+    await input.fill("Upgrade fixture");await button("Save note").click();await settled("Upgrade fixture");
+    await page.getByRole("combobox",{name:"Local format"}).selectOption("flow");
+    await input.fill("Review -> Preserve");await button("Save flow").click();await settled("Preserve");
+  });
+  writeFileSync(fixture,JSON.stringify({id,hashes:eventHashes(db)}));
+  console.log("Seeded the previous install");process.exit(0);
+}
+if(process.argv.includes("--check-upgrade")){
+  const source=JSON.parse(readFileSync(fixture,"utf8"));
+  assert.match(source.id,/^[0-9a-f]{32}$/);
+  mkdirSync(root,{recursive:true});
+  execFileSync("python",["-c",
+    "import pathlib,sqlite3,sys; src=sqlite3.connect(pathlib.Path(sys.argv[1]).as_uri()+'?mode=ro',uri=True); dst=sqlite3.connect(sys.argv[2]); src.backup(dst); dst.close(); src.close()",
+    join(root,"..",source.id,"scene.sqlite3"),db]);
+  await launch(async({button,settled})=>{
+    await settled("Preserve");await button("History").click();await settled("Upgrade fixture");
+  });
+  assert.equal(eventHashes(db),source.hashes);
+  console.log("Verified the upgraded copy and every original event hash");process.exit(0);
+}
 const notes = ["Morning walk by the river", "Pack a sketchbook for Saturday", "Meet at the footbridge at nine"];
 await launch(async ({ page, input, button, settled }) => {
   await page.screenshot({path:output + "/welcome.png"});
-  await button("Settings").click();
+  await page.keyboard.press("Control+,");
   await page.getByText("Offline", { exact: true }).waitFor();
-  await page.locator("dialog").screenshot({ path: output + "/settings.png" });
+  await button("Display").click();
+  await page.getByRole("button",{name:/Current$/}).waitFor();
+  await button("Claude").click();
+  await page.locator("dialog[open]").screenshot({ path: output + "/settings.png" });
   assert.ok(await button("Save settings").isDisabled());
   await button("Close settings").click();
   assert.equal(await button("Ask Claude").count(), 0);
@@ -113,7 +146,7 @@ await launch(async ({ page, input, button, settled }) => {
   await model.selectOption("claude-haiku-5-5");
   await button("Save settings").click();
   await page.getByText(/Settings saved/).waitFor();
-  await page.locator("dialog").screenshot({ path: output + "/configured.png" });
+  await page.locator("dialog[open]").screenshot({ path: output + "/configured.png" });
   await button("Close settings").click();
   await button("Ask Claude").waitFor();
   console.log("Saved a disposable credential and changed models without supplying a second key");
@@ -121,7 +154,7 @@ await launch(async ({ page, input, button, settled }) => {
 await launch(async ({ page, input, button, settled }) => {
   await settled(notes[2]);
   await button("Ask Claude").waitFor();
-  await button("Settings").click();
+  await page.keyboard.press("Control+,");
   await page.getByText("Configured", { exact: true }).waitFor();
   assert.equal(await page.getByLabel("Anthropic API key", { exact: true }).inputValue(), "");
   assert.equal(await page.getByRole("combobox", { name: "Model" }).inputValue(), "claude-haiku-5-5");
@@ -148,16 +181,15 @@ await launch(async ({ page, input, button, settled }) => {
   await settled(notes[1]);
   await input.fill("");
   console.log("Reopened saved notes, visited two historical versions and returned with the draft intact");
-  const format = page.getByRole("combobox", { name: "Local format" });
-  await format.selectOption("flow");
+  await button("Commands").click();
+  await button("Create a local flow").click();
   await input.fill("Build -> Test -> Deploy");
   await button("Save flow").click();
   await settled("Test");
-  assert.equal(await format.inputValue(), "text");
+  assert.ok(await button("Save note").isDisabled());
   await page.screenshot({path:output + "/flow.png"});
   await page.locator('article [data-region="step-1"]').click();
   await button("Clear reference: Test").waitFor();
-  await format.selectOption("text");
   await input.fill("Review the test report");
   await button("Save note").click();
   await settled("Review the test report");
@@ -175,5 +207,38 @@ await launch(async ({ page, button, settled }) => {
   await page.locator('article [data-region="step-2"]').press("Enter");
   await button("Clear reference: Deploy").waitFor();
   console.log("Verified persisted diagram, historical replay and keyboard selection after restart");
+});
+await launch(async ({page,input,button,settled})=>{
+  await settled("Review the test report");
+  await input.fill("Continue from the pipeline");
+  await page.keyboard.press("Control+n");
+  await page.getByRole("heading",{name:"DyUI"}).waitFor();
+  assert.equal(await input.inputValue(),"");
+  await input.fill("Moon alignment");
+  await button("Save note").click();
+  await settled("Moon alignment");
+  await input.fill("Compare a lunar eclipse");
+  await page.keyboard.press("Control+k"); await button("Chat history").click();
+  const current=page.locator(".chat-row").filter({hasText:"Moon alignment"});
+  await current.getByRole("button",{name:"Rename Moon alignment"}).click();
+  await page.getByLabel("Chat title").fill("Eclipses");
+  await button("Save title").click();
+  await page.locator(".chat-row").filter({hasText:"Eclipses"}).getByRole("button",{name:"Archive",exact:true}).click();
+  await settled("Review the test report");
+  assert.equal(await input.inputValue(),"Continue from the pipeline");
+  await page.keyboard.press("Control+k"); await button("Chat history").click();
+  await page.getByLabel("Search chats").fill("Eclipses");
+  await button("Restore").click();
+  await button("Eclipses").click();
+  await settled("Moon alignment");
+  assert.equal(await input.inputValue(),"Compare a lunar eclipse");
+});
+await launch(async ({page,input,button,settled})=>{
+  await settled("Moon alignment");
+  assert.equal(await input.inputValue(),"Compare a lunar eclipse");
+  await page.keyboard.press("Control+k"); await button("Chat history").click();
+  await page.getByRole("dialog").locator("p").filter({hasText:"Moon alignment"}).waitFor();
+  assert.equal(await page.getByRole("dialog").locator("p").filter({hasText:"sketchbook"}).count(),0);
+  console.log("Recovered two independent chats, drafts and transcripts across archive, restore and restart");
 });
 console.log("Installed DyUI offline test passed");

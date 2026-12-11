@@ -6,6 +6,24 @@
   -webkit-font-smoothing: antialiased;
 }
 * { box-sizing: border-box }
+.chat-edge { position: fixed; z-index: 8; left: 0; top: 20%; height: 60%; width: 12px; overflow: hidden; color: transparent }
+.chat-edge:focus-visible { width: auto; height: auto; padding: 8px; color: #173730; background: white }
+.chat-panel { width: min(24rem, 95vw); height: 100%; max-height: 100%; margin: 0 auto 0 0;
+  padding: 1.3rem; border: 0; color: #173730; background: #fafbf9; box-shadow: 1rem 0 4rem #18392f24; overflow: auto }
+.chat-panel::backdrop { background: #142e2838 }
+.chat-panel header,.chat-row { display: flex; align-items: center; justify-content: space-between; gap: .5rem }
+.chat-panel fieldset { border: 0; padding: 0; display: grid; gap: .7rem; min-width: 0 }
+.chat-panel button { background: #eaf1ed; border-radius: .4rem; padding: .45rem .7rem; text-align: left }
+.chat-panel input { width: 100%; font: inherit; border: 1px solid #abbfb5; border-radius: .4rem; padding: .4rem }
+.chat-row { flex-wrap: wrap; border-bottom: 1px solid #d8e1dc; padding-bottom: .5rem }
+.chat-row :first-child { flex: 1 1 100%; overflow-wrap: anywhere }
+.chat-panel p { white-space: pre-wrap; overflow-wrap: anywhere; margin: .4rem 0 }
+.composer > form[data-activity=working] { outline: 2px solid #478878; outline-offset: 2px }
+.activity-state { font-size: .8rem; color: #335a50 }
+.top-controls { position: fixed; z-index: 9; inset: 0 25% auto; height: 10px; }
+.top-controls .provider { opacity: 0; pointer-events: none; }
+.top-controls.revealed, .top-controls:focus-within { height: 46px; }
+.top-controls.revealed .provider, .top-controls:focus-within .provider { opacity: 1; pointer-events: auto; background: #eef4f0; }
 html, body, main, .workspace { width: 100%; height: 100%; margin: 0; overflow: hidden }
 button, textarea { font: inherit; color: inherit; border: 0; background: none; padding: 0 }
 button { cursor: pointer }

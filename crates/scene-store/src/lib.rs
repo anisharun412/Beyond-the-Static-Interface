@@ -3,6 +3,7 @@
 //! No SQL, database path or admission capability belongs on the webview IPC surface.
 
 mod profile;
+mod sessions;
 mod writer;
 pub use profile::Profile;
 pub use writer::*;
@@ -65,10 +66,14 @@ impl SceneStore {
             "PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON; PRAGMA recursive_triggers=ON;",
         )?;
         let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        if check_schema(&tx)? == 0 {
+        let version = check_schema(&tx)?;
+        if version == 0 {
             tx.execute_batch(include_str!("../migrations/001_initial.sql"))?;
             tx.pragma_update(None, "application_id", APPLICATION_ID)?;
-            tx.pragma_update(None, "user_version", 1)?;
+        }
+        if version < 2 {
+            tx.execute_batch(include_str!("../migrations/002_conversations.sql"))?;
+            tx.pragma_update(None, "user_version", 2)?;
         }
         tx.commit()?;
         Ok(Self { db })
@@ -102,6 +107,13 @@ fn check_schema(db: &Connection) -> Result<i64, Error> {
         })?,
         (1, APPLICATION_ID) => db.query_row(
             "SELECT EXISTS(SELECT 1 FROM pragma_table_info('batch_receipt') WHERE name='beat_no')",
+            [],
+            |r| r.get(0),
+        )?,
+        (2, APPLICATION_ID) => db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('session') WHERE name='draft')
+             AND EXISTS(SELECT 1 FROM pragma_table_info('chat_message') WHERE name='revision')
+             AND EXISTS(SELECT 1 FROM pragma_table_info('batch_receipt') WHERE name='beat_no')",
             [],
             |r| r.get(0),
         )?,
