@@ -7,7 +7,7 @@ const trace = debuglog("dyui-turn");
 
 // One native bridge per turn. The caller owns admission, model selection and
 // the provider credential. The Windows child receives a private environment.
-export async function runWindowsTurn({ executable, resources, handoff, utterance, evidence, createNote = false, model, send, signal }) {
+export async function runWindowsTurn({ executable, resources, handoff, utterance, evidence, createNote = false, submitBeat, model, send, signal }) {
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(180_000)]);
   deadline.throwIfAborted();
   const scoped = evidence != null;
@@ -18,6 +18,7 @@ export async function runWindowsTurn({ executable, resources, handoff, utterance
     throw new Error("Invalid selection evidence");
   }
   let releasedEvidence;
+  const beatHistory=submitBeat?[]:undefined;
   const bridge = spawn(executable, ["--agent-bridge", resources], {
     windowsHide: true, stdio: ["pipe", "pipe", "ignore"], env: { SystemRoot: process.env.SystemRoot,
       TEMP: process.env.TEMP, TMP: process.env.TMP, LOCALAPPDATA: process.env.LOCALAPPDATA,
@@ -60,7 +61,7 @@ export async function runWindowsTurn({ executable, resources, handoff, utterance
       if (["ready", "spawn", "provider", "done", "failed", "cliInput", "cliEnd", "cliKill"].includes(event.kind)) trace("SDK %s", event.kind);
       if (event.kind === "ready" && !ready) {
         ready = true;
-        sdkInput({ handoff, utterance, model, canReadSelection: scoped, createNote });
+        sdkInput({ handoff, utterance, model, canReadSelection: scoped, createNote, sceneTurn:!!submitBeat });
       } else if (event.kind === "spawn" && ready && !spawned) {
         spawned = true;
         write(event);
@@ -70,9 +71,14 @@ export async function runWindowsTurn({ executable, resources, handoff, utterance
           event.turn === handoff.turn && event.revision === handoff.revision) {
         releasedEvidence = JSON.stringify({ text: evidence.text, truncated: evidence.truncated });
         sdkInput({ kind: "selection", text: releasedEvidence });
+      } else if(spawned && event.kind==="submitBeat" && submitBeat && requests>0 &&
+        event.turn===handoff.turn && beatHistory.length<18 && Buffer.byteLength(JSON.stringify(event.beat))<=32768){
+        const text=JSON.stringify(await submitBeat(event.beat));
+        beatHistory.push({beat:event.beat,text});
+        sdkInput({kind:"beatReceipt",text});
       } else if (spawned && event.kind === "provider") {
-        const message = boundedMessages(event.message, model, scoped, releasedEvidence);
-        if (!message || event.id !== ++requests || requests > 4 ||
+        const message = boundedMessages(event.message, model, scoped, releasedEvidence,beatHistory);
+        if (!message || event.id !== ++requests || requests > (submitBeat?12:4) ||
             Buffer.byteLength(JSON.stringify(message)) > 256 * 1024) throw new Error("Unauthorized provider request");
         const response = await send(message, deadline);
         const chunks = [];

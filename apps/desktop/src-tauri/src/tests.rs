@@ -286,6 +286,42 @@ fn explicit_note_turn_commits_one_valid_proposal_and_recovers_it_on_reopen() {
 }
 
 #[test]
+fn successive_sdk_beats_wait_for_the_display_and_cancel_on_switch() {
+    use crate::host::ChatAction;
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let display = display();
+    let q = host.begin_question(&display, None, true).unwrap();
+    let first = json!({"version":1,"baseRev":0,"beatNo":1,"ops":[{"type":"create","alias":"pipeline",
+        "content":{"type":"spawn_flow","steps":["Commit","Test"]}}]});
+    let receipt = host.stream_beat(&q, &first).unwrap().unwrap();
+    let id = receipt["refMap"]["pipeline"].as_str().unwrap();
+    assert_eq!(receipt["revision"], 1);
+    let second = json!({"version":1,"baseRev":1,"beatNo":2,"ops":[{"type":"update","id":"@pipeline",
+        "content":{"type":"spawn_flow","steps":["Commit","Test failed"]}}]});
+    assert!(host.stream_beat(&q, &second).unwrap().is_none());
+    let plan = host.restore_plan(&display, 1, Some(id), None).unwrap();
+    for (phase, frame) in [("started", 1), ("settled", 2)] {
+        assert!(host.acknowledge(
+            &json!({"stamp":plan["stamp"],"revision":1,"phase":phase,"frameId":frame})
+        ));
+    }
+    let updated = host.stream_beat(&q, &second).unwrap().unwrap();
+    assert_eq!(updated["revision"], 2);
+    let projection = host.projection().unwrap();
+    assert_eq!(projection["total"], 1);
+    assert_eq!(projection["nodes"][0]["id"], id);
+    assert_eq!(projection["nodes"][0]["props"]["steps"][1], "Test failed");
+    assert_eq!(host.stream_beat(&q, &second).unwrap().unwrap(), updated);
+    host.chat_command(projection["viewId"].as_str().unwrap(), ChatAction::New)
+        .unwrap();
+    assert!(host.stream_beat(&q, &second).is_err());
+    assert_eq!(host.projection().unwrap()["total"], 0);
+}
+
+#[test]
 fn offline_notes_survive_restart_without_an_agent_or_a_duplicate_commit() {
     let dir = tempfile::tempdir().unwrap();
     let mut host = SceneHost::open(dir.path(), &resources()).unwrap();

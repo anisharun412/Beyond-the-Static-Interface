@@ -134,6 +134,7 @@ impl AdmissionFence for Fence<'_> {
 }
 
 pub struct SceneHost {
+    stream: Option<SceneStream>,
     view_id: String,
     #[cfg(windows)]
     agent: Option<crate::agent_process::Runtime>,
@@ -187,6 +188,7 @@ impl SceneHost {
             |first| Ok(store.next_range(&profile.session_id, first)?),
         )?;
         Ok(Self {
+            stream: None,
             view_id: id(),
             #[cfg(windows)]
             agent: None,
@@ -588,7 +590,7 @@ impl SceneHost {
             "nodeId":context["nodeId"], "revision":context["revision"],
             "regionId":context["regionId"], "contentVersion":context["contentVersion"],
             "excerpt":context["excerpt"], "selection":context["selection"],
-            "modality":context["modality"]
+            "modality":context["modality"],"component":context["component"],"frameId":context["frameId"]
         })
     }
 
@@ -637,7 +639,11 @@ impl SceneHost {
         {
             return Err(Error::Denied);
         }
-        self.close_turn();
+        if self.stream.is_some() && self.turn.is_none() {
+            self.end_beat()
+        } else {
+            self.close_turn()
+        }
         self.presentations.current = None;
         let candidate = json!(id());
         let mut view = self
@@ -770,10 +776,15 @@ impl SceneHost {
     }
 
     pub fn close_turn(&mut self) {
-        self.admitted_handoff = None;
+        self.stream = None;
         if let Some(flag) = self.question_cancel.take() {
             flag.store(true, std::sync::atomic::Ordering::Release);
         }
+        self.end_beat();
+    }
+
+    fn end_beat(&mut self) {
+        self.admitted_handoff = None;
         self.pending_scope = None;
         self.foreground = None;
         self.generation += 1;
@@ -812,6 +823,7 @@ impl SceneHost {
         self.question_cancel = Some(cancelled.clone());
         Ok(crate::agent_question::Question {
             create_note,
+            reference: reference.cloned(),
             handoff,
             evidence,
             cancelled,
@@ -822,9 +834,12 @@ impl SceneHost {
     }
 
     pub(crate) fn finish_question(&mut self, turn: &str, revision: i64) -> bool {
+        let streaming = self
+            .stream
+            .as_ref()
+            .is_some_and(|s| s.turn == turn && s.initial_revision == revision);
         if self.question_cancel.is_none()
-            || self.turn.as_deref() != Some(turn)
-            || self.profile.head != revision
+            || (!streaming && (self.turn.as_deref() != Some(turn) || self.profile.head != revision))
         {
             return false;
         }
@@ -843,6 +858,20 @@ impl SceneHost {
         let revision = question.handoff["revision"]
             .as_i64()
             .ok_or(Error::Protocol)?;
+        if let Some(stream) = self.stream.as_ref() {
+            if stream.turn != turn
+                || reply["turn"] != turn
+                || reply["revision"] != revision
+                || stream.initial_revision != revision
+                || self.clock.read() != question.epoch
+                || stream.last.is_null()
+            {
+                return Err(Error::Denied);
+            }
+            let mut result = stream.last.clone();
+            result["answer"] = reply["text"].clone();
+            return Ok(result);
+        }
         if self.turn.as_deref() != Some(turn)
             || self.foreground.is_none()
             || self.question_cancel.is_none()
@@ -857,11 +886,16 @@ impl SceneHost {
         if !question.create_note {
             return Ok(json!(text));
         }
+        let proposal: Value = serde_json::from_str(text)?;
+        if proposal.get("version").is_some() {
+            let beat: SemanticBeat = serde_json::from_value(proposal)?;
+            return self.submit_semantic(turn, beat, question.reference.as_ref());
+        }
         self.commit_content(
             turn,
             revision,
             serde_json::from_str(text)?,
-            question.handoff["scope"]["nodeId"].as_str(),
+            question.reference.as_ref(),
             Author::Agent,
         )
     }
@@ -894,7 +928,7 @@ impl SceneHost {
                 if &context != hit {
                     return Err(Error::Denied);
                 }
-                Some(hit["nodeId"].as_str().ok_or(Error::Denied)?)
+                Some(hit)
             }
             None => None,
         };
@@ -917,14 +951,15 @@ impl SceneHost {
         turn: &str,
         revision: i64,
         content: SceneContent,
-        cause: Option<&str>,
+        reference: Option<&Value>,
         author: Author,
     ) -> Result<Value> {
         let (name, props) = content.into_props()?;
         let component = self.components.get(name).ok_or(Error::Denied)?;
         let mut op = json!({"type":"spawn","ref":"item","component":component,"props":props});
-        if let Some(node) = cause {
-            op["cause"] = json!(node);
+        if let Some(hit) = reference {
+            op["cause"] = hit["nodeId"].clone();
+            op["witness"] = hit.clone();
         }
         let receipt = self.submit_as(
             &SubmitBatch {
@@ -943,6 +978,136 @@ impl SceneHost {
             author,
         )?;
         Ok(json!({"revision":receipt["rev"],"nodeId":receipt["refMap"]["item"]}))
+    }
+
+    fn submit_semantic(
+        &mut self,
+        turn: &str,
+        beat: SemanticBeat,
+        reference: Option<&Value>,
+    ) -> Result<Value> {
+        if beat.version != 1
+            || !(1..=16).contains(&beat.beat_no)
+            || !(1..=12).contains(&beat.ops.len())
+        {
+            return Err(Error::Denied);
+        }
+        let mut operations = Vec::with_capacity(beat.ops.len());
+        for proposal in beat.ops {
+            let operation = match proposal {
+                SemanticOp::Create {
+                    alias,
+                    content,
+                    cause,
+                } => {
+                    let (kind, props) = content.into_props()?;
+                    let component = self.components.get(kind).ok_or(Error::Denied)?;
+                    let mut op =
+                        json!({"type":"spawn","component":component,"ref":alias,"props":props});
+                    if let Some(source) = cause {
+                        op["cause"] = target(&source)?;
+                    } else if let Some(hit) = reference {
+                        op["cause"] = hit["nodeId"].clone();
+                    }
+                    if let Some(hit) = reference.filter(|hit| op["cause"] == hit["nodeId"]) {
+                        op["witness"] = hit.clone();
+                    }
+                    op
+                }
+                SemanticOp::Update { id, content } => {
+                    let (_, props) = content.into_props()?;
+                    json!({"type":"update","id":target(&id)?,"props":props})
+                }
+                SemanticOp::Focus { id } => {
+                    json!({"type":"promote","id":target(&id)?,"deltaQ":1000})
+                }
+                SemanticOp::Demote { id } => {
+                    json!({"type":"demote","id":target(&id)?,"deltaQ":1000})
+                }
+                SemanticOp::Relate { id, source } => {
+                    json!({"type":"relate","id":target(&id)?,"source":target(&source)?})
+                }
+                SemanticOp::Trace { id, source } => {
+                    json!({"type":"trace","id":target(&id)?,"source":target(&source)?})
+                }
+            };
+            operations.push(operation);
+        }
+        let receipt = self.submit(&SubmitBatch {
+            session_id: self.session_id().into(),
+            correlation: turn.into(),
+            alias_scope: Some(turn.into()),
+            base_rev: beat.base_rev,
+            agent_beat: dyui_scene_store::AgentBeat {
+                version: 1,
+                turn_id: turn.into(),
+                batch_id: format!("beat-{}", beat.beat_no),
+                beat_no: beat.beat_no,
+            },
+            ops: operations,
+        })?;
+        // Derive the result entirely from the committed receipt so an identical
+        // retry returns the same bytes even after the display has moved on.
+        Ok(
+            json!({"revision":receipt["rev"],"beatNo":beat.beat_no,"refMap":receipt["refMap"],
+            "nodeId":receipt["refMap"].as_object().and_then(|refs|refs.values().next()),"receipt":receipt}),
+        )
+    }
+
+    /// A subsequent beat must start at a settled, witnessed frame of the
+    /// previous commit. The caller releases the mutex while waiting for it.
+    #[cfg(windows)]
+    pub(crate) fn stream_beat(
+        &mut self,
+        q: &crate::agent_question::Question,
+        input: &Value,
+    ) -> Result<Option<Value>> {
+        let turn = q.handoff["turn"].as_str().ok_or(Error::Protocol)?;
+        let revision = q.handoff["revision"].as_i64().ok_or(Error::Protocol)?;
+        if self.clock.read() != q.epoch
+            || q.cancelled.load(std::sync::atomic::Ordering::Acquire)
+            || !self
+                .question_cancel
+                .as_ref()
+                .is_some_and(|flag| Arc::ptr_eq(flag, &q.cancelled))
+        {
+            return Err(Error::Denied);
+        }
+        let beat: SemanticBeat = serde_json::from_value(input.clone())?;
+        if let Some(stream) = &self.stream {
+            if stream.turn != turn {
+                return Err(Error::Denied);
+            }
+        } else if self.turn.as_deref() == Some(turn) && self.profile.head == revision {
+            self.stream = Some(SceneStream {
+                turn: turn.into(),
+                initial_revision: revision,
+                last: Value::Null,
+            });
+        } else {
+            return Err(Error::Denied);
+        }
+        if beat.base_rev == self.profile.head && self.foreground.is_none() {
+            let Some(display) = self
+                .presentations
+                .current
+                .as_ref()
+                .map(|p| p.display.clone())
+            else {
+                return Ok(None);
+            };
+            let Ok(source) = self.presentations.source(&display, self.profile.head) else {
+                return Ok(None);
+            };
+            self.turn = Some(turn.into());
+            self.foreground = Some(source);
+        }
+        let before = self.profile.head;
+        let receipt = self.submit_semantic(turn, beat, q.reference.as_ref())?;
+        if self.profile.head > before {
+            self.stream.as_mut().ok_or(Error::Denied)?.last = receipt.clone();
+        }
+        Ok(Some(receipt))
     }
 
     pub fn submit(&mut self, request: &SubmitBatch) -> Result<Value> {
@@ -1063,10 +1228,20 @@ impl SceneHost {
                     let _ = sink.send(json!({"plan":plan,"revision":self.profile.head}));
                 }
             }
-            self.close_turn();
+            if self.stream.is_some() {
+                self.end_beat()
+            } else {
+                self.close_turn()
+            }
         }
         Ok(receipt)
     }
+}
+
+struct SceneStream {
+    turn: String,
+    initial_revision: i64,
+    last: Value,
 }
 
 #[derive(serde::Deserialize)]
@@ -1080,6 +1255,59 @@ pub enum ChatAction {
     Restore { id: String },
     New,
     Open { id: String },
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SemanticBeat {
+    version: u8,
+    beat_no: i64,
+    base_rev: i64,
+    ops: Vec<SemanticOp>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+enum SemanticOp {
+    Create {
+        alias: String,
+        content: SceneContent,
+        cause: Option<String>,
+    },
+    Update {
+        id: String,
+        content: SceneContent,
+    },
+    Focus {
+        id: String,
+    },
+    Demote {
+        id: String,
+    },
+    Relate {
+        id: String,
+        source: String,
+    },
+    Trace {
+        id: String,
+        source: String,
+    },
+}
+
+fn target(name: &str) -> Result<Value> {
+    if let Some(alias) = name.strip_prefix('@') {
+        if !alias.is_empty()
+            && alias.len() <= 64
+            && alias
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        {
+            return Ok(json!({"ref":alias}));
+        }
+    } else if name.len() == 64 && name.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Ok(json!(name));
+    }
+    Err(Error::Denied)
 }
 
 fn decode_plan(
@@ -1128,6 +1356,11 @@ fn decode_plan(
         }
         let mut components = std::collections::BTreeSet::new();
         let kind = op["type"].as_str().ok_or(Error::Protocol)?;
+        for target in ["id", "cause", "source"] {
+            if raw[target].is_string() && raw[target] != op[target] {
+                return Err(Error::Protocol);
+            }
+        }
         match kind {
             "spawn"
                 if registry.get(
@@ -1137,6 +1370,7 @@ fn decode_plan(
                 ) == Some(&op["component"])
                     && op["component"] == raw["component"]
                     && op["props"] == raw["props"]
+                    && op["witness"] == raw["witness"]
                     && op["turnId"] == request.agent_beat.turn_id
                     && op["ref"] == raw["ref"] =>
             {
@@ -1151,7 +1385,9 @@ fn decode_plan(
                     op["id"].as_str().ok_or(Error::Protocol)?.to_owned(),
                 );
             }
-            "promote" if op["deltaQ"] == raw["deltaQ"] => {}
+            "promote" | "demote" if op["deltaQ"] == raw["deltaQ"] => {}
+            "update" if op["props"] == raw["props"] => {}
+            "relate" | "trace" if op["source"].is_string() => {}
             _ => return Err(Error::Protocol),
         }
         events.push(Event {

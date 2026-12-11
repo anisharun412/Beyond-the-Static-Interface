@@ -260,7 +260,7 @@ async fn scene_ask(
     reference: Option<serde_json::Value>,
     started: tauri::ipc::Channel<String>,
 ) -> Result<serde_json::Value, &'static str> {
-    run_agent(window, display, utterance, reference, started, false).await
+    run_agent(window, display, utterance, reference, started, false, None).await
 }
 
 #[tauri::command]
@@ -270,8 +270,18 @@ async fn scene_create_content(
     utterance: String,
     reference: Option<serde_json::Value>,
     started: tauri::ipc::Channel<String>,
+    beats: tauri::ipc::Channel<serde_json::Value>,
 ) -> Result<serde_json::Value, &'static str> {
-    run_agent(window, display, utterance, reference, started, true).await
+    run_agent(
+        window,
+        display,
+        utterance,
+        reference,
+        started,
+        true,
+        Some(beats),
+    )
+    .await
 }
 
 async fn run_agent(
@@ -281,6 +291,7 @@ async fn run_agent(
     reference: Option<serde_json::Value>,
     started: tauri::ipc::Channel<String>,
     create_note: bool,
+    beats: Option<tauri::ipc::Channel<serde_json::Value>>,
 ) -> Result<serde_json::Value, &'static str> {
     if window.label() != "main"
         || utterance.trim().is_empty()
@@ -290,7 +301,7 @@ async fn run_agent(
     }
     #[cfg(windows)]
     return tauri::async_runtime::spawn_blocking(move || {
-        if provider_config::load().is_none() {
+        if !provider_config::offline_fixture() && provider_config::load().is_none() {
             return Err("Claude is unavailable for this question");
         }
         let state = window.state::<std::sync::Mutex<host::SceneHost>>();
@@ -329,7 +340,23 @@ async fn run_agent(
             .map_err(|_| "Question cancelled")
             .and_then(|_| {
                 question
-                    .run(utterance)
+                    .run(utterance,|beat|{
+                        let until=std::time::Instant::now()+std::time::Duration::from_secs(12);
+                        loop{
+                            let result=state.lock().map_err(|_|host::Error::Denied)?.stream_beat(&question,&beat);
+                            match result {
+                                Ok(Some(receipt))=>{
+                                    beats.as_ref().ok_or(host::Error::Denied)?.send(receipt.clone()).map_err(|_|host::Error::Denied)?;
+                                    return Ok(receipt)
+                                }
+                                Ok(None) if std::time::Instant::now()<until=>std::thread::sleep(std::time::Duration::from_millis(32)),
+                                Err(host::Error::Rejected(code))=>return Ok(serde_json::json!({"error":code})),
+                                Err(host::Error::Store(dyui_scene_store::Error::Ordinal(expected)))=>
+                                    return Ok(serde_json::json!({"error":"Unexpected ordinal","expected":expected})),
+                                _=>return Err(host::Error::Denied),
+                            }
+                        }
+                    })
                     .map_err(|_| "Claude could not finish this question")
             });
         let mut host = state.lock().map_err(|_| "Scene unavailable")?;
@@ -341,8 +368,8 @@ async fn run_agent(
                     "Question cancelled"
                 }
             })?;
-            if !create_note {
-                host.message(turn, "assistant", result.as_str().ok_or("Invalid answer")?)
+            if let Some(text)=result.as_str().or_else(||result["answer"].as_str()) {
+                host.message(turn, "assistant",text)
                     .map_err(|_| "Could not save the answer")?;
             }
             Ok(result)

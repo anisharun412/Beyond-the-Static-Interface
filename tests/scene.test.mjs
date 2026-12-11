@@ -5,6 +5,23 @@ import { SceneController } from "@ls/scene-controller";
 import { emptyScene, replay, sha256 } from "@ls/core";
 import { batch, fixture, spawn } from "./scene-fixture.mjs";
 
+test("updates retain identity and typed links through replay",async()=>{
+  const {controller,writer}=fixture();
+  const first=await controller.submit(batch([spawn("sun"),spawn("moon")]));
+  const {sun,moon}=first.refMap;
+  const before=controller.snapshot().nodes.get(moon);
+  await controller.submit(batch([{type:"update",id:moon,props:{text:"Moon in shadow"}},
+    {type:"trace",id:moon,source:sun},{type:"relate",id:moon,source:sun},{type:"demote",id:moon,deltaQ:200}],2,2));
+  const state=controller.snapshot();
+  assert.equal(state.focusId,sun);
+  const after=state.nodes.get(moon);
+  assert.equal(after.bornSeq,before.bornSeq);
+  assert.notEqual(after.semanticContentHash,before.semanticContentHash);
+  assert.equal(after.contentRev,2);
+  assert.deepEqual(after.links,[{kind:"trace",source:sun},{kind:"relate",source:sun}]);
+  assert.deepEqual(await replay(emptyScene("s"),writer.ranges),state);
+});
+
 test("spawn and promote resolve in order and replay only at complete boundaries", async () => {
   const { controller, writer } = fixture();
   const request = batch();

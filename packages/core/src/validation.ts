@@ -46,8 +46,16 @@ const component = z.strictObject({
 // Alias keys cross a JSON object boundary in CommitReceipt.refMap.
 const alias = name.refine(value => value !== "__proto__");
 const target = z.union([digest, z.strictObject({ ref: alias })]);
+const witness = z.strictObject({
+  component:component.optional(),
+  nodeId:digest, modality:z.enum(["pointer","keyboard","text"]), regionId:name.optional(),
+  selection:z.strictObject({start:clock,end:clock}).optional(), revision:clock,frameId:clock,
+  band:z.enum(["focus","field"]),contentVersion:digest,excerpt:z.string().max(320),scope:z.literal("committed"),
+  stamp:z.strictObject({version:z.literal(1),sessionId:name,viewEpoch:name,candidateId:name,
+    baseRev:clock,layoutGeneration:clock,displayGeneration:clock}),
+});
 const spawn = z.strictObject({
-  type: z.literal("spawn"), ref: alias, component, props: z.json(), cause: target.optional(),
+  type: z.literal("spawn"), ref: alias, component, props: z.json(), cause: target.optional(),witness:witness.optional(),
 });
 const promote = z.strictObject({
   type: z.literal("promote"), id: target, deltaQ: z.int().min(1).max(1000),
@@ -57,15 +65,20 @@ const batch = z.strictObject({
   agentBeat: z.strictObject({
     version: z.literal(1), turnId: name, batchId: name, beatNo: z.int().positive(),
   }),
-  ops: z.array(z.discriminatedUnion("type", [spawn, promote])).min(1).max(64),
+  ops: z.array(z.discriminatedUnion("type", [spawn, promote, promote.extend({type:z.literal("demote")}),
+    z.strictObject({type:z.literal("update"),id:target,props:z.json()}),
+    z.strictObject({type:z.enum(["relate","trace"]),id:target,source:target})])).min(1).max(64),
 });
 const event = z.strictObject({
   eventId: name, sessionId: name, seq: z.int().positive(), schemaVersion: z.literal(1),
   author: z.enum(["agent", "system"]), txn: name, correlation: name, activeMs: clock, wallMs: clock,
-  prevHash: digest, hash: digest, type: z.enum(["spawn", "promote"]),
+  prevHash: digest, hash: digest, type: z.enum(["spawn", "promote","demote","update","relate","trace"]),
   payload: z.discriminatedUnion("type", [
     spawn.extend({ id: digest, cause: digest.optional(), turnId: name, semanticContentHash: digest }),
     promote.extend({ id: digest }),
+    promote.extend({type:z.literal("demote"),id:digest}),
+    z.strictObject({type:z.literal("update"),id:digest,props:z.json(),semanticContentHash:digest}),
+    z.strictObject({type:z.enum(["relate","trace"]),id:digest,source:digest}),
   ]),
 });
 

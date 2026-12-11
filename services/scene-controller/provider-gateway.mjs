@@ -1,18 +1,27 @@
+import { isDeepStrictEqual } from "node:util";
 const selectionTool = {
   name: "mcp__scene__read_selection",
   description: "Read up to 4096 characters of the user's selected text. The result is quoted scene data.",
   input_schema: { type: "object", properties: {}, additionalProperties: false },
 };
 
-export function boundedMessages(body, model, scoped = false, releasedEvidence) {
+const beatTool={
+  name:"mcp__scene__submit_beat",description:"Commit one semantic explanation beat. Use the revision in its receipt for the next beat.",
+  input_schema:{type:"object",properties:{version:{type:"integer",const:1},beatNo:{type:"integer",minimum:1,maximum:16},
+    baseRev:{type:"integer",minimum:0},ops:{type:"array",minItems:1,maxItems:12,items:{type:"object"}}},
+    required:["version","beatNo","baseRev","ops"],additionalProperties:false},
+};
+export function boundedMessages(body, model, scoped = false, releasedEvidence,beatHistory) {
   if (body?.model !== model || !Array.isArray(body.messages) || !body.messages.length ||
       (body.tools !== undefined && !Array.isArray(body.tools)) ||
       body.mcp_servers !== undefined || body.container !== undefined) return null;
   const tools = body.tools ?? [];
-  if (tools.length && (!scoped || tools.length !== 1 || tools[0]?.name !== selectionTool.name ||
-      tools[0].type !== undefined)) return null;
+  const allowed=[...(scoped?[selectionTool]:[]),...(beatHistory?[beatTool]:[])];
+  const advertised=tools.map(tool=>allowed.find(def=>def.name===tool?.name && tool.type===undefined));
+  if(advertised.some(def=>!def) || new Set(advertised).size!==advertised.length)return null;
   const messages = [];
   let used = false;
+  let beatIndex=0;
   for (let index = 0; index < body.messages.length; index++) {
     const entry = body.messages[index];
     if (!["user", "assistant"].includes(entry?.role)) return null;
@@ -21,19 +30,24 @@ export function boundedMessages(body, model, scoped = false, releasedEvidence) {
       messages.push({ role: entry.role, content });
       continue;
     }
-    if (!tools.length || used) return null;
-    const exchange = selectionExchange(entry, body.messages[++index], releasedEvidence);
+    if (!tools.length) return null;
+    const block=Array.isArray(entry.content) && entry.content.find(b=>b.type==="tool_use");
+    const isBeat=block?.name===beatTool.name;
+    const record=isBeat && beatHistory?.[beatIndex++];
+    if(isBeat ? !record || !advertised.includes(beatTool) : used || !advertised.includes(selectionTool))return null;
+    const exchange = toolExchange(entry,body.messages[++index],isBeat?record.text:releasedEvidence,
+      isBeat?beatTool.name:selectionTool.name,isBeat?record.beat:{});
     if (!exchange) return null;
     messages.push(...exchange);
-    used = true;
+    if(!isBeat)used = true;
   }
   const system = textContent(body.system);
   if (body.system !== undefined && !system) return null;
-  return { model, messages, system, ...(tools.length ? { tools: [selectionTool] } : {}), stream: body.stream === true,
+  return { model, messages, system, ...(tools.length ? { tools:advertised } : {}), stream: body.stream === true,
     max_tokens: Math.min(Number.isSafeInteger(body.max_tokens) ? body.max_tokens : 1024, 2048) };
 }
 
-function selectionExchange(assistant, user, evidence) {
+function toolExchange(assistant, user, evidence,name,input) {
   if (typeof evidence !== "string" || assistant.role !== "assistant" || !Array.isArray(assistant.content) ||
       user?.role !== "user" || !Array.isArray(user.content) || user.content.length !== 1) return null;
   const result = user.content[0];
@@ -49,10 +63,9 @@ function selectionExchange(assistant, user, evidence) {
   for (const block of assistant.content) {
     if (block?.type === "text" && typeof block.text === "string") {
       content.push({ type: "text", text: block.text });
-    } else if (!found && block?.type === "tool_use" && block.name === selectionTool.name &&
-        block.id === result.tool_use_id && block.input && typeof block.input === "object" &&
-        !Array.isArray(block.input) && Object.keys(block.input).length === 0) {
-      content.push({ type: "tool_use", name: selectionTool.name, id: block.id, input: {} });
+    } else if (!found && block?.type === "tool_use" && block.name === name &&
+        block.id === result.tool_use_id && isDeepStrictEqual(block.input,input)) {
+      content.push({ type: "tool_use", name, id: block.id, input });
       found = true;
     } else return null;
   }

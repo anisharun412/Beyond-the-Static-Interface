@@ -1,10 +1,10 @@
 # P3 agent runtime
 
-On Windows x64, **Ask Claude** returns text in the composer. **Create with Claude** requests one text or flow proposal for the native broker to validate and save. Both actions use the current foreground view, its durable revision, up to 24 node excerpts and an optional verified reference. You can open DyUI and use the local preview before configuring a provider.
+On Windows x64, **Ask Claude** returns text in the composer. **Send** in prompt mode opens a visual turn. Claude uses a brokered tool to propose successive changes to registered text and flow objects. Both actions use the current foreground view, its durable revision, up to 24 node excerpts and an optional verified reference. You can open DyUI and use the local preview before configuring a provider.
 
 ## Running a turn
 
-Installed builds bundle the SDK and Windows CLI. **Save note**, **Save flow** and history work without an account. Open **Settings → Claude** with **Ctrl+,** or the button under the composer. Choose a model or enter a custom Claude API model ID, paste an Anthropic API key and choose **Save settings**. **Configured** means the model and key are stored locally. Only a live request can confirm access to that model.
+Installed builds bundle the SDK and Windows CLI. **Save note**, **Save flow** and history work without an account. Open **Settings → Claude** with **Ctrl+,** or the top edge. Choose a model or enter a custom Claude API model ID, paste an Anthropic API key and choose **Save settings**. **Configured** means the model and key are stored locally. Only a live request can confirm access to that model.
 
 DyUI uses Windows Credential Manager behind the scenes and recognizes an existing `DyUI/Anthropic` entry. Leave the key field empty to change just the model, or paste a replacement key. **Disconnect → Remove key** removes the entry and keeps your notes and history.
 
@@ -12,7 +12,7 @@ Developers can also supply both `DYUI_ANTHROPIC_API_KEY` and `DYUI_AGENT_MODEL` 
 
 Type a question on an empty or saved scene and choose **Ask Claude**. A live question sends the message and bounded scene context to Anthropic and uses the configured account. **Cancel request** closes the active turn. Clearing a reference also requests cancellation. Information already sent to the provider stays with that request.
 
-In Text mode choose **Create with Claude** to request one `spawn_prose` or `spawn_flow` proposal. A flow contains 2–8 single-line step labels. It cannot execute actions. Rust verifies the active turn and revision, supplies the registered component and identity, and links the new item to the referenced node when present. The scene controller validates the candidate layout and the SQLite writer records the event and receipt before display. A malformed proposal or infeasible layout leaves the draft available to revise. Ordinary questions return text to the composer.
+The visual turn uses `mcp__scene__submit_beat`. Each call supplies the protocol version, ordinal, base revision and semantic operations. The broker binds the active chat and turn, resolves registered components and submits the candidate to the controller. The writer commits events and a receipt together. The next beat waits for the previous displayed frame to settle. Saved references retain the selected region, frame, component and content identity. Earlier successful beats remain available if a later request fails.
 
 If the controller stops while saving a note, the desktop host checks the exact request against SQLite. When the receipt confirms the save, **Show saved item** retries loading its scene if necessary. **Retry saved view** retries presentation verification. Both actions use saved data and can run without another provider call.
 
@@ -22,7 +22,7 @@ The trusted provider runner owns the credential. It forwards validated text requ
 
 When either SDK action has a committed reference attached, its selection tool can read up to 4,096 Unicode characters from that reference. Selecting a paragraph makes its visible text available. Highlighting a range limits the read to that range. Clear the reference to ask using just the ordinary scene excerpts.
 
-Rust resolves the reference against the settled frame and gives the trusted coordinator a snapshot for that question. The initial prompt contains the usual 160-character excerpts. The SDK registers one in-process MCP tool, `mcp__scene__read_selection`, for a referenced question. The tool takes no arguments. The coordinator releases the snapshot on the private turn pipe and the gateway checks the tool result against that snapshot before forwarding it. A scoped question allows one tool exchange followed by an answer. An unscoped question has no tools. Both modes disable built-in tools, session persistence and project settings. The UI accepts a text answer for the admitted turn and revision.
+Rust resolves the reference against the settled frame and gives the trusted coordinator a snapshot for that question. The initial prompt contains the usual 160-character excerpts. The SDK registers one in-process MCP tool, `mcp__scene__read_selection`, for a referenced question. The tool takes no arguments. The coordinator releases the snapshot on the private turn pipe and the gateway checks the tool result against that snapshot before forwarding it. A scoped question allows one tool exchange followed by an answer. An unscoped question has no tools. Visual turns also advertise submit_beat and may use both tools. All modes disable built-in tools, session persistence and project settings. The UI accepts a text answer for the admitted turn and revision.
 
 ## Verification
 

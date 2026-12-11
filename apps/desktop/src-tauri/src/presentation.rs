@@ -158,6 +158,9 @@ impl Presentations {
         if hit.get("regionId").is_some() {
             context["regionId"] = region["id"].clone();
         }
+        if let Some(component) = item.get("component") {
+            context["component"] = component.clone();
+        }
         if let Some(range) = hit.get("selection") {
             context["selection"] = json!({"start":range["start"],"end":range["end"]});
         }

@@ -1,0 +1,31 @@
+// Deterministic upstream for debug installed-executable tests. This adapter
+// has no HTTP client. The real CLI, SDK, private pipes, controller and DB run.
+export function offlineProvider(handoff,utterance){
+  const eclipse=/eclipse/i.test(utterance);
+  const follow=/second stage/i.test(utterance);
+  const steps=eclipse?["Approach","Alignment","Separation"]:["Push commit","Run tests","Publish report"];
+  const detail=eclipse?"The Moon crosses the line of sight.":"A failed assertion stops the test job.";
+  return async body=>{
+    const results=body.messages.flatMap(m=>Array.isArray(m.content)?m.content:[]).filter(b=>b.type==="tool_result");
+    const number=results.length+1;
+    const revision=results.length?JSON.parse(results.at(-1).content).revision:handoff.revision;
+    const source=handoff.scope?.nodeId ?? handoff.nodes.find(n=>n.kind==="diagram")?.id;
+    const create=number===1&&!follow;
+    const op=follow?{type:"update",id:source,content:{type:"spawn_flow",steps:["Push commit","Inspect assertion","Publish report"]}}:
+      create?{type:"create",alias:"sequence",content:{type:"spawn_flow",steps}}:
+      {type:"create",alias:"detail",cause:"@sequence",content:{type:"spawn_prose",text:detail}};
+    const block=number>(follow?1:2)?{type:"text",text:follow?"Updated the existing stage.":detail}:
+      {type:"tool_use",name:"mcp__scene__submit_beat",id:"toolu_beat_"+number,input:{version:1,beatNo:number,baseRev:revision,ops:[op]}};
+    const stop_reason=block.type==="text"?"end_turn":"tool_use";
+    const message={id:"msg_desktop_"+number,type:"message",role:"assistant",model:body.model,
+      content:[],stop_reason:null,stop_sequence:null,usage:{input_tokens:10,output_tokens:0}};
+    if(!body.stream)return Response.json({...message,content:[block],stop_reason});
+    const events=[{type:"message_start",message},
+      {type:"content_block_start",index:0,content_block:block.type==="text"?{type:"text",text:""}:{...block,input:{}}},
+      {type:"content_block_delta",index:0,delta:block.type==="text"?{type:"text_delta",text:block.text}:
+        {type:"input_json_delta",partial_json:JSON.stringify(block.input)}},
+      {type:"content_block_stop",index:0},{type:"message_delta",delta:{stop_reason,stop_sequence:null},usage:{output_tokens:5}},
+      {type:"message_stop"}];
+    return new Response(events.map(e=>"event: "+e.type+"\ndata: "+JSON.stringify(e)+"\n\n").join(""));
+  };
+}

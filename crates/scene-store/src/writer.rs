@@ -208,7 +208,35 @@ impl SceneStore {
                     VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
             params![session,b.turn_id,b.batch_id,next,request_hash,head+1,seq,receipt])?;
         // The visible chat entry and its scene revision survive (or roll back) together.
-        if let [op] = request.ops.as_slice() {
+        if candidate.author.name() == "agent" && b.batch_id.starts_with("beat-") {
+            let body = request
+                .ops
+                .iter()
+                .map(|op| {
+                    op["props"]["text"]
+                        .as_str()
+                        .map(str::to_owned)
+                        .or_else(|| {
+                            op["props"]["steps"].as_array().map(|s| {
+                                s.iter()
+                                    .filter_map(Value::as_str)
+                                    .collect::<Vec<_>>()
+                                    .join(" → ")
+                            })
+                        })
+                        .unwrap_or_else(|| {
+                            format!(
+                                "{} {}",
+                                op["type"].as_str().unwrap_or("scene"),
+                                op["id"].as_str().unwrap_or("object")
+                            )
+                        })
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            tx.execute("INSERT INTO chat_message(session_id,turn_id,role,body,revision) VALUES(?1,?2,'tool',?3,?4)",
+                params![session,format!("{}:{}",b.turn_id,b.batch_id),body,seq])?;
+        } else if let [op] = request.ops.as_slice() {
             if op["type"] == "spawn" {
                 let props = &op["props"];
                 let body = props["text"].as_str().map(String::from).or_else(|| {

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { createPortal } from "react-dom";
 
-export type ProviderStatus = { source: "offline" | "environment" | "windows"; model: string | null };
+export type ProviderStatus = { source: "offline" | "environment" | "windows" | "fixture"; model: string | null };
 const models = [
   ["claude-sonnet-5-5", "Claude Sonnet 5.5"],
   ["claude-haiku-5-5", "Claude Haiku 5.5"],
@@ -48,7 +48,7 @@ export function ClaudeSettings({ status, onChange, disabled }: {
   const [top,setTop]=useState(false);
   const timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
   useEffect(()=>()=>clearTimeout(timer.current),[]);
-  const managed = status.source === "environment";
+  const managed = status.source === "environment" || status.source==="fixture";
   const selected = (model === "custom" ? custom : model).trim();
 
   useEffect(() => {

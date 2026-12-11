@@ -14,21 +14,22 @@ export type SceneItem = Content & {
 export interface Projection {
   sessionId?: string;
   viewId?: string;
+  focusId?:string;
   draft?: string;
   mode?: "prompt" | "text" | "flow";
   rev: number;
   saveCount: number;
   activeMs: number;
   total: number;
-  nodes: { id: string; component: ComponentRef; props: Json; causeOf?: string;
+  nodes: { id: string; component: ComponentRef; props: Json; causeOf?: string;reference?:RegionContext;
     intentQ: number; intentAtMs: number }[];
 }
 
 export function restore(projection: Projection, catalog: Catalog): SceneItem[] {
-  return projection.nodes.map(({id,component,props,causeOf,intentQ,intentAtMs}) => {
+  return projection.nodes.map(({id,component,props,causeOf,intentQ,intentAtMs,reference}) => {
     const content = catalog.resolve(component, props) ??
       { kind: "prose" as const, text: "This saved component needs a different version of DyUI." };
-    return { id, ...content, causeOf, intentQ, intentAtMs, source: "Saved" };
+    return { id, ...content, causeOf, intentQ, intentAtMs, ...(reference && {reference}), source: "Saved" };
   });
 }
 

@@ -19,7 +19,7 @@
 .chat-row :first-child { flex: 1 1 100%; overflow-wrap: anywhere }
 .chat-panel p { white-space: pre-wrap; overflow-wrap: anywhere; margin: .4rem 0 }
 .composer > form[data-activity=working] { outline: 2px solid #478878; outline-offset: 2px }
-.activity-state { font-size: .8rem; color: #335a50 }
+.activity-state { position: absolute; right: 1rem; bottom: 100%; margin-bottom: .25rem; font-size: .8rem; color: #335a50 }
 .top-controls { position: fixed; z-index: 9; inset: 0 25% auto; height: 10px; }
 .top-controls .provider { opacity: 0; pointer-events: none; }
 .top-controls.revealed, .top-controls:focus-within { height: 46px; }

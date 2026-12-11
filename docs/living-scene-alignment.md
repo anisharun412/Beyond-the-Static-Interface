@@ -1,5 +1,11 @@
 # Living Scene alignment
 
+## Step 18 · Agent-directed scenes
+
+The composer supplies the selected region, a bounded scene projection and recent chat excerpts to the Windows agent. Each accepted beat can create prose or a flow, revise props by identity, link objects, trace a dependency, or change emphasis. A visual turn receives its committed revision and created IDs before proposing the next beat. The controller and layout solver verify content, placement and causal order before the host releases a frame.
+
+The [semantic replay checks](../tests/scene.test.mjs) cover object identity and links across edits. The [native test](../apps/desktop/src-tauri/src/tests.rs) checks the settled-frame requirement between beats, duplicate submissions and cancellation after chat switching. The [SDK fixture](../tests/agent-windows.test.mjs) checks an actual two-call tool exchange. The debug-only installed test uses a fixed upstream response and an isolated local profile. Live provider quality and user interruption during motion have separate release gates.
+
 ## Step 17 · Desktop and sessions
 
 The 0.2.1 desktop opens on a full-screen field. Enter uses Claude for scene creation when configured and saves text locally when offline. The command menu exposes explicit local editing and the blue-hour walkthrough. Chats and Settings overlay the field. The left edge opens chats after 350 ms, and the top edge reveals Settings. Keyboard equivalents include Ctrl+K, Ctrl+N, Ctrl+, and F11.

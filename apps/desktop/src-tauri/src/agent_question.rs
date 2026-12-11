@@ -2,7 +2,7 @@ use crate::host::{Error, Result, ViewClock};
 use serde_json::{json, Value};
 use std::{
     fs::OpenOptions,
-    io::{Read, Write},
+    io::{BufRead, BufReader, Read, Write},
     os::windows::{fs::OpenOptionsExt, process::CommandExt},
     path::PathBuf,
     process::{Command, Stdio},
@@ -17,6 +17,7 @@ pub struct Question {
     pub create_note: bool,
     pub handoff: Value,
     pub evidence: Option<Value>,
+    pub reference: Option<Value>,
     pub resources: PathBuf,
     pub cancelled: Arc<AtomicBool>,
     pub clock: ViewClock,
@@ -27,7 +28,11 @@ impl Question {
         self.cancelled.load(Ordering::Acquire) || self.clock.read() != self.epoch
     }
 
-    pub fn run(&self, utterance: String) -> Result<Value> {
+    pub fn run(
+        &self,
+        utterance: String,
+        mut submit: impl FnMut(Value) -> Result<Value>,
+    ) -> Result<Value> {
         let checks: Value =
             serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/checksums.json")))?;
         let mut images = Vec::new();
@@ -56,10 +61,16 @@ impl Question {
                 command.env(key, value);
             }
         }
-        let provider = crate::provider_config::load().ok_or(Error::Denied)?;
-        command
-            .env("DYUI_AGENT_MODEL", provider.model)
-            .env("DYUI_ANTHROPIC_API_KEY", provider.key);
+        if crate::provider_config::offline_fixture() {
+            command
+                .env("DYUI_OFFLINE_SCENE_SMOKE", "1")
+                .env("DYUI_AGENT_MODEL", "claude-sonnet-4-6");
+        } else {
+            let provider = crate::provider_config::load().ok_or(Error::Denied)?;
+            command
+                .env("DYUI_AGENT_MODEL", provider.model)
+                .env("DYUI_ANTHROPIC_API_KEY", provider.key);
+        }
         let mut child = command
             .arg(self.resources.join("provider-runner.mjs"))
             .arg(std::env::current_exe()?)
@@ -71,10 +82,26 @@ impl Question {
             .spawn()?;
         let mut input = child.stdin.take();
         let stdout = child.stdout.take().ok_or(Error::Protocol)?;
+        let (sender, frames) = std::sync::mpsc::sync_channel(1);
         let reader = std::thread::spawn(move || {
-            let mut response = Vec::new();
-            stdout.take(65537).read_to_end(&mut response)?;
-            Ok::<_, std::io::Error>(response)
+            let mut reader = BufReader::new(stdout);
+            loop {
+                let mut line = Vec::new();
+                let length = reader.by_ref().take(65537).read_until(b'\n', &mut line)?;
+                if length == 0 {
+                    break;
+                }
+                if length > 65536 || !line.ends_with(b"\n") {
+                    return Err(Error::Protocol);
+                }
+                if sender
+                    .send(serde_json::from_slice::<Value>(&line)?)
+                    .is_err()
+                {
+                    break;
+                }
+            }
+            Ok::<_, Error>(())
         });
         let start = Instant::now();
         let result = (|| {
@@ -82,25 +109,35 @@ impl Question {
             serde_json::to_writer(
                 &mut *pipe,
                 &json!({"handoff":self.handoff,"utterance":utterance,"evidence":self.evidence,
-                    "createNote":self.create_note}),
+                    "createNote":self.create_note,"sceneTurn":self.create_note}),
             )?;
             pipe.write_all(b"\n")?;
             loop {
                 if self.stale() || start.elapsed() >= Duration::from_secs(190) {
                     return Err(Error::Denied);
                 }
-                if let Some(status) = child.try_wait()? {
-                    return if status.success() {
-                        Ok(())
-                    } else {
-                        Err(Error::Protocol)
-                    };
+                use std::sync::mpsc::RecvTimeoutError;
+                match frames.recv_timeout(Duration::from_millis(50)) {
+                    Ok(frame) if self.create_note && frame["kind"] == "beat" => {
+                        let receipt = submit(frame["beat"].clone())?;
+                        serde_json::to_writer(
+                            &mut *pipe,
+                            &json!({"kind":"receipt","receipt":receipt}),
+                        )?;
+                        pipe.write_all(b"\n")?;
+                    }
+                    Ok(frame) if self.create_note && frame["kind"] == "answer" => {
+                        return Ok(frame["answer"].clone())
+                    }
+                    Ok(frame) if !self.create_note => return Ok(frame),
+                    Ok(_) | Err(RecvTimeoutError::Disconnected) => return Err(Error::Protocol),
+                    Err(RecvTimeoutError::Timeout) => (),
                 }
-                std::thread::sleep(Duration::from_millis(50));
             }
         })();
         drop(input); // EOF aborts the upstream request and releases both Windows jobs.
-        if result.is_err() {
+        drop(frames);
+        {
             let grace = Instant::now();
             while child.try_wait()?.is_none() && grace.elapsed() < Duration::from_secs(16) {
                 std::thread::sleep(Duration::from_millis(50));
@@ -109,12 +146,11 @@ impl Question {
                 let _ = child.kill();
             }
         }
-        child.wait()?;
-        let bytes = reader.join().map_err(|_| Error::Protocol)??;
-        result?;
-        let reply: Value = serde_json::from_slice(&bytes)?;
+        let status = child.wait()?;
+        reader.join().map_err(|_| Error::Protocol)??;
+        let reply = result?;
         if self.stale()
-            || bytes.len() > 65536
+            || !status.success()
             || reply["turn"] != self.handoff["turn"]
             || reply["revision"] != self.handoff["revision"]
             || !reply["text"]

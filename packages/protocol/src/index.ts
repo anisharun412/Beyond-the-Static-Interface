@@ -68,10 +68,13 @@ export interface ComponentRef {
 
 export type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json };
 export type Target = string | { readonly ref: string };
+export type LinkKind = "relate" | "trace";
 export type AgentOp =
   | { readonly type: "spawn"; readonly ref: string; readonly component: ComponentRef;
-      readonly props: Json; readonly cause?: Target }
-  | { readonly type: "promote"; readonly id: Target; readonly deltaQ: number };
+      readonly props: Json; readonly cause?: Target; readonly witness?: RegionContext }
+  | { readonly type: "promote" | "demote"; readonly id: Target; readonly deltaQ: number }
+  | { readonly type: "update"; readonly id: Target; readonly props: Json }
+  | { readonly type: LinkKind; readonly id: Target; readonly source: Target };
 
 export interface SubmitBatch {
   readonly sessionId: string;
@@ -85,8 +88,10 @@ export interface SubmitBatch {
 export type NormalizedOp =
   | { readonly type: "spawn"; readonly id: string; readonly turnId: string; readonly ref: string;
       readonly component: ComponentRef; readonly props: Json; readonly semanticContentHash: string;
-      readonly cause?: string }
-  | { readonly type: "promote"; readonly id: string; readonly deltaQ: number };
+      readonly cause?: string; readonly witness?: RegionContext }
+  | { readonly type: "promote" | "demote"; readonly id: string; readonly deltaQ: number }
+  | { readonly type: "update"; readonly id: string; readonly props: Json; readonly semanticContentHash:string }
+  | { readonly type: LinkKind; readonly id:string; readonly source:string };
 
 export interface AgentEvent {
   readonly eventId: string;
@@ -113,6 +118,7 @@ export interface RegionHit {
 }
 
 export interface RegionContext extends RegionHit {
+  component?: ComponentRef;
   stamp: SolveRequest["stamp"];
   revision: number;
   frameId: number;

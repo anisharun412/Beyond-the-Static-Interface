@@ -34,7 +34,8 @@ publish("node.exe", node, pinned);
 publish("NODE-LICENSE.txt", readFileSync(resolve(root, "services/scene-controller/NODE-LICENSE.txt")));
 
 const options = { absWorkingDir: root, bundle: true, platform: "node", target: "node24", format: "esm", write: false };
-const provider = (await build({ ...options, entryPoints: ["services/scene-controller/provider-runner.mjs"] })).outputFiles[0].contents;
+const provider = (await build({ ...options, define:{DYUI_DEBUG_BUILD:JSON.stringify(process.env.PROFILE==="debug")},
+  entryPoints: ["services/scene-controller/provider-runner.mjs"] })).outputFiles[0].contents;
 publish("provider-runner.mjs", provider);
 const sdkWorker = (await build({ ...options, entryPoints: ["services/agent-runtime/sdk-worker.mjs"],
   banner: { js: 'import { createRequire as createNodeRequire } from "node:module"; const require = createNodeRequire(import.meta.url);' },

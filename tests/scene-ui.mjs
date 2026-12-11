@@ -497,6 +497,8 @@ try {
   await page.setViewportSize({ width: 390, height: 740 });
   const settings = page.getByRole("button", { name: "Settings", exact: true });
   const key = page.getByLabel("Anthropic API key", { exact: true });
+  await page.mouse.move(195,2);
+  await page.locator(".top-controls.revealed").waitFor();
   await settings.click();
   await page.getByText("Managed", { exact: true }).waitFor();
   assert.equal(await key.count(), 0);
@@ -504,7 +506,7 @@ try {
   await page.getByText("Keyboard shortcuts").waitFor();
   await page.keyboard.press("Escape");
   await page.evaluate(() => { window.localSettings = true; });
-  await settings.click();
+  await page.keyboard.press("Control+,");
   await key.waitFor();
   await shot("settings-narrow");
   assert.ok(await page.locator("dialog").evaluate(d => d.scrollWidth <= d.clientWidth));
@@ -516,7 +518,7 @@ try {
   await button("Save settings").click();
   await page.locator("dialog").getByRole("alert").waitFor();
   await page.keyboard.press("Escape");
-  await settings.click();
+  await page.keyboard.press("Control+,");
   assert.equal(await key.inputValue(), "");
   await button("Close settings").click();
   await focus.waitFor();

@@ -8,6 +8,7 @@ fn main() {
         "../../../services/scene-controller",
         "../../../services/agent-runtime",
         "../../../package-lock.json",
+        "../../../tests/desktop-provider.mjs",
     ] {
         println!("cargo:rerun-if-changed={path}");
     }

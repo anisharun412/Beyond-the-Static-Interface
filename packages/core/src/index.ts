@@ -1,4 +1,4 @@
-import type { AgentEvent, ComponentRef, Json, NormalizedOp, SubmitBatch, Target } from "@ls/protocol";
+import type { AgentEvent, ComponentRef, Json, LinkKind, NormalizedOp, RegionContext, SubmitBatch, Target } from "@ls/protocol";
 import { parseEvent, SceneError, sha256 } from "./validation.ts";
 export { canonical, parseBatch, parseReceipt, SceneError, sha256 } from "./validation.ts";
 
@@ -9,6 +9,8 @@ export interface NodeRecord {
   readonly props: Json;
   readonly semanticContentHash: string;
   readonly causeOf?: string;
+  readonly reference?:RegionContext;
+  readonly links?:readonly {kind:LinkKind;source:string}[];
   readonly bornSeq: number;
   readonly lastSeq: number;
   readonly contentRev: number;
@@ -23,6 +25,7 @@ export interface SceneState {
   readonly sessionId: string;
   readonly rev: number;
   readonly activeMs: number;
+  readonly focusId?: string;
   readonly hash: string;
   readonly nodes: ReadonlyMap<string, NodeRecord>;
   readonly aliases: ReadonlyMap<string, ReadonlyMap<string, string>>;
@@ -37,26 +40,48 @@ function fold(state: SceneState, event: AgentEvent): SceneState {
   const op = event.payload;
   const nodes = new Map(state.nodes);
   let aliases = state.aliases;
+  let focusId=state.focusId;
   if (op.type === "spawn") {
     const scope = new Map(aliases.get(op.turnId));
     if (scope.has(op.ref) || nodes.has(op.id) || (op.cause && !nodes.has(op.cause))) {
       throw new SceneError("E7002");
     }
     scope.set(op.ref, op.id);
+    focusId=op.id;
+    if (op.witness && (op.witness.nodeId!==op.cause || op.witness.stamp.sessionId!==state.sessionId ||
+        op.witness.revision>state.rev || nodes.get(op.witness.nodeId)?.semanticContentHash!==op.witness.contentVersion)) {
+      throw new SceneError("E7002");
+    }
     aliases = new Map(aliases).set(op.turnId, scope);
     nodes.set(op.id, {
       id: op.id, kind: op.component.kind, component: op.component, props: op.props,
       semanticContentHash: op.semanticContentHash, ...(op.cause && { causeOf: op.cause }),
+      ...(op.witness && {reference:op.witness}),
       state: "live", pinned: false, touches: [], contentRev: 1,
       bornSeq: event.seq, lastSeq: event.seq, intentQ: 0, intentAtMs: event.activeMs,
     });
   } else {
     const node = nodes.get(op.id);
     if (!node) throw new SceneError("E7002");
-    nodes.set(op.id, { ...node, lastSeq: event.seq, intentAtMs: event.activeMs,
-      intentQ: Math.min(1000, node.intentQ + op.deltaQ) });
+    if(op.type==="update"){
+      focusId=node.id;
+      nodes.set(node.id,{...node,props:op.props,semanticContentHash:op.semanticContentHash,
+        contentRev:node.contentRev+1,lastSeq:event.seq});
+    }else if("source" in op){
+      const links=node.links ?? [];
+      if(op.source===node.id || !nodes.has(op.source) || links.length>=64 ||
+        links.some(link=>link.kind===op.type && link.source===op.source)) throw new SceneError("E2002");
+      nodes.set(node.id,{...node,links:[...links,{kind:op.type,source:op.source}],lastSeq:event.seq});
+    }else{
+      const delta=op.type==="promote"?op.deltaQ:-op.deltaQ;
+      if(op.type==="promote")focusId=node.id;
+      else if(focusId===node.id)focusId=[...nodes.values()].filter(n=>n.id!==node.id)
+        .sort((a,b)=>b.intentQ-a.intentQ || b.lastSeq-a.lastSeq)[0]?.id ?? node.id;
+      nodes.set(op.id, { ...node, lastSeq: event.seq, intentAtMs: event.activeMs,
+        intentQ: Math.max(0,Math.min(1000, node.intentQ + delta)) });
+    }
   }
-  return { sessionId: state.sessionId, rev: event.seq, activeMs: event.activeMs, hash: event.hash, nodes, aliases };
+  return { sessionId: state.sessionId, rev: event.seq, activeMs: event.activeMs, hash: event.hash, nodes, aliases,focusId };
 }
 
 export interface CatalogReader {
@@ -106,12 +131,21 @@ export async function prepare(state: SceneState, batch: SubmitBatch, stamps: Sta
       const cause = input.cause === undefined ? undefined : resolve(input.cause);
       const semanticContentHash = await sha256({ component, props });
       const id = await nodeId(batch.sessionId, stamps.txn, ordinal, semanticContentHash);
-      payload = { type: "spawn", id, component, props, ref, turnId, semanticContentHash, ...(cause && { cause }) };
+      payload = { type: "spawn", id, component, props, ref, turnId, semanticContentHash, ...(cause && { cause }),
+        ...(input.witness && {witness:input.witness}) };
       bindings.set(ref, id);
     } else {
       const id = resolve(input.id);
       if (state.nodes.has(id)) affected.add(id);
-      payload = { type: "promote", id, deltaQ: input.deltaQ };
+      if(input.type==="update"){
+        const component=working.nodes.get(id)!.component;
+        if(!catalog.accepts(component,input.props)) throw new SceneError("E2003",path+".props");
+        payload={type:"update",id,props:input.props,semanticContentHash:await sha256({component,props:input.props})};
+      }else if("source" in input){
+        payload={type:input.type,id,source:resolve(input.source)};
+      }else{
+        payload = { type: input.type, id, deltaQ: input.deltaQ };
+      }
     }
     const body = {
       eventId: stamps.eventIds[ordinal], sessionId: batch.sessionId, seq: working.rev + 1,
@@ -122,7 +156,7 @@ export async function prepare(state: SceneState, batch: SubmitBatch, stamps: Sta
     working = fold(working, event);
     events.push(event);
   }
-  if (state.nodes.size && affected.size * 5 >= state.nodes.size * 2) throw new SceneError("E3002");
+  if (affected.size > 1 && affected.size * 5 >= state.nodes.size * 2) throw new SceneError("E3002");
   return { events, refMap: Object.fromEntries(bindings), state: working };
 }
 
@@ -159,6 +193,8 @@ export async function replay(state: SceneState, ranges: readonly CommittedRange[
           !op.turnId.startsWith("local-"))) throw new SceneError("E7002");
       if (op.type === "spawn" && (op.semanticContentHash !== await sha256({ component: op.component, props: op.props }) ||
           op.id !== await nodeId(state.sessionId, txn, ordinal, op.semanticContentHash))) throw new SceneError("E7002");
+      if(op.type==="update" && (!state.nodes.has(op.id) || op.semanticContentHash!==await sha256({
+        component:state.nodes.get(op.id)!.component,props:op.props}))) throw new SceneError("E7002");
       state = fold(state, event);
     }
   }

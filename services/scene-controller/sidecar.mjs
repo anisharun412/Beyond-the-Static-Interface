@@ -81,9 +81,9 @@ for (;;) {
     const scene = controller.snapshot();
     const live = [...scene.nodes.values()].filter(n => n.state === "live");
     const nodes = live.sort((a, b) => b.lastSeq - a.lastSeq).slice(0, 24)
-      .map(({ id, component, props, intentQ, intentAtMs, causeOf }) =>
-        ({ id, component, props, intentQ, intentAtMs, causeOf }));
-    send({ type: "projection", rev: scene.rev, activeMs: scene.activeMs, nodes, total: live.length });
+      .map(({ id, component, props, intentQ, intentAtMs, causeOf,reference,links }) =>
+        ({ id, component, props, intentQ, intentAtMs, causeOf,reference,links }));
+    send({ type: "projection", rev: scene.rev, activeMs: scene.activeMs, focusId:scene.focusId, nodes, total: live.length });
   } else if (msg.type === "submit" && controller) {
     admission = msg.admission;
     try {

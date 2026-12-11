@@ -29,6 +29,7 @@ async function launch(run) {
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=" + port };
   delete env.DYUI_AGENT_MODEL;
   delete env.DYUI_ANTHROPIC_API_KEY;
+  if(process.argv.includes("--scene-turns"))env.DYUI_OFFLINE_SCENE_SMOKE="1";
   const child = spawn(exe, [], { env, windowsHide: false, stdio: "ignore" });
   let browser, page;
   try {
@@ -110,6 +111,58 @@ if(process.argv.includes("--check-upgrade")){
   console.log("Verified the upgraded copy and every original event hash");process.exit(0);
 }
 const notes = ["Morning walk by the river", "Pack a sketchbook for Saturday", "Meet at the footbridge at nine"];
+if(process.argv.includes("--scene-turns")){
+  await launch(async({page,input,button,settled})=>{
+    page.setDefaultTimeout(120000);
+    page.on("console",message=>{if(message.type()==="error")console.error("WebView error",message.text());});
+    await page.evaluate(()=>{
+      const observer=new MutationObserver(()=>{
+        const message=document.querySelector(".agent-answer")?.textContent;
+        const current=document.querySelector('article')?.getAttribute("aria-label");
+        const state=[message,current].filter(Boolean).join(" | ");
+        if(state && state!==window.lastSceneTestState){
+          window.lastSceneTestState=state;console.info("Scene fixture",state);
+        }
+      });
+      observer.observe(document.body,{subtree:true,childList:true,characterData:true});
+    });
+    page.on("console",message=>{if(message.text().startsWith("Scene fixture"))console.log(message.text());});
+    const prompt=async text=>{console.log("Submitting fixture prompt",text);await input.fill(text);await input.press("Enter");};
+    await button("Send").waitFor();
+    await prompt("Show what happens between pushing a commit and seeing a failed test.");
+    await settled("Run tests");
+    await settled("A failed assertion stops the test job.");
+    await page.getByLabel("Claude response").waitFor();
+    await button("Next item").click();await settled("Run tests");
+    await page.locator('article [data-region="step-1"]').click();
+    await button("Clear reference: Run tests").waitFor();
+    await prompt("Why can the second stage fail?");
+    await settled("Inspect assertion");
+    await page.getByText("Updated the existing stage.",{exact:false}).waitFor();
+    await page.keyboard.press("Control+n");
+    await page.getByRole("heading",{name:"DyUI",exact:true}).waitFor();
+    await button("Send").waitFor();
+    await prompt("Show how an eclipse unfolds.");
+    await settled("Alignment");await settled("The Moon crosses the line of sight.");
+    await page.getByLabel("Claude response").waitFor();
+  });
+  await launch(async({page,button,settled})=>{
+    await settled("The Moon crosses the line of sight.");
+    await page.keyboard.press("Control+k");await button("Chat history").click();
+    await page.getByRole("button",{name:/^Show what happens between pushing/}).first().click();
+    await settled("Inspect assertion");
+  });
+  const rows=JSON.parse(execFileSync("python",["-c",
+    "import sqlite3,sys,pathlib,json; db=sqlite3.connect(pathlib.Path(sys.argv[1]).as_uri()+'?mode=ro',uri=True); print(json.dumps([(sid,kind,json.loads(payload)['id']) for sid,kind,payload in db.execute('SELECT session_id,type,payload FROM event ORDER BY session_id,seq')]))",db],{encoding:"utf8"}));
+  const update=rows.find(([,kind])=>kind==="update");
+  assert.ok(update);
+  const pipeline=rows.filter(([id])=>id===update[0]);
+  assert.deepEqual(pipeline.map(([,kind])=>kind),["spawn","spawn","update"]);
+  assert.equal(update[2],pipeline[0][2],"The selected flow must keep its original identity");
+  assert.equal(rows.filter(([id])=>id!==update[0]).length,2);
+  console.log("Installed SDK fixture passed two progressive explanations, an in-place update and chat recovery");
+  process.exit(0);
+}
 await launch(async ({ page, input, button, settled }) => {
   await page.screenshot({path:output + "/welcome.png"});
   await page.keyboard.press("Control+,");

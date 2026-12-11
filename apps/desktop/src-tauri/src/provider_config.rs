@@ -204,7 +204,20 @@ impl Store {
 }
 
 pub fn status() -> Result<Status> {
+    if offline_fixture() {
+        return Ok(Status {
+            source: "fixture",
+            model: Some("Offline test fixture".into()),
+        });
+    }
     Store::current().read().map(status_of)
+}
+
+pub fn offline_fixture() -> bool {
+    cfg!(debug_assertions)
+        && std::env::var("DYUI_OFFLINE_SCENE_SMOKE").as_deref() == Ok("1")
+        && std::env::var("DYUI_TEST_PROFILE")
+            .is_ok_and(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 pub fn save(model: &str, key: Option<&str>) -> Result<Status> {
     Store::current().save(model, key)

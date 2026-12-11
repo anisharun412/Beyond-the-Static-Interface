@@ -16,7 +16,7 @@ import "./style.css";
 declare const PROSE_DIGEST: string;
 declare const FLOW_DIGEST: string;
 type Catalog = Awaited<ReturnType<typeof createCatalog>>;
-type SceneReceipt = { revision: number; nodeId: string };
+type SceneReceipt = { revision: number; nodeId: string; answer?:string };
 const root = createRoot(document.getElementById("root")!);
 
 function Mark() {
@@ -53,7 +53,7 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
   const [epoch] = useState(()=>initial.viewId ?? crypto.randomUUID());
   const [items, setItems] = useState(() => restore(initial, catalog));
   const [restoring, setRestoring] = useState(() => isTauri() && initial.nodes.length > 0);
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(()=>Math.max(0,initial.nodes.findIndex(n=>n.id===initial.focusId)));
   const [revision, setRevision] = useState(initial.rev);
   const [saveCount, setSaveCount] = useState(initial.saveCount);
   const [historyPosition, setHistoryPosition] = useState<number>();
@@ -134,7 +134,7 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
         setRelease(undefined);
         setContext(undefined);
         setItems(cards);
-        setIndex(Math.max(0, cards.findIndex(card => card.id === receipt?.nodeId)));
+        setIndex(Math.max(0, cards.findIndex(card => card.id === (projection.focusId ?? receipt?.nodeId))));
         setRestoring(cards.length > 0);
       }
       setUndisplayed(undefined);
@@ -188,12 +188,17 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
         if (!request.cancelled) setAnswer(text);
         return;
       }
-      const receipt = await invoke<SceneReceipt>("scene_create_content", args);
+      const beats=new Channel<SceneReceipt>(receipt=>{
+        if (request.cancelled || receipt.revision<=shownRevision.current) return;
+        setUndisplayed(receipt);
+        void showSavedNote(receipt);
+      });
+      const receipt = await invoke<SceneReceipt>("scene_create_content", {...args,beats});
       if (shownRevision.current < receipt.revision) setUndisplayed(receipt);
       if (request.cancelled) return;
       setDraft(current => current === draft ? "" : current);
       setContext(undefined);
-      setAnswer("");
+      setAnswer(receipt.answer ?? "");
       // The first commit has no subscribed view. A lost live delivery uses the
       // same verified restore as a reopened scene, starting at the durable head.
       if (shownRevision.current < receipt.revision) {
@@ -259,7 +264,7 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
     setIndex(cards.findIndex(c => c.band === "focus"));
     setRevision(release.revision);
     setSaveCount(count => count + 1);
-    setTotal(count => count + 1);
+    setTotal(cards.length);
     setResumeSaved(false);
     setLoadError("");
     setRelease(release);

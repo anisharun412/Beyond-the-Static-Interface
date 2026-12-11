@@ -27,11 +27,18 @@ send({ kind: "ready" });
 const controller = new AbortController();
 const first = await lines.next();
 if (first.done) throw new Error("Missing turn");
-const { handoff, utterance, model, canReadSelection, createNote } = JSON.parse(first.value);
+const { handoff, utterance, model, canReadSelection, createNote,sceneTurn } = JSON.parse(first.value);
 const cliPath = resolve("claude.exe");
 let cli;
 let provider;
 let selection;
+let beatReply;
+function submitBeat(beat){
+  if(beatReply) throw new Error("A scene beat is already pending");
+  beatReply=Promise.withResolvers();
+  send({kind:"submitBeat",turn:handoff.turn,beat});
+  return beatReply.promise;
+}
 function readSelection() {
   if (!selection) {
     selection = Promise.withResolvers();
@@ -40,7 +47,7 @@ function readSelection() {
   return selection.promise;
 }
 let sequence = 0;
-const gateway = await openTurnGateway({ model, signal: controller.signal, send(message) {
+const gateway = await openTurnGateway({ model, sceneTurn, signal: controller.signal, send(message) {
   if (provider) throw new Error("Provider already busy");
   return new Promise((resolve, reject) => {
     provider = { resolve, reject, id: ++sequence };
@@ -74,6 +81,8 @@ async function receive() {
       pending.resolve(new Response(Buffer.from(event.bodyBase64, "base64"), { status: event.status }));
     } else if (event.kind === "selection" && selection && typeof event.text === "string") {
       selection.resolve(event.text);
+    } else if(event.kind==="beatReceipt" && beatReply && typeof event.text==="string"){
+      const pending=beatReply;beatReply=undefined;pending.resolve(event.text);
     } else if (event.kind === "cancel") break;
     else throw new Error("Invalid broker reply");
   }
@@ -82,10 +91,11 @@ const pump = receive().catch(() => {}).finally(() => {
   controller.abort();
   provider?.reject(new Error("Turn closed"));
   selection?.reject(new Error("Turn closed"));
+  beatReply?.reject(new Error("Turn closed"));
 });
 try {
   const answer = await runAgentTurn({ cliPath, workspace: process.env.LOCALAPPDATA, model,
-    gatewayUrl: gateway.url, gatewayTicket: gateway.ticket, spawn, createNote,
+    gatewayUrl: gateway.url, gatewayTicket: gateway.ticket, spawn, createNote,submitBeat:sceneTurn?submitBeat:undefined,
     readSelection: canReadSelection ? readSelection : undefined }, handoff, utterance, controller.signal);
   send({ kind: "done", answer });
 } catch {

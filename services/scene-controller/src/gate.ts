@@ -39,7 +39,8 @@ export async function verifyPlan(state: SceneState, catalog: Catalog, view: View
       throw new SceneError("CONTENT_MISMATCH");
     contents.set(n.id, content);
   }
-  const focusId = restore && view.focusId !== undefined ? view.focusId : nodes[0].id;
+  const focusId = restore && view.focusId !== undefined ? view.focusId :
+    nodes.find(node=>node.id===state.focusId)?.id ?? nodes[0].id;
   if (!nodes.some(n => n.id === focusId)) throw new SceneError("INVALID_VIEW");
   const stamp: SolveRequest["stamp"] = { version: 1, sessionId: state.sessionId, candidateId,
     baseRev, viewEpoch: epoch, displayGeneration: display.generation, layoutGeneration: generation };
@@ -47,7 +48,8 @@ export async function verifyPlan(state: SceneState, catalog: Catalog, view: View
     stamp, solveId: generation, safe: { x: 18, y: 18, w: w-36, h: h-36 },
     exclusions: [{ x: Math.floor((w-boxW)/2), y: h-bottom-boxH, w: boxW, h: boxH }],
     activeMs: state.activeMs, focus: [{ id: focusId, omegaQ: 1000 }],
-    links: nodes.flatMap(n => n.causeOf ? [[n.causeOf,n.id] as [string,string]] : []),
+    links: nodes.flatMap(n => [...(n.causeOf?[n.causeOf]:[]),...(n.links??[]).map(link=>link.source)]
+      .map(source=>[source,n.id] as [string,string])),
     nodes: nodes.map(({id,intentQ,intentAtMs}) => {
       const lod = catalog.lod(contents.get(id)!.kind);
       return { id, intentQ, intentAtMs, prior: .5, touches: [],
@@ -76,8 +78,8 @@ export async function verifyPlan(state: SceneState, catalog: Catalog, view: View
       throw new SceneError("ILLEGIBLE");
     const n = state.nodes.get(id)!;
     const regions = regionRanges(props, band);
-    return { id, band, rect, contentVersion: n.semanticContentHash, regions, ...(compact && { compact }), source: "Saved", intentQ: n.intentQ, intentAtMs: n.intentAtMs,
-      ...props, ...(n.causeOf && { causeOf: n.causeOf }) };
+    return { id, band, rect, component:n.component, contentVersion: n.semanticContentHash, regions, ...(compact && { compact }), source: "Saved", intentQ: n.intentQ, intentAtMs: n.intentAtMs,
+      ...props, ...(n.causeOf && { causeOf: n.causeOf }), ...(n.reference && {reference:n.reference}) };
   });
   const plan = compile({ stamp, sourceFrame, rendered, next, viewport: { w,h },
     reducedMotion, mode: restore ? "restore" : "live" });
