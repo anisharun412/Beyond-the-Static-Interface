@@ -51,6 +51,11 @@ test("an explicit creation turn returns a prose proposal through the pinned SDK"
   assert.deepEqual(JSON.parse(reply.text), { type: "spawn_prose", text: "Local harvest" });
 });
 
+test("the packaged SDK can propose a flow without geometry or code", async t => {
+  const reply = await packagedQuestion(t, { handoff, createNote: true, utterance: "Show the harvest process" });
+  assert.deepEqual(JSON.parse(reply.text), { type: "spawn_flow", steps: ["Pick", "Sort", "Pack"] });
+});
+
 test("cancelling during provider I/O closes the Windows turn", async () => {
   const controller = new AbortController();
   let reached = false;

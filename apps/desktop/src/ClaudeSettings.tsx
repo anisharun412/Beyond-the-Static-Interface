@@ -118,7 +118,7 @@ export function ClaudeSettings({ status, onChange, disabled }: {
         {section === "keys" ? <section className="prefs-content">
           <h3>Keyboard shortcuts</h3>
           <p>Notes and history work offline.</p>
-          <dl>{[["Save a note", "Enter"], ["New line", "Shift + Enter"], ["Previous or next note", "←  →"],
+          <dl>{[["Save a scene item", "Enter"], ["New line", "Shift + Enter"], ["Previous or next item", "←  →"],
             ["Open history", "Ctrl + Shift + H"], ["Back to latest", "Esc"], ["Open settings", "Ctrl + ,"]].map(([label, keys]) =>
               <div key={label}><dt>{label}</dt><dd><kbd>{keys}</kbd></dd></div>)}</dl>
         </section> : <section className="prefs-content">
@@ -127,7 +127,7 @@ export function ClaudeSettings({ status, onChange, disabled }: {
               {managed ? "Managed" : saved ? "Configured" : "Offline"}
             </span>
           </div>
-          <p>Ask questions or draft notes with Claude. Saving your own notes works offline.</p>
+          <p>Ask questions or create text and flow diagrams with Claude. You can also build scenes offline.</p>
           {managed ? <div className="prefs-info"><b>{status.model}</b>
             <p>Your launch environment supplies the model and API key. Remove both DyUI environment variables and restart to manage them here.</p>
           </div> : confirm ? <div className="prefs-info">
@@ -148,7 +148,7 @@ export function ClaudeSettings({ status, onChange, disabled }: {
               placeholder={saved ? "Key saved · Paste a new key to replace it" : "sk-ant-…"}
               onInput={event => setHasKey(!!event.currentTarget.value.trim())}/></label>
             <small><Icon name="lock"/>Stored securely on this device.</small>
-            <p className="prefs-disclosure">Only Claude actions send your prompt and note excerpts to Anthropic. API usage may incur charges.</p>
+            <p className="prefs-disclosure">Only Claude actions send your prompt and scene excerpts to Anthropic. API usage may incur charges.</p>
             <div className="prefs-actions">
               {saved && <button className="disconnect" type="button" disabled={pending} onClick={() => {
                 clearKey(); setError(""); setMessage(""); setConfirm(true);

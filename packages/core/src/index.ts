@@ -81,7 +81,7 @@ export async function prepare(state: SceneState, batch: SubmitBatch, stamps: Sta
   if (batch.sessionId !== state.sessionId || batch.baseRev !== state.rev) throw new SceneError("STALE");
   const { turnId } = batch.agentBeat;
   if (stamps.author === "system" && (batch.ops.length !== 1 || batch.ops[0].type !== "spawn" ||
-      batch.ops[0].ref !== "note" || !turnId.startsWith("local-"))) throw new SceneError("NOT_ADMITTED");
+      batch.ops[0].ref !== "item" || !turnId.startsWith("local-"))) throw new SceneError("NOT_ADMITTED");
   if (batch.aliasScope !== undefined && batch.aliasScope !== turnId) throw new SceneError("E2001", "aliasScope");
   if (stamps.activeMs < state.activeMs || stamps.eventIds.length !== batch.ops.length ||
       new Set(stamps.eventIds).size !== stamps.eventIds.length) throw new SceneError("E4001");
@@ -153,8 +153,10 @@ export async function replay(state: SceneState, ranges: readonly CommittedRange[
           hash !== await sha256(body)) throw new SceneError("E7002");
       seen.add(body.eventId);
       const op = body.payload;
+      // Step 15 persisted "note" for local prose. Preserve the original hash chain.
       if (body.author === "system" && (range.events.length !== 1 || op.type !== "spawn" ||
-          op.ref !== "note" || !op.turnId.startsWith("local-"))) throw new SceneError("E7002");
+          (op.ref !== "item" && !(op.ref === "note" && op.component.kind === "prose")) ||
+          !op.turnId.startsWith("local-"))) throw new SceneError("E7002");
       if (op.type === "spawn" && (op.semanticContentHash !== await sha256({ component: op.component, props: op.props }) ||
           op.id !== await nodeId(state.sessionId, txn, ordinal, op.semanticContentHash))) throw new SceneError("E7002");
       state = fold(state, event);

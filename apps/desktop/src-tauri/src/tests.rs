@@ -1,4 +1,4 @@
-use crate::host::{Error, SceneHost};
+use crate::host::{Error, SceneContent, SceneHost};
 use dyui_scene_store::{AgentBeat, SubmitBatch};
 use serde_json::json;
 use std::path::PathBuf;
@@ -242,23 +242,66 @@ fn offline_notes_survive_restart_without_an_agent_or_a_duplicate_commit() {
     let view = display();
     host.viewport(true);
     host.focus(true);
-    assert!(host.save_note(&view, 0, "  ", None).is_err());
     assert!(host
-        .save_note(&view, 0, "invalid", Some(&json!({})))
+        .save_content(&view, 0, SceneContent::Prose { text: "  ".into() }, None)
+        .is_err());
+    assert!(host
+        .save_content(
+            &view,
+            0,
+            SceneContent::Prose {
+                text: "invalid".into()
+            },
+            Some(&json!({}))
+        )
         .is_err());
     host.stop_controller_on("committed");
-    let first = host.save_note(&view, 0, "Local α", None).unwrap();
+    let first = host
+        .save_content(
+            &view,
+            0,
+            SceneContent::Prose {
+                text: "Local α".into(),
+            },
+            None,
+        )
+        .unwrap();
     assert_eq!(first["revision"], 1);
-    assert!(host.save_note(&view, 0, "Local α", None).is_err());
+    assert!(host
+        .save_content(
+            &view,
+            0,
+            SceneContent::Prose {
+                text: "Local α".into()
+            },
+            None
+        )
+        .is_err());
     let plan = host.restore_plan(&view, 1, None, None).unwrap();
-    assert!(host.save_note(&view, 1, "Too early", None).is_err());
+    assert!(host
+        .save_content(
+            &view,
+            1,
+            SceneContent::Prose {
+                text: "Too early".into()
+            },
+            None
+        )
+        .is_err());
     for (phase, frame) in [("started", 1), ("settled", 2)] {
         assert!(host.acknowledge(
             &json!({"stamp":plan["stamp"],"revision":1,"phase":phase,"frameId":frame})
         ));
     }
     let second = host
-        .save_note(&view, 1, "Line one\n\nLine two", None)
+        .save_content(
+            &view,
+            1,
+            SceneContent::Prose {
+                text: "Line one\n\nLine two".into(),
+            },
+            None,
+        )
         .unwrap();
     assert_eq!(second["revision"], 2);
     drop(host);
@@ -274,13 +317,92 @@ fn offline_notes_survive_restart_without_an_agent_or_a_duplicate_commit() {
     assert!(state
         .lock()
         .unwrap()
-        .save_note(&view, 2, "Frozen", None)
+        .save_content(
+            &view,
+            2,
+            SceneContent::Prose {
+                text: "Frozen".into()
+            },
+            None
+        )
         .is_err());
     let store = dyui_scene_store::SceneStore::open(dir.path().join("scene.sqlite3")).unwrap();
     let range = store
         .next_range(state.lock().unwrap().session_id(), 1)
         .unwrap();
     assert_eq!(range["events"][0]["author"], "system");
+}
+
+#[test]
+fn diagrams_survive_replay_and_ground_the_selected_step_in_a_mixed_scene() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let view = display();
+    host.viewport(true);
+    host.focus(true);
+    for bad in [
+        json!({"type":"spawn_flow","steps":["A","B"],"x":5}),
+        json!({"type":"spawn_flow","steps":["A","B"],"component":"other"}),
+        json!({"type":"spawn_flow","steps":["only"]}),
+        json!({"type":"spawn_flow","steps":["A"," "]}),
+    ] {
+        if let Ok(proposal) = serde_json::from_value(bad) {
+            assert!(host.save_content(&view, 0, proposal, None).is_err());
+        }
+    }
+    assert_eq!(host.projection().unwrap()["rev"], 0);
+    let flow = SceneContent::Flow {
+        steps: vec!["Build".into(), "Test 🧪".into(), "Deploy".into()],
+    };
+    let first = host.save_content(&view, 0, flow, None).unwrap();
+    drop(host);
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let plan = host.restore_plan(&view, 1, None, None).unwrap();
+    let item = &plan["tracks"][0]["item"];
+    assert_eq!(item["kind"], "diagram");
+    assert_eq!(item["steps"][1], "Test 🧪");
+    for (phase, frame) in [("started", 1), ("settled", 2)] {
+        assert!(host.acknowledge(
+            &json!({"stamp":plan["stamp"],"revision":1,"phase":phase,"frameId":frame})
+        ));
+    }
+    let mut hit = json!({"nodeId":first["nodeId"],"stamp":plan["stamp"],"frameId":2,
+        "revision":1,"modality":"keyboard","regionId":"paragraph-1"});
+    assert!(host.ground(&hit).is_none());
+    hit["regionId"] = json!("step-1");
+    let reference = host.ground(&hit).unwrap();
+    assert_eq!(reference["excerpt"], "Test 🧪");
+    let response = host.begin_question(&view, Some(&reference), true).unwrap();
+    let reply = json!({"turn":response.handoff["turn"],"revision":1,
+        "text":r#"{"type":"spawn_flow","steps":["Unit","Integration"]}"#});
+    host.complete_agent_turn(&response, &reply).unwrap();
+    let projection = host.projection().unwrap();
+    assert_eq!(projection["nodes"][0]["component"]["kind"], "diagram");
+    assert_eq!(projection["nodes"][0]["causeOf"], first["nodeId"]);
+    drop(host);
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let restored = host.restore_plan(&view, 2, None, None).unwrap();
+    for (phase, frame) in [("started", 1), ("settled", 2)] {
+        assert!(host.acknowledge(
+            &json!({"stamp":restored["stamp"],"revision":2,"phase":phase,"frameId":frame})
+        ));
+    }
+    host.save_content(
+        &view,
+        2,
+        SceneContent::Prose {
+            text: "Release notes".into(),
+        },
+        None,
+    )
+    .unwrap();
+    let state = std::sync::Mutex::new(host);
+    let past = SceneHost::history_plan(&state, &view, 3, 1).unwrap();
+    assert_eq!(past["plan"]["tracks"][0]["item"]["steps"][1], "Test 🧪");
 }
 
 #[test]

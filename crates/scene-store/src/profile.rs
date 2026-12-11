@@ -39,7 +39,7 @@ impl SceneStore {
     pub fn bootstrap(
         &mut self,
         seed: &Value,
-        module_digest: &str,
+        module_digests: &Value,
         fresh_id: &str,
         wall: i64,
     ) -> Result<Profile, Error> {
@@ -50,9 +50,17 @@ impl SceneStore {
             .as_array()
             .filter(|a| !a.is_empty())
             .ok_or(Error::Integrity)?;
+        let modules = module_digests.as_object().ok_or(Error::Integrity)?;
+        let mut seen = std::collections::BTreeSet::new();
         for def in components {
+            let id = field(def, "componentId")?;
+            if !seen.insert(id) {
+                return Err(Error::Integrity);
+            }
+            let module_digest = field(module_digests, id)?;
             let imp = &def["implementation"];
             if imp["lane"] != "native"
+                || imp["entry"] != id
                 || imp["buildDigest"] != module_digest
                 || module_digest.len() != 64
             {
@@ -60,7 +68,6 @@ impl SceneStore {
             }
             let bytes = verify(def, module_digest)?;
             let key = field(def, "hash")?;
-            let id = field(def, "componentId")?;
             let version = def["version"]
                 .as_i64()
                 .filter(|n| *n > 0)
@@ -72,6 +79,9 @@ impl SceneStore {
             if !tx.query_row("SELECT EXISTS(SELECT 1 FROM component_version WHERE content_hash=?1 AND component_id=?2
                 AND version=?3 AND kind=?4 AND definition=?5 AND status='registered')",
                 params![key,id,version,kind,bytes],|r|r.get::<_,bool>(0))? {return Err(Error::Integrity)}
+        }
+        if seen.len() != modules.len() {
+            return Err(Error::Integrity);
         }
         let theme = &seed["theme"];
         let bytes = verify(theme, "")?;

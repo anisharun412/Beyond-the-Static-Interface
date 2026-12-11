@@ -19,7 +19,7 @@ pub struct Binding<'a> {
     pub base: i64,
     pub ops: &'a [Value],
     pub view: &'a Value,
-    pub component: &'a Value,
+    pub catalog_hash: &'a str,
     pub theme: &'a Value,
 }
 
@@ -31,8 +31,8 @@ impl Binding<'_> {
             "baseRev":self.base,"viewEpoch":display["epoch"],"displayGeneration":display["generation"],
             "layoutGeneration":self.generation});
         let plan = &gate["plan"];
-        let expected = json!({"version":1,"stamp":stamp,"opsHash":canonical_hash(&json!(self.ops))?,
-            "revision":revision,"componentHash":self.component["hash"],"themeHash":self.theme,
+        let expected = json!({"version":2,"stamp":stamp,"opsHash":canonical_hash(&json!(self.ops))?,
+            "revision":revision,"catalogHash":self.catalog_hash,"themeHash":self.theme,
             "viewHash":canonical_hash(self.view)?,"planHash":canonical_hash(plan)?});
         if gate["proof"] != expected
             || plan["stamp"] != stamp
@@ -205,7 +205,7 @@ fn proof_cannot_be_reused_for_a_different_plan_or_request() {
     let view =
         json!({"display":{"epoch":"view","generation":2,"reducedMotion":false},"sourceFrame":7});
     let candidate = json!("candidate");
-    let component = json!({"hash":"module"});
+    let catalog_hash = "catalog";
     let theme = json!("theme");
     let ops = vec![json!({"type":"spawn"})];
     let binding = Binding {
@@ -215,19 +215,19 @@ fn proof_cannot_be_reused_for_a_different_plan_or_request() {
         base: 9,
         ops: &ops,
         view: &view,
-        component: &component,
+        catalog_hash,
         theme: &theme,
     };
     let stamp = json!({"version":1,"sessionId":"s","candidateId":candidate,"baseRev":9,
         "viewEpoch":"view","displayGeneration":2,"layoutGeneration":3});
     let plan = json!({"stamp":stamp,"sourceFrame":7,"reducedMotion":false,"mode":"live",
         "overBudget":false,"tracks":[{"duration":300}]});
-    let gate = json!({"plan":plan,"proof":{"version":1,"stamp":stamp,
-        "opsHash":canonical_hash(&json!(ops)).unwrap(),"revision":10,"componentHash":"module",
+    let gate = json!({"plan":plan,"proof":{"version":2,"stamp":stamp,
+        "opsHash":canonical_hash(&json!(ops)).unwrap(),"revision":10,"catalogHash":"catalog",
         "themeHash":"theme","viewHash":canonical_hash(&view).unwrap(),"planHash":canonical_hash(&plan).unwrap()}});
     assert!(binding.verify(&gate).is_ok());
     for field in [
-        "componentHash",
+        "catalogHash",
         "themeHash",
         "opsHash",
         "planHash",

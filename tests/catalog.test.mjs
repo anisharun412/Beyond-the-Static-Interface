@@ -1,16 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { auditContrast, createCatalog, describe, paragraphRegions, verify } from "@ls/catalog";
+import { auditContrast, createCatalog, describe, paragraphRegions, regionRanges, verify } from "@ls/catalog";
+import { layoutNodes, restore } from "@ls/presentation";
 import { BackgroundController } from "@ls/scene-controller";
 import { emptyScene } from "@ls/core";
 import { fixture, batch, spawn } from "./scene-fixture.mjs";
 
 test("bundled content identity binds compiled bytes, kind, version and strict props", async () => {
-  const registry = await createCatalog("a".repeat(64));
-  const other = await createCatalog("b".repeat(64));
+  const registry = await createCatalog("a".repeat(64), "f".repeat(64));
+  const other = await createCatalog("b".repeat(64), "f".repeat(64));
   const { ref } = registry;
   assert.notEqual(ref.hash, other.ref.hash);
-  assert.deepEqual((await createCatalog("a".repeat(64))).manifest(), registry.manifest());
+  assert.deepEqual((await createCatalog("a".repeat(64), "f".repeat(64))).manifest(), registry.manifest());
   const manifest = registry.manifest();
   manifest.components[0].version = 8;
   assert.equal(registry.manifest().components[0].version, 1);
@@ -22,7 +23,7 @@ test("bundled content identity binds compiled bytes, kind, version and strict pr
     assert.equal(registry.accepts(ref, invalid), false);
   assert.throws(() => auditContrast("#ffffff", "#fafafa"));
   assert.equal(auditContrast("#000000", "#ffffff"), 21);
-  await assert.rejects(createCatalog("unverified"));
+  await assert.rejects(createCatalog("unverified", "f".repeat(64)));
 });
 
 test("prose verifies both detail levels and refuses stale or out-of-bounds boxes", () => {
@@ -37,9 +38,33 @@ test("prose verifies both detail levels and refuses stale or out-of-bounds boxes
   assert.deepEqual(paragraphRegions(field, 99, 40, boxes), []);
 });
 
+test("diagram identity is independent of prose and mixed scenes retain component layout contracts", async () => {
+  const catalog = await createCatalog("a".repeat(64), "b".repeat(64));
+  const changed = await createCatalog("a".repeat(64), "c".repeat(64));
+  assert.deepEqual(catalog.ref, changed.ref);
+  const diagram = catalog.refFor("diagram");
+  assert.notEqual(diagram.hash, changed.refFor("diagram").hash);
+  assert.notEqual(catalog.hash, changed.hash);
+  const props = { steps: ["Build", "Test 🧪", "Build"] };
+  for (const bad of [{ steps: ["A"] }, { steps: ["A"," "] }, { steps: ["A","B\nC"] },
+    { steps: Array(9).fill("A") }, { steps: ["A","b".repeat(97)] }, { ...props, x: 0 }, { text: "A" }]) {
+    assert.equal(catalog.accepts(diagram, bad), false);
+  }
+  assert.equal(changed.accepts(diagram, props), false);
+  assert.equal(catalog.accepts(catalog.ref, props), false);
+  const items = restore({ nodes: [{ id:"one", component: diagram, props },
+    { id:"two", component: catalog.ref, props:{ text:"Build" } }] }, catalog);
+  const [a,b] = layoutNodes(items, catalog);
+  assert.notDeepEqual(a.minSize, b.minSize);
+  const ranges = regionRanges(items[0], "field");
+  assert.deepEqual(ranges.map(r => r.id), ["step-0","step-2"]);
+  assert.equal(ranges[1].start, "Build\nTest 🧪\n".length);
+  assert.equal(items[0].text.slice(ranges[1].start, ranges[1].end), "Build");
+});
+
 test("scene controller accepts registered prose and refuses a substituted definition", async () => {
   const { host, writer } = fixture();
-  const catalog = await createCatalog("c".repeat(64));
+  const catalog = await createCatalog("c".repeat(64), "f".repeat(64));
   const controller = new BackgroundController(emptyScene("s"), host, writer, catalog);
   await assert.rejects(controller.submit(batch()), { code: "E2003" });
   await controller.submit(batch([{ ...spawn(), component: catalog.ref }]));

@@ -25,13 +25,18 @@ test("spawn and promote resolve in order and replay only at complete boundaries"
 test("offline notes and agent beats share one replayable log without sharing author authority", async () => {
   const { controller, host, writer } = fixture();
   await controller.submit(batch([spawn()]));
-  const local = batch([spawn("note")], 1, 1);
+  const local = batch([spawn("item")], 1, 1);
   local.aliasScope = local.agentBeat.turnId = "local-test";
   await assert.rejects(controller.submit({ ...local, author: "system" }), { code: "E1001" });
   const admit = host.admit.bind(host);
   host.admit = request => ({ ...admit(request), author: "system" });
   await assert.rejects(controller.submit({ ...local, ops: [spawn("other")] }), { code: "NOT_ADMITTED" });
   await controller.submit(local);
+  const legacy = structuredClone(writer.ranges);
+  const { hash, ...body } = legacy[1].events[0];
+  body.payload.ref = "note";
+  legacy[1].events[0].hash = await sha256(body);
+  assert.equal((await replay(emptyScene("s"), legacy)).rev, 2);
   host.admit = admit;
   await controller.submit(batch([spawn("after")], 2, 2));
   assert.deepEqual(writer.ranges.map(range => range.events[0].author), ["agent", "system", "agent"]);
@@ -155,7 +160,7 @@ test("replay rejects corrupted content, broken links and incomplete ranges", asy
 
 async function foreground() {
   const { host, writer } = fixture();
-  const catalog = await createCatalog("a".repeat(64));
+  const catalog = await createCatalog("a".repeat(64), "f".repeat(64));
   const display = { epoch: "main", w: 1440, h: 900, boxW: 620, boxH: 140, bottom: 24,
     generation: 4, reducedMotion: false };
   const admit = host.admit.bind(host);
@@ -166,7 +171,7 @@ async function foreground() {
 }
 
 test("foreground proof binds the exact normalized operations, timeline and display", async () => {
-  const { controller, writer, request, display } = await foreground();
+  const { controller, writer, request, display, catalog } = await foreground();
   const commit = writer.commit.bind(writer);
   let calls = 0;
   writer.commit = async write => {
@@ -177,7 +182,7 @@ test("foreground proof binds the exact normalized operations, timeline and displ
     assert.equal(proof.planHash, await sha256(plan));
     assert.equal(proof.viewHash, await sha256({ display, sourceFrame: 0, rendered: [] }));
     assert.equal(proof.opsHash, await sha256(write.events.map(e => e.payload)));
-    assert.equal(proof.componentHash, request.ops[0].component.hash);
+    assert.equal(proof.catalogHash, catalog.hash);
     assert.equal(plan.tracks[0].item.id, write.refMap.title);
     assert.equal(plan.stamp.candidateId, write.admission.candidateId);
     return commit(write);
@@ -186,6 +191,35 @@ test("foreground proof binds the exact normalized operations, timeline and displ
   assert.equal(receipt.presentation, "pending");
   assert.deepEqual(await controller.submit(request), receipt);
   assert.equal(calls, 1);
+});
+
+test("compact local follow-up can materialize as the selected flow contracts", async () => {
+  const { host, writer } = fixture();
+  const catalog = await createCatalog("a".repeat(64), "f".repeat(64));
+  const display = { epoch: "main", w: 390, h: 480, boxW: 360, boxH: 164, bottom: 12,
+    generation: 1, reducedMotion: false };
+  const view = { display, sourceFrame: 0, rendered: [] };
+  const admit = host.admit.bind(host);
+  host.admit = request => ({ ...admit(request), author: "system", view });
+  const commit = writer.commit.bind(writer);
+  let tracks;
+  writer.commit = async write => {
+    tracks = write.gate.plan.tracks;
+    return commit(write);
+  };
+  const controller = new SceneController(emptyScene("s"), host, writer, catalog);
+  const save = (n, component, props, cause) => {
+    const request = batch([{ type: "spawn", ref: "item", component, props, ...(cause && { cause }) }], n, n-1);
+    request.agentBeat.turnId = request.aliasScope = "local-" + n;
+    return controller.submit(request);
+  };
+  const first = await save(1, catalog.refFor("diagram"), { steps: ["Build", "Test", "Deploy"] });
+  view.rendered = tracks.map(t => ({ item: t.item, pose: t.to, velocity: {} }));
+  view.sourceFrame = 2;
+  const second = await save(2, catalog.ref, { text: "Review the test report" }, first.refMap.item);
+  assert.equal(tracks.find(t => t.item.id === first.refMap.item).verb, "contract");
+  assert.equal(tracks.find(t => t.item.id === second.refMap.item).verb, "materialize");
+  assert.equal(controller.snapshot().nodes.get(second.refMap.item).causeOf, first.refMap.item);
 });
 
 test("a contrast blocker, stale turn or impossible layout leaves the candidate private", async () => {

@@ -4,8 +4,8 @@ import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { createCatalog } from "@ls/catalog";
 import { createSolver } from "@ls/layout-worker";
 import { layoutNodes, restore, sample } from "@ls/presentation";
-import type { Note, Projection } from "@ls/presentation";
-import type { ProseContext, SolveRequest, SolveResult } from "@ls/protocol";
+import type { SceneItem, Projection } from "@ls/presentation";
+import type { RegionContext, SolveRequest, SolveResult } from "@ls/protocol";
 import { SceneField } from "./SceneField";
 import { HistoryBar } from "./HistoryBar";
 import { ClaudeSettings, type ProviderStatus } from "./ClaudeSettings";
@@ -13,8 +13,9 @@ import type { Release, Target } from "./SceneField";
 import "./style.css";
 
 declare const PROSE_DIGEST: string;
+declare const FLOW_DIGEST: string;
 type Catalog = Awaited<ReturnType<typeof createCatalog>>;
-type NoteReceipt = { revision: number; nodeId: string };
+type SceneReceipt = { revision: number; nodeId: string };
 const root = createRoot(document.getElementById("root")!);
 const epoch = crypto.randomUUID();
 
@@ -49,7 +50,7 @@ function Arrow({ direction = "up" }: { direction?: "left" | "right" | "up" }) {
 }
 
 function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Projection; warning: string }) {
-  const [notes, setNotes] = useState(() => restore(initial, catalog));
+  const [items, setItems] = useState(() => restore(initial, catalog));
   const [restoring, setRestoring] = useState(() => isTauri() && initial.nodes.length > 0);
   const [index, setIndex] = useState(0);
   const [revision, setRevision] = useState(initial.rev);
@@ -59,8 +60,11 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
   const [resumeSaved, setResumeSaved] = useState(Boolean(warning));
   const [loadError, setLoadError] = useState(warning);
   const [release, setRelease] = useState<Release>();
-  const [context, setContext] = useState<ProseContext>();
+  const [context, setContext] = useState<RegionContext>();
   const [draft, setDraft] = useState("");
+  const [flow, setFlow] = useState(false);
+  const steps = draft.trim().split(/->|→|\r?\n/).map(s => s.trim());
+  const invalidFlow = flow && !!draft.trim() && !catalog.accepts(catalog.refFor("diagram"), { steps });
   const [provider, setProvider] = useState<ProviderStatus>({ source: "offline", model: null });
   const agentAvailable = provider.source !== "offline";
   const [saving, setSaving] = useState(false);
@@ -68,7 +72,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
   const [total, setTotal] = useState(initial.total);
   const [asking, setAsking] = useState(false);
   const [answer, setAnswer] = useState("");
-  const [undisplayed, setUndisplayed] = useState<NoteReceipt>();
+  const [undisplayed, setUndisplayed] = useState<SceneReceipt>();
   const viewIntent = useRef(0);
   const questionPending = useRef<{ turn?: string; revision: number; cancelled: boolean } | undefined>(undefined);
   const shownRevision = useRef(initial.rev);
@@ -84,9 +88,9 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
   const input = useRef<HTMLTextAreaElement>(null);
   const client = useRef<ReturnType<typeof createSolver> | null>(null);
   const generation = useRef(0);
-  const selected = notes[index];
+  const selected = items[index];
   const active = !!selected;
-  const savedView = isTauri() && active && notes.every(note => note.source === "Saved");
+  const savedView = isTauri() && active && items.every(note => note.source === "Saved");
   const persistent = isTauri() && !resumeSaved && (!active || savedView);
 
   function cancelPending() {
@@ -97,7 +101,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
     if (request.turn) void invoke("scene_cancel_question", { turn: request.turn, revision: request.revision }).catch(() => {});
   }
 
-  async function showSavedNote(receipt?: NoteReceipt) {
+  async function showSavedNote(receipt?: SceneReceipt) {
     const intent = ++viewIntent.current;
     try {
       const projection = await invoke<Projection>("scene_projection");
@@ -105,14 +109,14 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
       if (projection.rev < (receipt?.revision ?? shownRevision.current)) throw new Error("Stale projection");
       if (!receipt || shownRevision.current < projection.rev) {
         const cards = restore(projection, catalog);
-        if (!cards.length && projection.rev) throw new Error("Missing committed notes");
+        if (!cards.length && projection.rev) throw new Error("Missing committed items");
         shownRevision.current = projection.rev;
         setRevision(projection.rev);
         setSaveCount(projection.saveCount);
         setTotal(projection.total);
         setRelease(undefined);
         setContext(undefined);
-        setNotes(cards);
+        setItems(cards);
         setIndex(Math.max(0, cards.findIndex(card => card.id === receipt?.nodeId)));
         setRestoring(cards.length > 0);
       }
@@ -124,17 +128,18 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
     }
   }
 
-  async function save(text: string) {
+  async function save(content: { type: "spawn_flow"; steps: string[] } | { type: "spawn_prose"; text: string }) {
     if (savePending.current || undisplayed || asking || historyPosition !== undefined) return;
     savePending.current = true;
     setSaving(true);
     const submitted = draft;
     try {
-      const receipt = await invoke<NoteReceipt>("scene_save_note", {
-        revision, text, reference: context?.scope === "committed" ? context : null,
+      const receipt = await invoke<SceneReceipt>("scene_save_content", {
+        revision, content, reference: context?.scope === "committed" ? context : null,
         display: { ...size, epoch, reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches },
       });
       setDraft(current => current === submitted ? "" : current);
+      if (content.type === "spawn_flow") setFlow(false);
       setContext(undefined);
       setUndisplayed(receipt);
       await showSavedNote(receipt);
@@ -146,7 +151,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
     }
   }
 
-  async function ask(createNote = false) {
+  async function ask(createItem = false) {
     if (questionPending.current || !draft.trim()) return;
     viewIntent.current++;
     const request = { revision, cancelled: false, turn: "" };
@@ -161,12 +166,12 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
       const args = { utterance: draft, started,
         reference: context?.scope === "committed" ? context : null, display: { ...size, epoch,
           reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches } };
-      if (!createNote) {
+      if (!createItem) {
         const text = await invoke<string>("scene_ask", args);
         if (!request.cancelled) setAnswer(text);
         return;
       }
-      const receipt = await invoke<NoteReceipt>("scene_create_note", args);
+      const receipt = await invoke<SceneReceipt>("scene_create_content", args);
       if (shownRevision.current < receipt.revision) setUndisplayed(receipt);
       if (request.cancelled) return;
       setDraft(current => current === draft ? "" : current);
@@ -220,12 +225,12 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
         baseRev: revision, displayGeneration: size.generation, layoutGeneration: solveId },
       solveId, safe: { x: 18, y: 18, w: w-36, h: h-36 },
       exclusions: [{ x: Math.floor((w-boxW)/2), y: h-bottom-boxH, w: boxW, h: boxH }],
-      activeMs: initial.activeMs, nodes: layoutNodes(notes, catalog),
+      activeMs: initial.activeMs, nodes: layoutNodes(items, catalog),
       focus: [{ id: selected.id, omegaQ: 1000 }],
-      links: notes.flatMap(n => n.causeOf ? [[n.causeOf, n.id] as [string,string]] : []),
+      links: items.flatMap(n => n.causeOf ? [[n.causeOf, n.id] as [string,string]] : []),
     };
     client.current?.submit(request);
-  }, [selected, size, initial, revision, notes, catalog, savedView]);
+  }, [selected, size, initial, revision, items, catalog, savedView]);
 
   function accept(release: Release) {
     if (release.revision <= shownRevision.current) return;
@@ -233,7 +238,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
     setUndisplayed(old => old && old.revision > release.revision ? old : undefined);
     setContext(undefined);
     const cards = release.plan.tracks.filter(t => t.verb !== "contract").map(t => t.item);
-    setNotes(cards);
+    setItems(cards);
     setIndex(cards.findIndex(c => c.band === "focus"));
     setRevision(release.revision);
     setSaveCount(count => count + 1);
@@ -270,19 +275,24 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
     cancelPending();
     setContext(undefined);
     setRelease(undefined);
-    setIndex(i => (i + notes.length + step) % notes.length);
+    setIndex(i => (i + items.length + step) % items.length);
   }
   function add() {
     const text = draft.trim();
-    if (restoring || !text || notes.length >= 64 || !catalog.accepts(catalog.ref, {text})) return;
-    if (persistent) { void save(text); return; }
+    if (restoring || saving || asking || !text || items.length >= 64 || invalidFlow) return;
+    const content = flow ? catalog.resolve(catalog.refFor("diagram"), { steps }) : catalog.resolve(catalog.ref, { text });
+    if (!content) return;
+    if (persistent) {
+      void save(flow ? { type: "spawn_flow", steps } : { type: "spawn_prose", text });
+      return;
+    }
     cancelPending();
-    const next: Note = { id: crypto.randomUUID(), text, source: "Local note", causeOf: context?.nodeId ?? selected?.id,
+    const next: SceneItem = { id: crypto.randomUUID(), ...content, source: "Preview", causeOf: context?.nodeId ?? selected?.id,
       ...(context && { reference: context }),
       intentQ: 600, intentAtMs: initial.activeMs };
     setRelease(undefined);
-    setNotes([...notes, next]);
-    setIndex(notes.length);
+    setItems([...items, next]);
+    setIndex(items.length);
     setDraft("");
     setContext(undefined);
     input.current?.focus();
@@ -290,9 +300,9 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
   function dismiss() {
     if (selected.source === "Saved") return;
     setContext(undefined);
-    const remaining = notes.filter(n => selected.source === "Sample" ? n.source !== "Sample" : n.id !== selected.id);
+    const remaining = items.filter(n => selected.source === "Sample" ? n.source !== "Sample" : n.id !== selected.id);
     setIndex(Math.max(0, Math.min(index, remaining.length-1)));
-    setNotes(remaining);
+    setItems(remaining);
     input.current?.focus();
   }
   const live = useMemo<Target | undefined>(() => {
@@ -314,13 +324,14 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
       return { stamp, viewport: size, next: [{ ...selected, rect, band: "focus", compact: true }] };
     }
     return { stamp: layout.stamp, viewport: size, next: layout.layout.map(({id,rect,band}) =>
-      ({ ...notes.find(n => n.id === id)!, band, rect })) };
-  }, [size, expected, notes, selected, revision, savedView, layout, layoutFailed, historyPosition]);
-  const full = notes.length >= 64;
+      ({ ...items.find(n => n.id === id)!, band, rect })) };
+  }, [size, expected, items, selected, revision, savedView, layout, layoutFailed, historyPosition]);
+  const full = items.length >= 64;
   return <section className={active ? "workspace open" : "workspace"} aria-label="DyUI workspace"
     onKeyDown={event => {
       if (historyPosition !== undefined) return;
-      if (event.target === input.current || !active || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.target === input.current || event.target instanceof HTMLSelectElement ||
+          !active || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
         event.preventDefault();
         cycle(event.key === "ArrowLeft" ? -1 : 1);
@@ -333,11 +344,11 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
         onPreview={() => {
           cancelPending();
           setResumeSaved(true);
-          setNotes([]); setIndex(0); setRelease(undefined); setContext(undefined);
+          setItems([]); setIndex(0); setRelease(undefined); setContext(undefined);
           setRestoring(false); input.current?.focus();
         }} onSelect={id => {
         setRelease(undefined);
-        const next = notes.findIndex(n => n.id === id);
+        const next = items.findIndex(n => n.id === id);
         if (next >= 0) setIndex(next);
         field.current?.focus();
       }}/>
@@ -346,59 +357,65 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
       {historyPosition !== undefined ? <HistoryBar position={historyPosition} last={saveCount - 1}
         revision={historyRevision} onSeek={browse}/> : <>
       {!active && <div className="brand"><Mark/><h1>DyUI</h1>
-        {persistent && <p>Save notes on this device. History opens after your second save.</p>}
+        {persistent && <p>Write an idea or map a process. Your scene is saved on this device.</p>}
       </div>}
       {loadError && <div className="notice" role="alert">{loadError}</div>}
       {resumeSaved && !active && !undisplayed && <button type="button" className="resume" onClick={() => void showSavedNote()}>
         Return to saved scene
       </button>}
-      {layoutFailed && <div className="notice" role="alert">Layout unavailable. Showing one note at a time.</div>}
-      {total > notes.length && savedView && <div className="notice">
-        Showing {notes.length} of {total} saved notes
+      {layoutFailed && <div className="notice" role="alert">Layout unavailable. Showing one item at a time.</div>}
+      {total > items.length && savedView && <div className="notice">
+        Showing {items.length} of {total} saved items
       </div>}
       {active && <nav aria-label="Scene navigation" inert={restoring || saving}>
         {savedView && <button disabled={!canBrowse} aria-keyshortcuts="Control+Shift+H"
-          title={saveCount < 2 ? "Save one more note to open history" : "History (Ctrl+Shift+H)"}
+          title={saveCount < 2 ? "Save one more item to open history" : "History (Ctrl+Shift+H)"}
           onClick={() => browse(saveCount - 1)}>History</button>}
-        {notes.length > 1 && <button aria-label="Previous note" onClick={() => cycle(-1)}><Arrow direction="left"/></button>}
-        <span aria-live="polite">{index + 1} / {notes.length}</span>
-        {notes.length > 1 && <button aria-label="Next note" onClick={() => cycle(1)}><Arrow direction="right"/></button>}
+        {items.length > 1 && <button aria-label="Previous item" onClick={() => cycle(-1)}><Arrow direction="left"/></button>}
+        <span aria-live="polite">{index + 1} / {items.length}</span>
+        {items.length > 1 && <button aria-label="Next item" onClick={() => cycle(1)}><Arrow direction="right"/></button>}
         {selected.source !== "Saved" && <button className="dismiss" onClick={dismiss}>
-          {selected.source === "Sample" ? "Close sample" : "Remove note"}
+          {selected.source === "Sample" ? "Close sample" : "Remove item"}
         </button>}
       </nav>}
       <form onSubmit={e => { e.preventDefault(); add(); }}>
-        {undisplayed && <div className="notice" role="status">Note saved.
+        {undisplayed && <div className="notice" role="status">Scene saved.
           {(!active || savedView) && <button type="button" disabled={asking || restoring || saving}
-            onClick={() => void showSavedNote(undisplayed)}>Show saved note</button>}
+            onClick={() => void showSavedNote(undisplayed)}>Show saved item</button>}
         </div>}
         {answer && <div className="agent-answer" role="status" aria-label="Claude response">{answer}
           <button type="button" onClick={() => setAnswer("")}>Dismiss</button></div>}
         {selected?.reference && <small className="reference" title={selected.reference.excerpt}>In reply to “{selected.reference.excerpt}”</small>}
-        <textarea rows={2} aria-label="New local note" ref={input} maxLength={8192}
+        <textarea rows={2} aria-label="Scene input" ref={input} maxLength={8192}
           value={draft} onChange={e => setDraft(e.target.value)}
-          placeholder={persistent ? (active ? "Write another note…" : "Write your first note…") : "What’s on your mind?"}
+          placeholder={flow ? "Build → Test → Deploy" : agentAvailable ? "Write an idea or ask Claude…" : "What’s on your mind?"}
+          aria-invalid={invalidFlow} aria-describedby={invalidFlow ? "flow-error" : undefined}
           onKeyDown={e => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); add(); }
           }}/>
+        {invalidFlow && <small id="flow-error" role="alert">Enter 2–8 steps separated by →, {"->"} or new lines. Use up to 96 characters per step.</small>}
         <footer>
+          <select className="format" value={flow ? "flow" : "text"} aria-label="Local format" disabled={saving || asking}
+            onChange={e => { setFlow(e.target.value === "flow"); input.current?.focus(); }}>
+            <option value="text">Text</option><option value="flow">Flow</option>
+          </select>
           {context ? <button type="button" className="context" aria-label={"Clear reference: " + context.excerpt}
             title={"Clear reference: " + context.excerpt} onClick={() => { cancelPending(); setContext(undefined); }}>↳ {context.excerpt} ×</button> :
-          <span className="hint">{persistent ? (saveCount === 1 ? "Saved · One more save unlocks history" :
+          <span className="hint">{flow ? "Separate steps with → or ->" : persistent ? (saveCount === 1 ? "Saved · One more save unlocks history" :
             saveCount ? "Saved on this device" : "Enter to save · Shift+Enter for a new line") :
-            full ? "Remove a note to add more" : "Local preview · Unsaved"}</span>}
-          {agentAvailable && (asking || (!resumeSaved && !undisplayed && (!active || savedView))) &&
+            full ? "Remove an item to add more" : "Local preview · Unsaved"}</span>}
+          {agentAvailable && !flow && (asking || (!resumeSaved && !undisplayed && (!active || savedView))) &&
             <><button type="button" className="agent-action" disabled={!asking && (saving || restoring || !draft.trim() || draft.length > 4096)}
               onClick={() => { if (asking) cancelPending(); else void ask(); }}>{asking ? "Cancel request" : "Ask Claude"}</button>
               <button type="button" disabled={asking || saving || restoring || !draft.trim() || draft.length > 4096}
-                onClick={() => void ask(true)}>Create scene note</button></>}
-          {persistent ? <button type="submit" className="submit save" disabled={saving || asking || restoring || !!undisplayed || !draft.trim()}>
-            {saving ? "Saving…" : "Save note"}</button> :
-            <button type="submit" className="submit" aria-label="Add note" disabled={restoring || !draft.trim() || full}><Arrow/></button>}
+                onClick={() => void ask(true)}>Create with Claude</button></>}
+          {persistent ? <button type="submit" className="submit save" disabled={saving || asking || restoring || !!undisplayed || invalidFlow || !draft.trim()}>
+            {saving ? "Saving…" : flow ? "Save flow" : "Save note"}</button> :
+            <button type="submit" className="submit" aria-label="Add to preview" disabled={restoring || invalidFlow || !draft.trim() || full}><Arrow/></button>}
         </footer>
       </form>
       {persistent && <ClaudeSettings status={provider} onChange={setProvider} disabled={asking || saving}/>}
-      {!active && <button className="sample" disabled={saving} onClick={() => { cancelPending(); setNotes(sample()); setIndex(0); field.current?.focus(); }}>
+      {!active && <button className="sample" disabled={saving} onClick={() => { cancelPending(); setItems(sample(catalog)); setIndex(0); field.current?.focus(); }}>
         <Artwork/><span><small>Try a sample scene</small>The blue hour</span><Arrow direction="right"/>
       </button>}
       </>}
@@ -407,7 +424,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
 }
 
 async function start() {
-  const catalog = await createCatalog(PROSE_DIGEST);
+  const catalog = await createCatalog(PROSE_DIGEST, FLOW_DIGEST);
   const { color } = catalog.manifest().theme;
   for (const [key,token] of Object.entries(color)) document.documentElement.style.setProperty("--"+key.replace(".", "-"),token);
   let projection: Projection = { rev: 0, saveCount: 0, activeMs: 0, nodes: [], total: 0 };

@@ -1,10 +1,10 @@
 # P3 agent runtime
 
-On Windows x64, **Ask Claude** returns text in the composer. **Create scene note** requests a prose proposal for the native broker to validate and save. Both actions use the current foreground view, its durable revision, up to 24 node excerpts and an optional verified reference. You can open DyUI and use the local preview before configuring a provider.
+On Windows x64, **Ask Claude** returns text in the composer. **Create with Claude** requests one text or flow proposal for the native broker to validate and save. Both actions use the current foreground view, its durable revision, up to 24 node excerpts and an optional verified reference. You can open DyUI and use the local preview before configuring a provider.
 
 ## Running a turn
 
-Installed builds bundle the SDK and Windows CLI. **Save note** and history work without an account. Open **Settings → Claude** with **Ctrl+,** or the button under the composer. Choose a model or enter a custom Claude API model ID, paste an Anthropic API key and choose **Save settings**. **Configured** means the model and key are stored locally. Only a live request can confirm access to that model.
+Installed builds bundle the SDK and Windows CLI. **Save note**, **Save flow** and history work without an account. Open **Settings → Claude** with **Ctrl+,** or the button under the composer. Choose a model or enter a custom Claude API model ID, paste an Anthropic API key and choose **Save settings**. **Configured** means the model and key are stored locally. Only a live request can confirm access to that model.
 
 DyUI uses Windows Credential Manager behind the scenes and recognizes an existing `DyUI/Anthropic` entry. Leave the key field empty to change just the model, or paste a replacement key. **Disconnect → Remove key** removes the entry and keeps your notes and history.
 
@@ -12,9 +12,9 @@ Developers can also supply both `DYUI_ANTHROPIC_API_KEY` and `DYUI_AGENT_MODEL` 
 
 Type a question on an empty or saved scene and choose **Ask Claude**. A live question sends the message and bounded scene context to Anthropic and uses the configured account. **Cancel request** closes the active turn. Clearing a reference also requests cancellation. Information already sent to the provider stays with that request.
 
-Choose **Create scene note** to save a generated prose card. The SDK returns one `spawn_prose` proposal. Rust verifies the active turn and revision, supplies the registered component and identity, and links the note to the referenced node when present. The scene controller validates the candidate layout and the SQLite writer records the event and receipt before display. A malformed proposal or infeasible layout leaves the draft available to revise. Ordinary questions return text to the composer.
+In Text mode choose **Create with Claude** to request one `spawn_prose` or `spawn_flow` proposal. A flow contains 2–8 single-line step labels. It cannot execute actions. Rust verifies the active turn and revision, supplies the registered component and identity, and links the new item to the referenced node when present. The scene controller validates the candidate layout and the SQLite writer records the event and receipt before display. A malformed proposal or infeasible layout leaves the draft available to revise. Ordinary questions return text to the composer.
 
-If the controller stops while saving a note, the desktop host checks the exact request against SQLite. When the receipt confirms the save, **Show saved note** retries loading its scene if necessary. **Retry saved view** retries presentation verification. Both actions use saved data and can run without another provider call.
+If the controller stops while saving a note, the desktop host checks the exact request against SQLite. When the receipt confirms the save, **Show saved item** retries loading its scene if necessary. **Retry saved view** retries presentation verification. Both actions use saved data and can run without another provider call.
 
 ## Process and gateway ownership
 
@@ -26,6 +26,6 @@ Rust resolves the reference against the settled frame and gives the trusted coor
 
 ## Verification
 
-Run `npm run check` for the workspace, `cargo +stable test --locked -p dyui-desktop` for the Windows boundary and native admission checks, then `cargo +stable build --locked -p dyui-desktop` and `node --test tests/agent-windows.test.mjs` for the real SDK and CLI. The Windows tests use synthetic scenes and an in-memory provider fixture. They cover an unscoped answer, an answer requiring evidence absent from the prompt, a prose proposal from an explicit creation request, and cancellation during provider I/O.
+Run `npm run check` for the workspace, `cargo +stable test --locked -p dyui-desktop` for the Windows boundary and native admission checks, then `cargo +stable build --locked -p dyui-desktop` and `node --test tests/agent-windows.test.mjs` for the real SDK and CLI. The Windows tests use synthetic scenes and an in-memory provider fixture. They cover an unscoped answer, an answer requiring evidence absent from the prompt, prose and flow proposals from explicit creation requests, and cancellation during provider I/O.
 
 [Anthropic TypeScript SDK reference](https://code.claude.com/docs/en/agent-sdk/typescript) · [Anthropic Messages API](https://platform.claude.com/docs/en/api/messages/create) · [Microsoft AppContainer launch guide](https://learn.microsoft.com/en-us/windows/win32/secauthz/implementing-an-appcontainer)

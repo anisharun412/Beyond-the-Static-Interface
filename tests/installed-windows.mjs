@@ -50,7 +50,7 @@ async function launch(run) {
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.bringToFront();
-    const input = page.getByRole("textbox", { name: "New local note" });
+    const input = page.getByRole("textbox", { name: "Scene input" });
     const button = name => page.getByRole("button", { name, exact: true });
     const settled = async text => {
       await page.locator("article").getByText(text, { exact: true }).waitFor();
@@ -144,9 +144,36 @@ await launch(async ({ page, input, button, settled }) => {
   await button("Back to latest").click();
   await settled(notes[2]);
   assert.equal(await input.inputValue(), "Keep this draft");
-  await button("Next note").click();
+  await button("Next item").click();
   await settled(notes[1]);
   await input.fill("");
   console.log("Reopened saved notes, visited two historical versions and returned with the draft intact");
+  const format = page.getByRole("combobox", { name: "Local format" });
+  await format.selectOption("flow");
+  await input.fill("Build -> Test -> Deploy");
+  await button("Save flow").click();
+  await settled("Test");
+  assert.equal(await format.inputValue(), "text");
+  await page.screenshot({path:output + "/flow.png"});
+  await page.locator('article [data-region="step-1"]').click();
+  await button("Clear reference: Test").waitFor();
+  await format.selectOption("text");
+  await input.fill("Review the test report");
+  await button("Save note").click();
+  await settled("Review the test report");
+});
+await launch(async ({ page, button, settled }) => {
+  await settled("Review the test report");
+  await button("History").click();
+  await settled("Test");
+  assert.equal(await page.locator("article .flow-row").count(), 3);
+  assert.equal(await page.locator("article").getByRole("button").count(), 0);
+  await button("Back to latest").click();
+  await settled("Review the test report");
+  await button("Next item").click();
+  await settled("Test");
+  await page.locator('article [data-region="step-2"]').press("Enter");
+  await button("Clear reference: Deploy").waitFor();
+  console.log("Verified persisted diagram, historical replay and keyboard selection after restart");
 });
 console.log("Installed DyUI offline test passed");

@@ -1,10 +1,10 @@
 import { animate, frame, motionValue } from "motion/react";
 import type { AnimationPlaybackControls } from "motion/react";
 import type { Pose, Sample, Track, Velocity } from "@ls/choreography";
-import type { Note } from "@ls/presentation";
+import type { SceneItem } from "@ls/presentation";
 import type { Band, Rect } from "@ls/protocol";
 
-export type Card = Note & { band: Band; rect: Rect; compact?: boolean };
+export type Card = SceneItem & { band: Band; rect: Rect; compact?: boolean };
 
 export function play(layer: HTMLElement, tracks: Track<Card>[], reduced: boolean,
   painted: (samples: Sample<Card>[]) => void, notify: (phase: "started" | "settled") => void) {

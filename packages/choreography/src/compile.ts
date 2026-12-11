@@ -3,6 +3,8 @@ import type { Band, Rect, SolveRequest } from "@ls/protocol";
 export interface Item {
   id: string;
   text: string;
+  kind?: string;
+  contentVersion?: string;
   headingLevel?: number;
   causeOf?: string;
   band: Band;
@@ -71,7 +73,8 @@ function changed(a: string, b: string) {
   return Math.max(a.length, b.length) - i - j;
 }
 
-const sameContent = (a: Item, b: Item) => a.text === b.text && a.headingLevel === b.headingLevel;
+const sameContent = (a: Item, b: Item) => a.kind === b.kind && a.contentVersion === b.contentVersion &&
+  a.text === b.text && a.headingLevel === b.headingLevel;
 const byId = (a: Item, b: Item) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 
 // One view beat. The caller owns sampling, the clock and all presentation side effects.

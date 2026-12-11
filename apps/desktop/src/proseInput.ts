@@ -1,8 +1,8 @@
-import type { ProseHit } from "@ls/protocol";
+import type { RegionHit } from "@ls/protocol";
 
 // Use the browser's hit target after clipping, scrolling and text reflow.
 export function readHit(nodeId: string, card: HTMLElement, target: EventTarget | null,
-  modality: "pointer" | "keyboard"): ProseHit | undefined {
+  modality: "pointer" | "keyboard"): RegionHit | undefined {
   const regionOf = (node: Node | null) => {
     const element = node instanceof Element ? node : node?.parentElement;
     const region = element?.closest<HTMLElement>("[data-region]");

@@ -1,6 +1,9 @@
 import canonicalize from "canonicalize";
 import { z } from "zod";
 import type { ComponentRef, Json } from "@ls/protocol";
+import { describeFlow, verifyFlow } from "./flow.ts";
+import type { FlowProps } from "./flow.ts";
+import type { ProseProps } from "./prose.ts";
 import { describe, verify } from "./prose.ts";
 export { describe, verify, paragraphRegions } from "./prose.ts";
 
@@ -65,27 +68,86 @@ function definition(buildDigest: string) {
   };
 }
 
-// Only code-owned definitions enter this registry. Neither the WebView nor a
-// proposed scene can register a schema, supply code or override an identity.
-export async function createCatalog(buildDigest: string) {
-  const prose = definition(buildDigest);
-  const theme = defaultTheme();
-  for (const lod of ["focus", "field"] as const) {
-    const { minSize, preferredSize } = prose.lod[lod];
-    const sample = { text: "Heading\n\nFirst paragraph\n\nSecond paragraph", headingLevel: 2 };
-    const nodes = describe(sample, lod);
-    if (minSize.w > preferredSize.w || minSize.h > preferredSize.h ||
-        !nodes.length || !verify(sample, lod, nodes)) throw new Error("Invalid native component");
-  }
-  const hash = await digest(prose, buildDigest);
-  const ref: ComponentRef = Object.freeze({ kind: prose.kind, componentId: prose.componentId, version: prose.version, hash });
-  const seed = { components: [{ ...prose, hash }], theme: { ...theme, hash: await digest(theme) } };
+const flowProps = z.strictObject({
+  steps: z.array(z.string().min(1).max(96).regex(/^[^\r\n]+$/).regex(/\S/)).min(2).max(8),
+});
+
+export type Content = ({ kind: "prose" } & ProseProps) | ({ kind: "diagram"; text: string } & FlowProps);
+export function regionsFor(content: Content, band: "focus" | "field") {
+  return content.kind === "diagram" ? describeFlow(content, band) : describe(content, band);
+}
+
+// Each region addresses its original UTF-16 range, even for duplicate labels,
+// abbreviated field views and steps omitted from the middle of a diagram.
+export function regionRanges(content: Content, band: "focus" | "field") {
+  const visible = new Map(regionsFor(content, band).map(p => [p.id, p.text]));
+  let offset = 0;
+  return regionsFor(content, "focus").flatMap(p => {
+    const start = content.text.indexOf(p.text, offset);
+    if (start < 0) throw new Error("Missing region");
+    offset = start + p.text.length;
+    const text = visible.get(p.id);
+    return text ? [{ id: p.id, start, end: start + text.length }] : [];
+  });
+}
+
+function flowDefinition(buildDigest: string) {
+  if (!/^[0-9a-f]{64}$/.test(buildDigest)) throw new Error("Missing flow module digest");
   return {
-    ref,
-    manifest: () => structuredClone(seed),
-    accepts(identity: ComponentRef, props: Json) {
-      return identity.componentId === ref.componentId && identity.kind === ref.kind &&
-        identity.version === ref.version && identity.hash === hash && proseProps.safeParse(props).success;
+    componentId: "flow", version: 1, kind: "diagram" as const,
+    displayName: "Flow", purpose: "Explore an ordered sequence of steps",
+    propSchema: z.toJSONSchema(flowProps),
+    lod: {
+      focus: { minSize: { w: 250, h: 172 }, preferredSize: { w: 480, h: 400 }, maxAspect: 5, textMinPx: 16 },
+      field: { minSize: { w: 174, h: 92 }, preferredSize: { w: 260, h: 124 }, maxAspect: 5, textMinPx: 14 },
     },
+    subRegions: [{ id: "steps", label: "Steps", kind: "step", rect: { fn: "stepRegions" } }],
+    affordances: [], a11y: { role: "list", describe: "describeFlow" },
+    tokenPairs: [{ text: "text", surface: "surface" }], verify: "verifyFlow", reflowSensitive: true,
+    implementation: { lane: "native", entry: "flow", buildDigest },
+    authoredBy: { role: "human", at: Date.UTC(2026, 11, 11) },
+  };
+}
+
+// Only bundled definitions can be registered. Look up identity before reading props.
+export async function createCatalog(buildDigest: string, flowDigest: string) {
+  const prose = definition(buildDigest), flow = flowDefinition(flowDigest);
+  const theme = defaultTheme();
+  for (const band of ["focus", "field"] as const) {
+    for (const def of [prose, flow]) {
+      const { minSize, preferredSize } = def.lod[band];
+      if (minSize.w > preferredSize.w || minSize.h > preferredSize.h) throw new Error("Invalid LOD");
+    }
+    const sample = { text: "Heading\n\nFirst paragraph\n\nSecond paragraph", headingLevel: 2 };
+    const sequence = { steps: ["Build", "Test", "Ship"] };
+    if (!verify(sample, band, describe(sample, band)) ||
+        !verifyFlow(sequence, band, describeFlow(sequence, band))) throw new Error("Invalid native component");
+  }
+  const components = await Promise.all([prose, flow].map(async def =>
+    ({ ...def, hash: await digest(def, def.implementation.buildDigest) })));
+  const seed = { components, theme: { ...theme, hash: await digest(theme) } };
+  const entries = new Map(components.map(def => [def.kind, def]));
+  function refFor(kind: Content["kind"]): ComponentRef {
+    const { componentId, version, hash } = entries.get(kind)!;
+    return Object.freeze({ kind, componentId, version, hash });
+  }
+  function resolve(identity: ComponentRef, props: Json): Content | undefined {
+    const { kind, componentId, version, hash } = identity;
+    if (kind !== "diagram" && kind !== "prose") return;
+    const def = entries.get(kind)!;
+    if (componentId !== def.componentId || version !== def.version || hash !== def.hash) return;
+    if (kind === "diagram") {
+      const parsed = flowProps.safeParse(props);
+      if (parsed.success) return { kind, steps: parsed.data.steps, text: parsed.data.steps.join("\n") };
+    } else {
+      const parsed = proseProps.safeParse(props);
+      if (parsed.success) return { kind, ...parsed.data };
+    }
+  }
+  return {
+    ref: refFor("prose"), refFor, resolve, hash: await digest(seed),
+    manifest: () => structuredClone(seed),
+    lod: (kind: Content["kind"]) => structuredClone(entries.get(kind)!.lod),
+    accepts: (identity: ComponentRef, props: Json) => !!resolve(identity, props),
   };
 }

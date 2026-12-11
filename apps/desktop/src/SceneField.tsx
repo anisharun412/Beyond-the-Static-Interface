@@ -2,8 +2,8 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { compile } from "@ls/choreography";
 import type { Request, Sample } from "@ls/choreography";
-import { paragraphs } from "@ls/presentation";
-import type { ProseContext } from "@ls/protocol";
+import { regionsFor } from "@ls/catalog";
+import type { RegionContext } from "@ls/protocol";
 import { readHit } from "./proseInput";
 import { play } from "./playback";
 import type { Card } from "./playback";
@@ -18,11 +18,27 @@ type Timeline = ReturnType<typeof compile<Card>>;
 export type Release = { plan: Timeline; revision: number };
 type Plan = Timeline & { generation: number; revision?: number; viewport: Target["viewport"] };
 
-function body(card: Card) {
+function body(card: Card, interactive = false) {
+  if (card.kind === "diagram") {
+    const focus = card.band === "focus";
+    return <>
+      <span className="source"><i/>{card.source} · Flow · {card.steps.length} steps</span>
+      <span className="flow" role={focus ? "list" : undefined} aria-label={focus ? "Flow steps" : undefined}>
+        {regionsFor(card, card.band).map((step, i) =>
+          <span key={step.id} role={focus ? "listitem" : undefined} className="flow-row">
+            {focus && <span aria-hidden="true" className="flow-index">{i + 1}</span>}
+            <span data-region={step.id} className="flow-label" role={interactive ? "button" : undefined}
+              tabIndex={interactive ? 0 : undefined} onKeyDown={e => {
+                if (interactive && e.key === " ") { e.preventDefault(); e.currentTarget.click(); }
+              }}>{step.text}</span>
+          </span>)}
+      </span>
+    </>;
+  }
   return <>
     <span className="source"><i/>{card.source}</span>
-    {paragraphs(card, card.band).map(p => p.role === "heading"
-      ? <span key={p.id} data-region={p.id} className="heading" role="heading" aria-level={p.level}>{p.text}</span>
+    {regionsFor(card, card.band).map(p => p.role === "heading"
+      ? <span key={p.id} data-region={p.id} className="heading" role="heading" aria-level={"level" in p ? p.level : undefined}>{p.text}</span>
       : <span key={p.id} data-region={p.id} className="paragraph">{p.text}</span>)}
   </>;
 }
@@ -31,7 +47,7 @@ const face = (card: Card) => card.band === "focus" ? (card.compact ? "focus comp
 
 export function SceneField({ target, onSelect, onGround, onCommit, onRestored, onPreview, onHistory }: {
   target?: Target; onSelect: (id: string) => void; onCommit: (release: Release) => void;
-  onGround: (context: ProseContext | undefined) => void;
+  onGround: (context: RegionContext | undefined) => void;
   onRestored: () => void; onPreview: () => void;
   onHistory: (revision: number | null | undefined) => void;
 }) {
@@ -201,14 +217,14 @@ export function SceneField({ target, onSelect, onGround, onCommit, onRestored, o
     const hit = readHit(card.id, element, eventTarget, modality);
     if (!hit) { onGround(undefined); return; }
     const input = { ...hit, stamp: plan.stamp, frameId: frameId.current, revision: plan.revision ?? plan.stamp.baseRev };
-    let result: ProseContext | undefined;
+    let result: RegionContext | undefined;
     if (plan.revision !== undefined) {
       onGround(undefined);
       await reported.current;
       if (ticket !== request.current || plan.generation !== serial.current) return;
-      result = await invoke<ProseContext | undefined>("scene_ground", { hit: input }).catch(() => undefined);
+      result = await invoke<RegionContext | undefined>("scene_ground", { hit: input }).catch(() => undefined);
     } else {
-      const regions = paragraphs(card, card.band);
+      const regions = regionsFor(card, card.band);
       const p = hit.regionId ? regions.find(p => p.id === hit.regionId) : regions[0];
       if (p) {
         const text = hit.selection ? p.text.slice(hit.selection.start, hit.selection.end) : p.text;
@@ -234,7 +250,7 @@ export function SceneField({ target, onSelect, onGround, onCommit, onRestored, o
       return <div className="moving" key={item.id} data-verb={verb}
         style={{ width: item.rect.w, height: item.rect.h }}>
         {exiting ? <div className={"ghost " + face(item)} aria-hidden="true" inert>{body(item)}</div> :
-          item.band === "focus" ? <article className={"node " + face(item)} tabIndex={0}
+          item.band === "focus" ? <article data-kind={item.kind} className={"node " + face(item)} tabIndex={0}
             onPointerUp={e => {
               if (window.getSelection()?.isCollapsed === false) void inspect(item, e.currentTarget, e.target, "pointer");
             }}
@@ -242,8 +258,8 @@ export function SceneField({ target, onSelect, onGround, onCommit, onRestored, o
               if (window.getSelection()?.isCollapsed !== false) void inspect(item, e.currentTarget, e.target, "pointer");
             }}
             onKeyUp={e => { if (e.key === "Enter" || (e.shiftKey && e.key.startsWith("Arrow"))) void inspect(item, e.currentTarget, e.target, "keyboard"); }}
-            aria-label={paragraphs(item,item.band)[0]?.text.slice(0,80)}>{body(item)}</article> :
-            <button type="button" className="node related summary" disabled={target?.historyPosition !== undefined}
+            aria-label={regionsFor(item,item.band)[0]?.text.slice(0,80)}>{body(item, target?.historyPosition === undefined)}</article> :
+            <button type="button" data-kind={item.kind} className="node related summary" disabled={target?.historyPosition !== undefined}
               onClick={e => void inspect(item, e.currentTarget, e.target, e.detail === 0 ? "keyboard" : "pointer", true)}>{body(item)}</button>}
         {!done && (from.contentMorph !== Number(item.band === "focus") || to.contentMorph !== from.contentMorph) &&
           <div className={"ghost " + face(other)} aria-hidden="true" inert>{body(other)}</div>}

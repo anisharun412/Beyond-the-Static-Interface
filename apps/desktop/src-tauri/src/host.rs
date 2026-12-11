@@ -32,6 +32,40 @@ pub enum Error {
 }
 pub type Result<T> = std::result::Result<T, Error>;
 
+// Both the renderer and the SDK may propose content only. Neither can pick a
+// component version, hash, operation, geometry or executable implementation.
+#[derive(serde::Deserialize)]
+#[serde(tag = "type", deny_unknown_fields)]
+pub enum SceneContent {
+    #[serde(rename = "spawn_prose")]
+    Prose { text: String },
+    #[serde(rename = "spawn_flow")]
+    Flow { steps: Vec<String> },
+}
+
+impl SceneContent {
+    fn into_props(self) -> Result<(&'static str, Value)> {
+        match self {
+            Self::Prose { text }
+                if !text.trim().is_empty() && text.encode_utf16().count() <= 8192 =>
+            {
+                Ok(("prose", json!({"text":text})))
+            }
+            Self::Flow { steps }
+                if (2..=8).contains(&steps.len())
+                    && steps.iter().all(|s| {
+                        !s.trim().is_empty()
+                            && s.encode_utf16().count() <= 96
+                            && !s.contains(['\n', '\r'])
+                    }) =>
+            {
+                Ok(("flow", json!({"steps":steps})))
+            }
+            _ => Err(Error::Denied),
+        }
+    }
+}
+
 fn id() -> String {
     Ulid::generate().to_string()
 }
@@ -116,7 +150,7 @@ pub struct SceneHost {
     frozen: Option<(i64, Controller)>,
     turn: Option<String>,
     generation: u64,
-    component: Value,
+    components: std::collections::BTreeMap<String, Value>,
     theme: Value,
     catalog_digest: String,
     foreground: Option<Value>,
@@ -134,11 +168,17 @@ impl SceneHost {
             return Err(Error::Protocol);
         }
         let seed = &reply["seed"];
-        let def = &seed["components"][0];
-        let component = json!({"kind":def["kind"],"componentId":def["componentId"],"version":def["version"],"hash":def["hash"]});
+        let mut components = std::collections::BTreeMap::new();
+        for def in seed["components"].as_array().ok_or(Error::Protocol)? {
+            let name = def["componentId"].as_str().ok_or(Error::Protocol)?;
+            let identity = json!({"kind":def["kind"],"componentId":name,"version":def["version"],"hash":def["hash"]});
+            if components.insert(name.to_owned(), identity).is_some() {
+                return Err(Error::Protocol);
+            }
+        }
         std::fs::create_dir_all(dir)?;
         let mut store = SceneStore::open(dir.join("scene.sqlite3"))?;
-        let profile = store.bootstrap(seed, &controller.module_digest, &id(), wall()?)?;
+        let profile = store.bootstrap(seed, &controller.module_digests, &id(), wall()?)?;
         let save_ends = Self::replay_session(
             &mut controller,
             &profile.session_id,
@@ -161,7 +201,7 @@ impl SceneHost {
             frozen: None,
             turn: None,
             generation: 0,
-            component,
+            components,
             theme: seed["theme"]["hash"].clone(),
             catalog_digest: dyui_scene_store::canonical_hash(seed)?,
             foreground: None,
@@ -307,8 +347,9 @@ impl SceneHost {
         }
         Ok(data)
     }
+    #[cfg(test)]
     pub fn component(&self) -> &Value {
-        &self.component
+        &self.components["prose"]
     }
 
     pub fn viewport(&mut self, usable: bool) {
@@ -372,7 +413,15 @@ impl SceneHost {
             .ok_or(Error::Protocol)?
             .iter()
             .map(|node| {
-                let text = node["props"]["text"].as_str().unwrap_or_default();
+                let props = &node["props"];
+                let text = match props["steps"].as_array() {
+                    Some(steps) => steps
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .collect::<Vec<_>>()
+                        .join(" → "),
+                    None => props["text"].as_str().unwrap_or_default().to_owned(),
+                };
                 json!({"id":node["id"], "kind":node["component"]["kind"],
                     "excerpt":text.chars().take(160).collect::<String>()})
             })
@@ -607,7 +656,7 @@ impl SceneHost {
             base: revision,
             ops: &[],
             view,
-            component: &self.component,
+            catalog_hash: &self.catalog_digest,
             theme: &self.theme,
         };
         binding.verify(&response["gate"])
@@ -701,18 +750,10 @@ impl SceneHost {
         if !question.create_note {
             return Ok(json!(text));
         }
-        // The SDK can propose only prose. The broker supplies every authority-bearing field.
-        #[derive(serde::Deserialize)]
-        #[serde(tag = "type", deny_unknown_fields)]
-        enum Proposal {
-            #[serde(rename = "spawn_prose")]
-            SpawnProse { text: String },
-        }
-        let Proposal::SpawnProse { text } = serde_json::from_str(text)?;
-        self.commit_note(
+        self.commit_content(
             turn,
             revision,
-            &text,
+            serde_json::from_str(text)?,
             question.handoff["scope"]["nodeId"].as_str(),
             Author::Agent,
         )
@@ -720,11 +761,11 @@ impl SceneHost {
 
     /// A direct save is a single broker-built system operation. No agent turn,
     /// provider handoff, arbitrary operation or renderer-supplied identity.
-    pub fn save_note(
+    pub fn save_content(
         &mut self,
         display: &Value,
         revision: i64,
-        text: &str,
+        content: SceneContent,
         reference: Option<&Value>,
     ) -> Result<Value> {
         if revision != self.profile.head
@@ -757,26 +798,24 @@ impl SceneHost {
         let turn = format!("local-{}", id());
         self.turn = Some(turn.clone());
         self.foreground = Some(source);
-        let result = self.commit_note(&turn, revision, text, cause, Author::System);
+        let result = self.commit_content(&turn, revision, content, cause, Author::System);
         if self.turn.is_some() {
             self.close_turn();
         }
         result
     }
 
-    fn commit_note(
+    fn commit_content(
         &mut self,
         turn: &str,
         revision: i64,
-        text: &str,
+        content: SceneContent,
         cause: Option<&str>,
         author: Author,
     ) -> Result<Value> {
-        if text.trim().is_empty() || text.encode_utf16().count() > 8192 {
-            return Err(Error::Denied);
-        }
-        let mut op =
-            json!({"type":"spawn","ref":"note","component":self.component,"props":{"text":text}});
+        let (name, props) = content.into_props()?;
+        let component = self.components.get(name).ok_or(Error::Denied)?;
+        let mut op = json!({"type":"spawn","ref":"item","component":component,"props":props});
         if let Some(node) = cause {
             op["cause"] = json!(node);
         }
@@ -789,14 +828,14 @@ impl SceneHost {
                 agent_beat: dyui_scene_store::AgentBeat {
                     version: 1,
                     turn_id: turn.into(),
-                    batch_id: "note".into(),
+                    batch_id: "item".into(),
                     beat_no: 1,
                 },
                 ops: vec![op],
             },
             author,
         )?;
-        Ok(json!({"revision":receipt["rev"],"nodeId":receipt["refMap"]["note"]}))
+        Ok(json!({"revision":receipt["rev"],"nodeId":receipt["refMap"]["item"]}))
     }
 
     pub fn submit(&mut self, request: &SubmitBatch) -> Result<Value> {
@@ -858,7 +897,7 @@ impl SceneHost {
                 response["code"].as_str().ok_or(Error::Protocol)?.to_owned(),
             ));
         }
-        let plan = decode_plan(&response, request, &stamp, &self.component, author)?;
+        let plan = decode_plan(&response, request, &stamp, &self.components, author)?;
         let verified = if let Some(view) = &self.foreground {
             let binding = Binding {
                 session: self.session_id(),
@@ -867,7 +906,7 @@ impl SceneHost {
                 base: request.base_rev,
                 ops: &plan.accepted_ops,
                 view,
-                component: &self.component,
+                catalog_hash: &self.catalog_digest,
                 theme: &self.theme,
             };
             Some(binding.verify(&response["gate"])?)
@@ -927,7 +966,7 @@ fn decode_plan(
     response: &Value,
     request: &SubmitBatch,
     stamp: &Value,
-    component: &Value,
+    registry: &std::collections::BTreeMap<String, Value>,
     author: Author,
 ) -> Result<Candidate> {
     let original = serde_json::to_value(request)?;
@@ -971,14 +1010,18 @@ fn decode_plan(
         let kind = op["type"].as_str().ok_or(Error::Protocol)?;
         match kind {
             "spawn"
-                if op["component"] == *component
+                if registry.get(
+                    op["component"]["componentId"]
+                        .as_str()
+                        .ok_or(Error::Protocol)?,
+                ) == Some(&op["component"])
                     && op["component"] == raw["component"]
                     && op["props"] == raw["props"]
                     && op["turnId"] == request.agent_beat.turn_id
                     && op["ref"] == raw["ref"] =>
             {
                 components.insert(
-                    component["hash"]
+                    op["component"]["hash"]
                         .as_str()
                         .ok_or(Error::Protocol)?
                         .to_owned(),

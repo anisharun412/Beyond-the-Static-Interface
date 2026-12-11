@@ -80,9 +80,10 @@ fn invalid_theme_rolls_back_registration_and_conflicting_versions_stay_immutable
     let dir = tempfile::tempdir().unwrap();
     let mut store = SceneStore::open(dir.path().join("scene.db")).unwrap();
     let module = "a".repeat(64);
+    let digests = json!({"prose":module});
     let component = |name: &str| {
         let mut def = json!({"componentId":"prose","version":1,"kind":"prose","displayName":name,
-            "implementation":{"lane":"native","buildDigest":module}});
+            "implementation":{"lane":"native","entry":"prose","buildDigest":module}});
         let mut h = Sha256::new();
         h.update(writer::canonical(&def).unwrap());
         h.update(module.as_bytes());
@@ -98,7 +99,7 @@ fn invalid_theme_rolls_back_registration_and_conflicting_versions_stay_immutable
     theme["hash"] = json!("invalid");
     let mut seed = json!({"components":[component("Prose")],"theme":theme});
     assert!(matches!(
-        store.bootstrap(&seed, &module, "s", 1),
+        store.bootstrap(&seed, &digests, "s", 1),
         Err(Error::Integrity)
     ));
     assert_eq!(
@@ -107,13 +108,13 @@ fn invalid_theme_rolls_back_registration_and_conflicting_versions_stay_immutable
     );
     assert_eq!(count(&store.db, "SELECT count(*) FROM session"), 0);
     seed["theme"]["hash"] = json!(correct);
-    store.bootstrap(&seed, &module, "s", 2).unwrap();
+    store.bootstrap(&seed, &digests, "s", 2).unwrap();
     let mut conflict = seed.clone();
     conflict["components"][0] = component("Changed");
-    assert!(store.bootstrap(&conflict, &module, "other", 3).is_err());
+    assert!(store.bootstrap(&conflict, &digests, "other", 3).is_err());
     assert_eq!(
         store
-            .bootstrap(&seed, &module, "other", 4)
+            .bootstrap(&seed, &digests, "other", 4)
             .unwrap()
             .session_id,
         "s"

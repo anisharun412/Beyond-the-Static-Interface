@@ -39,11 +39,27 @@ h1 { margin: 0; font-size: 34px; font-weight: 600; letter-spacing: -1.8px; color
 textarea { width: 100%; resize: none; display: block; outline: none !important; font-size: 19px; line-height: 1.45 }
 textarea::placeholder { color: #697571; opacity: 1 }
 footer, nav, nav button, .submit { display: flex; align-items: center }
-footer { justify-content: space-between; margin-top: 8px }
+footer { justify-content: space-between; margin-top: 8px; gap: 10px }
+.format { color: var(--accent-1); font: 600 14px "Segoe UI",system-ui; border: 1px solid #ced9d3; background: #f4f8f6; border-radius: 10px; padding: 6px }
+footer .hint, footer .context { margin-right: auto; min-width: 0 }
+#flow-error { display: block; font-size: 13px; color: #973c30 }
+.flow { display: grid; gap: 22px; margin-top: 18px; padding: 2px 5px 6px }
+.flow-row { display: flex; position: relative; gap: 14px; align-items: center; min-width: 0 }
+.flow-index { display: grid; place-items: center; flex-shrink: 0; background: var(--accent-1); color: var(--surface);
+  width: 30px; height: 30px; border-radius: 50%; font-size: 14px; font-weight: 600 }
+.flow-row:not(:last-child)::after { position: absolute; content: ""; width: 2px; top: calc(50% + 15px); bottom: -24px; left: 14px; background: #a9c9bf }
+.flow-label { flex: 1; min-width: 0; display: block; padding: 10px 14px; background: #f2f7f5; color: var(--text);
+  border: 1px solid #c3dbd2; border-radius: 12px; font-weight: 600; font-size: 16px; white-space: pre-wrap }
+.flow-label[role=button] { cursor: pointer }
+.flow-label[role=button]:hover { background: #e1f1eb; border-color: var(--accent-1) }
+.summary .flow { display: flex; margin: 0; padding: 0; align-items: center; gap: 6px }
+.summary .flow-row { flex: 1; gap: 4px }
+.summary .flow-row:first-child::after { content: "→"; position: static; background: none; width: auto; color: var(--accent-1) }
+.summary .flow-label { padding: 4px; font-size: 14px; border: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 .agent-action { margin-left: auto; padding: 6px 10px; min-width: 8em }
-footer:has(.agent-action) { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 6px }
+footer:has(.agent-action) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; gap: 6px }
 footer:has(.agent-action) .hint { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
-footer .agent-action { grid-column: 2 }
+footer .agent-action { grid-column: 3 }
 .agent-action + button { padding: 6px; color: var(--accent-1); white-space: nowrap }
 .agent-action:disabled, .agent-action + button:disabled { opacity: .55; cursor: default }
 .agent-answer { max-height: 10rem; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px }
@@ -147,7 +163,7 @@ nav button:disabled { opacity: .5; cursor: default }
   footer:has(.agent-action) { display: grid; grid-template-columns: auto auto auto; font-size: 13px }
   .open footer:has(.agent-action) :is(.hint, .context),
   .open footer:has(.save) .hint { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
-  footer:has(.agent-action) :is(.hint, .context) { grid-column: 1 / -1; max-width: 100%; text-align: left }
+  footer:has(.agent-action) :is(.hint, .context) { grid-column: 2 / -1; max-width: 100%; text-align: left }
   footer:has(.agent-action) .agent-action { grid-column: 1 }
   footer .agent-action { margin-left: 0; min-width: 0 }
   .submit.save { padding: 0 10px }

@@ -48,19 +48,21 @@ publish("CLAUDE-LICENSE.md", readFileSync(resolve(cliPackage, "LICENSE.md")));
 const agent = (await build({ ...options, entryPoints: ["services/agent-runtime/sidecar.mjs"] })).outputFiles[0].contents;
 writeFileSync(resolve(process.argv[2], "agent.base64"), Buffer.from(agent).toString("base64"));
 const prose = (await build({ ...options, entryPoints: ["packages/catalog/src/prose.ts"] })).outputFiles[0].contents;
+const flow = (await build({ ...options, entryPoints: ["packages/catalog/src/flow.ts"] })).outputFiles[0].contents;
 const controller = (await build({
   ...options, entryPoints: ["services/scene-controller/sidecar.mjs"],
-  define: { PROSE_DIGEST: JSON.stringify(sha(prose)) },
-  plugins: [{ name: "native-prose", setup(api) {
-    api.onLoad({ filter: /[\\/]catalog[\\/]src[\\/]prose\.ts$/ }, () => ({
-      contents: Buffer.from(prose).toString(), loader: "js",
+  define: { PROSE_DIGEST: JSON.stringify(sha(prose)), FLOW_DIGEST: JSON.stringify(sha(flow)) },
+  plugins: [{ name: "native-components", setup(api) {
+    api.onLoad({ filter: /[\\/]catalog[\\/]src[\\/](prose|flow)\.ts$/ }, ({ path }) => ({
+      contents: Buffer.from(path.endsWith("flow.ts") ? flow : prose).toString(), loader: "js",
     }));
   } }],
 })).outputFiles[0].contents;
 publish("controller.mjs", controller);
 publish("prose.mjs", prose);
+publish("flow.mjs", flow);
 writeFileSync(resolve(process.argv[2], "checksums.json"), JSON.stringify({
-  "node.exe": pinned, "controller.mjs": sha(controller), "prose.mjs": sha(prose),
+  "node.exe": pinned, "controller.mjs": sha(controller), "prose.mjs": sha(prose), "flow.mjs": sha(flow),
   "sdk-worker.mjs": sha(sdkWorker), "claude.exe": cliHash,
   "provider-runner.mjs": sha(provider),
 }));

@@ -56,7 +56,7 @@ try {
   await page.getByRole("textbox").press("Enter");
   await page.locator(".reference").waitFor();
   assert.match(await page.locator(".reference").textContent(), /Just after sunse/);
-  await button("Remove note").click();
+  await button("Remove item").click();
   await button("Close sample").click();
   await button("Try a sample scene").click();
   await focus.locator(".heading").filter({ hasText: "The blue hour" }).waitFor();
@@ -87,12 +87,34 @@ try {
   }
   await button("Close sample").click();
   const input = page.getByRole("textbox");
+  const format = page.getByRole("combobox", { name: "Local format" });
+  await format.selectOption("flow");
+  await input.fill("Build -> -> Deploy");
+  await input.press("Enter");
+  assert.ok(await button("Add to preview").isDisabled());
+  assert.equal(await focus.count(), 0);
+  await input.fill("Build -> Test 🧪 → Deploy");
+  await input.press("Enter");
+  await focus.locator('[data-region="step-1"]').waitFor();
+  await settled();
+  await shot("flow");
+  await focus.locator('[data-region="step-1"]').press("Enter");
+  await button("Clear reference: Test 🧪").click();
+  await page.setViewportSize({ width: 390, height: 740 });
+  await page.waitForFunction(() => window.settledDisplay?.w === 390);
+  await settled();
+  await shot("flow-narrow");
+  await focus.locator('[data-region="step-2"]').click();
+  await button("Clear reference: Deploy").click();
+  await button("Remove item").click();
+  await format.selectOption("text");
+  await page.setViewportSize({ width: 1536, height: 960 });
   await input.fill("A local note <b>without markup</b>");
   await input.press("Enter");
   await focus.waitFor();
   assert.match(await focus.textContent(), /<b>without markup<\/b>/);
   assert.equal(await focus.locator("b").count(), 0);
-  await button("Remove note").click();
+  await button("Remove item").click();
   await button("Try a sample scene").waitFor();
   await settled();
   assert.equal(await page.locator(".moving").count(), 0);
@@ -119,12 +141,12 @@ try {
           const after = card.getBoundingClientRect();
           window.handoffError = Math.max(...["x","y","width","height"].map(k => Math.abs(before[k] - after[k])));
         }, { once: true });
-        document.querySelector('[aria-label="Previous note"]').click();
+        document.querySelector('[aria-label="Previous item"]').click();
       }));
     };
     document.addEventListener("dyui:presentation", reverse);
   });
-  await button("Next note").click();
+  await button("Next item").click();
   await page.waitForFunction(() => window.phases.some(e => e.phase === "started" &&
     e.stamp.candidateId === "sample-0"));
   assert.equal(await page.evaluate(() => window.wasInert), true);
@@ -156,7 +178,7 @@ try {
     };
     document.addEventListener("dyui:presentation", hide);
   });
-  await button("Next note").click();
+  await button("Next item").click();
   await page.waitForFunction(() => document.hidden && document.querySelector(".motion-layer").inert);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.evaluate(() => {
@@ -175,7 +197,7 @@ try {
   // Exercise the read-only renderer contract without opening a real user profile.
   const bytes = buildSync({ entryPoints: ["packages/catalog/src/prose.ts"], platform: "node",
     target: "node24", format: "esm", bundle: true, write: false }).outputFiles[0].contents;
-  const catalog = await createCatalog(createHash("sha256").update(bytes).digest("hex"));
+  const catalog = await createCatalog(createHash("sha256").update(bytes).digest("hex"), "f".repeat(64));
   await page.addInitScript(component => {
     window.isTauri = true;
     window.acks = [];
@@ -197,7 +219,7 @@ try {
         return "A grounded fixture answer.";
       }
       if (command === "scene_cancel_question") { window.cancelled = args; return; }
-      if (command === "scene_create_note") {
+      if (command === "scene_create_content") {
         window.creations = (window.creations ?? 0) + 1;
         window.noteRequest = args.utterance;
         sessionStorage.createdNote = "1";
@@ -277,7 +299,7 @@ try {
   await settled();
   assert.match(await focus.textContent(), /From the saved scene/);
   assert.equal(await button("Save note").isEnabled(), true);
-  assert.equal(await button("Remove note").count(), 0);
+  assert.equal(await button("Remove item").count(), 0);
   await page.waitForFunction(() => window.acks.length === 2);
   const acks = await page.evaluate(() => window.acks);
   assert.deepEqual(acks.map(a => a.phase), ["started", "settled"]);
@@ -292,7 +314,7 @@ try {
   assert.deepEqual(hit.stamp,acks[1].stamp);
   await page.evaluate(() => window.deliver(0));
   assert.match(await focus.textContent(), /From the saved scene/);
-  await button("Next note").click();
+  await button("Next item").click();
   await focus.getByText("Another saved note").waitFor();
   await settled();
   await focus.press("Enter");
@@ -320,7 +342,7 @@ try {
   assert.match(await focus.textContent(), /Kept in the local preview/);
   assert.equal(await page.evaluate(() => window.acks.length), 0);
   assert.equal(await button("Return to saved scene").count(), 0);
-  await button("Remove note").click();
+  await button("Remove item").click();
   await page.evaluate(() => { delete sessionStorage.rejectRestore; });
   await button("Return to saved scene").click();
   await page.waitForFunction(() => !!window.publish);
@@ -357,7 +379,7 @@ try {
   await page.evaluate(() => { sessionStorage.historyFixture = "1"; sessionStorage.failStartup = "1"; });
   await page.reload();
   await button("Return to saved scene").waitFor();
-  assert.equal(await button("Create scene note").count(), 0);
+  assert.equal(await button("Create with Claude").count(), 0);
   await button("Return to saved scene").click();
   await focus.waitFor();
   await settled();
@@ -439,8 +461,8 @@ try {
   await page.reload();
   await input.fill("Draft a harvest note");
   await page.evaluate(() => { window.missProjection = true; sessionStorage.rejectRestore = "1"; });
-  await button("Create scene note").click();
-  await button("Show saved note").click();
+  await button("Create with Claude").click();
+  await button("Show saved item").click();
   await button("Retry saved view").waitFor();
   assert.equal(await focus.count(), 0);
   await page.evaluate(() => { delete sessionStorage.rejectRestore; });
@@ -459,15 +481,15 @@ try {
   await page.reload();
   await page.evaluate(() => { window.deferCreation = true; });
   await input.fill("A note that commits just before cancellation");
-  await button("Create scene note").click();
+  await button("Create with Claude").click();
   await page.waitForFunction(() => !!window.finishCreation);
   await button("Try a sample scene").click();
   await page.evaluate(() => window.finishCreation());
-  await page.getByText("Note saved.", { exact: true }).waitFor();
+  await page.getByText("Scene saved.", { exact: true }).waitFor();
   assert.equal(await input.inputValue(), "A note that commits just before cancellation");
-  assert.equal(await button("Show saved note").count(), 0);
+  assert.equal(await button("Show saved item").count(), 0);
   await button("Close sample").click();
-  await button("Show saved note").click();
+  await button("Show saved item").click();
   await focus.waitFor();
   await settled();
   assert.match(await focus.textContent(), /Local harvest/);

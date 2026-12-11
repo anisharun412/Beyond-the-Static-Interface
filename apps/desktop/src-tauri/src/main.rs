@@ -105,11 +105,11 @@ fn scene_presentation(
 }
 
 #[tauri::command]
-async fn scene_save_note(
+async fn scene_save_content(
     window: tauri::WebviewWindow,
     display: serde_json::Value,
     revision: i64,
-    text: String,
+    content: host::SceneContent,
     reference: Option<serde_json::Value>,
 ) -> Result<serde_json::Value, &'static str> {
     if window.label() != "main" {
@@ -118,9 +118,9 @@ async fn scene_save_note(
     tauri::async_runtime::spawn_blocking(move || {
         let state = window.state::<std::sync::Mutex<host::SceneHost>>();
         let mut host = state.lock().map_err(|_| "Scene unavailable")?;
-        host.save_note(&display, revision, &text, reference.as_ref())
+        host.save_content(&display, revision, content, reference.as_ref())
             .map_err(|_| {
-                "Could not save this note. Keep your draft and retry after the scene settles."
+                "Could not save this item. Keep your draft and retry after the scene settles."
             })
     })
     .await
@@ -179,7 +179,7 @@ async fn scene_ask(
 }
 
 #[tauri::command]
-async fn scene_create_note(
+async fn scene_create_content(
     window: tauri::WebviewWindow,
     display: serde_json::Value,
     utterance: String,
@@ -234,7 +234,7 @@ async fn run_agent(
         let completed = result.and_then(|reply| {
             host.complete_agent_turn(&question, &reply).map_err(|_| {
                 if create_note {
-                    "The note could not be accepted for this view."
+                    "The scene item could not be accepted for this view."
                 } else {
                     "Question cancelled"
                 }
@@ -291,8 +291,8 @@ fn main() {
             scene_save_provider,
             scene_remove_provider,
             scene_ask,
-            scene_create_note,
-            scene_save_note,
+            scene_create_content,
+            scene_save_content,
             scene_cancel_question
         ])
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {

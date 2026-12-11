@@ -17,6 +17,10 @@ globalThis.fetch = async (url, request) => {
     assert.match(JSON.stringify(body.system), /spawn_prose/);
     block.text = JSON.stringify({ type: "spawn_prose", text: "Local harvest" });
   }
+  if (JSON.stringify(body.messages).includes("Show the harvest process")) {
+    assert.match(JSON.stringify(body.system), /spawn_flow/);
+    block.text = JSON.stringify({ type: "spawn_flow", steps: ["Pick", "Sort", "Pack"] });
+  }
   if (scoped) {
     assert.deepEqual(body.tools.map(t => t.name), [toolName]);
     assert.ok(!JSON.stringify(body.messages[0]).includes(secret));

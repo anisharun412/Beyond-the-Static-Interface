@@ -104,15 +104,15 @@ export interface AgentEvent {
   readonly payload: NormalizedOp;
 }
 
-/** UTF-16 offsets within one displayed prose paragraph, matching DOM Range. */
-export interface ProseHit {
+/** UTF-16 offsets within one displayed text region, matching DOM Range. */
+export interface RegionHit {
   nodeId: string;
   modality: "pointer" | "keyboard" | "text";
   regionId?: string;
   selection?: { start: number; end: number };
 }
 
-export interface ProseContext extends ProseHit {
+export interface RegionContext extends RegionHit {
   stamp: SolveRequest["stamp"];
   revision: number;
   frameId: number;
