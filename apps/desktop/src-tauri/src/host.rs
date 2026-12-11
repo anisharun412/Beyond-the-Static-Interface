@@ -8,7 +8,7 @@ use dyui_scene_store::{
 use serde_json::{json, Value};
 use std::{
     path::Path,
-    sync::{Arc, RwLock},
+    sync::{Arc, Mutex, RwLock},
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
 use ulid::Ulid;
@@ -111,6 +111,9 @@ pub struct SceneHost {
     store: SceneStore,
     profile: Profile,
     controller: Option<Controller>,
+    // One entry per complete, verified receipt. No event payloads are cached here.
+    save_ends: Vec<i64>,
+    frozen: Option<(i64, Controller)>,
     turn: Option<String>,
     generation: u64,
     component: Value,
@@ -136,7 +139,12 @@ impl SceneHost {
         std::fs::create_dir_all(dir)?;
         let mut store = SceneStore::open(dir.join("scene.sqlite3"))?;
         let profile = store.bootstrap(seed, &controller.module_digest, &id(), wall()?)?;
-        Self::replay_session(&mut controller, &store, &profile.session_id, profile.head)?;
+        let save_ends = Self::replay_session(
+            &mut controller,
+            &profile.session_id,
+            profile.head,
+            |first| Ok(store.next_range(&profile.session_id, first)?),
+        )?;
         Ok(Self {
             #[cfg(windows)]
             agent: None,
@@ -149,6 +157,8 @@ impl SceneHost {
             admitted_at: 0,
             profile,
             controller: Some(controller),
+            save_ends,
+            frozen: None,
             turn: None,
             generation: 0,
             component,
@@ -164,16 +174,17 @@ impl SceneHost {
 
     fn replay_session(
         channel: &mut Controller,
-        store: &SceneStore,
         session: &str,
         head: i64,
-    ) -> Result<()> {
+        mut next: impl FnMut(i64) -> Result<Value>,
+    ) -> Result<Vec<i64>> {
         if channel.call(json!({"type":"open","sessionId":session}))?["type"] != "opened" {
             return Err(Error::Protocol);
         }
+        let mut ends = Vec::new();
         let mut seq = 0;
         while seq < head {
-            let range = store.next_range(session, seq + 1)?;
+            let range = next(seq + 1)?;
             let last = range["last"]
                 .as_i64()
                 .filter(|n| *n > seq && *n <= head)
@@ -182,25 +193,48 @@ impl SceneHost {
             if ack["type"] != "restored" || ack["rev"] != last {
                 return Err(Error::Protocol);
             }
+            ends.push(last);
             seq = last;
         }
         let ack = channel.call(json!({"type":"ready","head":head}))?;
         if ack["type"] != "ready" || ack["rev"] != head {
             return Err(Error::Protocol);
         }
-        Ok(())
+        Ok(ends)
     }
 
-    fn controller_at(&self, revision: i64) -> Result<Controller> {
-        let mut controller = Controller::start(&self.resources)?;
+    fn new_controller(resources: &Path, catalog_digest: &str) -> Result<Controller> {
+        let mut controller = Controller::start(resources)?;
         let init = controller.call(json!({"type":"init"}))?;
         if init["type"] != "catalog"
-            || dyui_scene_store::canonical_hash(&init["seed"])? != self.catalog_digest
+            || dyui_scene_store::canonical_hash(&init["seed"])? != catalog_digest
         {
             return Err(Error::Protocol);
         }
-        Self::replay_session(&mut controller, &self.store, self.session_id(), revision)?;
         Ok(controller)
+    }
+
+    fn recover_controller(&self) -> Result<Controller> {
+        let mut controller = Self::new_controller(&self.resources, &self.catalog_digest)?;
+        let ends = Self::replay_session(
+            &mut controller,
+            self.session_id(),
+            self.profile.head,
+            |first| Ok(self.store.next_range(self.session_id(), first)?),
+        )?;
+        if ends != self.save_ends {
+            return Err(Error::Protocol);
+        }
+        Ok(controller)
+    }
+
+    fn record_commit(&mut self, revision: i64) {
+        // Lost acknowledgement recovery may see this same receipt a second time.
+        if revision > self.profile.head {
+            self.save_ends.push(revision);
+            self.profile.head = revision;
+            self.frozen = None;
+        }
     }
 
     fn discard_controller(&mut self) {
@@ -208,6 +242,11 @@ impl SceneHost {
         self.close_turn();
         self.presentations = Presentations::default();
         self.delivery = None;
+    }
+
+    #[cfg(test)]
+    pub(super) fn frozen_process(&self) -> Option<u32> {
+        self.frozen.as_ref().map(|(_, reader)| reader.process_id())
     }
 
     #[cfg(test)]
@@ -219,12 +258,12 @@ impl SceneHost {
     fn read_replica(&mut self, read: impl Fn(&mut Self) -> Result<Value>) -> Result<Value> {
         let had_controller = self.controller.is_some();
         if !had_controller {
-            self.controller = Some(self.controller_at(self.profile.head)?);
+            self.controller = Some(self.recover_controller()?);
         }
         let mut result = read(self);
         if had_controller && matches!(result, Err(Error::Disconnected)) {
             self.discard_controller();
-            self.controller = Some(self.controller_at(self.profile.head)?);
+            self.controller = Some(self.recover_controller()?);
             result = read(self);
         }
         if matches!(result, Err(Error::Protocol | Error::Disconnected)) {
@@ -251,11 +290,7 @@ impl SceneHost {
     /// choose a session, pass a database path or send controller instructions.
     pub fn projection(&mut self) -> Result<Value> {
         let mut projection = self.read_replica(Self::read_projection)?;
-        if self.profile.head > 0 {
-            projection["previousRev"] = json!(self
-                .store
-                .previous_revision(self.session_id(), self.profile.head)?);
-        }
+        projection["saveCount"] = json!(self.save_ends.len());
         Ok(projection)
     }
 
@@ -438,6 +473,7 @@ impl SceneHost {
         focus: Option<&str>,
         witness: Option<&Value>,
     ) -> Result<Value> {
+        self.frozen = None;
         self.read_replica(|host| host.restore_current(display, revision, focus, witness))
     }
 
@@ -479,34 +515,76 @@ impl SceneHost {
         )
     }
 
-    /// Fold a historical prefix in a separate process. Its plan never becomes
-    /// the live interaction witness, delivery channel or writable replica.
-    pub fn history_plan(&mut self, display: &Value, head: i64, revision: i64) -> Result<Value> {
-        if head != self.profile.head
-            || revision <= 0
-            || revision >= head
-            || self.turn.is_some()
-            || !self.usable_view
-            || !valid_display(display)
-            || self.clock.read() != self.admitted_at
-        {
-            return Err(Error::Denied);
-        }
-        let previous = self.store.previous_revision(self.session_id(), revision)?;
-        self.presentations = Presentations::default();
-        self.pending_scope = None;
-        self.delivery = None;
-        self.generation += 1;
-        let mut reader = self.controller_at(revision)?;
+    /// Positions are one-based save numbers, never arbitrary event offsets.
+    /// Window callbacks can invalidate a read while Node is starting or replaying.
+    pub fn history_plan(
+        state: &Mutex<Self>,
+        display: &Value,
+        head: i64,
+        position: usize,
+    ) -> Result<Value> {
+        let lock = || state.lock().map_err(|_| Error::Denied);
+        let (revision, generation, session, resources, digest, cached) = {
+            let mut host = lock()?;
+            if head != host.profile.head
+                || position == 0
+                || position >= host.save_ends.len()
+                || host.turn.is_some()
+                || !host.usable_view
+                || !valid_display(display)
+                || host.clock.read() != host.admitted_at
+            {
+                return Err(Error::Denied);
+            }
+            let revision = host.save_ends[position - 1];
+            host.presentations = Presentations::default();
+            host.delivery = None;
+            host.close_turn();
+            (
+                revision,
+                host.generation,
+                host.session_id().to_owned(),
+                host.resources.clone(),
+                host.catalog_digest.clone(),
+                host.frozen.take(),
+            )
+        };
+        let current = || {
+            let host = lock()?;
+            if host.generation != generation
+                || host.profile.head != head
+                || host.clock.read() != host.admitted_at
+                || !host.usable_view
+                || host.turn.is_some()
+            {
+                return Err(Error::Denied);
+            }
+            Ok(host)
+        };
+        // Keep one isolated fold for re-layout. Always obtain a fresh plan and proof.
+        let mut reader = if let Some((_, reader)) = cached.filter(|(rev, _)| *rev == revision) {
+            reader
+        } else {
+            let mut reader = Self::new_controller(&resources, &digest)?;
+            let ends = Self::replay_session(&mut reader, &session, revision, |first| {
+                Ok(current()?.store.next_range(&session, first)?)
+            })?;
+            if ends != current()?.save_ends[..position] {
+                return Err(Error::Protocol);
+            }
+            reader
+        };
         let candidate = json!(id());
         let view = json!({"display":display,"sourceFrame":0,"rendered":[]});
         let response = reader.call(json!({"type":"restorePlan","view":view,
-            "candidateId":candidate,"generation":self.generation}))?;
-        let verified = self.verify_restore(&response, &candidate, &view, revision)?;
-        if self.clock.read() != self.admitted_at {
+            "candidateId":candidate,"generation":generation}))?;
+        let mut host = current()?;
+        let verified = host.verify_restore(&response, &candidate, &view, revision)?;
+        if host.clock.read() != host.admitted_at {
             return Err(Error::Denied);
         }
-        Ok(json!({"plan":verified.plan,"previousRev":previous}))
+        host.frozen = Some((revision, reader));
+        Ok(json!({"plan":verified.plan,"position":position,"revision":revision,"head":head}))
     }
 
     fn verify_restore(
@@ -683,7 +761,7 @@ impl SceneHost {
             // A dead pipe after COMMIT cannot turn a durable success into a rejected
             // proposal. The stored request hash binds this receipt to the exact beat.
             if let Some(receipt) = self.store.lookup(request)? {
-                self.profile.head = receipt["durableRev"].as_i64().ok_or(Error::Protocol)?;
+                self.record_commit(receipt["durableRev"].as_i64().ok_or(Error::Protocol)?);
                 return Ok(receipt);
             }
         }
@@ -742,7 +820,7 @@ impl SceneHost {
             }
         };
         let receipt: Value = serde_json::from_slice(&bytes)?;
-        self.profile.head = receipt["rev"].as_i64().ok_or(Error::Protocol)?;
+        self.record_commit(receipt["rev"].as_i64().ok_or(Error::Protocol)?);
         let ack = channel.call(json!({"type":"committed","receipt":receipt}))?;
         if ack["type"] != "accepted" || ack["receipt"] != receipt {
             return Err(Error::Protocol);

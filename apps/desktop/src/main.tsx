@@ -7,6 +7,7 @@ import { layoutNodes, restore, sample } from "@ls/presentation";
 import type { Note, Projection } from "@ls/presentation";
 import type { ProseContext, SolveRequest, SolveResult } from "@ls/protocol";
 import { SceneField } from "./SceneField";
+import { HistoryBar } from "./HistoryBar";
 import type { Release, Target } from "./SceneField";
 import "./style.css";
 
@@ -51,10 +52,9 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
   const [restoring, setRestoring] = useState(() => isTauri() && initial.nodes.length > 0);
   const [index, setIndex] = useState(0);
   const [revision, setRevision] = useState(initial.rev);
-  const [previousRevision, setPreviousRevision] = useState(initial.previousRev);
-  const [history, setHistory] = useState<number[]>([]);
-  const historyRevision = history.at(-1);
-  const [earlier, setEarlier] = useState<number | null>();
+  const [saveCount, setSaveCount] = useState(initial.saveCount);
+  const [historyPosition, setHistoryPosition] = useState<number>();
+  const [historyRevision, setHistoryRevision] = useState<number | null>();
   const [resumeSaved, setResumeSaved] = useState(Boolean(warning));
   const [loadError, setLoadError] = useState(warning);
   const [release, setRelease] = useState<Release>();
@@ -102,7 +102,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
         if (!cards.length && projection.rev) throw new Error("Missing committed notes");
         shownRevision.current = projection.rev;
         setRevision(projection.rev);
-        setPreviousRevision(projection.previousRev);
+        setSaveCount(projection.saveCount);
         setRelease(undefined);
         setContext(undefined);
         setNotes(cards);
@@ -170,7 +170,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
     observer.observe(document.documentElement);
     measure();
     return () => observer.disconnect();
-  }, [active, historyRevision !== undefined]);
+  }, [active, historyPosition !== undefined]);
 
   useLayoutEffect(() => {
     const fail = () => setLayoutFailed(true);
@@ -207,28 +207,34 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
     setNotes(cards);
     setIndex(cards.findIndex(c => c.band === "focus"));
     setRevision(release.revision);
-    setPreviousRevision(release.plan.stamp.baseRev || null);
+    setSaveCount(count => count + 1);
     setResumeSaved(false);
     setLoadError("");
     setRelease(release);
   }
-  function browse(versions: number[]) {
+  const canBrowse = savedView && saveCount > 1 && !asking && !undisplayed && !restoring;
+  function browse(position?: number) {
     cancelPending();
     setRelease(undefined);
     setContext(undefined);
-    setEarlier(undefined);
-    setRestoring(versions.length === 0);
-    setHistory(versions);
+    setHistoryRevision(undefined);
+    setRestoring(position === undefined);
+    setHistoryPosition(position);
   }
   useEffect(() => {
-    if (historyRevision === undefined) return;
-    // Changing versions can disable the focused button and move focus to the document.
-    const leave = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.isComposing && !event.defaultPrevented) browse([]);
+    const navigate = (event: KeyboardEvent) => {
+      if (event.isComposing || event.defaultPrevented || event.repeat) return;
+      if (historyPosition !== undefined) {
+        if (event.key === "Escape") browse();
+      } else if (canBrowse && event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey &&
+          event.key.toLowerCase() === "h") {
+        event.preventDefault();
+        browse(saveCount - 1);
+      }
     };
-    window.addEventListener("keydown", leave);
-    return () => window.removeEventListener("keydown", leave);
-  }, [historyRevision]);
+    window.addEventListener("keydown", navigate);
+    return () => window.removeEventListener("keydown", navigate);
+  }, [historyPosition, canBrowse, saveCount]);
   function cycle(step: number) {
     if (restoring) return;
     cancelPending();
@@ -269,7 +275,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
       baseRev: revision, candidateId: selected?.id ?? "", layoutGeneration: expected,
       displayGeneration: size.generation };
     if (!selected) return { stamp, viewport: size, next: [] };
-    if (savedView) return { stamp, viewport: size, next: [], restoreDisplay: { ...size, epoch }, focusId: selected.id, historyRevision };
+    if (savedView) return { stamp, viewport: size, next: [], restoreDisplay: { ...size, epoch }, focusId: selected.id, historyPosition };
     if (!layoutFailed && (layout?.solveId !== expected || layout.stamp.displayGeneration !== size.generation ||
       layout.stamp.candidateId !== selected.id)) return;
     if (!layout || layoutFailed || layout.status === "infeasible") {
@@ -278,11 +284,11 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
     }
     return { stamp: layout.stamp, viewport: size, next: layout.layout.map(({id,rect,band}) =>
       ({ ...notes.find(n => n.id === id)!, band, rect })) };
-  }, [size, expected, notes, selected, revision, savedView, layout, layoutFailed, historyRevision]);
+  }, [size, expected, notes, selected, revision, savedView, layout, layoutFailed, historyPosition]);
   const full = notes.length >= 64;
   return <section className={active ? "workspace open" : "workspace"} aria-label="DyUI workspace"
     onKeyDown={event => {
-      if (historyRevision !== undefined) return;
+      if (historyPosition !== undefined) return;
       if (event.target === input.current || !active || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
         event.preventDefault();
@@ -292,7 +298,7 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
     }}>
     <section className="field" ref={field} tabIndex={-1} aria-label="Scene">
       <SceneField onGround={next => { cancelPending(); setContext(next); }} target={live ?? target} onCommit={accept} onRestored={() => setRestoring(false)}
-        onHistory={setEarlier}
+        onHistory={setHistoryRevision}
         onPreview={() => {
           cancelPending();
           setResumeSaved(true);
@@ -306,12 +312,8 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
       }}/>
     </section>
     <div ref={composer} className="composer">
-      {historyRevision !== undefined ? <nav className="history" aria-label="Saved scene history">
-        <span aria-live="polite">Revision {historyRevision} · Read-only</span>
-        <button disabled={!earlier} onClick={() => earlier && browse([...history, earlier])}>Earlier</button>
-        <button disabled={history.length < 2} onClick={() => browse(history.slice(0, -1))}>Later</button>
-        <button autoFocus onClick={() => browse([])}>Back to latest</button>
-      </nav> : <>
+      {historyPosition !== undefined ? <HistoryBar position={historyPosition} last={saveCount - 1}
+        revision={historyRevision} onSeek={browse}/> : <>
       {!active && <div className="brand"><Mark/><h1>DyUI</h1></div>}
       {loadError && <div className="notice" role="alert">{loadError}</div>}
       {resumeSaved && !active && !undisplayed && <button type="button" className="resume" onClick={() => void showSavedNote()}>
@@ -322,8 +324,8 @@ function Scene({ catalog, initial, warning }: { catalog: Catalog; initial: Proje
         Showing {initial.nodes.length} of {initial.total} saved notes
       </div>}
       {active && <nav aria-label="Scene navigation" inert={restoring}>
-        {savedView && !!previousRevision && <button disabled={asking || !!undisplayed}
-          onClick={() => browse([previousRevision])}>History</button>}
+        {savedView && saveCount > 1 && <button disabled={!canBrowse} aria-keyshortcuts="Control+Shift+H"
+          title="History (Ctrl+Shift+H)" onClick={() => browse(saveCount - 1)}>History</button>}
         {notes.length > 1 && <button aria-label="Previous note" onClick={() => cycle(-1)}><Arrow direction="left"/></button>}
         <span aria-live="polite">{index + 1} / {notes.length}</span>
         {notes.length > 1 && <button aria-label="Next note" onClick={() => cycle(1)}><Arrow direction="right"/></button>}
@@ -369,7 +371,7 @@ async function start() {
   const catalog = await createCatalog(PROSE_DIGEST);
   const { color } = catalog.manifest().theme;
   for (const [key,token] of Object.entries(color)) document.documentElement.style.setProperty("--"+key.replace(".", "-"),token);
-  let projection: Projection = { rev: 0, activeMs: 0, nodes: [], total: 0 };
+  let projection: Projection = { rev: 0, saveCount: 0, activeMs: 0, nodes: [], total: 0 };
   let warning = "";
   if (isTauri()) {
     try { projection = await invoke<Projection>("scene_projection"); }

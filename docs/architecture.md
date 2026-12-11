@@ -34,9 +34,13 @@ Step 12 handles a controller disconnect at the commit boundary. Rust revokes the
 
 If the user switches to the local preview after a failed restore, the renderer offers another projection read once the preview is empty. This path accepts the same durable revision and preserves the draft. It never resubmits a beat.
 
-Step 13 adds read-only history for the active session. The projection includes the previous complete revision. Rust looks up a receipt by its last sequence number and uses the preceding sequence before its first event as the next cursor. The first receipt has no predecessor. The main window calls `scene_history_plan` with the expected live head, a past revision and measured display. The host rejects stale heads, partial receipts and requests during a turn.
+Step 13 adds read-only history for the active session. Entering history clears live presentation witnesses, pending input and delivery. The historical plan has no live channel, frame acknowledgments or grounding authority. Returning to the head requires a fresh verified restore.
 
-Each history read starts a separate verified controller and replays complete receipts from the beginning through the requested revision. The host checks its restore plan against the current display and catalog. Entering history clears live presentation witnesses, pending input and delivery. The historical plan has no live channel, frame acknowledgments or grounding authority. Returning to the head requires a fresh verified restore. This design keeps the writable controller intact. Replay time grows with the number of receipts up to the requested version.
+Step 14 adds direct timeline navigation. During startup replay, Rust records the end revision of each verified receipt in memory. A new commit appends its revision once, even if the acknowledgment is lost. The projection exposes `saveCount`, including the current save. The main window sends `scene_history_plan` the expected live head, a one-based position strictly below that count and the measured display. Only Rust resolves the position to a revision. For saves ending at revisions 1, 3 and 5, positions 1 and 2 select revisions 1 and 3. **Back to latest** restores revision 5.
+
+The renderer combines rapid slider changes and ignores superseded results. The host permits one timeline request at a time. It releases the host lock during controller startup and pipe exchanges, checks the active generation when reading each receipt, and verifies the result against the requested display, revision and catalog. A stale window, changed head or active turn disqualifies the read.
+
+The host keeps one isolated reader for the selected save. Resizing reuses its state and obtains a fresh layout proof. Changing saves starts a separate verified controller and replays the requested prefix, so large histories still take longer to open. A live restore or new commit releases the cached reader. No schema migration or persisted snapshot is required.
 
 Keep external writes disabled until the independent native consent tests pass.
 

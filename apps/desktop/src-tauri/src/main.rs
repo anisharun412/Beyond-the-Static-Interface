@@ -54,15 +54,17 @@ async fn scene_history_plan(
     window: tauri::WebviewWindow,
     display: serde_json::Value,
     head: i64,
-    revision: i64,
+    position: usize,
 ) -> Result<serde_json::Value, &'static str> {
     if window.label() != "main" {
         return Err("Unavailable");
     }
     tauri::async_runtime::spawn_blocking(move || {
+        // Bound native work even if a client bypasses the renderer's seek queue.
+        static SEEK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _seek = SEEK.try_lock().map_err(|_| "History busy")?;
         let state = window.state::<std::sync::Mutex<host::SceneHost>>();
-        let mut host = state.lock().map_err(|_| "Scene unavailable")?;
-        host.history_plan(&display, head, revision)
+        host::SceneHost::history_plan(&state, &display, head, position)
             .map_err(|_| "History unavailable")
     })
     .await

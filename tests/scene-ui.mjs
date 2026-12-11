@@ -213,8 +213,9 @@ try {
       }
       if (command === "scene_restore_plan" || command === "scene_history_plan") {
         if (sessionStorage.rejectRestore) throw new Error("Rejected by gate");
-        const { display, revision, focusId, witness } = args;
-        window.requests.push({revision,focusId,witness});
+        const { display, position, focusId, witness } = args;
+        const revision = command === "scene_history_plan" ? [1, 3, 6][position - 1] : args.revision;
+        window.requests.push({revision,position,focusId,witness});
         const generation = 6 + window.requests.length;
         const stamp = { version: 1, sessionId: "test", candidateId: "native-restore",
           baseRev: revision, viewEpoch: display.epoch, layoutGeneration: generation, displayGeneration: display.generation };
@@ -224,9 +225,10 @@ try {
           intentAtMs: 0, compact: true, rect, band: "focus" };
         const to = { ...rect, opacity: 1, contentMorph: 1 };
         if (command === "scene_history_plan") {
-          if (args.head !== 5 || ![1, 3].includes(revision) || witness || args.delivery) throw new Error("Invalid history request");
+          if (args.head !== 9 || !revision || args.revision || witness || args.delivery) throw new Error("Invalid history request");
           if (window.rejectHistory) throw new Error("History unavailable");
-          return { previousRev: revision === 3 ? 1 : null, plan: {
+          if (window.holdHistory) await new Promise(resolve => { window.releaseHistory = resolve; });
+          return { position: window.wrongPosition ? position + 1 : position, head: args.head, revision, plan: {
             stamp, mode: "restore", sourceFrame: 0, reducedMotion: display.reducedMotion,
             tracks: [{ item: { ...item, id: "past", text: "Saved version " + revision }, from: to, to,
               velocity: {}, verb: "hold", start: 0, duration: 0, pulse: false }] } };
@@ -251,9 +253,9 @@ try {
         throw "Scene unavailable";
       }
       if (sessionStorage.emptyScene) return sessionStorage.createdNote
-        ? { rev: 1, activeMs: 0, total: 1, nodes: [{ id:"new-note",component,props:{text:"Local harvest"},intentQ:0,intentAtMs:0 }] }
-        : { rev: 0, activeMs: 0, total: 0, nodes: [] };
-      return { rev: sessionStorage.historyFixture ? 5 : 1, previousRev: sessionStorage.historyFixture ? 3 : null,
+        ? { rev: 1, saveCount: 1, activeMs: 0, total: 1, nodes: [{ id:"new-note",component,props:{text:"Local harvest"},intentQ:0,intentAtMs:0 }] }
+        : { rev: 0, saveCount: 0, activeMs: 0, total: 0, nodes: [] };
+      return { rev: sessionStorage.historyFixture ? 9 : 1, saveCount: sessionStorage.historyFixture ? 4 : 1,
         activeMs: 0, total: 2, nodes: [
         { id:"restored", component, props:{text:"From the saved scene"}, intentQ:0, intentAtMs:0 },
         { id:"other", component, props:{text:"Another saved note"}, intentQ:0, intentAtMs:0 },
@@ -360,13 +362,20 @@ try {
   await settled();
   await input.fill("Keep this draft");
   await button("History").click();
-  await focus.getByText("Saved version 3").waitFor();
+  await focus.getByText("Saved version 6").waitFor();
   await settled();
+  const timeline = page.getByRole("slider", { name: "Earlier saves" });
+  assert.equal(await timeline.inputValue(), "3");
+  assert.equal(await timeline.evaluate(el => el === document.activeElement), true);
+  await shot("history");
   assert.equal(await form.count(), 0);
   assert.equal(await button("Later").isDisabled(), true);
   await focus.locator(".paragraph").click();
   assert.equal(await page.evaluate(() => window.lastHit), undefined);
   await button("Earlier").click();
+  await focus.getByText("Saved version 3").waitFor();
+  await settled();
+  await timeline.press("Home");
   await focus.getByText("Saved version 1").waitFor();
   await settled();
   assert.equal(await button("Earlier").isDisabled(), true);
@@ -388,13 +397,42 @@ try {
   await focus.getByText("From the saved scene").waitFor();
   await settled();
   assert.equal(await input.inputValue(), "Keep this draft");
-  assert.ok(await page.evaluate(() => window.acks.every(ack => ack.revision === 5) && !window.requests.at(-1).witness));
-  await button("History").click();
+  assert.ok(await page.evaluate(() => window.acks.every(ack => ack.revision === 9) && !window.requests.at(-1).witness));
+  await input.press("Control+Shift+h");
+  await focus.getByText("Saved version 6").waitFor();
+  await settled();
+  const reads = () => page.evaluate(() => window.requests.filter(request => request.position).length);
+  const beforeJump = await reads();
+  await timeline.press("Home");
+  await focus.getByText("Saved version 1").waitFor();
+  await settled();
+  assert.equal(await reads(), beforeJump + 1);
+  await page.setViewportSize({ width: 390, height: 680 });
+  await page.waitForFunction(() => document.querySelector("article")?.getBoundingClientRect().width === 366);
+  await settled();
+  await shot("history-narrow");
+  const track = await timeline.boundingBox();
+  assert.ok(track.width > 100 && track.x > 0 && track.x + track.width < 390);
+  await timeline.click({ position: { x: Math.floor(track.width / 2), y: 12 } });
   await focus.getByText("Saved version 3").waitFor();
+  await settled();
+  assert.equal(await timeline.inputValue(), "2");
+  await page.evaluate(() => { window.wrongPosition = true; });
+  await timeline.press("End");
+  await button("Retry saved view").waitFor();
+  assert.equal(await focus.count(), 0);
+  await page.evaluate(() => { window.wrongPosition = false; window.holdHistory = true; });
+  await button("Retry saved view").click();
+  await page.waitForFunction(() => !!window.releaseHistory);
   await page.evaluate(() => document.activeElement.blur());
   await page.keyboard.press("Escape");
+  await page.evaluate(() => { window.holdHistory = false; window.releaseHistory(); });
   await focus.getByText("From the saved scene").waitFor();
   await settled();
+  assert.equal(await input.inputValue(), "Keep this draft");
+  assert.equal(await timeline.count(), 0);
+  assert.ok(await page.evaluate(() => window.acks.every(ack => ack.revision === 9) && !window.lastHit));
+  await page.setViewportSize({ width: 840, height: 740 });
   await page.evaluate(() => { delete sessionStorage.historyFixture; });
   await page.evaluate(() => { sessionStorage.emptyScene = "1"; });
   await page.reload();

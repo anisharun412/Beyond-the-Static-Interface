@@ -15,7 +15,7 @@ export interface Note {
 
 export interface Projection {
   rev: number;
-  previousRev?: number | null;
+  saveCount: number;
   activeMs: number;
   total: number;
   nodes: { id: string; component: ComponentRef; props: Json; causeOf?: string;

@@ -242,7 +242,7 @@ fn history_reads_complete_beats_without_replacing_the_live_scene() {
     let first = request(&mut host);
     let original = host.submit(&first).unwrap();
     assert_eq!(original["rev"], 2);
-    assert!(host.projection().unwrap()["previousRev"].is_null());
+    assert_eq!(host.projection().unwrap()["saveCount"], 1);
     let mut next = request(&mut host);
     next.base_rev = 2;
     next.ops[0]["props"]["text"] = json!("Newer text");
@@ -250,32 +250,93 @@ fn history_reads_complete_beats_without_replacing_the_live_scene() {
     host.focus(true);
     let view = display();
     let live = host.projection().unwrap();
-    assert_eq!(live["previousRev"], 2);
+    assert_eq!(live["saveCount"], 2);
     let current = host.restore_plan(&view, 4, None, None).unwrap();
     for (phase, frame) in [("started", 1), ("settled", 2)] {
         assert!(host.acknowledge(
             &json!({"stamp":current["stamp"],"revision":4,"phase":phase,"frameId":frame})
         ));
     }
-    for invalid in [-1, 0, 1, 3, 4, 5] {
-        assert!(host.history_plan(&view, 4, invalid).is_err());
+    let state = std::sync::Mutex::new(host);
+    for invalid in [0, 2, 3, usize::MAX] {
+        assert!(SceneHost::history_plan(&state, &view, 4, invalid).is_err());
     }
-    assert!(host.history_plan(&view, 5, 2).is_err());
-    let past = host.history_plan(&view, 4, 2).unwrap();
-    assert!(past["previousRev"].is_null());
+    assert!(SceneHost::history_plan(&state, &view, 5, 1).is_err());
+    let past = SceneHost::history_plan(&state, &view, 4, 1).unwrap();
+    assert_eq!(past["position"], 1);
+    assert_eq!(past["revision"], 2);
+    assert_eq!(past["head"], 4);
     let plan = &past["plan"];
     assert_eq!(plan["stamp"]["baseRev"], 2);
     assert_eq!(plan["tracks"].as_array().unwrap().len(), 1);
     assert_eq!(plan["tracks"][0]["item"]["id"], original["refMap"]["a"]);
     assert_eq!(plan["tracks"][0]["item"]["text"], "Hello 图");
+    let pid = state.lock().unwrap().frozen_process().unwrap();
+    let mut resized = view.clone();
+    resized["generation"] = json!(7);
+    resized["w"] = json!(980);
+    let adjusted = SceneHost::history_plan(&state, &resized, 4, 1).unwrap();
+    assert_ne!(plan["stamp"], adjusted["plan"]["stamp"]);
+    assert_eq!(adjusted["plan"]["stamp"]["displayGeneration"], 7);
+    let mut host = state.into_inner().unwrap();
+    assert_eq!(host.frozen_process(), Some(pid));
     assert!(!host
         .acknowledge(&json!({"stamp":plan["stamp"],"phase":"started","revision":2,"frameId":3})));
     assert!(host.open_foreground_turn(&view).is_err());
     assert_eq!(host.projection().unwrap(), live);
     let latest = host.restore_plan(&view, 4, None, None).unwrap();
+    assert_eq!(host.frozen_process(), None);
     assert_eq!(latest["sourceFrame"], 0);
     assert_eq!(latest["tracks"].as_array().unwrap().len(), 2);
     assert_eq!(host.submit(&first).unwrap(), original);
+    assert_eq!(host.projection().unwrap()["saveCount"], 2);
+    drop(host);
+    let mut reopened = SceneHost::open(dir.path(), &resources()).unwrap();
+    assert_eq!(reopened.projection().unwrap(), live);
+    reopened.viewport(true);
+    let state = std::sync::Mutex::new(reopened);
+    let restored = SceneHost::history_plan(&state, &view, 4, 1).unwrap();
+    assert_eq!(restored["revision"], 2);
+}
+
+#[test]
+fn timeline_seeks_by_save_and_rejects_stale_windows_and_active_turns() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    // Three saves end at revisions 1, 3 and 5. Revision 2 is never selectable.
+    for base in [0, 1, 3] {
+        let mut batch = request(&mut host);
+        batch.base_rev = base;
+        if base == 0 {
+            batch.ops.truncate(1);
+        }
+        host.submit(&batch).unwrap();
+        host.close_turn();
+    }
+    let view = display();
+    host.open_background_turn().unwrap();
+    let state = std::sync::Mutex::new(host);
+    assert!(matches!(
+        SceneHost::history_plan(&state, &view, 5, 2),
+        Err(Error::Denied)
+    ));
+    let clock = {
+        let mut host = state.lock().unwrap();
+        host.focus(true);
+        host.view_clock()
+    };
+    let generation = clock.invalidate();
+    assert!(matches!(
+        SceneHost::history_plan(&state, &view, 5, 2),
+        Err(Error::Denied)
+    ));
+    state.lock().unwrap().observe_window_change(generation);
+    for (position, revision) in [(2, 3), (1, 1)] {
+        let past = SceneHost::history_plan(&state, &view, 5, position).unwrap();
+        assert_eq!(past["revision"], revision);
+        assert_eq!(past["plan"]["stamp"]["baseRev"], revision);
+    }
+    assert_eq!(state.lock().unwrap().projection().unwrap()["rev"], 5);
 }
 
 #[test]
@@ -303,6 +364,7 @@ fn lost_commit_ack_recovers_the_receipt_and_restores_a_fresh_presentation() {
     assert_eq!(host.submit(&batch).unwrap(), receipt);
     let snapshot = host.projection().unwrap();
     assert_eq!(snapshot["rev"], 2);
+    assert_eq!(snapshot["saveCount"], 1);
     assert_eq!(snapshot["nodes"].as_array().unwrap().len(), 1);
     assert_eq!(snapshot["nodes"][0]["id"], receipt["refMap"]["a"]);
     let plan = host.restore_plan(&view, 2, None, None).unwrap();

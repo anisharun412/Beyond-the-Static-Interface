@@ -145,19 +145,6 @@ impl SceneStore {
         Ok(None)
     }
 
-    /// A public history cursor must point to the end of a complete receipt.
-    pub fn previous_revision(&self, session: &str, revision: i64) -> Result<Option<i64>, Error> {
-        let first: i64 = self.db.query_row(
-            "SELECT first_seq FROM batch_receipt WHERE session_id=?1 AND last_seq=?2",
-            params![session, revision],
-            |row| row.get(0),
-        )?;
-        if first < 1 || first > revision || revision - first >= 64 {
-            return Err(Error::Integrity);
-        }
-        Ok((first > 1).then_some(first - 1))
-    }
-
     /// Read one complete receipt range at a time. P1b verifies the chain and fold.
     pub fn next_range(&self, session: &str, first: i64) -> Result<Value, Error> {
         let (last, bytes): (i64, Vec<u8>) = self.db.query_row(

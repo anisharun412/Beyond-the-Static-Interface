@@ -10,7 +10,7 @@ import type { Card } from "./playback";
 
 export type Target = Pick<Request<Card>, "stamp" | "next" | "viewport"> & {
   live?: Release;
-  historyRevision?: number;
+  historyPosition?: number;
   focusId?: string;
   restoreDisplay?: { w: number; h: number; boxW: number; boxH: number; bottom: number; generation: number; epoch: string };
 };
@@ -33,7 +33,7 @@ export function SceneField({ target, onSelect, onGround, onCommit, onRestored, o
   target?: Target; onSelect: (id: string) => void; onCommit: (release: Release) => void;
   onGround: (context: ProseContext | undefined) => void;
   onRestored: () => void; onPreview: () => void;
-  onHistory: (previous: number | null) => void;
+  onHistory: (revision: number | null | undefined) => void;
 }) {
   const layer = useRef<HTMLDivElement>(null);
   const samples = useRef<Sample<Card>[]>([]);
@@ -66,8 +66,9 @@ export function SceneField({ target, onSelect, onGround, onCommit, onRestored, o
       }
       if (target.restoreDisplay) {
         const display = { ...target.restoreDisplay, reducedMotion: query.matches };
-        const historyRevision = target.historyRevision;
-        if (historyRevision !== undefined) {
+        const historyPosition = target.historyPosition;
+        if (historyPosition !== undefined) {
+          onHistory(undefined);
           witnessed.current = undefined;
           layer.current!.inert = true;
           layer.current!.dataset.phase = "verifying";
@@ -76,18 +77,24 @@ export function SceneField({ target, onSelect, onGround, onCommit, onRestored, o
           // to the head must also wait for any in-flight historical read.
           reported.current = reported.current.then(async () => {
             if (generation !== serial.current) return;
-            const { plan, previousRev } = await invoke<{ plan: Timeline; previousRev: number | null }>(
-              "scene_history_plan", { display, head: target.stamp.baseRev, revision: historyRevision });
+            const { plan, position, revision, head } = await invoke<{
+              plan: Timeline; position: number; revision: number; head: number;
+            }>("scene_history_plan", { display, head: target.stamp.baseRev, position: historyPosition });
             if (generation !== serial.current) return;
-            if (plan.mode !== "restore" || plan.sourceFrame !== 0 || plan.stamp.baseRev !== historyRevision ||
+            if (position !== historyPosition || head !== target.stamp.baseRev ||
+                !Number.isSafeInteger(revision) || revision < position || revision >= head ||
+                plan.mode !== "restore" || plan.sourceFrame !== 0 || plan.stamp.baseRev !== revision ||
                 plan.stamp.viewEpoch !== display.epoch || plan.stamp.displayGeneration !== display.generation ||
-                plan.reducedMotion !== display.reducedMotion || !plan.tracks.some(t => t.item.band === "focus") ||
-                (previousRev !== null && (!Number.isSafeInteger(previousRev) || previousRev <= 0 || previousRev >= historyRevision))) {
+                plan.reducedMotion !== display.reducedMotion || !plan.tracks.some(t => t.verb !== "contract" && t.item.band === "focus")) {
               throw new Error("Stale history");
             }
-            onHistory(previousRev);
+            onHistory(revision);
             setPlan({ ...plan, viewport: display, generation });
-          }).catch(() => { if (generation === serial.current) setBlocked(true); });
+          }).catch(() => {
+            if (generation !== serial.current) return;
+            onHistory(null);
+            setBlocked(true);
+          });
           return;
         }
         const revision = target.live?.revision ?? target.stamp.baseRev;
@@ -189,7 +196,7 @@ export function SceneField({ target, onSelect, onGround, onCommit, onRestored, o
   const done = settled === plan?.generation;
   async function inspect(card: Card, element: HTMLElement, eventTarget: EventTarget | null,
     modality: "pointer" | "keyboard", select = false) {
-    if (target?.historyRevision !== undefined || !plan || !done || plan.generation !== serial.current || layer.current?.inert || document.hidden) return;
+    if (target?.historyPosition !== undefined || !plan || !done || plan.generation !== serial.current || layer.current?.inert || document.hidden) return;
     const ticket = ++request.current;
     const hit = readHit(card.id, element, eventTarget, modality);
     if (!hit) { onGround(undefined); return; }
@@ -216,7 +223,7 @@ export function SceneField({ target, onSelect, onGround, onCommit, onRestored, o
   return <>
     {blocked && <div role="alert">Saved scene could not be verified for this window.
       <button type="button" onClick={() => setRestoreAttempt(n => n + 1)}>Retry saved view</button>
-      {target?.historyRevision === undefined && <button type="button" onClick={onPreview}>Continue with local notes</button>}
+      {target?.historyPosition === undefined && <button type="button" onClick={onPreview}>Continue with local notes</button>}
     </div>}
     <div className="motion-layer" ref={layer}>
     {plan?.tracks.map(({item, back, verb, from, to}) => {
@@ -236,7 +243,7 @@ export function SceneField({ target, onSelect, onGround, onCommit, onRestored, o
             }}
             onKeyUp={e => { if (e.key === "Enter" || (e.shiftKey && e.key.startsWith("Arrow"))) void inspect(item, e.currentTarget, e.target, "keyboard"); }}
             aria-label={paragraphs(item,item.band)[0]?.text.slice(0,80)}>{body(item)}</article> :
-            <button type="button" className="node related summary" disabled={target?.historyRevision !== undefined}
+            <button type="button" className="node related summary" disabled={target?.historyPosition !== undefined}
               onClick={e => void inspect(item, e.currentTarget, e.target, e.detail === 0 ? "keyboard" : "pointer", true)}>{body(item)}</button>}
         {!done && (from.contentMorph !== Number(item.band === "focus") || to.contentMorph !== from.contentMorph) &&
           <div className={"ghost " + face(other)} aria-hidden="true" inert>{body(other)}</div>}

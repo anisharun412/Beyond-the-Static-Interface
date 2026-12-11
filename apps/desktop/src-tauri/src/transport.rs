@@ -63,6 +63,11 @@ fn exchange(
 }
 
 impl Controller {
+    #[cfg(test)]
+    pub(super) fn process_id(&self) -> u32 {
+        self.child.id()
+    }
+
     pub fn start(dir: &Path) -> Result<Self> {
         let checks: Value = serde_json::from_str(CHECKSUMS)?;
         for name in ["node.exe", "controller.mjs", "prose.mjs"] {
