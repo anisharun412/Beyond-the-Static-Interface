@@ -1,6 +1,6 @@
 # P3 agent runtime
 
-On Windows x64, **Ask Claude** starts one text-only SDK turn. The trusted scene broker admits the current foreground view and supplies the durable revision, up to 24 node excerpts and an optional grounded reference. The answer appears in the composer. Adding a local note remains a separate action.
+On Windows x64, **Ask Claude** returns text in the composer. **Create scene note** requests a prose proposal for the native broker to validate and save. Both actions use the current foreground view, its durable revision, up to 24 node excerpts and an optional verified reference. You can open DyUI and use the local preview before configuring a provider.
 
 ## Running a turn
 
@@ -14,7 +14,7 @@ If the controller stops while saving a note, the desktop host checks the exact r
 
 The trusted provider runner owns the credential. It forwards validated text requests for the configured model to the Anthropic Messages endpoint over HTTPS. A fresh Windows AppContainer hosts the SDK worker and official CLI. The native bridge launches both executables suspended and checks each token before execution. Each process has its own single-process job. The worker checks host-loopback isolation before receiving scene data, then binds an ephemeral package-local HTTP listener. The CLI receives a turn-specific bearer ticket. The worker and broker exchange bounded messages over private pipes. Closing the turn aborts the upstream request and releases both process jobs.
 
-With a reference attached, **Ask Claude** can read up to 4,096 Unicode characters of the selected text. Selecting a paragraph makes its visible text available. Highlighting a range limits the read to that range. Clear the reference to ask using just the ordinary scene excerpts.
+When either SDK action has a committed reference attached, its selection tool can read up to 4,096 Unicode characters from that reference. Selecting a paragraph makes its visible text available. Highlighting a range limits the read to that range. Clear the reference to ask using just the ordinary scene excerpts.
 
 Rust resolves the reference against the settled frame and gives the trusted coordinator a snapshot for that question. The initial prompt contains the usual 160-character excerpts. The SDK registers one in-process MCP tool, `mcp__scene__read_selection`, for a referenced question. The tool takes no arguments. The coordinator releases the snapshot on the private turn pipe and the gateway checks the tool result against that snapshot before forwarding it. A scoped question allows one tool exchange followed by an answer. An unscoped question has no tools. Both modes disable built-in tools, session persistence and project settings. The UI accepts a text answer for the admitted turn and revision.
 

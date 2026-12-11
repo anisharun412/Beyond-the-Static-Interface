@@ -69,12 +69,18 @@ impl Controller {
             verify_resource(&mut fs::File::open(dir.join(name))?, &checks[name])?;
         }
         let script = dir.join("controller.mjs");
+        // Tauri can return a verbatim Windows path. Give Node's permission
+        // matcher and module loader the same equivalent drive-letter spelling.
+        #[cfg(windows)]
+        let script = dunce::simplified(&script);
+        let mut read_permission = std::ffi::OsString::from("--allow-fs-read=");
+        read_permission.push(script.as_os_str());
         let mut cmd = Command::new(dir.join("node.exe"));
         cmd.env_clear()
             .current_dir(dir)
             .args(["--permission", "--no-addons", "--disable-proto=throw"])
-            .arg(format!("--allow-fs-read={}", script.display()))
-            .arg(&script)
+            .arg(read_permission)
+            .arg(script)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit());

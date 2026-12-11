@@ -4,7 +4,7 @@ DyUI is one Windows desktop product in a modular monorepo. Pure TypeScript packa
 
 | Owner | Repository path | Implementation responsibility |
 | --- | --- | --- |
-| Native host P1a | `apps/desktop/src-tauri/` | Tauri bootstrap, IPC authorization, sidecar lifecycle, native confirmation and credentialed provider relay |
+| Native host P1a | `apps/desktop/src-tauri/` | Tauri bootstrap, IPC authorization, process admission, receipt reconciliation and verified presentation release |
 | Native storage | `crates/scene-store/` | Single SQLite WAL writer, migrations, artifact references and atomic idempotent receipts |
 | Trusted controller P1b | `services/scene-controller/` | Application turn and cancellation, bounded projection, broker, prepare/verify/commit coordination |
 | Agent P3 | `services/agent-runtime/` | Claude Agent SDK reasoning and tool loop, SDK child lifecycle and scoped tool client |
@@ -19,9 +19,9 @@ DyUI is one Windows desktop product in a modular monorepo. Pure TypeScript packa
 
 ## One foreground interaction
 
-1. L6 grounds the user's input against the frame actually displayed. P1b supplies the agent with a bounded semantic projection and the resolved target context.
-2. The SDK uses the tool broker to read evidence or submit a semantic beat. P1b checks authority, the base revision and the candidate. The agent addresses scene nodes and their operations.
-3. W1 proposes geometry, L5 stages tracks, and P2 supplies measurements. P1b verifies the frozen plan. P1a checks the revision and generation and atomically appends the events, references and retry receipt.
+1. The WebView identifies the paragraph or text range. Rust checks it against the settled frame and includes the verified excerpt in the foreground handoff. The private controller supplies the bounded scene projection.
+2. The SDK can read the attached selection through the turn broker. Ask Claude returns a text answer. Create scene note returns a single prose proposal to Rust, which binds it to the current turn and revision and supplies the registered component.
+3. The controller solves the layout from the measured viewport and composer bounds, compiles the tracks and verifies the candidate. Rust rechecks the binding and generation, then atomically appends the events, references and receipt.
 4. P2 rechecks the visible motion source, releases the accepted generation and reports started and settled separately. Interrupted motion has no settled acknowledgment. A retry with the original identity reconciles against the stored receipt.
 
 The render path continues independently of the model. Unfocused sessions advance on durable receipts and reconcile on refocus. Full contracts and failure paths live in the [design references](design/README.md).

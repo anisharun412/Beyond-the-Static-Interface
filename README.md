@@ -36,10 +36,18 @@ Install the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisit
 
 The Windows x64 build includes its own pinned Node runtime. Keep npm optional dependencies enabled. The desktop profile lives under the Tauri local app-data directory for `dev.dyui.desktop`. Browser preview does not open this profile.
 
+### Installed app closes at startup
+
+An earlier Step 12 installer could open a window and exit before displaying the composer. The packaged Node controller reported `ERR_ACCESS_DENIED` for its own `controller.mjs` when Tauri supplied an extended Windows path. Install the corrected build over the existing DyUI installation and start DyUI from the Start menu. Keep the existing app data. The startup repair uses the same profile and database schema.
+
+### A note was saved but is missing from the view
+
+If the composer displays **Note saved**, choose **Show saved note** to load the committed scene. If the scene reports that verification failed, choose **Retry saved view**. Both actions work from the saved data without another Claude request. [Controller recovery](services/scene-controller/README.md)
+
 Run `cargo test --locked -p dyui-scene-store` to exercise the native [SQLite writer and recovery tests](crates/scene-store/migrations/README.md) without launching the desktop shell. After `npm ci`, run `cargo test --locked -p dyui-scene-store -- --include-ignored` to also send a background beat from the TypeScript controller through SQLite and replay it in Node. The repository tracks both Cargo and npm lockfiles.
 
 ## Find your module
 
 Read the [architecture and directory map](docs/architecture.md) first. The [design index](docs/design/README.md) connects it to the canonical research record and all three Eraser LLDs. Each reserved package has an entry point and a README describing its owner. The initial shell requires no API keys.
 
-If you downloaded the ZIP, `dyui/` is the ready-to-open source tree. To get a working Git checkout with the original initial commit, run `git clone dyui.bundle dyui-work` from the directory containing the extracted bundle.
+The original skeleton ZIP and `dyui.bundle` contain the initial scaffold. Use a checkout containing Step 12 and the Windows startup repair to build the version described here.

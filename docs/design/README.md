@@ -9,4 +9,4 @@ The bundled [Living Scene research record](LIVING-SCENE-RECORD.md) is the projec
 | [LLD-B](https://app.eraser.io/workspace/ZRkIVcqwYqkDZSLvFotP) | Choreography, rendering, input targeting and frame acknowledgments |
 | [LLD-C](https://app.eraser.io/workspace/v3wEvatYvQybu0Q20Trw) | Agent runtime, component authoring, data, workflows, verification and research gates |
 
-This scaffold follows the v0.6.2 LLDs. Access to the linked originals follows the workspace sharing settings.
+The implementation targets the v0.6.2 LLDs. For the features available through Step 12, see the [implementation architecture](../architecture.md). Access to the linked originals follows the workspace sharing settings.

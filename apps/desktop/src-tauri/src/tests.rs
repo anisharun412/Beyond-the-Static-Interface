@@ -9,6 +9,19 @@ fn resources() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("gen/controller")
 }
 
+#[cfg(windows)]
+#[test]
+fn installed_controller_opens_from_a_verbatim_resource_path() {
+    let resources = std::fs::canonicalize(resources()).unwrap();
+    assert!(
+        matches!(resources.components().next(), Some(std::path::Component::Prefix(p))
+        if matches!(p.kind(), std::path::Prefix::VerbatimDisk(_)))
+    );
+    let profile = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(profile.path(), &resources).unwrap();
+    assert_eq!(host.projection().unwrap()["rev"], 0);
+}
+
 fn request(host: &mut SceneHost) -> SubmitBatch {
     host.viewport(true);
     let turn = host.open_background_turn().unwrap();
