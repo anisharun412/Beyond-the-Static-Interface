@@ -30,7 +30,7 @@ function send(data) {
 }
 
 // Only the parent can send commands. No listeners, filesystem paths or SQL.
-const catalog = await createCatalog(PROSE_DIGEST, FLOW_DIGEST, CSV_DIGEST);
+const catalog = await createCatalog(PROSE_DIGEST, FLOW_DIGEST, CSV_DIGEST, STORY_DIGEST);
 const init = receive();
 if (init.type !== "init") throw new Error("Expected initialization");
 send({ type: "catalog", seed: catalog.manifest() });
@@ -88,7 +88,7 @@ for (;;) {
     const rows = [];
     for (const node of scene.nodes.values()) {
       const { props, id, pinned, state, intentQ, lastSeq } = node;
-      const label = props.name ?? props.text ?? props.steps.join(" → ");
+      const label = props.title ?? props.name ?? props.text ?? props.steps.join(" → ");
       if (!label.toLowerCase().includes(query)) continue;
       const dormant = state === "dormant" || !visible.has(id);
       const rank = (1 + intentQ / 1000) / (1 + (scene.rev - lastSeq) / 8);

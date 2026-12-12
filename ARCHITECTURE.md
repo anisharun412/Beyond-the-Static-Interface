@@ -1,6 +1,6 @@
 # Living Scene runtime
 
-The [package map](docs/architecture.md) describes the monorepo. The [design record](docs/design/LIVING-SCENE-RECORD.md) defines the intended system. This document describes the implemented Windows application in 0.2.5. See [release gates](IMPLEMENTATION_PLAN.md) for incomplete capabilities.
+The [package map](docs/architecture.md) describes the monorepo. The [design record](docs/design/LIVING-SCENE-RECORD.md) defines the intended system. This document describes the implemented Windows application in 0.2.6. See [release gates](IMPLEMENTATION_PLAN.md) for incomplete capabilities.
 
 ## Trust and lifecycle
 
@@ -9,6 +9,12 @@ The [package map](docs/architecture.md) describes the monorepo. The [design reco
 3. A foreground prompt captures its provider, project permission, turn, base revision and permitted context at admission. P3 runs the Claude Agent SDK with an isolated transport. The privileged runner owns authentication. It reconstructs permitted messages and sequential tool exchanges, including the exact evidence or receipt returned by the broker. The remote model never selects its route. The SDK receives a [capability-specific system prompt](services/agent-runtime/src/prompt.ts). A text-only response to Send creates a transcript entry without advancing the scene revision. A focus change invalidates frame evidence and suspends visual writes until the window regains focus. Explicit cancellation, view replacement and chat changes still revoke the request. See [provider setup](services/agent-runtime/README.md).
 4. A semantic beat references registered objects by identity. The controller validates operations, solves layout, compiles motion and binds a proof to the resulting plan and source view. Rust checks the binding before SQLite commits events and a receipt together. A retry returns that receipt. Release follows the commit. A subsequent beat waits for a witnessed frame. Committed beats survive cancellation.
 5. Read-only background questions capture a snapshot and detach from the foreground display clock. Each result is conditional on a running task ID and its originating session. A late answer cannot overwrite cancellation. Switching chats leaves the task running. Exiting leaves unfinished questions marked interrupted at the next launch.
+
+## Illustrated component
+
+The SDK gets [visual direction](services/agent-runtime/src/visual-direction.ts) only for turns with the submit tool. The agent supplies a relation, title, labels, symbol names and optional short details through `spawn_story`. Rust checks sizes and counts. The catalog checks the exact component hash, approved vocabulary and semantic shape. The original flow identity remains available for old scenes. The protocol carries no model-supplied rendering code.
+
+The solver can allocate additional space within the available budget. The choreography compiler schedules stage reveals as part of the parent track. The same playback owner drives illustration transforms and connector progress and waits for the last cue before acknowledging a settled frame. The WebView presents a title in Field and illustrated stages in Focus. Stage regions address UTF-16 ranges of the label and detail. A new agent request gets the current illustration content with its object ID so an update can keep other stages intact.
 
 ## Data and playback
 

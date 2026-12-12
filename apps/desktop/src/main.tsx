@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { createCatalog } from "@ls/catalog";
 import { createSolver } from "@ls/layout-worker";
-import { layoutNodes, restore, sample } from "@ls/presentation";
+import { illustratedSample, layoutNodes, restore, sample } from "@ls/presentation";
 import type { SceneItem, Projection, ExplanationPlayback } from "@ls/presentation";
 import type { RegionContext, SolveRequest, SolveResult } from "@ls/protocol";
 import { SceneField } from "./SceneField";
@@ -17,6 +17,7 @@ import "./style.css";
 
 declare const PROSE_DIGEST: string;
 declare const CSV_DIGEST: string;
+declare const STORY_DIGEST: string;
 declare const FLOW_DIGEST: string;
 type Catalog = Awaited<ReturnType<typeof createCatalog>>;
 type SceneReceipt = { revision: number; nodeId: string; answer?:string };
@@ -568,11 +569,10 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
     choose={next=>{
       setWatching(false);setPlaying(false);setHistoryPosition(undefined);setMode(next);
       requestAnimationFrame(()=>input.current?.focus());
-    }} example={()=>{
-      setWatching(false);setPlaying(false);setHistoryPosition(undefined);playExample();
-    }} settings={()=>document.querySelector<HTMLButtonElement>("button.provider")?.click()} disabled={saving}/>;
-  function playExample(){
-    cancelPending();setResumeSaved(isTauri());setItems(sample(catalog));setRestoring(false);
+    }} illustrations={()=>playExample(true)} example={()=>playExample()} settings={()=>document.querySelector<HTMLButtonElement>("button.provider")?.click()} disabled={saving}/>;
+  function playExample(illustrated=false){
+    setWatching(false);setPlaying(false);setHistoryPosition(undefined);
+    cancelPending();setResumeSaved(isTauri());setItems(illustrated ? illustratedSample(catalog) : sample(catalog));setRestoring(false);
     setRelease(undefined);setContext(undefined);setIndex(0);field.current?.focus();
   }
   return <section className={active ? "workspace open" : "workspace"} aria-label="DyUI workspace"
@@ -706,7 +706,8 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
             <button type="submit" className="submit" aria-label="Add to preview" disabled={restoring || invalidFlow || !draft.trim() || full}><Arrow/></button>}
         </footer>
       </form>
-      {!active && <button className="sample" disabled={saving} onClick={playExample}>
+      {!active && !initial.viewId && <button type="button" className="story-preview" onClick={()=>playExample(true)}>Explore animated diagrams</button>}
+      {!active && <button className="sample" disabled={saving} onClick={()=>playExample()}>
         <Artwork/><span><small>Try a sample scene</small>The blue hour</span><Arrow direction="right"/>
       </button>}
       </>}
@@ -716,7 +717,7 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
 }
 
 async function start() {
-  const catalog = await createCatalog(PROSE_DIGEST, FLOW_DIGEST, CSV_DIGEST);
+  const catalog = await createCatalog(PROSE_DIGEST, FLOW_DIGEST, CSV_DIGEST, STORY_DIGEST);
   const { color } = catalog.manifest().theme;
   for (const [key,token] of Object.entries(color)) document.documentElement.style.setProperty("--"+key.replace(".", "-"),token);
   let projection: Projection = { rev: 0, saveCount: 0, activeMs: 0, nodes: [], total: 0 };

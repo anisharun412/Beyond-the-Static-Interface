@@ -29,7 +29,7 @@ async function launch(run) {
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=" + port };
   delete env.DYUI_AGENT_MODEL;
   delete env.DYUI_ANTHROPIC_API_KEY;
-  if (["--greeting", "--csv-evidence", "--tasks", "--scene-turns", "--interrupt", "--redirect", "--keyboard-redirect"].some(flag => process.argv.includes(flag))) {
+  if (["--stories", "--greeting", "--csv-evidence", "--tasks", "--scene-turns", "--interrupt", "--redirect", "--keyboard-redirect"].some(flag => process.argv.includes(flag))) {
     env.DYUI_OFFLINE_SCENE_SMOKE = "1";
   }
   const trace = env.DYUI_OFFLINE_SCENE_SMOKE === "1" && env.DYUI_TEST_TRACE === "1";
@@ -349,7 +349,10 @@ if(process.argv.includes("--provider-settings")){
   await launch(async({page,button})=>{
     await page.keyboard.press("Control+,");
     await page.getByRole("combobox",{name:"Provider",exact:true}).selectOption("groq");
-    await page.getByLabel("Model ID",{exact:true}).fill("openai/gpt-oss-120b");
+    await button("Qwen 3.8 27B").click();
+    assert.equal(await page.getByLabel("Model ID",{exact:true}).inputValue(),"qwen/qwen3.8-27b");
+    await button("GPT-OSS 120B").click();
+    assert.equal(await page.getByLabel("Model ID",{exact:true}).inputValue(),"openai/gpt-oss-120b");
     await page.getByLabel("Provider API key",{exact:true}).fill("gsk_offline_example_only");
     await button("Save settings").click();await page.getByText(/Settings saved/).waitFor();
     assert.equal(await page.getByLabel("Provider API key",{exact:true}).inputValue(),"");
@@ -460,6 +463,47 @@ if (redirect || process.argv.includes("--interrupt")) {
   console.log("Resumed an unfinished logical turn at beat two after an installed-app restart");
   process.exit(0);
 }
+if(process.argv.includes("--stories")){
+  await launch(async ({page,input,button})=>{
+    page.setDefaultTimeout(150000);
+    await button("Send").waitFor();
+    await input.fill("Show the illustrated water cycle");
+    await input.press("Enter");
+    await page.locator(".agent-answer").waitFor();
+    assert.match(await page.locator(".agent-answer").innerText(), /water returns/);
+    await page.locator('article [data-story="cycle"]').waitFor();
+    assert.equal(await page.locator("article .illustration").count(),4);
+    await page.locator('.motion-layer[data-phase="settled"]').waitFor({state:"attached"});
+    // The answer changes composer height, which can trigger a fresh plan.
+    // Focus a real stage on the final frame before sending the key.
+    await page.bringToFront();
+    const stage = page.locator('article [data-region="step-1"]');
+    await page.waitForFunction(async () => {
+      const layer = document.querySelector(".motion-layer");
+      const generation = layer.dataset.generation;
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      return document.hasFocus() && !layer.inert && layer.dataset.phase==="settled" &&
+        layer.dataset.generation===generation && !document.querySelector('nav[inert]');
+    },undefined,{timeout:20000});
+    await stage.focus();
+    assert.ok(await stage.evaluate(el=>el===document.activeElement));
+    await page.keyboard.press("Enter");
+    await page.getByRole("button",{name:/Clear reference: Condensation/}).waitFor({timeout:10000});
+    await page.screenshot({path:output+"/story-selected.png"});
+  });
+  await launch(async ({page})=>{
+    await page.locator('article [data-story="cycle"]').waitFor();
+    await page.locator('.motion-layer[data-phase="settled"]').waitFor({state:"attached"});
+    await page.getByLabel("Held selection").filter({hasText:"Condensation"}).waitFor();
+    await page.locator('article [data-region="step-1"][aria-current=true]').waitFor();
+    await page.locator('article [data-region="step-2"] svg').click();
+    await page.getByLabel("Held selection").filter({hasText:"Rainfall"}).waitFor();
+    await page.locator('article [data-region="step-2"][aria-current=true]').waitFor();
+  });
+  console.log("Illustrated SDK turn, keyboard and pointer grounding and restart passed");
+  process.exit(0);
+}
+
 if(process.argv.includes("--greeting")){
   const greeting = "Hello! What would you like to explore?";
   await launch(async ({page, input, button}) => {

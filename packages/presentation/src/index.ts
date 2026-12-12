@@ -1,4 +1,4 @@
-import type { Content, createCatalog } from "@ls/catalog";
+import { storySize, type Content, type createCatalog } from "@ls/catalog";
 import type { ComponentRef, Json, LayoutInputNode, RegionContext } from "@ls/protocol";
 
 type Catalog = Awaited<ReturnType<typeof createCatalog>>;
@@ -45,10 +45,37 @@ export function restore(projection: Projection, catalog: Catalog): SceneItem[] {
 }
 
 export function layoutNodes(items: SceneItem[], catalog: Catalog): LayoutInputNode[] {
-  return items.map(({ id, kind, intentQ, intentAtMs }) => {
+  return items.map(item => {
+    const { id, kind, intentQ, intentAtMs } = item;
     const lod = catalog.lod(kind);
-    return { id, prior: 0.5, intentQ, intentAtMs, touches: [],
+    return { id, ...(item.kind==="diagram" && item.story && {preferredFocus:storySize}), prior: 0.5, intentQ, intentAtMs, touches: [],
       minSize: { focus: lod.focus.minSize, field: lod.field.minSize } };
+  });
+}
+
+export function illustratedSample(catalog: Catalog): SceneItem[] {
+  if (!catalog.storyRef) throw new Error("Missing illustrated component");
+  const examples = [
+    {title:"The journey of a raindrop",relation:"cycle",stages:[
+      {symbol:"sun",label:"Evaporation",detail:"Sunlight warms water into vapor."},
+      {symbol:"cloud",label:"Condensation",detail:"Cooling vapor forms tiny drops."},
+      {symbol:"rain",label:"Precipitation",detail:"Heavy drops fall as rain."},
+      {symbol:"water",label:"Collection",detail:"Rivers carry water to the sea."},
+    ]},
+    {title:"Where a build can break",relation:"sequence",stages:[
+      {symbol:"branch",label:"Push a commit",detail:"The repository receives a change."},
+      {symbol:"test",label:"Run tests",detail:"A job checks the new behavior."},
+      {symbol:"error",label:"Report a failure",detail:"An assertion reveals a mismatch."},
+    ]},
+    {title:"Solar and wind power",relation:"compare",stages:[
+      {symbol:"solar",label:"Solar panels",detail:"Solar cells turn light into electrical current."},
+      {symbol:"turbine",label:"Wind turbines",detail:"Turning blades drive a generator."},
+    ]},
+  ];
+  return examples.map((example,i)=>{
+    const content = catalog.resolve(catalog.storyRef!, example);
+    if (!content) throw new Error("Invalid illustrated sample");
+    return {id:"illustrated-"+i, ...content, source:"Sample", intentQ:600-i*150, intentAtMs:0};
   });
 }
 

@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { compile } from "@ls/choreography";
 import type { Request, Sample } from "@ls/choreography";
+import { StoryVisual } from "./StoryVisual";
 import { CsvVisual } from "./CsvVisual";
 import { regionsFor } from "@ls/catalog";
 import type { RegionContext } from "@ls/protocol";
@@ -22,6 +23,7 @@ type Plan = Timeline & { generation: number; revision?: number; viewport: Target
 function body(card: Card, interactive = false, selectedRegion?: string, display?:{view:string;revision:number}) {
   if(card.kind==="chart")return <><span className="heading" data-region="dataset">{card.name}</span>{card.band==="focus" && display && <CsvVisual key={card.dataRef.snapshotId} reference={card.dataRef} selected={selectedRegion} interactive={interactive} {...display}/>}</>;
   if (card.kind === "diagram") {
+    if (card.story) return <StoryVisual story={card.story} focus={card.band==="focus"} selected={selectedRegion} interactive={interactive}/>;
     const focus = card.band === "focus";
     return <>
       <span className="source"><i/>{card.source} · Flow · {card.steps.length} steps</span>
@@ -40,7 +42,7 @@ function body(card: Card, interactive = false, selectedRegion?: string, display?
   return <>
     <span className="source"><i/>{card.source}</span>
     {regionsFor(card, card.band).map(p => p.role === "heading"
-      ? <span key={p.id} data-region={p.id} aria-current={p.id === selectedRegion || undefined} className="heading" role="heading" aria-level={"level" in p ? p.level : undefined}>{p.text}</span>
+      ? <span key={p.id} data-region={p.id} aria-current={p.id === selectedRegion || undefined} className="heading" role="heading" aria-level={"level" in p && typeof p.level==="number" ? p.level : undefined}>{p.text}</span>
       : <span key={p.id} data-region={p.id} aria-current={p.id === selectedRegion || undefined} className="paragraph">{p.text}</span>)}
   </>;
 }

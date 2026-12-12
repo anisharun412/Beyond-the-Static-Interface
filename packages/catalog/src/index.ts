@@ -1,3 +1,6 @@
+import { describeStory, verifyStory, storySymbols, type Story } from "./story.ts";
+export type { Story } from "./story.ts";
+export const storySize = Object.freeze({w:960,h:500});
 import { describeCsv, type CsvCardProps } from "./csv.ts";
 import canonicalize from "canonicalize";
 import { z } from "zod";
@@ -73,10 +76,17 @@ const flowProps = z.strictObject({
   steps: z.array(z.string().min(1).max(96).regex(/^[^\r\n]+$/).regex(/\S/)).min(2).max(8),
 });
 
+const line = (max:number) => z.string().min(1).max(max).regex(/^[^\r\n]+$/).regex(/\S/);
+const storyProps = z.strictObject({
+  title: line(64), relation: z.enum(["sequence","cycle","compare"]),
+  stages: z.array(z.strictObject({label:line(36),symbol:z.enum(storySymbols),detail:line(72).optional()})).min(2).max(4),
+});
+
 const csvProps = z.strictObject({name:z.string().min(1).max(255), dataRef:z.strictObject({source:z.literal("filesystem"),schemaId:z.literal("csv.v1"),locator:z.string().regex(/^attachment:[0-9a-f]{32}$/),snapshotId:z.string().regex(/^[0-9a-f]{64}$/)})});
-export type Content = ({kind:"chart";text:string} & CsvCardProps) | ({ kind: "prose" } & ProseProps) | ({ kind: "diagram"; text: string } & FlowProps);
+export type Content = ({kind:"chart";text:string} & CsvCardProps) | ({ kind: "prose" } & ProseProps) | ({ kind: "diagram"; text: string; story?:Story } & FlowProps);
 export function regionsFor(content: Content, band: "focus" | "field") {
   if (content.kind === "chart") return describeCsv(content);
+  if (content.kind === "diagram" && content.story) return describeStory(content.story, band);
   return content.kind === "diagram" ? describeFlow(content, band) : describe(content, band);
 }
 
@@ -113,7 +123,7 @@ function flowDefinition(buildDigest: string) {
 }
 
 // Only bundled definitions can be registered. Look up identity before reading props.
-export async function createCatalog(buildDigest: string, flowDigest: string, csvDigest?:string) {
+export async function createCatalog(buildDigest: string, flowDigest: string, csvDigest?:string, storyDigest?:string) {
   const prose = definition(buildDigest), flow = flowDefinition(flowDigest);
   const theme = defaultTheme();
   for (const band of ["focus", "field"] as const) {
@@ -126,11 +136,23 @@ export async function createCatalog(buildDigest: string, flowDigest: string, csv
     if (!verify(sample, band, describe(sample, band)) ||
         !verifyFlow(sequence, band, describeFlow(sequence, band))) throw new Error("Invalid native component");
   }
-  const definitions = [prose, flow, ...(csvDigest ? [{ ...flow, componentId:"csv",kind:"chart" as const,displayName:"CSV table and bar chart",purpose:"Inspect measured CSV values",propSchema:z.toJSONSchema(csvProps),subRegions:[{id:"cells",label:"Data cells",kind:"cell",rect:{fn:"cellBounds"}}],a11y:{role:"table",describe:"describeCsv"},implementation:{lane:"native",entry:"csv",buildDigest:csvDigest} }] : [])];
+  if (storyDigest !== undefined && !/^[0-9a-f]{64}$/.test(storyDigest)) throw new Error("Missing story digest");
+  const story = { ...flow, componentId:"story", displayName:"Illustrated explanation",
+    purpose:"Show a process, recurring cycle or comparison",
+    lod:{...flow.lod,focus:{...flow.lod.focus,preferredSize:storySize}},
+    propSchema:z.toJSONSchema(storyProps),
+    subRegions:[{id:"stages",label:"Title and stages",kind:"step",rect:{fn:"storyRegions"}}],
+    a11y:{role:"list",describe:"describeStory"},verify:"verifyStory",
+    implementation:{lane:"native",entry:"story",buildDigest:storyDigest ?? ""} };
+  const definitions = [...(storyDigest ? [story] : []), prose, flow, ...(csvDigest ? [{ ...flow, componentId:"csv",kind:"chart" as const,displayName:"CSV table and bar chart",purpose:"Inspect measured CSV values",propSchema:z.toJSONSchema(csvProps),subRegions:[{id:"cells",label:"Data cells",kind:"cell",rect:{fn:"cellBounds"}}],a11y:{role:"table",describe:"describeCsv"},implementation:{lane:"native",entry:"csv",buildDigest:csvDigest} }] : [])];
   const components = await Promise.all(definitions.map(async def =>
     ({ ...def, hash: await digest(def, def.implementation.buildDigest) })));
   const seed = { components, theme: { ...theme, hash: await digest(theme) } };
-  const entries = new Map(components.map(def => [def.kind, def]));
+  const entries = new Map(components.filter(c=>c.componentId !== "story").map(def => [def.kind, def]));
+  const illustrated = components.find(c=>c.componentId === "story");
+  const storyRef:ComponentRef | undefined = illustrated && Object.freeze({
+    kind:illustrated.kind, componentId:illustrated.componentId, version:illustrated.version, hash:illustrated.hash,
+  });
   function refFor(kind: Content["kind"]): ComponentRef {
     const { componentId, version, hash } = entries.get(kind)!;
     return Object.freeze({ kind, componentId, version, hash });
@@ -138,6 +160,13 @@ export async function createCatalog(buildDigest: string, flowDigest: string, csv
   function resolve(identity: ComponentRef, props: Json): Content | undefined {
     const { kind, componentId, version, hash } = identity;
     if ((kind !== "diagram" && kind !== "prose" && kind !== "chart") || !entries.has(kind)) return;
+    if (componentId === "story") {
+      if (!storyRef || kind !== "diagram" || version !== storyRef.version || hash !== storyRef.hash) return;
+      const parsed = storyProps.safeParse(props);
+      if (!parsed.success || !verifyStory(parsed.data)) return;
+      return {kind, story:parsed.data, steps:parsed.data.stages.map(s=>s.label),
+        text:describeStory(parsed.data,"focus").map(s=>s.text).join("\n")};
+    }
     const def = entries.get(kind)!;
     if (componentId !== def.componentId || version !== def.version || hash !== def.hash) return;
     if (kind === "chart") {
@@ -152,7 +181,7 @@ export async function createCatalog(buildDigest: string, flowDigest: string, csv
     }
   }
   return {
-    ref: refFor("prose"), refFor, resolve, hash: await digest(seed),
+    ref: refFor("prose"), storyRef, refFor, resolve, hash: await digest(seed),
     manifest: () => structuredClone(seed),
     lod: (kind: Content["kind"]) => structuredClone(entries.get(kind)!.lod),
     accepts: (identity: ComponentRef, props: Json) => !!resolve(identity, props),

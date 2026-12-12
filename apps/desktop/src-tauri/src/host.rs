@@ -34,6 +34,19 @@ pub enum Error {
 }
 pub type Result<T> = std::result::Result<T, Error>;
 
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct StoryStage {
+    label: String,
+    symbol: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    detail: Option<String>,
+}
+
+fn story_line(text: &str, max: usize) -> bool {
+    !text.trim().is_empty() && text.encode_utf16().count() <= max && !text.contains(['\n', '\r'])
+}
+
 // Both the renderer and the SDK may propose content only. Neither can pick a
 // component version, hash, operation, geometry or executable implementation.
 #[derive(serde::Deserialize)]
@@ -43,6 +56,12 @@ pub enum SceneContent {
     Prose { text: String },
     #[serde(rename = "spawn_flow")]
     Flow { steps: Vec<String> },
+    #[serde(rename = "spawn_story")]
+    Story {
+        title: String,
+        relation: String,
+        stages: Vec<StoryStage>,
+    },
 }
 
 impl SceneContent {
@@ -52,6 +71,35 @@ impl SceneContent {
                 if !text.trim().is_empty() && text.encode_utf16().count() <= 8192 =>
             {
                 Ok(("prose", json!({"text":text})))
+            }
+            Self::Story {
+                title,
+                relation,
+                stages,
+            } => {
+                let count = match relation.as_str() {
+                    "cycle" => 3..=4,
+                    "sequence" => 2..=4,
+                    "compare" => 2..=2,
+                    _ => return Err(Error::Rejected("Unknown story relation".into())),
+                };
+                if !count.contains(&stages.len())
+                    || !story_line(&title, 64)
+                    || !stages.iter().all(|s| {
+                        story_line(&s.label, 36)
+                            && story_line(&s.symbol, 16)
+                            && s.detail.as_ref().is_none_or(|text| story_line(text, 72))
+                    })
+                {
+                    return Err(Error::Rejected(
+                        "Check story stage count and label lengths".into(),
+                    ));
+                }
+                // The catalog verifies each symbol against the registered vocabulary.
+                Ok((
+                    "story",
+                    json!({"title":title,"relation":relation,"stages":stages}),
+                ))
             }
             Self::Flow { steps }
                 if (2..=8).contains(&steps.len())
@@ -879,14 +927,19 @@ impl SceneHost {
                         .filter_map(Value::as_str)
                         .collect::<Vec<_>>()
                         .join(" → "),
-                    None => props["text"]
+                    None => props["title"]
                         .as_str()
+                        .or_else(|| props["text"].as_str())
                         .or_else(|| props["name"].as_str())
                         .unwrap_or_default()
                         .to_owned(),
                 };
-                json!({"id":node["id"], "kind":node["component"]["kind"],
-                    "excerpt":text.chars().take(160).collect::<String>()})
+                let mut item = json!({"id":node["id"], "kind":node["component"]["kind"],
+                    "excerpt":text.chars().take(160).collect::<String>()});
+                if node["component"]["componentId"] == "story" {
+                    item["story"] = props.clone();
+                }
+                item
             })
             .collect();
         let messages = self.store.recent_messages(self.session_id(), None)?;

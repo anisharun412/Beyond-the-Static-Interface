@@ -16,6 +16,9 @@ test("the DyUI system prompt describes only the current turn's tools", () => {
   const visual = scenePrompt(true, false, true);
   assert.match(visual, /mcp__scene__submit_beat/);
   assert.match(visual, /greeting/);
+  assert.match(visual, /spawn_story/);
+  assert.match(visual, /cycle/);
+  assert.doesNotMatch(scenePrompt(false,true,false), /spawn_story/);
   assert.match(visual, /nextOrdinal/);
   assert.doesNotMatch(visual, /read_selection/);
   const scoped = scenePrompt(false, true, false);

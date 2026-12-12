@@ -12,7 +12,7 @@ const digest = entry => JSON.stringify(createHash("sha256").update(buildSync({
 }).outputFiles[0].contents).digest("hex"));
 
 export default defineConfig({
-  define: { PROSE_DIGEST: digest("prose"), FLOW_DIGEST: digest("flow"), CSV_DIGEST:digest("csv") },
+  define: { PROSE_DIGEST: digest("prose"), FLOW_DIGEST: digest("flow"), CSV_DIGEST:digest("csv"), STORY_DIGEST:digest("story") },
   clearScreen: false,
   // Discover the worker's CommonJS dependency before the first note is added.
   optimizeDeps: { include: ["webcola/dist/src/rectangle.js"] },

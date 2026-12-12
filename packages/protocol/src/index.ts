@@ -8,7 +8,14 @@ export interface CsvDataRef {
   readonly schemaId: "csv.v1";
   readonly snapshotId: string;
 }
+// Content tokens only. Layout, colors and timing stay in the host.
+export const storySymbols = [
+  "sun", "solar", "turbine", "moon", "earth", "cloud", "rain", "water", "leaf", "heat",
+  "code", "branch", "test", "error", "server", "data", "chip", "signal",
+  "box", "truck", "factory", "person", "light", "energy", "time", "node"
+] as const;
 export interface LayoutInputNode {
+  preferredFocus?: { w: number; h: number };
   id: string;
   prior: number;
   intentQ: number;

@@ -11,6 +11,18 @@ const sample = item => ({ item, pose: { ...item.rect, opacity: 1, contentMorph: 
 const plan = (next, rendered = [], options = {}) => compile({ stamp, sourceFrame: 12,
   viewport: { w: 900, h: 600 }, reducedMotion: false, mode: "live", next, rendered, ...options });
 
+test("stages reveal in causal order, comparisons together, no stagger for reduced motion or scrubbing", () => {
+  const scene = relation => card("a", {band:"focus",story:{relation,stages:[{},{}]}});
+  const flow = plan([scene("sequence")]);
+  const [a,b] = flow.tracks[0].reveal;
+  assert.ok(b.start > a.start);
+  assert.ok(flow.duration >= b.start + b.duration);
+  const comparison = plan([scene("compare")]).tracks[0].reveal;
+  assert.deepEqual(comparison[0],comparison[1]);
+  for (const option of [{reducedMotion:true},{mode:"scrub"},{mode:"step"}])
+    assert.equal(plan([scene("sequence")],[],option).tracks[0].reveal,undefined);
+});
+
 test("anchor entry, causal onset and restore are deterministic", () => {
   const a = card("a"), b = card("b", { causeOf: "a" });
   const p = plan([b,a]);

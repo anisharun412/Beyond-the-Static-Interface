@@ -75,6 +75,7 @@ impl Controller {
             "controller.mjs",
             "prose.mjs",
             "flow.mjs",
+            "story.mjs",
             "csv.mjs",
         ] {
             verify_resource(&mut fs::File::open(dir.join(name))?, &checks[name])?;
@@ -124,7 +125,7 @@ impl Controller {
             child,
             input,
             output,
-            module_digests: serde_json::json!({"prose": checks["prose.mjs"], "flow": checks["flow.mjs"], "csv": checks["csv.mjs"]}),
+            module_digests: serde_json::json!({"prose": checks["prose.mjs"], "flow": checks["flow.mjs"], "csv": checks["csv.mjs"], "story": checks["story.mjs"]}),
         })
     }
 

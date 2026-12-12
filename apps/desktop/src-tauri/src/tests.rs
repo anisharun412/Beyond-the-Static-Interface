@@ -11,6 +11,63 @@ fn resources() -> PathBuf {
 
 #[cfg(windows)]
 #[test]
+fn illustrated_story_recovers_stage_and_updates_by_identity() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let view = display();
+    let q = host.begin_question(&view, None, true).unwrap();
+    host.start_scene_stream(&q).unwrap();
+    let content = json!({"type":"spawn_story","title":"Two sources","relation":"compare","stages":[
+        {"symbol":"solar","label":"Solar","detail":"Sunlight becomes current."},
+        {"symbol":"turbine","label":"Wind","detail":"Wind turns the blades."}
+    ]});
+    let mut beat = json!({"version":1,"beatNo":1,"baseRev":0,"ops":[{"type":"create","alias":"power","content":content}]});
+    beat["ops"][0]["content"]["stages"][1]["symbol"] = json!("unknown_token");
+    assert!(host.stream_beat(&q, &beat).is_err());
+    assert_eq!(host.projection().unwrap()["rev"], 0);
+    beat["ops"][0]["content"] = content.clone();
+    let receipt = host.stream_beat(&q, &beat).unwrap().unwrap();
+    let id = &receipt["refMap"]["power"];
+    drop(host);
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let plan = host.restore_plan(&view, 1, None, None).unwrap();
+    assert_eq!(plan["tracks"][0]["item"]["story"]["relation"], "compare");
+    for (phase, frame) in [("started", 1), ("settled", 2)] {
+        assert!(host.acknowledge(
+            &json!({"stamp":plan["stamp"],"revision":1,"phase":phase,"frameId":frame})
+        ));
+    }
+    let hit = json!({"nodeId":id,"stamp":plan["stamp"],"frameId":2,
+        "revision":1,"modality":"keyboard","regionId":"step-1"});
+    let reference = host.ground(&hit).unwrap();
+    assert_eq!(reference["excerpt"], "Wind\nWind turns the blades.");
+    let next = host.begin_question(&view, Some(&reference), true).unwrap();
+    assert_eq!(
+        next.handoff["nodes"][0]["story"]["stages"][1]["symbol"],
+        "turbine"
+    );
+    host.start_scene_stream(&next).unwrap();
+    let mut update = json!({"version":1,"beatNo":1,"baseRev":1,"ops":[{"type":"update","id":id,"content":content}]});
+    update["ops"][0]["content"]["stages"][1]["detail"] = json!("The shaft drives a generator.");
+    assert_eq!(
+        host.stream_beat(&next, &update).unwrap().unwrap()["revision"],
+        2
+    );
+    let current = host.projection().unwrap();
+    assert_eq!(current["total"], 1);
+    assert_eq!(current["nodes"][0]["id"], *id);
+    assert_eq!(
+        current["nodes"][0]["props"]["stages"][1]["detail"],
+        "The shaft drives a generator."
+    );
+}
+
+#[cfg(windows)]
+#[test]
 fn foreground_question_survives_focus_changes_but_never_writes_while_blurred() {
     let dir = tempfile::tempdir().unwrap();
     let mut host = SceneHost::open(dir.path(), &resources()).unwrap();

@@ -15,6 +15,11 @@ export function play(layer: HTMLElement, tracks: Track<Card>[], reduced: boolean
     const el = layer.children[i] as HTMLElement;
     const face = el.firstElementChild as HTMLElement;
     const back = el.children[1] as HTMLElement | undefined;
+    const reveals = Array.from(face.querySelectorAll<HTMLElement>("[data-stage]")).map((stage,index)=>{
+      const cue = !reduced && t.reveal?.[index];
+      const value = motionValue(cue ? 0 : 1);
+      return {stage, cue, value};
+    });
     const keys = Object.keys(t.from) as (keyof Pose)[];
     const channels = keys.map(key => ({ key, value: motionValue(t.from[key]) }));
     function draw() {
@@ -23,6 +28,9 @@ export function play(layer: HTMLElement, tracks: Track<Card>[], reduced: boolean
       for (const {key, value} of channels) {
         pose[key] = value.get();
         velocity[key] = value.getVelocity();
+      }
+      for (const {stage,value} of reveals) {
+        stage.style.setProperty("--reveal",String(value.get()));
       }
       const r = t.item.rect;
       el.style.transform = 'translate(' + pose.x + 'px,' + pose.y + 'px) scale(' +
@@ -33,7 +41,7 @@ export function play(layer: HTMLElement, tracks: Track<Card>[], reduced: boolean
       if (back) back.style.opacity = String(1 - mix);
       return { item: t.item, pose, velocity, ...(back && mix < 1 && t.back && { back: t.back }) };
     }
-    return { t, channels, draw };
+    return { t, channels, reveals, draw };
   });
   function paint() {
     if (active && !finished) painted(rows.map(row => row.draw()));
@@ -42,7 +50,12 @@ export function play(layer: HTMLElement, tracks: Track<Card>[], reduced: boolean
   const release = requestAnimationFrame(() => {
     if (!active || document.hidden) return;
     notify("started");
-    for (const { t, channels } of rows) {
+    for (const { t, channels, reveals } of rows) {
+      for (const {cue,value} of reveals) {
+        if (!cue) continue;
+        value.on("change", () => frame.render(paint));
+        controls.push(animate(value,1,{ delay:(t.start+cue.start)/1000, duration:cue.duration/1000, ease:"easeOut" }));
+      }
       for (const { key, value } of channels) {
         const pulse = key === "opacity" && t.pulse;
         if (t.from[key] === t.to[key] && !pulse) continue;
@@ -65,6 +78,6 @@ export function play(layer: HTMLElement, tracks: Track<Card>[], reduced: boolean
     active = false;
     cancelAnimationFrame(release);
     for (const control of controls) control.stop();
-    for (const row of rows) for (const { value } of row.channels) value.destroy();
+    for (const row of rows) for (const { value } of [...row.channels,...row.reveals]) value.destroy();
   };
 }

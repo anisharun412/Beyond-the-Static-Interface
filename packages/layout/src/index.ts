@@ -133,6 +133,7 @@ export function solve(q: SolveRequest): SolveResult {
   let remaining = cap.budget;
   for (const item of ranked) {
     const { min, band, score, n } = item;
+    if (n.preferredFocus && ![n.preferredFocus.w,n.preferredFocus.h].every(v=>Number.isSafeInteger(v) && v>0 && v<=8192)) return fail("invalid");
     if (![min.w,min.h,score].every(x => Number.isFinite(x) && x > 0)) return fail("invalid");
     const cost = Math.max(minimum[band], min.w * min.h);
     if (cost <= remaining) { chosen.push(item); remaining -= cost; }
@@ -169,9 +170,11 @@ export function solve(q: SolveRequest): SolveResult {
         target.y = 0.8*target.y + 0.2*p.y;
       }
       const floor = Math.max(minimum[band], min.w * min.h);
-      const limit = floor + (pass ? 0 : Math.min(focused ? 60000 : 14000, Math.floor(remaining * share / weight)));
+      const preferred = focused && !pass ? n.preferredFocus : undefined;
+      const extra = preferred ? Math.max(0, preferred.w * preferred.h - floor) : focused ? 60000 : 14000;
+      const limit = floor + (pass ? 0 : Math.min(extra, Math.floor(remaining * share / weight)));
       let rect: Rect | undefined;
-      for (const width of [Math.floor(Math.sqrt(limit * 1.5625)), Math.sqrt(floor), safe.w, min.w,
+      for (const width of [...(preferred ? [Math.floor(Math.sqrt(limit * preferred.w / preferred.h))] : []), Math.floor(Math.sqrt(limit * 1.5625)), Math.sqrt(floor), safe.w, min.w,
         ...obstacles.flatMap(r => [r.x-safe.x-12, safe.x+safe.w-r.x-r.w-12])]) {
         const w = Math.min(Math.floor(safe.w),Math.max(min.w,Math.floor(width)));
         const h = Math.max(min.h, Math.floor(limit/w), Math.ceil(floor/w));

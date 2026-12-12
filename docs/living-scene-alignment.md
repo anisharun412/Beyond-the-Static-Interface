@@ -1,5 +1,22 @@
 # Living Scene alignment
 
+## 0.2.6 illustrated explanation review
+
+The user selected animated stages, cycles and comparisons. This extends the agent's choices within the record's component and motion rules (§§5.2a, 5.15, 12.7). The model chooses the meaning of each stage. DyUI draws a registered illustration, verifies the scene and controls timing. A diagram supports 2–4 sequence stages, 3–4 cycle stages or two alternatives. Arbitrary generated visuals remain a separate milestone.
+
+### Matched Groq check · 12 December 2026
+
+Two models received the same new tool vocabulary and prompts through the native SDK bridge in empty temporary sessions. Each turn was capped at two upstream requests. This was a qualitative check with one run per case. The review considered correct relation, visible stages, factual fit and preservation of the illustration in focus.
+
+| Prompt | Qwen 3.8 27B | GPT-OSS 120B |
+| --- | --- | --- |
+| Show the water cycle with four illustrated stages. Use exactly one visual beat, then a brief summary. | Completed with two operations. The foreground object was a prose summary. The first object's content was not captured. | A four-stage cycle showed evaporation, condensation, precipitation and collection. Each stage had an appropriate illustration. |
+| Visually compare solar energy and wind power by how they generate electricity. Use exactly one visual beat, then a brief summary. | Provider rejected the request. The exact cause is unknown because the runner discards provider error bodies. | A two-part comparison explained how each generated current. A cloud represented wind because a turbine was missing from the vocabulary. |
+
+The check used seven request attempts, including one rejection. GPT-OSS 120B was more reliable on these prompts. This sample cannot establish general model superiority or latency. After review, the catalog gained dedicated solar and turbine illustrations and the instructions now keep summaries in the chat. The revised instructions have not had another live comparison. This is human-guided prompt refinement. It does not train weights or implement RLHF.
+
+For future comparisons, start fresh chats and use the same prompts, model settings and disclosure limits. Record whether the main idea is clear before reading the answer, whether the motion expresses the relation, and whether selecting a stage leads to a correctly scoped edit. Keep failed requests in the results. Never benchmark with private chats.
+
 ## 0.2.4 development review
 
 The first release gate remains ask, watch, point, redirect, resume and return. The desktop integrates the data and spatial milestones. Later milestones have partial implementations. See [the implementation checklist](../IMPLEMENTATION_PLAN.md) for open release gates and [test commands](testing-and-deployment.md) for reproducible evidence.

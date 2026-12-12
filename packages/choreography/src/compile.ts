@@ -4,6 +4,7 @@ export interface Item {
   id: string;
   text: string;
   kind?: string;
+  story?: { relation: "sequence" | "cycle" | "compare"; stages: readonly unknown[] };
   contentVersion?: string;
   headingLevel?: number;
   causeOf?: string;
@@ -33,6 +34,8 @@ export interface Track<T extends Item> {
   start: number;
   duration: number;
   pulse: boolean;
+  // Milliseconds relative to track start. No independent component clock.
+  reveal?: { start:number; duration:number }[];
 }
 
 export interface Request<T extends Item> {
@@ -99,6 +102,14 @@ export function compile<T extends Item>(req: Request<T>) {
     const [min, max] = verb === "hold" ? [0, 0] : limits[verb];
     let duration = Math.round(Math.min(max, Math.max(min, base)) / speed);
     if (!Number.isSafeInteger(duration)) throw new Error("Invalid motion duration");
+    const story = item.story;
+    const reveal = !reducedMotion && story && item.band==="focus" &&
+      (verb==="materialize" || verb==="advance" || verb==="morph") &&
+      mode!=="scrub" && mode!=="step" ? story.stages.map((_,index)=>{
+        const simultaneous = story.relation === "compare";
+        const pace = (mode==="restore" ? 0.66 : 1) * phi / speed;
+        return {start:Math.round((110+(simultaneous ? 0 : 240*index))*pace),duration:Math.round(510*pace)};
+      }) : undefined;
     const pulse = reducedMotion && (verb === "advance" || verb === "recede");
     if (reducedMotion) {
       duration = Math.min(duration, 120);
@@ -108,7 +119,7 @@ export function compile<T extends Item>(req: Request<T>) {
     const back = sample?.back && previous?.band === item.band && sameContent(previous, item)
       ? sample.back : previous && (verb === "morph" || previous.band !== item.band) ? previous : undefined;
     tracks.push({ item, previous, ...(back && { back }), from, to, velocity: reducedMotion ? {} : sample?.velocity ?? {},
-      start: 0, duration, verb, pulse });
+      start: 0, duration, verb, pulse, ...(reveal && {reveal}) });
   }
 
   for (const item of [...next].sort(byId)) {
@@ -134,6 +145,7 @@ export function compile<T extends Item>(req: Request<T>) {
     emit(s.item, "contract", s.pose, { ...s.pose, ...outward(s.pose, viewport), opacity: 0 }, s);
   }
 
+  const span = (t:Track<T>) => Math.max(t.duration, ...(t.reveal?.map(r=>r.start+r.duration) ?? []));
   const byNode = new Map(tracks.map(t => [t.item.id, t]));
   const visiting = new Set<string>(), done = new Set<string>();
   function schedule(t: Track<T>) {
@@ -143,14 +155,14 @@ export function compile<T extends Item>(req: Request<T>) {
     const parent = t.verb === "materialize" && t.item.causeOf && byNode.get(t.item.causeOf);
     if (parent && mode !== "restore" && parent.verb !== "contract") {
       schedule(parent);
-      t.start = parent.start + Math.round(parent.duration * .6);
+      t.start = parent.start + Math.round(span(parent) * .6);
     }
     visiting.delete(t.item.id);
     done.add(t.item.id);
   }
   tracks.forEach(schedule);
   // Independent movement is already parallel. Preserve the causal spine if it alone exceeds budget.
-  const duration = Math.max(0, ...tracks.map(t => t.start + t.duration));
+  const duration = Math.max(0, ...tracks.map(t => t.start + span(t)));
   return { stamp: req.stamp, sourceFrame: req.sourceFrame, tracks, duration,
     overBudget: duration > budgets[mode], reducedMotion, mode };
 }

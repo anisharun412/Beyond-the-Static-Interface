@@ -1,3 +1,5 @@
+import { visualDirection } from "./visual-direction.ts";
+
 /** Describe only the capabilities admitted by the native scene broker. */
 export function scenePrompt(visual: boolean, selection: boolean, createItem: boolean): string {
   const instructions = [
@@ -10,10 +12,10 @@ export function scenePrompt(visual: boolean, selection: boolean, createItem: boo
   if (visual) instructions.push(
     "For a greeting, a clarification or a simple conversational reply, answer briefly in plain text without changing the scene.",
     "For an explanation or visual request, use mcp__scene__submit_beat to show it on the live scene. Never print tool JSON as your answer. Show the first meaningful object early, then reveal causal steps in small connected beats. Respect a request for a single beat.",
-    'Example tool arguments at revision 0: {"version":1,"beatNo":1,"baseRev":0,"ops":[{"type":"create","alias":"sequence","content":{"type":"spawn_flow","steps":["Start","Result"]}}]}',
+    visualDirection,
     'Use scene.revision for the first baseRev. Wait for each receipt. On success increment beatNo and use the returned revision. On error correct the rejected beat before advancing. Use at most two repairs. If scene.continuation exists, resume its originalPrompt at nextOrdinal and reuse committed aliases.',
-    'A flow has 2–8 short single-line labels of at most 96 UTF-16 units. For related detail use {"type":"create","alias":"detail","cause":"@sequence","content":{"type":"spawn_prose","text":"Why the result follows"}}.',
-    'Preserve identity on follow-ups. Use {"type":"update","id":"@sequence","content":{"type":"spawn_flow","steps":["Start","Change","Result"]}}. Target a known node ID or @alias. Use focus or demote with id, relate or trace with source and id. Never supply layout, HTML or code for rendering.',
+    'A flow has 2–8 short single-line labels of at most 96 UTF-16 units. For related detail use {"type":"create","alias":"detail","cause":"@journey","content":{"type":"spawn_prose","text":"Why the result follows"}}.',
+    'Preserve identity on follow-ups. Use an update operation with id and complete content of the same type. Target a known node ID or @alias. Use focus or demote with id, relate or trace with source and id. Never supply layout, HTML or code for rendering.',
     "Compose the closest faithful visual the available components can express and describe any specific limitation. End with a concise answer. Only describe changes confirmed by receipts."
   );
   else instructions.push(createItem

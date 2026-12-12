@@ -185,6 +185,13 @@ export function ClaudeSettings({ status, onChange, disabled }: {
             </select></label>}
             {(provider!=="anthropic" || model === "custom") && <label>Model ID<input value={custom} maxLength={128} required
               disabled={pending} placeholder={provider==="anthropic"?"claude-…":"Exact model ID, including its namespace"} onChange={e => setCustom(e.target.value)}/></label>}
+            {provider==="groq" && <div className="prefs-actions" role="group" aria-label="Groq model shortcuts">
+              {["openai/gpt-oss-120b","qwen/qwen3.8-27b"].map((id,i)=>
+                <button key={id} type="button" disabled={pending} aria-pressed={selected===id}
+                  onClick={()=>{setCustom(id);setMessage("");setError("");}}>
+                  {i===0 ? "GPT-OSS 120B" : "Qwen 3.8 27B"}
+                </button>)}
+            </div>}
             {specialistModel(selected) && <p>This model serves audio or moderation. Choose a text model with tool calling for visual explanations.</p>}
             <label>{route?"Provider API key":"Anthropic API key"}<input ref={secret} type="password" autoComplete="new-password"
               disabled={pending} required={!saved || !sameRoute} spellCheck={false} maxLength={1280}

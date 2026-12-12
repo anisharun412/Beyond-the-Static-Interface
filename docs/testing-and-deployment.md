@@ -45,6 +45,7 @@ node tests/installed-windows.mjs --csv
 node tests/installed-windows.mjs --csv-evidence
 node tests/installed-windows.mjs --provider-settings
 node tests/installed-windows.mjs --greeting
+node tests/installed-windows.mjs --stories
 node tests/installed-windows.mjs --objects
 node tests/installed-windows.mjs --scene-turns
 node tests/installed-windows.mjs --redirect
@@ -53,6 +54,8 @@ node tests/installed-windows.mjs --project-replay
 node tests/installed-windows.mjs --tasks
 node tests/installed-windows.mjs --rapid-commands
 ```
+
+The illustrated example check exercises a cycle through the packaged SDK, selects a stage by keyboard, restarts and selects another by pointer. The browser suite covers all three relations. Set `DYUI_SCREENSHOTS=1` for captures in `target/scene-preview`.
 
 The greeting check sends `hi` in prompt mode, verifies the cleared draft and absence of scene objects, and checks both transcript entries after restart. The packaged loopback check verifies the outbound model, system prompt, message, and request/response phases. Neither test needs a live connection. For a separate authorized live check, start an empty chat with no private context. A greeting can finish in one exchange. Requesting one two-step flow normally requires another exchange after the tool receipt. Check the provider's usage independently.
 

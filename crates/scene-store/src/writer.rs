@@ -279,6 +279,7 @@ impl SceneStore {
                 .map(|op| {
                     op["props"]["text"]
                         .as_str()
+                        .or_else(|| op["props"]["title"].as_str())
                         .map(str::to_owned)
                         .or_else(|| {
                             op["props"]["steps"].as_array().map(|s| {
@@ -306,6 +307,7 @@ impl SceneStore {
                 let body = props["text"]
                     .as_str()
                     .or_else(|| props["name"].as_str())
+                    .or_else(|| props["title"].as_str())
                     .map(String::from)
                     .or_else(|| {
                         props["steps"].as_array().map(|steps| {

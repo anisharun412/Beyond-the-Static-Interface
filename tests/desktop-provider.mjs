@@ -21,7 +21,15 @@ export function offlineProvider(handoff,utterance){
     if (cell && !JSON.stringify(body.messages).includes(cell.ref.snapshotId)) {
       throw new Error("The selected snapshot did not reach the provider");
     }
-    const block=utterance.trim().toLowerCase()==="hi"
+    const story = /illustrated water cycle/i.test(utterance);
+    const block=story ? results.length ? {type:"text",text:"The water returns to the sea."}
+      : {type:"tool_use",name:"mcp__scene__submit_beat",id:"toolu_story",input:{
+        version:1,beatNo:1,baseRev:revision,ops:[{type:"create",alias:"water",content:{
+          type:"spawn_story",title:"How water circulates",relation:"cycle",stages:[
+            {label:"Evaporation",symbol:"sun"},{label:"Condensation",symbol:"cloud",detail:"Vapor forms droplets."},
+            {label:"Rainfall",symbol:"rain"},{label:"Collection",symbol:"water"}
+          ]}}]}}
+      : utterance.trim().toLowerCase()==="hi"
       ? {type:"text",text:"Hello! What would you like to explore?"}
       : cell ? results.length
       ? {type:"text",text:JSON.parse(results[0].content).text+" · snapshot "+cell.ref.snapshotId}

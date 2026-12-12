@@ -6,6 +6,23 @@ import { BackgroundController } from "@ls/scene-controller";
 import { emptyScene } from "@ls/core";
 import { fixture, batch, spawn } from "./scene-fixture.mjs";
 
+test("illustrated stories have a separate identity, strict semantics and stable selectable stages", async () => {
+  const old = await createCatalog("a".repeat(64),"b".repeat(64),"c".repeat(64));
+  const catalog = await createCatalog("a".repeat(64),"b".repeat(64),"c".repeat(64),"d".repeat(64));
+  for (const kind of ["prose","diagram","chart"]) assert.deepEqual(old.refFor(kind),catalog.refFor(kind));
+  const a = {label:"Light ☀",symbol:"sun",detail:"Absorbed by a panel."};
+  const story = {title:"Two inputs",relation:"compare",stages:[a,a]};
+  const card = catalog.resolve(catalog.storyRef,story);
+  assert.deepEqual(regionRanges(card,"field").map(r=>r.id),["title"]);
+  const ranges = regionRanges(card,"focus");
+  assert.deepEqual(ranges.map(r=>r.id),["title","step-0","step-1"]);
+  assert.equal(card.text.slice(ranges[2].start,ranges[2].end),a.label+"\n"+a.detail);
+  for (const invalid of [{...story,relation:"cycle"},{...story,stages:[a,a,a]},
+      {...story,stages:[a,{...a,symbol:"script"}]}, {...story,css:"unsafe"},
+      {...story,stages:[a,{...a,label:"a".repeat(37)}]}]) assert.equal(catalog.accepts(catalog.storyRef,invalid),false);
+  assert.equal(catalog.accepts(catalog.refFor("diagram"),story),false);
+});
+
 test("bundled content identity binds compiled bytes, kind, version and strict props", async () => {
   const registry = await createCatalog("a".repeat(64), "f".repeat(64));
   const other = await createCatalog("b".repeat(64), "f".repeat(64));

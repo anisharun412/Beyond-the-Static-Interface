@@ -75,6 +75,7 @@ test("Send hi reaches Chat Completions with the DyUI prompt and completes withou
   assert.equal(model, "openai/gpt-oss-120b");
   const prompt = messages.find(m=>m.role==="system").content;
   assert.match(prompt, /You are DyUI/);
+  assert.match(prompt, /spawn_story/);
   assert.match(prompt, /mcp__scene__submit_beat/);
   assert.doesNotMatch(prompt, /mcp__scene__read_selection/);
   assert.ok(messages.some(m=>m.role==="user" && m.content.includes('"message":"hi"')));

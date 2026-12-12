@@ -48,6 +48,13 @@ The reference is the supplied Living Scene record and the [repository revision](
 - [ ] Implement native voice input, phrase-boundary preemption, synchronized live narration, ghost previews for ambiguous intent, bounded critic repair and measured-data verification. Validate speech with physical audio.
 - [ ] Run screen reader, high-contrast and physical monitor checks. Measure first motion, first word, layout, compilation, grounding, comprehension, familiarity and stability on named hardware.
 
+### Illustrated explanations · 0.2.6
+
+- [x] Register illustrated sequences, cycles and comparisons separately from legacy flows. Verify invalid symbols, shape, grounding, offline recovery and updates by identity.
+- [x] Link diagram timing to the common motion compiler. Test ordered reveals, simultaneous comparison, reduced motion, and narrow layouts. Provide a local example through Commands.
+- [x] Run a small matched live model evaluation using synthetic prompts. Keep the findings and limits in the [alignment review](docs/living-scene-alignment.md).
+- [ ] Repeat with a broader sample, independent human preference labels and the refined prompt. Track visual accuracy, selection success, cost and first-visual latency separately.
+
 ## Verification and distribution
 
 - [x] Fresh isolated npm install with 165 packages. TypeScript, 66 workspace tests, web build, headless Edge, 26 desktop tests, 18 SQLite tests and 8 Windows SDK tests passed. The optimized executable also passed the eight SDK tests, including the one-request refusal assertion. No live key was used.

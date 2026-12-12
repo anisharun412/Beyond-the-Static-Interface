@@ -1,4 +1,4 @@
-import { auditContrast, regionRanges } from "@ls/catalog";
+import { auditContrast, regionRanges, storySize } from "@ls/catalog";
 import type { Content, createCatalog } from "@ls/catalog";
 import { compile } from "@ls/choreography";
 import type { Item, Sample } from "@ls/choreography";
@@ -58,8 +58,10 @@ export async function verifyPlan(state: SceneState, catalog: Catalog, view: View
     links: nodes.flatMap(n => [...(n.causeOf?[n.causeOf]:[]),...(n.links??[]).map(link=>link.source)]
       .map(source=>[source,n.id] as [string,string])),
     nodes: nodes.map(({id,intentQ,intentAtMs,pinned,bearing}) => {
-      const lod = catalog.lod(contents.get(id)!.kind);
+      const content = contents.get(id)!;
+      const lod = catalog.lod(content.kind);
       return { id, intentQ, intentAtMs,
+        ...(content.kind === "diagram" && content.story && {preferredFocus:storySize}),
         ...(pinned && { pin: { minLOD: "focus" as const, salienceFloorQ: 700, maxRadiusQ: 1000 } }),
         ...(bearing !== undefined && { bearing: bearing * Math.PI / 180 }), prior: .5, touches: [],
         minSize: { focus: lod.focus.minSize, field: lod.field.minSize } };

@@ -6,7 +6,7 @@ const selectionTool = {
 };
 
 const beatTool={
-  name:"mcp__scene__submit_beat",description:"Commit one semantic explanation beat. Use the revision in its receipt for the next beat.",
+  name:"mcp__scene__submit_beat",description:"Commit one semantic explanation beat. For illustrated diagrams use a create operation with alias and spawn_story content (title, relation, stages). Use the revision in its receipt for the next beat.",
   input_schema:{type:"object",properties:{version:{type:"integer",const:1},beatNo:{type:"integer",minimum:1,maximum:16},
     baseRev:{type:"integer",minimum:0},ops:{type:"array",minItems:1,maxItems:12,items:{type:"object"}}},
     required:["version","beatNo","baseRev","ops"],additionalProperties:false},
