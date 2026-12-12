@@ -60,7 +60,8 @@ test("Google AI Studio carries each opaque signature only on its exact originati
     requests.push(body);
     const i=requests.length;
     return Response.json({choices:[{finish_reason:"tool_calls",message:{tool_calls:[{
-      type:"function",...(i===1 && {id:"google:id/1"}),function:{name,arguments:JSON.stringify({beatNo:i})},
+      type:"function",...(i===1 && {id:"google:id/1"}),function:{name,arguments:JSON.stringify({
+        version:1,beatNo:i,baseRev:i-1,ops:[{type:"focus",id:"note"}]})},
       extra_content:{google:{thought_signature:"opaque-"+i},ignore:"never replay"}
     }]}}]});
   });
@@ -82,6 +83,78 @@ test("Google AI Studio carries each opaque signature only on its exact originati
   messages[1].content[0].input.beatNo=45;
   await assert.rejects(send({...initial,messages}),/Gemini call changed/);
   assert.equal(requests.length,3);
+});
+
+test("Gemini stop with a signed scene call normalizes ops and replays the original wire arguments",async()=>{
+  const name="mcp__scene__submit_beat";
+  const message=boundedMessages({model:"local",messages:[{role:"user",content:"Show a cycle"}],tools:[{name}]},"local",false,undefined,[]);
+  const ops=[{type:"create",alias:"cycle",content:{type:"spawn_diagram",title:"Cycle",code:"graph TD\nA --> B"}}];
+  const args=JSON.stringify({version:1,baseRev:0,beatNo:1,ops:JSON.stringify(ops)},null,2);
+  const call={type:"function",id:"g1",function:{name,arguments:args},extra_content:{google:{thought_signature:"opaque"}}};
+  const requests=[];
+  const send=chatCompletions(geminiEndpoint,"fixture","gemini-test",async (_,options)=>{
+    requests.push(JSON.parse(options.body));
+    const message=requests.length===1 ? {content:null,tool_calls:[call]} : {content:"Done."};
+    return Response.json({choices:[{finish_reason:"stop",message}]});
+  });
+  const {content,stop_reason}=await (await send(message)).json();
+  assert.equal(stop_reason,"tool_use");
+  assert.deepEqual(content[0].input.ops,ops);
+  assert.equal(requests[0].tools[0].function.parameters.properties.ops.type,"string");
+  assert.equal(message.tools[0].input_schema.properties.ops.type,"array");
+  const messages=[...message.messages,{role:"assistant",content},{role:"user",content:[
+    {type:"tool_result",tool_use_id:content[0].id,content:"receipt"}]}];
+  await send({...message,messages});
+  assert.deepEqual(requests[1].messages.at(-2).tool_calls,[call]);
+  content[0].input.ops[0].alias="changed";
+  await assert.rejects(send({...message,messages}),/Gemini call changed/);
+  assert.equal(requests.length,2);
+});
+
+test("Gemini failures are specific, redacted and never trigger an adapter retry",async()=>{
+  const name="mcp__scene__submit_beat";
+  const message=boundedMessages({model:"local",messages:[{role:"user",content:"Show"}],tools:[{name}]},"local",false,undefined,[]);
+  const call={type:"function",function:{name,arguments:'{"ops":"private"}'}};
+  const choice=(finish_reason,tool_calls,content=null)=>({choices:[{finish_reason,message:{content,tool_calls}}]});
+  const cases=[
+    [choice("MALFORMED_FUNCTION_CALL"),"gemini_tool"],
+    [choice("length",[],"private"),"gemini_length"],
+    [choice("content_filter",[],"private"),"gemini_filtered"],
+    [choice("stop",[call,call]),"gemini_parallel"],
+    [choice("stop",[call]),"gemini_tool"],
+    [choice("stop",[{function:{name:"private",arguments:"{}"}}]),"gemini_tool"],
+    [choice("tool_calls",[]),"gemini_tool"],
+    [choice("stop",[],"  "),"gemini_empty"],
+    [{choices:[]},"gemini_empty"],
+    [choice("private"),"gemini_format"],
+    ["private","gemini_format"]
+  ];
+  for(const [reply,code] of cases){
+    let attempts=0;
+    const send=chatCompletions(geminiEndpoint,"fixture","gemini-test",async()=>{
+      attempts++;
+      return typeof reply==="string" ? new Response(reply) : Response.json(reply);
+    });
+    await assert.rejects(send(message),{code,message:code});
+    assert.equal(attempts,1);
+  }
+});
+
+test("Gemini accepts a structured selection call and extracts only visible text parts",async()=>{
+  const name="mcp__scene__read_selection";
+  const message=boundedMessages({model:"local",messages:[{role:"user",content:"Read"}],tools:[{name}]},"local",true);
+  const replies=[
+    {tool_calls:[{type:"function",function:{name,arguments:{}}}]},
+    {content:[{type:"reasoning",text:"private"},{type:"text",text:"One"},{type:"text",text:"Two"}]}
+  ];
+  const send=chatCompletions(geminiEndpoint,"fixture","gemini-test",async ()=>
+    Response.json({choices:[{finish_reason:"stop",message:replies.shift()}]}));
+  const {content}=await (await send(message)).json();
+  assert.deepEqual(content[0].input,{});
+  const messages=[...message.messages,{role:"assistant",content},{role:"user",content:[
+    {type:"tool_result",tool_use_id:content[0].id,content:"selection"}]}];
+  const answer=await (await send({...message,messages})).json();
+  assert.deepEqual(answer.content,[{type:"text",text:"One\nTwo"}]);
 });
 
 test("chat adapter rejects incomplete, unexpected, concurrent and oversized responses", async () => {

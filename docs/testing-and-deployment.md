@@ -4,7 +4,7 @@
 
 Run `npm test` for signed sequential exchanges and `cargo test --locked -p dyui-desktop provider_config` for endpoint normalization. The Windows SDK suite includes `node --test --test-name-pattern=Gemini tests/agent-windows.test.mjs` with an offline fetch fixture. Run `node tests/installed-windows.mjs --gemini-settings` with the debug install closed to check preset persistence and credential isolation. If the normal app must remain open, build a separate application identity with `npm run desktop:build -- --debug --no-bundle --config ../../tests/tauri.smoke.json` and run `node tests/installed-windows.mjs --isolated-build --gemini-settings` from the repository root. This exercises the uninstalled debug binary. It requires the separate test database before entering any data.
 
-The fixture uses synthetic data. Testing a real model and its quota requires separate authorization.
+For release verification in PowerShell, set `$env:DYUI_TEST_INSTALLED="1"`, run `node --test --test-name-pattern=Gemini tests/agent-windows.test.mjs`, then run `Remove-Item Env:DYUI_TEST_INSTALLED`. The first fixture supplies a signed call with a `stop` finish and string-encoded operations. It checks the decoded stage, ordered receipt and original signed arguments. The second checks that a malformed function call reaches the host as `gemini_tool` without private response text. These tests use the installed executable in bridge mode and replace network transport with synthetic data. Testing a real model and its quota requires separate authorization.
 
 ## Testing live explanations
 

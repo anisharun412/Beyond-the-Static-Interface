@@ -1,6 +1,10 @@
 # Living Scene runtime
 
-The [package map](docs/architecture.md) describes the monorepo. The [design record](docs/design/LIVING-SCENE-RECORD.md) defines the intended system. This document describes the implemented Windows application in 0.2.10. See [release gates](IMPLEMENTATION_PLAN.md) for incomplete capabilities.
+The [package map](docs/architecture.md) describes the monorepo. The [design record](docs/design/LIVING-SCENE-RECORD.md) defines the intended system. This document describes the implemented Windows application in 0.2.11. See [release gates](IMPLEMENTATION_PLAN.md) for incomplete capabilities.
+
+## Google AI Studio response handling
+
+The [adapter](services/scene-controller/chat-completions.mjs) advertises a JSON string for the heterogeneous `ops` array on the Gemini endpoint. It restores the array before the SDK and controller validate the beat. The runner retains the original argument string and signature in memory for the duration of the turn. A receipt can replay them only when the tool name, local call ID and decoded arguments match the admitted call. The host receives a fixed error code for rejected replies. No provider response body is attached to the error.
 
 ## Live composition and playback
 

@@ -67,6 +67,12 @@ test("Gemini completes a signed scene call through the packaged runner",async t=
   assert.doesNotMatch(JSON.stringify(beats),/opaque/);
 });
 
+test("Gemini reports a malformed call to the host without forwarding response data",async t=>{
+  const frame=await packagedQuestion(t,{handoff,utterance:"Exercise malformed Gemini reply"},undefined,
+    "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",1);
+  assert.deepEqual(frame,{kind:"turn_error",code:"gemini_tool"});
+});
+
 test("Send hi reaches Chat Completions with the DyUI prompt and completes without a beat", async t => {
   const requests = [], phases = [];
   const server = createServer(async (req,res) => {

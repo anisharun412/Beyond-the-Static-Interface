@@ -2,6 +2,15 @@
 
 The reference is the supplied Living Scene record and the [repository revision](docs/design/LIVING-SCENE-RECORD.md), including §§5.13–5.15 for admission, replay and SDK ownership. No separate research.md was present in the project. The [alignment review](docs/living-scene-alignment.md) maps the earlier requirements. The [architecture](ARCHITECTURE.md) and [verification guide](docs/testing-and-deployment.md) cover runtime contracts, commands and deployment.
 
+## Gemini response compatibility · 0.2.11
+
+- [x] Reproduce the rejection of a signed scene call with a `stop` finish and accept a single advertised call.
+- [x] Encode free-form operations as a JSON string for Google and compare the decoded input before replaying signed arguments.
+- [x] Distinguish Gemini output limits, blocked content, malformed calls, parallel calls, empty replies and format errors.
+- [x] Verify a signed exchange and a failed call through the installed Windows runner using offline fixtures.
+
+Windows verification passed for type checking, 80 repository tests, 49 native tests, 11 release SDK tests and four installed bridge checks. The installed checks repeat selected release cases. Live Google generation remains unverified.
+
 ## Google AI Studio · 0.2.10
 
 - [x] Add an editable Gemini preset and normalize recognized AI Studio base URLs and model prefixes on read and save.

@@ -1,6 +1,6 @@
 import { createInterface } from "node:readline";
 import { runWindowsTurn } from "./windows-turn.mjs";
-import { chatCompletions, geminiEndpoint } from "./chat-completions.mjs";
+import { chatCompletions, geminiEndpoint, GeminiResponseError } from "./chat-completions.mjs";
 import { anthropicMessages } from "./provider-gateway.mjs";
 import { offlineProvider } from "../../tests/desktop-provider.mjs";
 
@@ -45,7 +45,8 @@ try {
     try {
       response = await upstream(message, signal);
     } catch (error) {
-      failure = error instanceof TypeError ? "connection" : "response";
+      failure = error instanceof GeminiResponseError ? error.code
+        : error instanceof TypeError ? "connection" : endpoint===geminiEndpoint ? "gemini_format" : "response";
       throw error;
     }
     if (!response.ok) {

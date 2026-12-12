@@ -30,6 +30,12 @@ fn provider_message(code: Option<&str>) -> &'static str {
         }
         Some("timeout") => "The agent timed out waiting for a reply. Try a shorter request.",
         Some("gemini_model") => "Google AI Studio could not find this model. Check the Gemini model ID and its availability in your project.",
+        Some("gemini_length") => "Gemini reached its output limit. Try asking for a smaller diagram or one stage at a time.",
+        Some("gemini_filtered") => "Google blocked this response. Try rephrasing the request.",
+        Some("gemini_parallel") => "Gemini requested multiple tools at once. Ask for one scene change at a time.",
+        Some("gemini_tool") => "Gemini could not complete a valid tool call. Try a simpler scene or another function-calling Gemini model.",
+        Some("gemini_empty") => "Gemini returned no visible answer or tool call. Try a shorter prompt or another Gemini model.",
+        Some("gemini_format") => "DyUI could not read the Gemini reply. Check that your Google AI Studio model supports Chat Completions.",
         Some("gemini_request") => "Google AI Studio rejected the request (400). Check your Gemini API key and choose a model that supports function calling.",
         Some("authorization") => {
             "The provider refused access. Check the key and model permissions in Settings."

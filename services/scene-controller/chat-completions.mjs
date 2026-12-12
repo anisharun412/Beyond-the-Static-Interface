@@ -3,6 +3,51 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
 export const geminiEndpoint="https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+const beatName="mcp__scene__submit_beat";
+
+// Send only locally assigned categories to the host. Provider text, signatures
+// and JSON parser errors may contain private scene data.
+export class GeminiResponseError extends Error {
+  constructor(code) {
+    super(code);
+    this.code=code;
+  }
+}
+
+function googleReply(choice) {
+  const reason=typeof choice?.finish_reason==="string" ? choice.finish_reason.toLowerCase() : "";
+  if(["length","max_tokens"].includes(reason))throw new GeminiResponseError("gemini_length");
+  if(["content_filter","safety","recitation","blocklist","prohibited_content","spii"].includes(reason))
+    throw new GeminiResponseError("gemini_filtered");
+  if(["malformed_function_call","unexpected_tool_call","too_many_tool_calls"].includes(reason))
+    throw new GeminiResponseError("gemini_tool");
+  const reply=choice?.message;
+  if(!reply)throw new GeminiResponseError("gemini_empty");
+  const calls=reply.tool_calls ?? [];
+  if(!Array.isArray(calls))throw new GeminiResponseError("gemini_tool");
+  if(calls.length>1)throw new GeminiResponseError("gemini_parallel");
+  // Google can end a single function call with STOP. A tool_calls finish
+  // without a corresponding call is still an invalid exchange.
+  if(reason==="tool_calls" && !calls.length)throw new GeminiResponseError("gemini_tool");
+  if(!["stop","tool_calls"].includes(reason))throw new GeminiResponseError("gemini_format");
+  return reply;
+}
+
+function googleInput(call) {
+  try {
+    const args=call.function.arguments;
+    const input=typeof args==="string" ? JSON.parse(args) : structuredClone(args);
+    if(!input || typeof input!=="object" || Array.isArray(input))throw new Error();
+    if(call.function.name===beatName){
+      if(typeof input.ops==="string")input.ops=JSON.parse(input.ops);
+      if(!Array.isArray(input.ops) || !input.ops.length || input.ops.length>12 ||
+          !input.ops.every(op=>op && typeof op==="object" && !Array.isArray(op)))throw new Error();
+    }
+    return input;
+  } catch {
+    throw new GeminiResponseError("gemini_tool");
+  }
+}
 
 // The runner creates an adapter per turn. Gemini signatures are opaque and
 // belong to one exact tool call. Never put them in the SDK or scene history.
@@ -22,13 +67,15 @@ function geminiTurn() {
       // Some API versions omit ids or repeat them across steps.
       const id=call.id || local;
       if(typeof id!=="string" || id.length>512)throw new Error("Invalid Gemini call id");
-      issued.set(local,{id,name:call.function.name,input:structuredClone(input),signature});
+      const args=call.function.arguments;
+      issued.set(local,{id,name:call.function.name,input:structuredClone(input),signature,
+        wire:typeof args==="string" ? args : JSON.stringify(args)});
       return local;
     },
     replay(block){
-      const {id,name,input,signature}=lookup(block.id);
+      const {id,name,input,signature,wire}=lookup(block.id);
       if(name!==block.name || !isDeepStrictEqual(input,block.input))throw new Error("Gemini call changed");
-      return {id,type:"function",function:{name,arguments:JSON.stringify(block.input)},
+      return {id,type:"function",function:{name,arguments:wire},
         ...(signature && {extra_content:{google:{thought_signature:signature}}})};
     },
     result(block){
@@ -46,12 +93,27 @@ function googleSchema(schema) {
     ...(properties && {properties:Object.fromEntries(Object.entries(properties).map(([k,v])=>[k,googleSchema(v)]))}),
     ...(items && {items:googleSchema(items)})};
 }
+function googleParameters(tool) {
+  const parameters=googleSchema(tool.input_schema);
+  // Gemini can fail to produce a call for untyped objects in an array.
+  // Keep the heterogeneous scene operation grammar inside one JSON string.
+  if(tool.name===beatName && parameters.properties?.ops){
+    parameters.properties.ops={type:"string",description:
+      "JSON-encode the entire array of 1 to 12 scene operations as a single string. The examples show the decoded array. No Markdown. Submit only one beat per response and wait for its receipt."};
+  }
+  return parameters;
+}
 function text(value) { return typeof value==="string"?value:(value??[]).filter(b=>b.type==="text").map(b=>b.text).join("\n"); }
 export function chatCompletions(endpoint,key,model,request=fetch) {
   const google=endpoint===geminiEndpoint ? geminiTurn() : undefined;
   return async (message,signal)=>{
     const messages=[];
-    if(message.system)messages.push({role:"system",content:text(message.system)});
+    if(message.system){
+      const transport=google && message.tools?.some(tool=>tool.name===beatName)
+        ? "\nFor Gemini function calls only, keep version, beatNo and baseRev as integers. Serialize the ops array shown in examples to one JSON string in the ops argument. Call one tool at a time and wait for its result."
+        : "";
+      messages.push({role:"system",content:text(message.system)+transport});
+    }
     for(const item of message.messages){
       const blocks=Array.isArray(item.content)?item.content:[];
       const calls=blocks.filter(b=>b.type==="tool_use");
@@ -61,7 +123,7 @@ export function chatCompletions(endpoint,key,model,request=fetch) {
         tool_calls:calls.map(b=>google ? google.replay(b) : ({id:b.id,type:"function",function:{name:b.name,arguments:JSON.stringify(b.input)}}))
       })});
     }
-    const tools=message.tools?.map(t=>({type:"function",function:{name:t.name,description:t.description,parameters:google ? googleSchema(t.input_schema) : t.input_schema}}));
+    const tools=message.tools?.map(t=>({type:"function",function:{name:t.name,description:t.description,parameters:google ? googleParameters(t) : t.input_schema}}));
     const body=google
       ? {model,messages,max_tokens:message.max_tokens,...(tools?.length && {tools})}
       : {model,messages,max_completion_tokens:message.max_tokens,...(tools?.length && {tools,parallel_tool_calls:false})};
@@ -70,24 +132,38 @@ export function chatCompletions(endpoint,key,model,request=fetch) {
     if(!response.ok)return response;
     let size=0;const chunks=[];
     for await(const chunk of response.body){size+=chunk.length;if(size>1024*1024)throw new Error("Provider response too large");chunks.push(chunk);}
-    const choice=JSON.parse(Buffer.concat(chunks).toString("utf8")).choices?.[0];
-    const reply=choice?.message;
-    if(!reply || !["stop","tool_calls","length"].includes(choice.finish_reason))throw new Error("Provider returned no chat response");
+    let choice;
+    try {
+      choice=JSON.parse(Buffer.concat(chunks).toString("utf8"))?.choices?.[0];
+    } catch(error) {
+      if(google)throw new GeminiResponseError("gemini_format");
+      throw error;
+    }
+    const reply=google ? googleReply(choice) : choice?.message;
+    if(!google && (!reply || !["stop","tool_calls","length"].includes(choice.finish_reason)))throw new Error("Provider returned no chat response");
     const calls = reply.tool_calls ?? [];
-    if (!Array.isArray(calls) || calls.length > 1 ||
-        (choice.finish_reason === "tool_calls") !== (calls.length === 1)) {
+    if (!google && (!Array.isArray(calls) || calls.length > 1 ||
+        (choice.finish_reason === "tool_calls") !== (calls.length === 1))) {
       throw new Error("Expected a single sequential tool call or a chat answer");
     }
     const content=[];
-    if(typeof reply.content==="string" && reply.content)content.push({type:"text",text:reply.content});
+    const answer=google && Array.isArray(reply.content)
+      ? reply.content.filter(b=>b?.type==="text" && typeof b.text==="string").map(b=>b.text).join("\n")
+      : reply.content;
+    if(typeof answer==="string" && answer.trim())content.push({type:"text",text:answer});
     for(const call of calls){
       if (!tools?.some(t=>t.function.name===call?.function?.name) ||
-          (!google && (typeof call.id !== "string" || !/^[\w-]{1,128}$/.test(call.id))) ||
-          typeof call.function.arguments !== "string") throw new Error("Invalid provider tool call");
-      const input = JSON.parse(call.function.arguments);
+          (call.type!==undefined && call.type!=="function") ||
+          (!google && (typeof call.id !== "string" || !/^[\w-]{1,128}$/.test(call.id) ||
+          typeof call.function.arguments !== "string"))) {
+        if(google)throw new GeminiResponseError("gemini_tool");
+        throw new Error("Invalid provider tool call");
+      }
+      const input = google ? googleInput(call) : JSON.parse(call.function.arguments);
       if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Invalid tool arguments");
       content.push({type:"tool_use",id:google ? google.remember(call,input) : call.id,name:call.function.name,input});
     }
+    if (!content.length && google)throw new GeminiResponseError("gemini_empty");
     if (!content.length) throw new Error("Empty provider response");
     const stop_reason=reply.tool_calls?.length?"tool_use":choice.finish_reason==="length"?"max_tokens":"end_turn";
     const base={id:"msg_"+randomUUID(),type:"message",role:"assistant",model:message.model,usage:{input_tokens:0,output_tokens:0}};

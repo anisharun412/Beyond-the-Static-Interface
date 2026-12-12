@@ -80,6 +80,8 @@ For **Google AI Studio**, open **Ctrl+, → Models → Google AI Studio (Gemini)
 
 Try a greeting and then a visual prompt such as “Show a seed growing into a plant.” A greeting checks the basic request. A visual checks tool calls and the return of scene receipts. Both use your provider account and may incur charges. A 404 usually means the model is unavailable. For a 400 check the API key, model ID and function calling support.
 
+If a Gemini greeting works but a visual hits an output limit or tool error, try “Show only the first stage in one diagram.” DyUI accepts one scene call at a time so each change can use the previous saved revision. A blocked response, an empty reply and an invalid tool call have distinct messages. You can keep your existing saved key when upgrading to 0.2.11.
+
 Press **Ctrl+, → Models** and choose the service hosting the ID. For example, select **Groq**, enter `openai/gpt-oss-120b` and a Groq key, and choose **Save settings**. A namespace identifies the model. The selected provider and key determine where the request goes. Verify availability and [tool support](https://console.groq.com/docs/tool-use/overview) with your provider. Custom connections take a complete Chat Completions or Anthropic Messages endpoint. Changing endpoints requires a new key. Settings saves locally without testing access.
 
 Use **Send** for a short greeting or a visual prompt. A greeting can complete in the transcript without adding an object. For a visual test, try “Show evaporation and condensation as a two-step flow.” The composer reports agent startup, provider contact and response processing separately. An explanation can require multiple provider requests. Return to the window within 45 seconds if a visual update is waiting for focus.
