@@ -1,6 +1,12 @@
 # Living Scene runtime
 
-The [package map](docs/architecture.md) describes the monorepo. The [design record](docs/design/LIVING-SCENE-RECORD.md) defines the intended system. This document describes the implemented Windows application in 0.2.12. See [release gates](IMPLEMENTATION_PLAN.md) for incomplete capabilities.
+The [package map](docs/architecture.md) describes the monorepo. The [design record](docs/design/LIVING-SCENE-RECORD.md) defines the intended system. This document describes the implemented Windows application in 0.3.0. See [release gates](IMPLEMENTATION_PLAN.md) for incomplete capabilities.
+
+## Desktop navigation and sessions
+
+[Desktop](apps/desktop/src/Desktop.tsx) presents Chat, Work and the full-window scene. [ChatControls](apps/desktop/src/ChatControls.tsx) connects the sidebar and dialogs to the view-scoped native chat command. Sidebar visibility and the last surface for a session are local WebView preferences. The session, project grant, transcript, task records, drafts and scene events remain in SQLite. Switching flushes both draft queues and replaces the old React tree using the new view ID. The host rejects commands from stale views. The scene uses the original display coordinates when the sidebar is absent.
+
+The background runner snapshots read-only context on admission. The [store](crates/scene-store/src/questions.rs) inserts the task, assigns an initial title and clears a matching Work draft in one transaction. Failed admission leaves the draft available. Results require the matching session and running task, so completion after a switch cannot write into the newly opened chat. Task results are inspected in Work and do not automatically become prompts or scene edits. The runner must stay open. No remote execution service or unrestricted file access was added.
 
 ## Google AI Studio response handling
 

@@ -27,6 +27,7 @@ export interface Projection {
   viewId?: string;
   focusId?:string;
   draft?: string;
+  workDraft?: string;
   mode?: "prompt" | "text" | "flow";
   rev: number;
   saveCount: number;

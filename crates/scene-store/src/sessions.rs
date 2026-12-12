@@ -225,12 +225,20 @@ impl SceneStore {
 
     pub fn chats(&self, query: &str, offset: u32) -> Result<Vec<Value>, Error> {
         let mut stmt=self.db.prepare("SELECT session_id,coalesce(title,'New chat'),status,head_seq,
-            (SELECT name FROM project WHERE project.project_id=session.project_id)
+            (SELECT name FROM project WHERE project.project_id=session.project_id),
+            (SELECT status FROM background_question q WHERE q.session_id=session.session_id
+             ORDER BY created_wall DESC,task_id LIMIT 1),
+            length(draft)>0 OR length(work_draft)>0
             FROM session WHERE instr(lower(coalesce(title,'New chat')),lower(?1))>0
             OR project_id IN (SELECT project_id FROM project WHERE instr(lower(name),lower(?1))>0)
+            OR EXISTS(SELECT 1 FROM chat_message m WHERE m.session_id=session.session_id
+                AND m.role IN ('user','assistant') AND instr(lower(m.body),lower(?1))>0)
+            OR EXISTS(SELECT 1 FROM background_question q WHERE q.session_id=session.session_id
+                AND instr(lower(q.prompt),lower(?1))>0)
             ORDER BY status='active' DESC,status='archived',last_active_wall DESC, session_id LIMIT 50 OFFSET ?2")?;
         let rows=stmt.query_map(params![query,offset],|r| Ok(json!({"id":r.get::<_,String>(0)?,
-            "title":r.get::<_,String>(1)?,"status":r.get::<_,String>(2)?,"revision":r.get::<_,i64>(3)?,"project":r.get::<_,Option<String>>(4)?})))?;
+            "title":r.get::<_,String>(1)?,"status":r.get::<_,String>(2)?,"revision":r.get::<_,i64>(3)?,
+            "project":r.get::<_,Option<String>>(4)?,"task":r.get::<_,Option<String>>(5)?,"hasDraft":r.get::<_,bool>(6)?})))?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
 

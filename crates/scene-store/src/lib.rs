@@ -103,6 +103,10 @@ impl SceneStore {
             tx.execute_batch(include_str!("../migrations/008_familiarity.sql"))?;
             tx.pragma_update(None, "user_version", 8)?;
         }
+        if version < 9 {
+            tx.execute_batch(include_str!("../migrations/009_work_draft.sql"))?;
+            tx.pragma_update(None, "user_version", 9)?;
+        }
         tx.commit()?;
         Ok(Self { db })
     }
@@ -138,7 +142,7 @@ fn check_schema(db: &Connection) -> Result<i64, Error> {
             [],
             |r| r.get(0),
         )?,
-        (2..=8, APPLICATION_ID) => db.query_row(
+        (2..=9, APPLICATION_ID) => db.query_row(
             "SELECT EXISTS(SELECT 1 FROM pragma_table_info('session') WHERE name='draft')
              AND EXISTS(SELECT 1 FROM pragma_table_info('chat_message') WHERE name='revision')
              AND EXISTS(SELECT 1 FROM pragma_table_info('batch_receipt') WHERE name='beat_no')
@@ -148,7 +152,8 @@ fn check_schema(db: &Connection) -> Result<i64, Error> {
              AND (?1<6 OR (EXISTS(SELECT 1 FROM pragma_table_info('project') WHERE name='provider_allowed')
              AND EXISTS(SELECT 1 FROM pragma_table_info('session') WHERE name='project_id')))
              AND (?1<7 OR EXISTS(SELECT 1 FROM pragma_table_info('background_question') WHERE name='task_id'))
-             AND (?1<8 OR EXISTS(SELECT 1 FROM pragma_index_list('familiarity') WHERE name='familiarity_recent'))",
+             AND (?1<8 OR EXISTS(SELECT 1 FROM pragma_index_list('familiarity') WHERE name='familiarity_recent'))
+             AND (?1<9 OR EXISTS(SELECT 1 FROM pragma_table_info('session') WHERE name='work_draft'))",
             [version],
             |r| r.get(0),
         )?,

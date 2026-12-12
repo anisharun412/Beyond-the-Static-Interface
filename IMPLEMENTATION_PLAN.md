@@ -2,6 +2,18 @@
 
 The reference is the supplied Living Scene record and the [repository revision](docs/design/LIVING-SCENE-RECORD.md), including §§5.13–5.15 for admission, replay and SDK ownership. No separate research.md was present in the project. The [alignment review](docs/living-scene-alignment.md) maps the earlier requirements. The [architecture](ARCHITECTURE.md) and [verification guide](docs/testing-and-deployment.md) cover runtime contracts, commands and deployment.
 
+## Desktop Chat and Work · 0.3.0
+
+- [x] Replace the hidden-only navigation with a collapsible sidebar, recent sessions, search, project access, settings and a visible transcript. Keep the full display for the interactive scene.
+- [x] Persist separate conversation and Work drafts. Verify an upgrade from schema 8, preserve draft ownership and show the latest task status per chat.
+- [x] Launch and cancel read-only tasks, switch to another session, return to the originating result, restart the app and reopen Work. Verify a narrow layout.
+- [x] Exercise local notes, flows, setup, history, rename, archive, restore and project permission inheritance in disposable WebView2 profiles.
+- [x] Verify the final release package, then reopen and compare the existing profile with a pre-upgrade backup.
+
+Windows checks passed for TypeScript, 82 repository tests, 50 native tests, 12 release SDK tests and five repeated cases through the installed bridge. Isolated desktop sessions used a synthetic provider and real native persistence. The installed release opened with schema 9. Integrity and foreign key checks passed. The comparison retained previous chat titles, drafts, project memberships, messages, event hashes, projects and task prompts and results. NSIS reported an unset English installer label during packaging. The silent upgrade succeeded.
+
+Work uses the existing local runner and configured model. Remote execution, general filesystem automation and cloud synchronization remain outside this release.
+
 ## Gemini output limits · 0.2.12
 
 - [x] Reproduce the old request shape with an offline transport that simulates exhaustion of the shared reasoning and output budget.

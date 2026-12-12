@@ -1,5 +1,13 @@
 # Testing and deploying the Windows app
 
+## Chat and Work
+
+Build an isolated desktop with `npm run desktop:build -- --debug --no-bundle --config ../../tests/tauri.smoke.json`. From the repository root run `node tests/installed-windows.mjs --isolated-build --desktop` on an interactive Windows desktop. The test uses an offline transport, the actual native host and a disposable SQLite profile. Leave the labelled test window in focus. Repeat with `--tasks`, `--project-replay`, `--scene-turns` and with no scenario flag for cancellation, project grants, scene updates and offline chat recovery. Run these scenarios sequentially. Production releases ignore the debug profile selector and must never receive the synthetic UI inputs.
+
+Use `--shell-scenes` to exercise the transition from a sample back to Chat, then from a saved scene into Work and back. The same scenario renames a chat and checks that moving it into a new project prevents another background request until explicitly enabled.
+
+Before upgrading a real profile, exit DyUI and take a consistent backup of the database in `%LOCALAPPDATA%\dev.dyui.desktop`. Use the SQLite backup API or preserve the entire closed directory, including any WAL. Keep the backup private. Open the upgraded application and verify session recovery. If reverting to 0.2.12, preserve the newer data first and restore only the pre-upgrade database to the older build.
+
 ## Testing Google AI Studio
 
 Run `npm test` for signed sequential exchanges and `cargo test --locked -p dyui-desktop provider_config` for endpoint normalization. The Windows SDK suite includes `node --test --test-name-pattern=Gemini tests/agent-windows.test.mjs` with an offline fetch fixture. Run `node tests/installed-windows.mjs --gemini-settings` with the debug install closed to check preset persistence and credential isolation. If the normal app must remain open, build a separate application identity with `npm run desktop:build -- --debug --no-bundle --config ../../tests/tauri.smoke.json` and run `node tests/installed-windows.mjs --isolated-build --gemini-settings` from the repository root. This exercises the uninstalled debug binary. It requires the separate test database before entering any data.

@@ -19,6 +19,8 @@ import { ChatControls, type Mode } from "./ChatControls";
 import { ClaudeSettings, specialistModel, type ProviderStatus } from "./ClaudeSettings";
 import type { Release, Target } from "./SceneField";
 import "./style.css";
+import { Glyph, type Surface } from "./Desktop";
+import "./desktop.css";
 
 declare const PROSE_DIGEST: string;
 declare const CSV_DIGEST: string;
@@ -61,7 +63,16 @@ function Arrow({ direction = "up" }: { direction?: "left" | "right" | "up" }) {
   </svg>;
 }
 
-function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; initial: Projection; warning: string; onSwitch:(p:Projection)=>void }) {
+function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: Catalog; initial: Projection; warning: string; onSwitch:(p:Projection,next?:Surface)=>void; destination?:Surface }) {
+  const [surface,setSurface]=useState<Surface>(()=>{
+    if(!initial.viewId || initial.playback?.held)return "scene";
+    if(destination)return destination;
+    const last=localStorage.getItem("dyui.view."+initial.sessionId);
+    return last==="work" || last==="chat"?last:initial.nodes.length?"scene":"chat";
+  });
+  const [switching,setSwitching]=useState(false);
+  const menu=useRef<(()=>void)|null>(null);
+  function settings(){document.querySelector<HTMLButtonElement>("button.provider")?.click();}
   const [epoch] = useState(()=>initial.viewId ?? crypto.randomUUID());
   const [items, setItems] = useState(() => restore(initial, catalog));
   const [restoring, setRestoring] = useState(() => isTauri() && initial.nodes.length > 0);
@@ -117,6 +128,8 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
   const [asking, setAsking] = useState(false);
   const [progress, setProgress] = useState("");
   const [answer, setAnswer] = useState("");
+  const [answerError,setAnswerError]=useState(false);
+  const [turnStarted,setTurnStarted]=useState(0);
   const [undisplayed, setUndisplayed] = useState<SceneReceipt>();
   const viewIntent = useRef(0);
   const questionPending = useRef<{ turn?: string; revision: number; cancelled: boolean } | undefined>(undefined);
@@ -145,6 +158,23 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
   const active = !!selected;
   const savedView = isTauri() && active && items.every(note => note.source === "Saved");
   const persistent = isTauri() && !resumeSaved && (!active || savedView);
+  const workspace=initial.viewId && !active && surface==="scene" ? "chat" : surface;
+  useEffect(()=>{
+    if(initial.sessionId && !resumeSaved)localStorage.setItem("dyui.view."+initial.sessionId,workspace);
+  },[workspace,initial.sessionId,resumeSaved]);
+  function navigate(next:Surface){
+    if(next!=="scene"){
+      if(selected?.source==="Sample" && initial.viewId){
+        void showSavedNote(undefined,next);
+        return;
+      }
+      setPlaying(false);
+      setWatching(false);
+      if(historyPosition!==undefined)browse();
+    }
+    setSurface(next);
+    requestAnimationFrame(()=>{if(next==="chat")input.current?.focus();else if(next==="scene")field.current?.focus();});
+  }
 
   function cancelPending() {
     viewIntent.current++;
@@ -154,7 +184,7 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
     if (request.turn) void invoke("scene_cancel_question", { turn: request.turn, revision: request.revision }).catch(() => {});
   }
 
-  async function showSavedNote(receipt?: SceneReceipt) {
+  async function showSavedNote(receipt?: SceneReceipt, returnTo?:Surface) {
     const intent = ++viewIntent.current;
     try {
       const projection = await invoke<Projection>("scene_projection");
@@ -170,6 +200,7 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
         setRelease(undefined);
         setContext(undefined);
         setItems(cards);
+        setSurface(returnTo??(cards.length?"scene":"chat"));
         setIndex(Math.max(0, cards.findIndex(card => card.id === (projection.focusId ?? receipt?.nodeId))));
         setRestoring(cards.length > 0);
       }
@@ -212,6 +243,7 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
     const request = { revision, cancelled: false, turn: "" };
     questionPending.current = request;
     setAnswer("");
+    setAnswerError(false);
     setProgress("Starting the agent…");
     setAsking(true);
     const started = new Channel<string>();
@@ -223,6 +255,7 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
         return;
       }
       request.turn = turn;
+      setTurnStarted(value=>value+1);
       if (request.cancelled) void invoke("scene_cancel_question", { turn, revision }).catch(() => {});
     };
     try {
@@ -253,7 +286,10 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
           reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches } };
       if (!createItem) {
         const text = await invoke<string>("scene_ask", args);
-        if (!request.cancelled) setAnswer(text);
+        if (!request.cancelled) {
+          setAnswer(text);
+          setDraft(current=>current===draft?"":current);
+        }
         return;
       }
       const beats=new Channel<SceneReceipt | {check:string;codes:string[]}>(receipt=>{
@@ -300,7 +336,10 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
         await showSavedNote(receipt);
       }
     } catch (error) {
-      if (!request.cancelled) setAnswer(typeof error === "string" ? error : "The model could not finish this request.");
+      if (!request.cancelled) {
+        setAnswerError(true);
+        setAnswer(typeof error === "string" ? error : "The model could not finish this request.");
+      }
     } finally {
       questionPending.current = undefined;
       setAsking(false);
@@ -351,6 +390,7 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
 
   function accept(release: Release) {
     if (release.revision <= shownRevision.current) return;
+    setSurface("scene");
     shownRevision.current = release.revision;
     setUndisplayed(old => old && old.revision > release.revision ? old : undefined);
     setContext(undefined);
@@ -366,6 +406,7 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
   }
   const canBrowse = savedView && saveCount > 1 && !asking && !undisplayed && !restoring && !saving;
   function browse(position?: number) {
+    setSurface("scene");
     cancelPending();
     setRelease(undefined);
     setContext(undefined);
@@ -491,12 +532,13 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
   }
   function add() {
     const text = draft.trim();
-    if (restoring || saving || asking || !text || items.length >= 64 || invalidFlow) return;
+    if (switching || restoring || saving || asking || !text || invalidFlow) return;
     if (agentAvailable && mode==="prompt" && persistent) {
       if (text.length>4096) {setLoadError("Use up to 4096 characters for a prompt.");return;}
       void ask(true);
       return;
     }
+    if(items.length>=64){setLoadError("This scene is full. Start a new chat to save more items.");return;}
     const content = flow ? catalog.resolve(catalog.refFor("diagram"), { steps }) : catalog.resolve(catalog.ref, { text });
     if (!content) return;
     if (persistent) {
@@ -604,7 +646,9 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
     }
   } : undefined;
   const recoveryStart = useRef<number | undefined>(undefined);
-  const commands=initial.viewId && <ChatControls objects={objects}
+  const navigation=initial.viewId && <ChatControls objects={objects} menu={menu} surface={workspace} navigate={navigate}
+    workDraft={initial.workDraft??""} active={active} asking={asking} revision={revision} connected={agentAvailable}
+    onBusy={setSwitching} hasDraft={!!draft} turnStarted={turnStarted}
     editDiagram={canImport && savedView && selected?.kind==="diagram" && selected.mermaid ? ()=>{setLoadError("");setEditingDiagram("edit");}:undefined}
     diagram={canImport && persistent ? ()=>{setLoadError("");setEditingDiagram("new");} : undefined}
     background={agentAvailable && canImport ? prompt => invoke<void>("scene_background_question", {
@@ -614,15 +658,19 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
     importWorkflow={canImport ? () => pickCsv(undefined, true) : undefined}
     importCsv={canImport?()=>pickCsv():undefined} refreshCsv={canImport && selected?.kind==="chart" && !selected.name.startsWith("Simulated · ")?()=>pickCsv(selected.id):undefined}
     choose={next=>{
-      setWatching(false);setPlaying(false);setHistoryPosition(undefined);setMode(next);
+      setWatching(false);setPlaying(false);setHistoryPosition(undefined);setMode(next);if(workspace==="work")navigate("chat");
       requestAnimationFrame(()=>input.current?.focus());
-    }} eclipse={()=>playExample("eclipse")} liveExample={()=>playExample("live")} drawings={()=>playExample("prism")} illustrations={()=>playExample(true)} example={()=>playExample()} settings={()=>document.querySelector<HTMLButtonElement>("button.provider")?.click()} disabled={saving}/>;
+    }} eclipse={()=>playExample("eclipse")} liveExample={()=>playExample("live")} drawings={()=>playExample("prism")} illustrations={()=>playExample(true)} example={()=>playExample()} settings={settings} disabled={saving}/>;
+  const commands=initial.viewId && <button type="button" className="command-trigger" aria-label="Commands"
+    title="Commands (Ctrl+K)" aria-keyshortcuts="Control+K" aria-haspopup="dialog" disabled={saving} onClick={()=>menu.current?.()}><Glyph name="plus"/></button>;
   function playExample(illustrated:boolean|"prism"|"live"|"eclipse"=false){
+    setSurface("scene");
     setWatching(false);setPlaying(false);setHistoryPosition(undefined);
     cancelPending();setResumeSaved(isTauri());setItems(illustrated==="eclipse" ? eclipseSample(catalog) : illustrated==="live" ? paymentSample(catalog) : illustrated==="prism" ? prismSample(catalog) : illustrated ? illustratedSample(catalog) : sample(catalog));setRestoring(false);
     setRelease(undefined);setContext(undefined);setIndex(0);field.current?.focus();
   }
   return <section className={active ? "workspace open" : "workspace"} aria-label="DyUI workspace"
+    data-surface={initial.viewId?workspace:undefined} style={{"--composer-height":size.boxH+"px"} as React.CSSProperties}
     onKeyDown={event => {
       if (historyPosition !== undefined) return;
       if (!(event.target instanceof Element) || !field.current?.contains(event.target) ||
@@ -638,6 +686,7 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
         event.preventDefault();togglePlayback();
       }
     }}>
+    {navigation}
     {editingDiagram && <DiagramEditor saving={saving} error={loadError} initial={editingDiagram==="edit" && selected?.kind==="diagram"?selected.mermaid:undefined} close={()=>setEditingDiagram(false)} save={diagram=>{
       if(persistent) {void save({type:"spawn_diagram",...diagram},editingDiagram==="edit"?selected.id:undefined);return;}
       setEditingDiagram(false);
@@ -647,7 +696,7 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
       setIndex(items.length);setContext(undefined);
     }}/>}
     <input ref={csvPicker} hidden type="file" aria-label="CSV file" accept=".csv,text/csv" onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(file)void importCsv(file);}}/>
-    <section className="field" ref={field} tabIndex={0} aria-label="Scene" inert={saving}>
+    <section className="field" ref={field} tabIndex={0} aria-label="Scene" inert={saving || switching || workspace!=="scene"}>
       {asking && !active && <div className="pending-scene" role="status" aria-label="Preparing the first scene">
         <i/><i/><i/>
       </div>}
@@ -680,7 +729,7 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
         field.current?.focus();
       }}/>
     </section>
-    <div ref={composer} className="composer">
+    <div ref={composer} className="composer" inert={switching || workspace==="work"}>
       {(watching || historyPosition!==undefined) && commands}
       {watching && player && held ? <nav aria-label="Explanation playback">
         <strong aria-live="polite">Beat {held.ordinal} of {player.beats.length}</strong>
@@ -702,8 +751,7 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
         <button disabled={playerBusy} onClick={()=>void leavePlayer()}>Back to current scene</button>
       </nav> : historyPosition !== undefined ? <HistoryBar position={historyPosition} last={saveCount - 1}
         revision={historyRevision} onSeek={browse}/> : <>
-      {!active && <div className="brand"><Mark/><h1>DyUI</h1>
-        {persistent && <p>{agentAvailable?"What would you like to understand?":"Try the guided scene or write an idea. Connect a chat model in Settings to ask for a visual explanation."}</p>}
+      {!active && <div className="brand"><Mark/><h1 aria-label="DyUI">{initial.viewId?"What’s on your mind?":"DyUI"}</h1>
       </div>}
       {loadError && <div className="notice" role="alert">{loadError}</div>}
       {resumeSaved && !active && !undisplayed && <button type="button" className="resume" onClick={() => void showSavedNote()}>
@@ -713,7 +761,7 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
       {total > items.length && savedView && <div className="notice">
         Showing {items.length} of {total} saved items
       </div>}
-      {active && <nav aria-label="Scene navigation" inert={restoring || saving}>
+      {active && workspace==="scene" && <nav aria-label="Scene navigation" inert={restoring || saving}>
         {player && (asking || !player.finished || player.beats.length>1 || !(selected?.kind==="diagram" && selected.stage)) && <button disabled={playerBusy} onClick={togglePlayback}>{asking?"Pause explanation":held?"Resume explanation":"Replay explanation"}</button>}
         {savedView && <button disabled={!canBrowse} aria-keyshortcuts="Control+Shift+H"
           title={saveCount < 2 ? "Save one more item to open history" : "History (Ctrl+Shift+H)"}
@@ -731,12 +779,12 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
           {(!active || savedView) && <button type="button" disabled={asking || restoring || saving}
             onClick={() => void showSavedNote(undisplayed)}>Show saved item</button>}
         </div>}
-        {answer && <div className="agent-answer" role="status" aria-label={agentName+" response"}>{answer}
+        {answer && (workspace==="scene" || answerError) && <div className="agent-answer" role="status" aria-label={agentName+" response"}>{answer}
           <button type="button" onClick={() => setAnswer("")}>Dismiss</button></div>}
         {selected?.reference && <small className="reference" title={selected.reference.excerpt}>In reply to “{selected.reference.excerpt}”</small>}
         <textarea rows={2} aria-label="Scene input" ref={input} maxLength={8192}
           value={draft} onChange={e => setDraft(e.target.value)}
-          placeholder={flow ? "Build → Test → Deploy" : agentAvailable ? "Write an idea or ask the "+(provider.route?"model…":"assistant…") : "What’s on your mind?"}
+          placeholder={flow ? "Build → Test → Deploy" : agentAvailable && mode==="prompt" ? "Ask anything or describe a scene…" : "Write a local note…"}
           aria-invalid={invalidFlow} aria-describedby={invalidFlow ? "flow-error" : undefined}
           onKeyDown={e => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); add(); }
@@ -744,6 +792,8 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
         {invalidFlow && <small id="flow-error" role="alert">Enter 2–8 steps separated by →, {"->"} or new lines. Use up to 96 characters per step.</small>}
         <footer>
           {commands}
+          {initial.viewId && <button type="button" className="model-picker" disabled={asking || saving} onClick={settings}
+            title={agentAvailable?provider.model??"Model settings":"Connect a model"}>{agentAvailable?provider.model:"Connect a model"}<Glyph name="down"/></button>}
           {!initial.viewId && !full && <button type="button" onClick={()=>{setLoadError("");setEditingDiagram("new");}}>Diagram</button>}
           {!initial.viewId && <select className="format" value={flow ? "flow" : "text"} aria-label="Local format" disabled={saving || asking}
             onChange={e => { setFlow(e.target.value === "flow"); input.current?.focus(); }}>
@@ -756,11 +806,13 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
             full ? "Remove an item to add more" : "Local preview · Unsaved"}</span>}
           {agentAvailable && !flow && (asking || (!resumeSaved && !undisplayed && (!active || savedView))) &&
             <><button type="button" className="agent-action" disabled={!asking && (saving || restoring || !draft.trim() || draft.length > 4096)}
-              onClick={() => { if (asking) cancelPending(); else void ask(); }}>{asking ? "Cancel request" : "Ask "+agentName}</button>
+              aria-label={asking?"Cancel request":"Ask "+agentName} title={asking?"Cancel request":"Ask for a text reply without changing the scene"}
+              onClick={() => { if (asking) cancelPending(); else void ask(); }}>{asking ? "Cancel request" : "Text only"}</button>
               {(!initial.viewId || mode==="text") && <button type="button" disabled={asking || saving || restoring || !draft.trim() || draft.length > 4096}
                 onClick={() => void ask(true)}>Create with {agentName}</button>}</>}
           {persistent ? <button type="submit" className="submit save" disabled={saving || asking || restoring || !!undisplayed || invalidFlow || !draft.trim()}>
-            {saving ? "Saving…" : flow ? "Save flow" : agentAvailable && mode==="prompt" ? "Send" : "Save note"}</button> :
+            {agentAvailable && mode==="prompt" && !saving ? <><span className="sr-only">Send</span><Glyph name="arrow"/></> :
+              saving ? "Saving…" : flow ? "Save flow" : "Save note"}</button> :
             <button type="submit" className="submit" aria-label="Add to preview" disabled={restoring || invalidFlow || !draft.trim() || full}><Arrow/></button>}
         </footer>
       </form>
@@ -768,7 +820,13 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
       {!active && !initial.viewId && <button type="button" className="live-preview" onClick={()=>playExample("live")}>Follow a live payment</button>}
       {!active && !initial.viewId && <button type="button" className="freeform-preview" onClick={()=>playExample("prism")}>Explore light through a prism</button>}
       {!active && !initial.viewId && <button type="button" className="story-preview" onClick={()=>playExample(true)}>Explore animated diagrams</button>}
-      {!active && <button className="sample" disabled={saving} onClick={()=>playExample()}>
+      {!active && !!initial.viewId && <div className="starters">
+        <button type="button" onClick={()=>playExample("eclipse")}><Glyph name="eclipse"/>Solar eclipse</button>
+        <button type="button" onClick={()=>playExample("live")}><Glyph name="flow"/>Payment journey</button>
+        <button type="button" onClick={()=>{setMode(mode==="text"?"prompt":"text");input.current?.focus();}}><Glyph name="note"/>{mode==="text"?"Ask a question":"Write a note"}</button>
+        {canImport && <button type="button" onClick={()=>pickCsv()}><Glyph name="csv"/>Import CSV</button>}
+      </div>}
+      {!active && !initial.viewId && <button className="sample" disabled={saving} onClick={()=>playExample()}>
         <Artwork/><span><small>Try a sample scene</small>The blue hour</span><Arrow direction="right"/>
       </button>}
       </>}
@@ -787,8 +845,8 @@ async function start() {
     try { projection = await invoke<Projection>("scene_projection"); }
     catch { warning = "Saved scene unavailable. Your local preview is still usable."; }
   }
-  function display(next:Projection){
-    root.render(<Scene key={next.viewId ?? "preview"} catalog={catalog} initial={next} warning={warning} onSwitch={display}/>);
+  function display(next:Projection,destination?:Surface){
+    root.render(<Scene key={next.viewId ?? "preview"} catalog={catalog} initial={next} destination={destination} warning={warning} onSwitch={display}/>);
   }
   display(projection);
 }
