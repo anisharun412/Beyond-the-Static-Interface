@@ -2,9 +2,11 @@
 //! Keep one store per profile behind the host's serialized writer queue.
 //! No SQL, database path or admission capability belongs on the webview IPC surface.
 
+mod csv;
 mod profile;
 mod sessions;
 mod writer;
+pub use csv::{CsvDataRef, CsvSnapshot, StoredCsv};
 pub use profile::Profile;
 pub use writer::*;
 pub fn canonical_hash(value: &serde_json::Value) -> Result<String, Error> {
@@ -83,6 +85,10 @@ impl SceneStore {
             tx.execute_batch(include_str!("../migrations/004_playback_selection.sql"))?;
             tx.pragma_update(None, "user_version", 4)?;
         }
+        if version < 5 {
+            tx.execute_batch(include_str!("../migrations/005_csv_origin.sql"))?;
+            tx.pragma_update(None, "user_version", 5)?;
+        }
         tx.commit()?;
         Ok(Self { db })
     }
@@ -118,12 +124,13 @@ fn check_schema(db: &Connection) -> Result<i64, Error> {
             [],
             |r| r.get(0),
         )?,
-        (2..=4, APPLICATION_ID) => db.query_row(
+        (2..=5, APPLICATION_ID) => db.query_row(
             "SELECT EXISTS(SELECT 1 FROM pragma_table_info('session') WHERE name='draft')
              AND EXISTS(SELECT 1 FROM pragma_table_info('chat_message') WHERE name='revision')
              AND EXISTS(SELECT 1 FROM pragma_table_info('batch_receipt') WHERE name='beat_no')
              AND (?1=2 OR EXISTS(SELECT 1 FROM pragma_table_info('playback_cursor') WHERE name='focus_id'))
-             AND (?1<4 OR EXISTS(SELECT 1 FROM pragma_table_info('playback_cursor') WHERE name='selection_json'))",
+             AND (?1<4 OR EXISTS(SELECT 1 FROM pragma_table_info('playback_cursor') WHERE name='selection_json'))
+             AND (?1<5 OR EXISTS(SELECT 1 FROM pragma_table_info('csv_origin') WHERE name='source_name'))",
             [version],
             |r| r.get(0),
         )?,

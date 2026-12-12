@@ -1,4 +1,4 @@
-use crate::{Error, SceneStore};
+use crate::{CsvSnapshot, Error, SceneStore};
 use rusqlite::{params, OptionalExtension, Transaction, TransactionBehavior};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -115,12 +115,16 @@ pub(crate) fn canonical(value: &Value) -> Result<Vec<u8>, Error> {
 }
 
 pub(crate) fn hash(value: &Value) -> Result<String, Error> {
+    Ok(hash_bytes(&canonical(value)?))
+}
+
+pub(crate) fn hash_bytes(bytes: &[u8]) -> String {
     use std::fmt::Write;
     let mut hex = String::with_capacity(64);
-    for byte in Sha256::digest(canonical(value)?) {
+    for byte in Sha256::digest(bytes) {
         write!(hex, "{byte:02x}").expect("writing to String cannot fail");
     }
-    Ok(hex)
+    hex
 }
 
 impl SceneStore {
@@ -129,6 +133,33 @@ impl SceneStore {
         &mut self,
         request: &SubmitBatch,
         fence: &impl AdmissionFence,
+    ) -> Result<Vec<u8>, Error> {
+        self.commit_batch(request, fence, None)
+    }
+
+    /// The imported bytes and the beat that introduces them share one SQLite commit.
+    pub fn commit_csv(
+        &mut self,
+        request: &SubmitBatch,
+        fence: &impl AdmissionFence,
+        snapshot: &CsvSnapshot,
+    ) -> Result<Vec<u8>, Error> {
+        let reference = serde_json::to_value(snapshot.reference())?;
+        if !request
+            .ops
+            .iter()
+            .any(|op| op.get("data") == Some(&reference) || op.get("dataRef") == Some(&reference))
+        {
+            return Err(Error::InvalidBeat);
+        }
+        self.commit_batch(request, fence, Some(snapshot))
+    }
+
+    fn commit_batch(
+        &mut self,
+        request: &SubmitBatch,
+        fence: &impl AdmissionFence,
+        csv: Option<&CsvSnapshot>,
     ) -> Result<Vec<u8>, Error> {
         let b = &request.agent_beat;
         let session = &request.session_id;
@@ -189,8 +220,38 @@ impl SceneStore {
             return Err(Error::InvalidBeat);
         }
         let mut seq = head;
+        if let Some(csv) = csv {
+            let reference = serde_json::to_value(csv.reference())?;
+            let mut attachments = candidate
+                .events
+                .iter()
+                .filter(|e| e.snapshots.contains(&csv.reference().snapshot_id));
+            let event = attachments.next().ok_or(Error::InvalidBeat)?;
+            if !std::iter::once(event).chain(attachments).all(|e| {
+                e.payload.get("data") == Some(&reference)
+                    || e.payload.get("dataRef") == Some(&reference)
+            }) {
+                return Err(Error::InvalidBeat);
+            }
+            if candidate.author != Author::System {
+                return Err(Error::NotAdmitted);
+            }
+            csv.retain(&tx, session, event.wall_ms)?;
+        }
         let mut ids = Vec::with_capacity(candidate.events.len());
         for (ordinal, event) in candidate.events.iter().enumerate() {
+            for key in &event.snapshots {
+                if csv.is_some_and(|import| &import.reference().snapshot_id == key) {
+                    continue;
+                }
+                let foreign_csv: bool = tx.query_row("SELECT EXISTS(SELECT 1 FROM data_snapshot d
+                    WHERE d.snapshot_id=?1 AND d.encoding='text/csv;charset=utf-8' AND NOT EXISTS(
+                    SELECT 1 FROM data_ref r WHERE r.session_id=?2 AND r.snapshot_id=d.snapshot_id))",
+                    params![key,session], |r| r.get(0))?;
+                if foreign_csv {
+                    return Err(Error::NotAdmitted);
+                }
+            }
             seq += 1;
             prev = append(&tx, request, candidate, event, seq, &prev)?;
             if !fence.matches_event(ordinal, &prev) {

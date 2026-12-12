@@ -169,7 +169,7 @@ fn profile_settings_and_session_switch_are_durable() {
     assert!(store.create_session("s", 3).is_err());
     drop(store);
     let db = SceneStore::open(dir.path().join("scene.db")).unwrap().db;
-    assert_eq!(count(&db, "PRAGMA user_version"), 4);
+    assert_eq!(count(&db, "PRAGMA user_version"), 5);
     assert_eq!(count(&db, "PRAGMA foreign_keys"), 1);
     assert_eq!(count(&db, "PRAGMA recursive_triggers"), 1);
     assert_eq!(count(&db, "PRAGMA synchronous"), 2);
@@ -260,6 +260,101 @@ fn migrates_a_held_beat_without_a_region() {
     assert_eq!(playback["focus"], "original");
     assert!(playback["selection"].is_null());
     assert_eq!(playback["beats"][0]["revision"], 2);
+}
+
+#[test]
+fn csv_versions_share_the_scene_commit_and_resolve_within_their_original_chat() {
+    let (dir, mut store) = profile();
+    let locator = format!("attachment:{}", "a".repeat(32));
+    let bytes = b"Region,Total\nA,12".to_vec();
+    let first = CsvSnapshot::from_bytes(&locator, "regions.csv", bytes.clone()).unwrap();
+    assert_eq!(
+        first.reference().snapshot_id,
+        "234d4ba06e7c3f802e8b07fb1abdd5e322b9e55b79b229defaaef77d0c4fdb4a"
+    );
+    let mut batch = request();
+    batch.ops = vec![json!({"type":"attach","dataRef":first.reference()})];
+    let mut first_plan = candidate();
+    first_plan.author = Author::System;
+    first_plan.events[0].payload = batch.ops[0].clone();
+    first_plan.events[0]
+        .snapshots
+        .insert(first.reference().snapshot_id.clone());
+    first_plan.events[1].snapshots.insert("missing".into());
+    assert!(store
+        .commit_csv(&batch, &Guard(Some(first_plan)), &first)
+        .is_err());
+    assert_eq!(count(&store.db, "SELECT COUNT(*) FROM data_snapshot"), 0);
+    let mut plan = candidate();
+    plan.author = Author::System;
+    plan.events[0].payload = batch.ops[0].clone();
+    plan.events[0]
+        .snapshots
+        .insert(first.reference().snapshot_id.clone());
+    let saved = store
+        .commit_csv(&batch, &Guard(Some(plan)), &first)
+        .unwrap();
+    assert_eq!(
+        store.commit_csv(&batch, &Guard(None), &first).unwrap(),
+        saved
+    );
+    assert!(store
+        .resolve_csv("s", 0, first.reference())
+        .unwrap()
+        .is_none());
+    let second =
+        CsvSnapshot::from_bytes(&locator, "regions.csv", b"Region,Total\nA,25".to_vec()).unwrap();
+    batch.base_rev = 2;
+    batch.agent_beat.turn_id = "refresh".into();
+    batch.ops = vec![json!({"type":"attach","dataRef":second.reference()})];
+    let mut refresh = candidate();
+    refresh.author = Author::System;
+    refresh.events[0].payload = batch.ops[0].clone();
+    for event in &mut refresh.events {
+        event.id.push_str("-refresh");
+    }
+    refresh.events[0]
+        .snapshots
+        .insert(second.reference().snapshot_id.clone());
+    store
+        .commit_csv(&batch, &Guard(Some(refresh)), &second)
+        .unwrap();
+    drop(store);
+    let mut store = SceneStore::open(dir.path().join("scene.db")).unwrap();
+    let prior = store
+        .resolve_csv("s", 2, first.reference())
+        .unwrap()
+        .unwrap();
+    assert_eq!(prior.name, "regions.csv");
+    assert_eq!(prior.imported_wall, 4);
+    assert_eq!(prior.bytes, bytes);
+    assert!(store
+        .resolve_csv("s", 2, second.reference())
+        .unwrap()
+        .is_none());
+    assert_eq!(
+        store
+            .resolve_csv("s", 4, second.reference())
+            .unwrap()
+            .unwrap()
+            .bytes,
+        b"Region,Total\nA,25"
+    );
+    store.create_session("other", 10).unwrap();
+    assert!(store
+        .resolve_csv("other", 0, first.reference())
+        .unwrap()
+        .is_none());
+    batch.session_id = "other".into();
+    batch.base_rev = 0;
+    let mut foreign = candidate();
+    foreign.events[0]
+        .snapshots
+        .insert(second.reference().snapshot_id.clone());
+    assert!(matches!(
+        store.commit_agent(&batch, &Guard(Some(foreign))),
+        Err(Error::NotAdmitted)
+    ));
 }
 
 #[test]

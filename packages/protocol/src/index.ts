@@ -1,6 +1,13 @@
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface Point { x: number; y: number }
 export type Band = "focus" | "field";
+/** Immutable filesystem attachment (LLD-C §5.2). Row and column ordinals are zero-based. */
+export interface CsvDataRef {
+  readonly source: "filesystem";
+  readonly locator: string;
+  readonly schemaId: "csv.v1";
+  readonly snapshotId: string;
+}
 export interface LayoutInputNode {
   id: string;
   prior: number;

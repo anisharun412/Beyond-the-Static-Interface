@@ -11,3 +11,5 @@ Keep released migrations unchanged. Add a numbered migration and upgrade tests f
 [004_playback_selection.sql](004_playback_selection.sql) adds the witnessed region to a held beat. Older cursors open at the same object and beat. The stored selection lets the desktop identify the region when replaying that version of the object. A new interaction goes through the current presentation verifier. [SQLite ADD COLUMN](https://www.sqlite.org/lang_altertable.html#alter_table_add_column)
 
 Run `cargo test --locked -p dyui-scene-store` from the repository root. Tests use disposable local files. The restart test exits a child process after commit and retries from a new connection. It does not simulate power loss.
+
+[005_csv_origin.sql](005_csv_origin.sql) records the source filename and first import time for each chat and CSV snapshot. The native writer commits origin, original bytes, event references and receipt in one transaction. A historical lookup verifies the attachment and content hashes and requires a reference visible at the requested revision.

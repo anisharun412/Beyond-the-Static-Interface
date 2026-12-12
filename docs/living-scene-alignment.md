@@ -1,5 +1,9 @@
 # Living Scene alignment
 
+## Step 20 · CSV evidence in development
+
+The data plane resolves an individual table cell and its bar-chart mark by attachment, snapshot, row and column. A new version retains its own source bytes. The native storage tests exercise transaction rollback, retry, chat isolation and reopening an earlier version. The parser tests cover repeated labels, quoted line breaks, exact numeric text and rejection of unsupported values. This is library and storage coverage for FR-02, FR-03, FR-33 and FR-55. The 0.2.3 installer covers Step 19. The CSV picker, scene components, connected refresh and installed data-selection scenario are pending.
+
 ## Step 19 · Playback and interruption
 
 DyUI records a held explanation by chat, logical turn, beat ordinal and selected region. Reopening the explanation restores its beat and labels the selected stage. The renderer highlights the region when its object and content version match the saved selection. The playback controls visit complete receipts from that explanation. An intervening follow-up has its own receipts. The separate History control continues to inspect all committed saves in the chat. Leaving the playback surface to inspect the scene preserves the held beat.
