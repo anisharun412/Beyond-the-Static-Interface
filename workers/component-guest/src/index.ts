@@ -12,11 +12,13 @@ export async function describeGuest(source: string, props: Record<string, string
   try {
     runtime.setMemoryLimit(4 * 1024 * 1024);
     runtime.setMaxStackSize(128 * 1024);
-    runtime.setInterruptHandler(shouldInterruptAfterDeadline(Date.now() + 100));
     const context = runtime.newContext();
     try {
       const program = '"use strict"; delete globalThis.Date; delete Math.random; JSON.stringify((' +
         source + ')(JSON.parse(' + JSON.stringify(args) + ')))';
+      // Charge the guest for evaluation only. WASM context setup can consume
+      // the entire deadline on a busy machine before guest code can run.
+      runtime.setInterruptHandler(shouldInterruptAfterDeadline(Date.now() + 100));
       const outcome = context.evalCode(program, "component.js", { type: "global" });
       if (outcome.error) {
         outcome.error.dispose();
