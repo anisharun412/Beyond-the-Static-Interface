@@ -232,6 +232,10 @@ try {
       }
       if (command === "scene_presentation") {
         window.acks.push(args.ack);
+        if (window.holdAcknowledgement && args.ack.phase === "settled") {
+          window.holdAcknowledgement = false;
+          return new Promise(resolve => { window.acceptFrame = () => resolve(true); });
+        }
         return true;
       }
       if (command === "scene_restore_plan" || command === "scene_history_plan") {
@@ -294,11 +298,14 @@ try {
   assert.equal(await button("Save note").isDisabled(), true);
   assert.equal(await page.locator("nav").evaluate(nav => nav.inert), true);
   assert.equal(await focus.count(), 0);
-  await page.evaluate(() => window.publish());
+  await page.evaluate(() => { window.holdAcknowledgement = true; window.publish(); });
   await focus.waitFor();
   await settled();
   assert.match(await focus.textContent(), /From the saved scene/);
-  assert.equal(await button("Save note").isEnabled(), true);
+  await page.waitForFunction(() => !!window.acceptFrame);
+  assert.ok(await button("Save note").isDisabled());
+  await page.evaluate(() => window.acceptFrame());
+  await page.waitForFunction(() => !document.querySelector("button.save").disabled);
   assert.equal(await button("Remove item").count(), 0);
   await page.waitForFunction(() => window.acks.length === 2);
   const acks = await page.evaluate(() => window.acks);

@@ -183,8 +183,12 @@ export function SceneField({ target, selection, onSelect, onGround, onCommit, on
     function report(phase: string) {
       if (plan?.revision === undefined) return;
       const ack = { phase, stamp, revision: plan.revision, frameId: frameId.current };
-      reported.current = reported.current.then(async () => { await invoke("scene_presentation", { ack }); })
-        .catch(() => { /* Lost telemetry never grants a new presentation. */ });
+      const accepted = reported.current.then(() => invoke<boolean>("scene_presentation", { ack })).catch(() => false);
+      reported.current = accepted.then(ok => {
+        if (phase !== "settled" || generation !== serial.current) return;
+        if (ok) onRestored();
+        else setBlocked(true);
+      });
     }
     const cancel = play(el, tracks, plan.reducedMotion, next => {
       samples.current = next;
@@ -193,7 +197,6 @@ export function SceneField({ target, selection, onSelect, onGround, onCommit, on
       if (serial.current !== generation) return;
       if (phase==="started" && plan.revision!==undefined && target?.historyPosition===undefined)el.inert=false;
       if (phase === "settled") {
-        if (plan.revision !== undefined) onRestored();
         samples.current = samples.current.filter((_,i) => tracks[i].verb !== "contract");
         if (plan.revision !== undefined) witnessed.current = plan;
         setSettled(generation);

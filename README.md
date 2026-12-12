@@ -10,7 +10,7 @@ Press **Ctrl+N** for a new chat. Dwell at the left edge or use **Commands → Ch
 
 The sample is temporary. Choose **Close sample** to return to the normal workspace before writing a note you want to keep. If verification fails and you choose the local preview, **Add to preview** only changes the preview. Look for **Save note** to confirm that you are in the persistent workspace.
 
-In a generated scene, **Replay explanation** plays the saved beats. Use **Pause explanation** to hold a live turn. **Inspect scene** returns to the current scene for a follow-up. **Resume explanation** continues an unfinished turn with Claude or replays a completed explanation locally. With the scene focused, Space controls playback and the arrow keys step through a replay. Typing in the composer keeps the usual editing shortcuts.
+In a generated scene, **Pause explanation** holds the current beat. You can also select a moving stage and ask about it. **Inspect scene** opens the current scene for a follow-up. Reopen the chat to see the held beat and its highlighted stage. **Resume** continues an unfinished explanation with Claude. **Replay explanation** plays completed beats locally. With the scene focused, Space controls playback and the left and right arrow keys step through the explanation. The composer keeps its usual text-editing shortcuts.
 
 ## Start the browser preview
 

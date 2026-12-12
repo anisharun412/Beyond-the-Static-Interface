@@ -356,6 +356,8 @@ fn a_moving_selection_resumes_its_turn_after_restart() {
     assert_eq!(state["playback"]["focus"], id);
     assert_eq!(state["playback"]["selection"]["regionId"], "step-1");
     assert_eq!(state["playback"]["selection"]["excerpt"], "Test");
+    let mut display = display;
+    display["reducedMotion"] = json!(true);
     let plan = host.restore_plan(&display, 1, Some(id), None).unwrap();
     for (phase, frame) in [("started", 1), ("settled", 2)] {
         assert!(host.acknowledge(

@@ -464,7 +464,8 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
         event.preventDefault();
         const step=event.key==="ArrowLeft"?-1:1;
-        if(watching && held)void seekBeat(held.ordinal+step);
+        const beat = held ?? player?.beats.filter(b => b.revision <= shownRevision.current).at(-1);
+        if (beat && savedView) void seekBeat(beat.ordinal + step);
         else cycle(step);
         field.current?.focus();
       }else if(event.key===" " && player && !(event.target as Element).closest("button,[role=button]")){

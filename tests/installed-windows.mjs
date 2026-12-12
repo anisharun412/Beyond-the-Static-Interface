@@ -177,6 +177,14 @@ if (redirect || process.argv.includes("--interrupt")) {
     else await button("Resume").click();
     await settled("A failed assertion stops the test job.");
     await page.getByLabel("Claude response").filter({hasText:"A failed assertion stops the test job."}).waitFor();
+    if (keyboardRedirect) {
+      await page.getByRole("region", {name:"Scene", exact:true}).press("ArrowLeft");
+      await page.getByText("Beat 1 of 2").waitFor();
+      await settled("Run tests");
+      await page.getByRole("region", {name:"Scene", exact:true}).press("ArrowRight");
+      await page.getByText("Beat 2 of 2").waitFor();
+      await settled("A failed assertion stops the test job.");
+    }
   });
   const receipts = JSON.parse(execFileSync("python", ["-c",
     "import json,pathlib,sqlite3,sys; db=sqlite3.connect(pathlib.Path(sys.argv[1]).as_uri()+'?mode=ro',uri=True); print(json.dumps(db.execute('SELECT turn_id, beat_no FROM batch_receipt ORDER BY first_seq').fetchall()))",
