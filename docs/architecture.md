@@ -1,5 +1,7 @@
 # Architecture
 
+See the [0.2.4 runtime and trust boundaries](../ARCHITECTURE.md) for data, project permissions, provider routing and background questions. Earlier milestones below describe the evolution of the design.
+
 DyUI is one Windows desktop product in a modular monorepo. Pure TypeScript packages hold the algorithms. Desktop processes and workers host those packages according to who may read, propose, verify, commit or act. Keep IPC adapters at the edges so domain tests can run without a window or provider account.
 
 | Owner | Repository path | Implementation responsibility |

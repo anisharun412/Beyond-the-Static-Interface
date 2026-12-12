@@ -1,8 +1,18 @@
 # Living Scene alignment
 
-## Step 20 · CSV evidence in development
+## 0.2.4 development review
 
-The data plane resolves an individual table cell and its bar-chart mark by attachment, snapshot, row and column. A new version retains its own source bytes. The native storage tests exercise transaction rollback, retry, chat isolation and reopening an earlier version. The parser tests cover repeated labels, quoted line breaks, exact numeric text and rejection of unsupported values. This is library and storage coverage for FR-02, FR-03, FR-33 and FR-55. The 0.2.3 installer covers Step 19. The CSV picker, scene components, connected refresh and installed data-selection scenario are pending.
+The first release gate remains ask, watch, point, redirect, resume and return. The desktop integrates the data and spatial milestones. Later milestones have partial implementations. See [the implementation checklist](../IMPLEMENTATION_PLAN.md) for open release gates and [test commands](testing-and-deployment.md) for reproducible evidence.
+
+- **Step 24** includes offline [component registration](../tools/component-author/README.md), declarative descriptions from bounded QuickJS guests, opt-in local replay speech and exposure-adjusted pacing for witnessed live beats. Desktop guest admission, isolated portals, phrase alignment and participant studies remain open.
+- **Step 23** normalizes exported Actions job evidence for a labelled simulation. The local file is an assertion about a run. Only listed steps and outcomes are shown. No actuator, repository access or remote action is enabled.
+- **Step 22** adds project membership, offline defaults for new projects, opt-in provider access and read-only background questions bound to the original session. One model connection is shared. Per-connection grants remain open.
+- **Step 21** adds comparison, pinning, drag bearing, transient relationship display, dismissal and searchable recovery. An object outside the working projection remains available from Commands.
+- **Provider routing** accepts namespaced model IDs on alternate services. A local test service verified a Chat Completions function call and receipt through the packaged SDK. It supplies no evidence about live model quality.
+
+## Step 20 · Immutable CSV evidence
+
+The data plane resolves an individual table cell and its bar-chart mark by attachment, snapshot, row and column. A new version retains its own source bytes. The native storage tests exercise transaction rollback, retry, chat isolation and reopening an earlier version. The parser tests cover repeated labels, quoted line breaks, exact numeric text and rejection of unsupported values. For FR-02, FR-03, FR-33 and FR-55, the installed test selects a CSV through the WebView file input, verifies cell and bar selection, changes the measure, refreshes by identity and checks both revisions after restart. A malformed file produces no partial event. The test supplies files to the chooser programmatically. A second installed test invokes the packaged SDK selection tool against two versions and compares the returned snapshot identities with both stored event payloads. See the [engineering report](engineering-report-0.2.4.md) for intermittent test failures and live integration limits.
 
 ## Step 19 · Playback and interruption
 
@@ -40,9 +50,9 @@ The previous build registered prose alone. Validation, the native proposal parse
 
 Version 0.2.0 registers a second independently hashed component. Try **Flow**, enter `Build → Test → Deploy`, then save. Select **Test**, add a related explanation, reopen the app and visit **History**. The diagram is illustrative. There is no trace ingestion, workflow execution or external action. A selected step scopes the next question. A saved follow-up currently records a link to the parent node, without persisting the selected step as an edge.
 
-## Requirements and evidence
+## Historical Step 16 requirements review
 
-| SRS | Current coverage | Remaining work |
+| SRS | Step 16 baseline | Gaps identified at Step 16 |
 | --- | --- | --- |
 | FR-01–04 · Data | Direct input and agent proposals carry inline props. | Introduce controlled DataRef bindings, origin, version, confidence and trace extraction before claiming measured data. |
 | FR-05–08 · Lifecycle | [Core](../packages/core/src/index.ts) and [SQLite](../crates/scene-store/src) preserve IDs and event history. Past saves are read-only. | Complete dormant transitions, reactivation and frozen data snapshots. The latest 24 live items are a projection limit. |
@@ -65,4 +75,4 @@ These cover parts of AT-02, AT-04, AT-07, AT-13, AT-14 and AT-16. The broader sc
 
 For the next component, start with a concrete input and expected interaction. Identify the SRS requirements, define the content contract and provenance, then exercise mixed content across Focus, Field, selection, history and restart. Retain previous component identities. Keep geometry and motion in the host and compiler. Update this table with evidence and gaps at each step.
 
-The first release gate combines sessions, agent-directed beats and interruptible playback. Exercise two unrelated prompts, a grounded interruption and a restart before advancing to the shared CSV table and chart. Later gates cover spatial recovery, projects and tools, simulated workflow replay, extensibility and voice.
+The installed offline scenarios now exercise two unrelated prompts, a grounded interruption, restart and the shared CSV table and chart. Live generation and physical-device evaluation remain separate release checks.

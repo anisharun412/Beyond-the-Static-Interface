@@ -1,16 +1,25 @@
 # DyUI · Dynamic UI with Agents
 
-A Windows-first desktop workspace for Living Scene. The Tauri host starts a private Node controller and restores the active SQLite session. React displays a read-only projection of its 24 most recently updated live nodes. The browser preview works without a profile.
+A Windows-first desktop workspace for Living Scene. The Tauri host starts a private Node controller and restores the active SQLite session. React displays a verified projection of up to 24 live objects, with priority for focus, comparison and pins. Search reaches the full scene. The browser preview works without a profile.
 
 ## Use the installed Windows app
 
-Open DyUI and type in the centered composer. Offline, Enter saves a local note. With Claude configured, Enter starts a visual explanation. Claude can build related objects over successive beats and update an existing object by identity. Use **Commands** or **Ctrl+K** to choose **Write a local note**, **Create a local flow**, or the interactive blue-hour example. For a flow, enter `Build → Test → Deploy` and choose **Save flow**. Select the test step with the pointer or Tab and Enter before adding a related note.
+Open DyUI and type in the centered composer. Offline, Enter saves a local note. With a compatible chat model configured, Enter starts a visual explanation. The model can build related objects over successive beats and update an existing object by identity. Use **Commands** or **Ctrl+K** to choose **Write a local note**, **Create a local flow**, or the interactive blue-hour example. For a flow, enter `Build → Test → Deploy` and choose **Save flow**. Select the test step with the pointer or Tab and Enter before adding a related note.
 
 Press **Ctrl+N** for a new chat. Dwell at the left edge or use **Commands → Chat history** to reopen, search, rename, archive or restore a chat and read its transcript. Each chat keeps its own scene and draft. Within a chat, **History** becomes available after the second save. Choose **Back to latest** to resume writing. Use **Ctrl+,** for Settings and **F11** to leave or enter full screen.
 
 The sample is temporary. Choose **Close sample** to return to the normal workspace before writing a note you want to keep. If verification fails and you choose the local preview, **Add to preview** only changes the preview. Look for **Save note** to confirm that you are in the persistent workspace.
 
-In a generated scene, **Pause explanation** holds the current beat. You can also select a moving stage and ask about it. **Inspect scene** opens the current scene for a follow-up. Reopen the chat to see the held beat and its highlighted stage. **Resume** continues an unfinished explanation with Claude. **Replay explanation** plays completed beats locally. With the scene focused, Space controls playback and the left and right arrow keys step through the explanation. The composer keeps its usual text-editing shortcuts.
+In a generated scene, **Pause explanation** holds the current beat. You can also select a moving stage and ask about it. **Inspect scene** opens the current scene for a follow-up. Reopen the chat to see the held beat and its highlighted stage. **Resume** continues an unfinished explanation with the configured model. **Replay explanation** plays completed beats locally. With the scene focused, Space controls playback and the left and right arrow keys step through the explanation. The composer keeps its usual text-editing shortcuts.
+
+## Work with your data
+
+- Press **Ctrl+K → Import CSV**. Use UTF-8 with a header and up to 2,000 rows, 64 columns and 128 KiB. A fully numeric column enables a signed bar chart. Change **Measure** to compare another column. Select a cell or bar with a click or Tab and Enter. The composer shows the exact row and measure.
+- With the dataset in focus, use **Commands → Refresh CSV** and pick the replacement. **History** shows the previous snapshot. The app retains imported data in the local database even after the original file changes.
+- **Commands → Scene objects** finds earlier objects. Compare, pin, dismiss or bring one back by its label. Drag a Field item to set its bearing. Unpin an object if space runs out.
+- In **Chat history**, expand **Project** to create a project or move the current chat. New projects begin offline. Enable model requests explicitly before using a configured provider. New chats inherit the project. Use **Commands → Tasks** to ask a read-only background question. Reopen Tasks in that chat to inspect the answer, cancel or retry.
+- Use **Commands → Replay GitHub Actions JSON** with a saved [workflow job or list of jobs](https://docs.github.com/en/rest/actions/workflow-jobs) from one run. The simulation displays the supplied step outcomes and commit IDs. It cannot trigger a workflow. The JSON limit is 1 MiB and the normalized table must fit the CSV limits.
+- In local explanation playback, turn **Narration** on to try an installed on-device voice. Availability depends on Windows and WebView2. Use **Win+H** in the composer for Windows voice typing.
 
 ## Start the browser preview
 
@@ -32,7 +41,9 @@ Try changing focus twice in quick succession or resizing the window while a note
 
 ## Run the Windows desktop shell
 
-For optional Claude features, open **Settings → Claude** from the top edge or press **Ctrl+,**. Choose a model, paste an Anthropic API key and choose **Save settings**. Saving settings stays local. **Ask Claude** returns an answer in the composer. **Send** in prompt mode and **Create with Claude** in Text mode request an explanation built from registered prose and flow diagrams. Claude actions send the request, recent conversation excerpts and bounded scene context through the provider gateway and may incur API charges. Ordinary **Save note** uses neither action. [Configuration and offline checks](services/agent-runtime/README.md)
+Press **Ctrl+, → Models** and choose the service hosting the ID. For example, select **Groq**, enter `openai/gpt-oss-120b` and a Groq key, and choose **Save settings**. A namespace identifies the model. The selected provider and key determine where the request goes. Verify availability and [tool support](https://console.groq.com/docs/tool-use/overview) with your provider. Custom connections take a complete Chat Completions or Anthropic Messages endpoint. Changing endpoints requires a new key. Settings saves locally without testing access.
+
+Visual turns require a chat model with function calling. Whisper, Orpheus and Prompt Guard are specialized models. Their IDs can be saved but they cannot direct a scene. Requests may send prompts, recent conversation, scene excerpts and selected evidence to the configured endpoint and incur charges. Local editing and history work offline. [Configuration and offline checks](services/agent-runtime/README.md) · [Launch variables](.env.example)
 
 Install the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisites/) including Rust with the MSVC toolchain, Microsoft C++ Build Tools with the Windows SDK, and the WebView2 runtime. After `npm ci`, run one of the following from the repository root.
 
@@ -42,7 +53,7 @@ Install the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisit
 | `npm run desktop:build` | Compile the release shell and build the Windows NSIS installer. |
 | `npm run check` | Type-check the workspace, check module boundaries and build the web shell. |
 | `npm run test:scene-ui` | After building, run the browser checks in installed Edge. Set `DYUI_BROWSER=chrome` to use Chrome or `DYUI_SCREENSHOTS=1` to capture previews in `target/scene-preview`. |
-| `node tests/installed-windows.mjs` | Close DyUI first. Requires the matching 0.2.3 debug build in the default per-user folder. Exercises WebView2, offline saves, Settings, restart, disconnection, step selection, mixed scene history and draft retention using an isolated profile and a disposable key. |
+| `node tests/installed-windows.mjs` | Close DyUI first. Requires the matching 0.2.4 debug build in the default per-user folder. Exercises WebView2, offline saves, Settings, restart, disconnection, step selection, mixed scene history and draft retention using an isolated profile and a disposable key. |
 | `node tests/installed-windows.mjs --redirect` | Interrupt a two-beat explanation by selecting a stage. Ask a follow-up, restart, recover that stage and resume the original explanation. Uses the packaged SDK with an offline provider fixture. |
 | `cargo test --locked -p dyui-desktop` | Exercise the packaged controller, catalog and profile recovery on Windows x64 with disposable databases. |
 
@@ -72,4 +83,4 @@ Run `cargo test --locked -p dyui-scene-store` to exercise the native [SQLite wri
 
 Read the [architecture and directory map](docs/architecture.md) first. The [design index](docs/design/README.md) connects it to the canonical research record and all three Eraser LLDs. Each reserved package has an entry point and a README describing its owner. The initial shell requires no API keys.
 
-The original skeleton ZIP and `dyui.bundle` contain the initial scaffold. Version 0.2.3 adds interruption and saved playback to agent-directed scenes and local chat sessions. See the [Living Scene alignment review](docs/living-scene-alignment.md) for coverage and remaining work.
+The original skeleton ZIP and `dyui.bundle` contain the initial scaffold. The 0.2.4 development build adds measured data, model routes, spatial recovery, projects, background questions and simulated job replay. See [engineering report](docs/engineering-report-0.2.4.md), [implementation status](IMPLEMENTATION_PLAN.md), [runtime architecture](ARCHITECTURE.md), [component registration](tools/component-author/README.md) and [testing and deployment](docs/testing-and-deployment.md). See the [Living Scene alignment review](docs/living-scene-alignment.md) for coverage and remaining work.

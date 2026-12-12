@@ -1,0 +1,55 @@
+# Living Scene implementation plan
+
+The reference is the supplied Living Scene record and the [repository revision](docs/design/LIVING-SCENE-RECORD.md), including §§5.13–5.15 for admission, replay and SDK ownership. No separate research.md was present in the project. The [alignment review](docs/living-scene-alignment.md) maps the earlier requirements. The [architecture](ARCHITECTURE.md) and [verification guide](docs/testing-and-deployment.md) cover runtime contracts, commands and deployment.
+
+## Starting point
+
+- [x] Windows x64 Tauri host, private Node controller, restricted SDK worker, React/WebView2 and SQLite WAL. Migrations 001–005 retain events, artifact references, receipts, conversations, playback and CSV origins.
+- [x] Steps 17–19 had local editing, chat switching, drafts, history, progressive prose and diagram beats, keyboard selection and interruption. Step 20 had parsing and durable storage without an end-to-end data surface.
+- [x] Preserve the existing SDK loop, append-only events and host-owned control surfaces. Preserve SQLite revision and credential ownership. No model-generated DOM or geometry.
+
+## Implemented and tested in this development cycle
+
+### Step 20 and provider routing · §§5.2, 5.7, 5.9, 5.15
+
+- [x] Connect a bounded UTF-8 picker, table, column switcher and signed bar chart to the native snapshot writer. Preserve source text, shared numeric scale across pages and a table-only fallback. Validate rectangular data before committing.
+- [x] Resolve cell and bar by exact row, column, attachment, version and witnessed object. Exercise duplicate labels, keyboard and pointer input, malformed import followed by success, refresh by identity, old revisions and restart.
+- [x] Add Anthropic, OpenAI, Groq and custom Messages or Chat Completions routes. Bind the key to the route, require replacement on a route change, keep the launch environment override, and distinguish specialist IDs. Verify a namespaced ID and sequential function call using the packaged SDK and a loopback server.
+- [x] Split local worker failures from provider rejection and interruption. Drop upstream error bodies. Test refusal using a loopback service.
+- [x] Verify the installed SDK selection tool on duplicate-label rows before and after refresh. Compare both returned snapshot IDs with the SQLite event payloads and check the original historical value.
+- [ ] Exercise fresh prompts with authorized live credentials. Check provider-specific token limits, unsupported tools, refusals and billing. Add separate audio and moderation integrations only for matching tasks. Verify CSV answers and data claims against referenced rows.
+
+### Step 21 · §§5.4–5.6, 6, 12.3–12.9
+
+- [x] Search and recover objects outside the visible projection. Route comparison, pinning, dismissal and bearing through user-only operations. Show transient links and expose a recovery timing mark.
+- [x] Verify solver capacity failures, authority separation, persisted comparison and pinning, dismissal, history, recovery and restart.
+- [ ] Test dragging, compact pin visibility and multiple foci across physical DPI changes. Extend continuous attention history and compare more than two independent items. Measure recovery percentiles.
+
+### Step 22 · §§5.10–5.12, 12.19
+
+- [x] Add project membership, indexed chat lookup and explicit opt-in for model requests in newly created projects. Verify inheritance and persistence. Preserve unassigned chat behavior.
+- [x] Capture provider and context at task admission. Persist read-only questions and terminal outcomes against their original chat. Reject stale views. Preserve cancellation against late results. Interrupt abandoned tasks on startup. Verify chat switches, completion and cancellation on Windows.
+- [ ] Add individual connection and attachment grants, tool-by-tool permissions, task progress streams, result pagination and reconciliation of background visual commits in a single presentation. Isolate project edits from unrelated active tasks.
+
+### Step 23 · §§5.8, 12.14, 12.20–21
+
+- [x] Normalize local single-job or jobs JSON from GitHub Actions. Validate steps and commit IDs. Expose labelled simulated replay with selectable outcome, job, run and commit identifiers. Check selection and restart without external writes.
+- [ ] Authenticate read-only Git and CI connectors, capture original evidence hashes, derive verified cross-job causes and expose artifact provenance. A list order alone is insufficient evidence for dependency edges.
+- [ ] Add isolated native Actuator consent and execution. Bind target, exact effect, expiry, single-use authorization, idempotency and reconciliation to action_request and action_audit. Test early release, stale confirmation, duplicate delivery and unknown outcomes before exposing writes. No live write tool is currently enabled.
+
+### Step 24 · §§5.2a, 5.6a, 5.9, 8, 12.22
+
+- [x] Register reusable descriptions offline with version and hash, declared string props, two detail contracts and ordered selectable regions. Test bounded QuickJS/WASM execution, absence of host APIs, interrupted loops and old-version replay. Run registration and rendering from the CLI.
+- [x] Compute a structural motion signature, read decayed exposure at compilation and record distinct settled live deliveries transactionally. Check compression, deduplication and wall-clock decay. Keep values provisional.
+- [x] Add opt-in on-device replay narration with a speech completion barrier, cancellation and error reporting. Expose Windows voice typing guidance. Verify delayed voice availability, local-only selection, cancellation and late callbacks in unit tests.
+- [ ] Supervise desktop guest execution, verify artifact trust and historical component retention, integrate generated objects into the broker and renderer and implement isolated one-off portals. Add registered code and media types.
+- [ ] Implement native voice input, phrase-boundary preemption, synchronized live narration, ghost previews for ambiguous intent, bounded critic repair and measured-data verification. Validate speech with physical audio.
+- [ ] Run screen reader, high-contrast and physical monitor checks. Measure first motion, first word, layout, compilation, grounding, comprehension, familiarity and stability on named hardware.
+
+## Verification and distribution
+
+- [x] Fresh isolated npm install with 165 packages. TypeScript, 66 workspace tests, web build, headless Edge, 26 desktop tests, 18 SQLite tests and 8 Windows SDK tests passed. The optimized executable also passed the eight SDK tests, including the one-request refusal assertion. No live key was used.
+- [x] Install debug NSIS on Windows. Start fresh profiles and migrate a copy of the previous profile. Verify retained event hashes, snapshots, conversations and foreground and background behaviors. The automated picker supplies files via WebView2.
+- [x] Produce optimized NSIS output, verify embedded web assets and record its SHA-256. Confirm the debug installer passes rapid panel reopening.
+- [ ] Investigate the intermittent installed turn failures recorded in the [engineering report](docs/engineering-report-0.2.4.md) and repeat under sustained load before public release.
+- [ ] Sign with an approved publisher identity and perform a clean release-account acceptance run. Keep the user profile backed up and separate from test profiles. Do not release on the strength of deterministic upstream fixtures alone.

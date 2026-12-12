@@ -2,7 +2,7 @@
 
 [001_initial.sql](001_initial.sql) contains the DDL from [LLD-A v0.6.2 §3.8](https://app.eraser.io/workspace/ncoLajErR8brRVhHGzaI). `SceneStore::open` configures WAL, FULL synchronization, foreign keys and recursive triggers on each writer connection. It installs the schema, the DyUI application ID and `user_version=1` in one transaction on an empty profile.
 
-[002_conversations.sql](002_conversations.sql) adds per-chat drafts, composer modes and ordered messages linked to scene revisions. Opening a fresh database installs both migrations together. Opening a recognized version 1 profile upgrades it to version 2 in a single transaction without rewriting scene events or receipts.
+[002_conversations.sql](002_conversations.sql) adds per-chat drafts, composer modes and ordered messages linked to scene revisions. Opening a fresh database installs all available migrations together. Opening a recognized version 1 profile upgrades it to version 2 in a single transaction without rewriting scene events or receipts.
 
 Keep released migrations unchanged. Add a numbered migration and upgrade tests for each later version. The writer refuses unversioned nonempty databases and unknown versions. Never reset a profile to bypass that check.
 
@@ -13,3 +13,9 @@ Keep released migrations unchanged. Add a numbered migration and upgrade tests f
 Run `cargo test --locked -p dyui-scene-store` from the repository root. Tests use disposable local files. The restart test exits a child process after commit and retries from a new connection. It does not simulate power loss.
 
 [005_csv_origin.sql](005_csv_origin.sql) records the source filename and first import time for each chat and CSV snapshot. The native writer commits origin, original bytes, event references and receipt in one transaction. A historical lookup verifies the attachment and content hashes and requires a reference visible at the requested revision.
+
+[006_projects.sql](006_projects.sql) adds optional chat membership and a project-level request grant. Existing chats remain unassigned. Creating a project and moving the active chat are atomic. Newly created projects start offline.
+
+[007_background.sql](007_background.sql) indexes questions by session and creation time. A partial unique index permits only one running question per session. Completion and cancellation match the original session, task ID and running state. Recovery marks abandoned work interrupted.
+
+[008_familiarity.sql](008_familiarity.sql) indexes the existing pattern table by last witnessed time. A unique delivery records exposure once alongside the decayed count. Neither historical browsing nor a retry increments it.

@@ -1,0 +1,29 @@
+# Living Scene runtime
+
+The [package map](docs/architecture.md) describes the monorepo. The [design record](docs/design/LIVING-SCENE-RECORD.md) defines the intended system. This document describes the implemented Windows application in 0.2.4. See [release gates](IMPLEMENTATION_PLAN.md) for incomplete capabilities.
+
+## Trust and lifecycle
+
+1. Tauri starts the Windows host and a packaged Node controller over private pipes. Rust validates resource hashes, owns the SQLite writer and selects the active chat. Only the main WebView may issue desktop commands. A fresh view epoch invalidates the previous display on a switch. Browser preview has no native store.
+2. React renders a bounded projection and reports displayed frames. A pointer or keyboard reference includes a node, frame, component, content revision and region. Rust checks these against the released plan. Historical views are read-only. The model cannot operate Settings, change projects or issue user arrangement events.
+3. A foreground prompt captures its provider, project permission, turn, base revision and permitted context at admission. P3 runs the Claude Agent SDK with an isolated transport. The privileged runner owns authentication. It reconstructs permitted messages and sequential tool exchanges, including the exact evidence or receipt returned by the broker. The remote model never selects its route. See [provider setup](services/agent-runtime/README.md).
+4. A semantic beat references registered objects by identity. The controller validates operations, solves layout, compiles motion and binds a proof to the resulting plan and source view. Rust checks the binding before SQLite commits events and a receipt together. A retry returns that receipt. Release follows the commit. A subsequent beat waits for a witnessed frame. Committed beats survive cancellation.
+5. Read-only background questions capture a snapshot and detach from the foreground display clock. Each result is conditional on a running task ID and its originating session. A late answer cannot overwrite cancellation. Switching chats leaves the task running. Exiting leaves unfinished questions marked interrupted at the next launch.
+
+## Data and playback
+
+| Entry point | Contract and invariant |
+| --- | --- |
+| `scene_chat` | A tagged action plus the current view. Chat search, membership, permissions, task inspection and object controls run in the native host. Import and arrangement additionally require a current revision and usable display. |
+| `import_csv`, `csv_page` | CSV bytes come from a user-selected file. The controller parses bounded UTF-8. The writer associates the event, locator, hash, timestamp and source. Page reads check session, reference and revision before returning twelve rows, numeric column indices and full-series bounds. Refresh retains the object and changes the immutable snapshot. |
+| `scene_ground` | Resolve cell or bar coordinates by position in that version. A duplicate label never identifies a row. Selected evidence is separate from a model's own explanation. |
+| `import_workflow` | The host validates exported workflow job JSON, preserves ordered step numbers, outcome, commit, job and run IDs, and writes a normalized table. The input is user-supplied evidence. It does not authenticate ownership of a run or imply dependencies across parallel jobs. The replay has no write adapter. |
+| `scene_background_question` | Up to 4,096 UTF-16 units per prompt, one running question per chat and three per process. The read-only path has no scene commit capability. The task list displays the latest 32 entries in that chat. |
+
+Focus, comparison, pinning, bearing and dismissal persist as user events. The solver retains control of geometry. The working projection is capped at 24 cards. Recovery queries the larger session state. A compact layout can show only the primary item on a very small display.
+
+The host snapshots up to 128 recent motion patterns before compilation. Signatures hash sorted kind and verb paths to causal parents. Only a settled, focused live delivery can increment a signature. A transaction deduplicates session and revision. Exposure decays with a provisional 30-day time constant, with four exposures per unit of compiler compression. Local replay narration waits for both the dwell timer and speech. It requests a local voice only. Neither the timing constants nor speech quality have been calibrated.
+
+## Persistence and recovery
+
+[Schema migrations](crates/scene-store/migrations/README.md) are forward-only. Events and receipts retain their original hashes. Credentials are separate from the SQLite profile. Treat local snapshots, project names, prompts, results and test screenshots as private. Never use a database rollback to resolve an unsupported schema. See [backup and deployment](docs/testing-and-deployment.md).

@@ -1,0 +1,57 @@
+# Testing and deploying the Windows app
+
+## Reproduce the checks
+
+Use Windows x64 with Node 24, npm, stable Rust MSVC, the Windows SDK, Visual C++ Build Tools, WebView2 and Edge. The installed upgrade test additionally needs Python with SQLite. Run from the repository root. The native build embeds controller resources and verifies the optional pinned Windows runtime. Keep optional dependencies enabled.
+
+```powershell
+npm ci
+npm run check
+npm run test:scene-ui
+cargo fmt --all -- --check
+cargo test --locked -p dyui-desktop -p dyui-scene-store -- --include-ignored
+cargo build --locked -p dyui-desktop
+node --test tests/agent-windows.test.mjs
+```
+
+The workspace suite covers contracts, deterministic replay, layouts, motion, data, gateway validation, speech event handling and isolated component descriptions. The speech harness controls browser events, so it cannot confirm audible playback. The native tests use temporary databases, Credential Manager entries, resource integrity checks and restricted workers. The SDK suite runs the packaged CLI with offline responses and a loopback test service. Do not use production keys in these tests. See [component registration](../tools/component-author/README.md) for a manual CLI check.
+
+After a release build, repeat the packaged SDK checks against the optimized binary. This starts the executable in bridge mode without loading the desktop profile.
+
+```powershell
+$env:DYUI_TEST_RELEASE = '1'
+node --test tests/agent-windows.test.mjs
+Remove-Item Env:DYUI_TEST_RELEASE
+```
+
+## Installed smoke tests
+
+Build with `npm run desktop:build -- --debug`. Close DyUI after saving any preview text. Run the generated NSIS setup in `target/debug/bundle/nsis`, using the default per-user location. Run scenarios one at a time. Running SDK tests during packaging can lock files on Windows.
+
+```powershell
+node tests/installed-windows.mjs
+node tests/installed-windows.mjs --csv
+node tests/installed-windows.mjs --csv-evidence
+node tests/installed-windows.mjs --provider-settings
+node tests/installed-windows.mjs --objects
+node tests/installed-windows.mjs --scene-turns
+node tests/installed-windows.mjs --redirect
+node tests/installed-windows.mjs --keyboard-redirect
+node tests/installed-windows.mjs --project-replay
+node tests/installed-windows.mjs --tasks
+node tests/installed-windows.mjs --rapid-commands
+```
+
+For an intermittent offline SDK problem, set `$env:DYUI_TEST_TRACE='1'` before running the installed fixture. Clear it with `Remove-Item Env:DYUI_TEST_TRACE` afterward. The diagnostic stream reports worker lifecycle, elapsed time and stale-turn status. It is restricted to offline test profiles. The test harness itself prints fixture text, so use synthetic inputs.
+
+Only debug builds support the disposable profile flag. The harness launches the installed executable, waits for a new isolated database, then drives WebView2 with Playwright. It cannot validate a native file dialog with physical input, screen reader behavior, audio quality or real billing. Screenshots are written to `target/installed-test`. Disposable databases and WebView folders remain in the profile's test-profiles directory. Never point the harness at a real profile.
+
+For an upgrade test, first run `node tests/installed-windows.mjs --seed-upgrade` on the previous debug installation. Keep the generated fixture manifest and its database. Upgrade to the new debug build and run `node tests/installed-windows.mjs --check-upgrade`. It uses the SQLite backup API and compares every source event hash after reading both revisions. Keep both installers for investigation.
+
+## Distribution and rollback
+
+1. Freeze the source revision and lockfiles. Build on Windows x64 with `npm ci` and the checks above. Close every SDK test and installed app before packaging. Avoid simultaneous debug and release builds because the controller staging directory is shared.
+2. Run `npm run desktop:build`. Inspect `target/release/bundle/nsis`. Use `Get-FileHash -Algorithm SHA256` and `Get-AuthenticodeSignature` on the installer. Sign with the publisher's approved certificate before public distribution. Never distribute a debug build as a production release.
+3. Before upgrading, close the application and preserve the entire `%LOCALAPPDATA%\dev.dyui.desktop` directory including any SQLite WAL and SHM files. Store that copy privately. Credentials are separate in Windows Credential Manager. Do not export them into a database backup.
+4. Test the release in an isolated Windows account. Check startup, offline saves, restart and history. With explicit authorization, use a dedicated provider key and synthetic data to check a pipeline, an eclipse and an ambiguous follow-up. Verify the correct region and data revision. Cancel, switch chats and check late responses. Review high contrast, screen reader labels, local speech, multiple displays and reduced motion.
+5. On failure, stop the app and retain the new profile for diagnosis. An older binary may reject the newer schema. Restore a matching backup and installer together in a separate recovery location. Never downgrade by editing user_version or deleting events. Do not discard newer work.
