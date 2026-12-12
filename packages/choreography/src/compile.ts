@@ -35,6 +35,7 @@ export interface Track<T extends Item> {
   duration: number;
   pulse: boolean;
   // Milliseconds relative to track start. No independent component clock.
+  drawingMs?: number;
   reveal?: { start:number; duration:number }[];
 }
 
@@ -110,6 +111,9 @@ export function compile<T extends Item>(req: Request<T>) {
         const pace = (mode==="restore" ? 0.66 : 1) * phi / speed;
         return {start:Math.round((110+(simultaneous ? 0 : 240*index))*pace),duration:Math.round(510*pace)};
       }) : undefined;
+    const drawingMs = !reducedMotion && item.kind==="portal" && mode!=="step" && mode!=="scrub" &&
+      (verb==="materialize" || verb==="morph" || (previous && !sameContent(previous,item)))
+      ? Math.round((mode==="restore" ? 640 : 940)*phi/speed) : 0;
     const pulse = reducedMotion && (verb === "advance" || verb === "recede");
     if (reducedMotion) {
       duration = Math.min(duration, 120);
@@ -119,7 +123,7 @@ export function compile<T extends Item>(req: Request<T>) {
     const back = sample?.back && previous?.band === item.band && sameContent(previous, item)
       ? sample.back : previous && (verb === "morph" || previous.band !== item.band) ? previous : undefined;
     tracks.push({ item, previous, ...(back && { back }), from, to, velocity: reducedMotion ? {} : sample?.velocity ?? {},
-      start: 0, duration, verb, pulse, ...(reveal && {reveal}) });
+      start: 0, duration, verb, pulse, ...(drawingMs && {drawingMs}), ...(reveal && {reveal}) });
   }
 
   for (const item of [...next].sort(byId)) {
@@ -128,7 +132,10 @@ export function compile<T extends Item>(req: Request<T>) {
     if (!match) {
       const cause = mode !== "restore" && item.causeOf
         ? old.get(item.causeOf)?.pose ?? goals.get(item.causeOf)?.rect : undefined;
-      const r = cause ?? shrink(to);
+      // Let the new drawing travel out of its source without covering it.
+      const r = cause && item.kind==="portal"
+        ? {x:to.x+(cause.x-to.x)*.42,y:to.y+(cause.y-to.y)*.42,w:to.w*.72,h:to.h*.72}
+        : cause ?? shrink(to);
       emit(item, "materialize", { x: r.x, y: r.y, w: r.w, h: r.h, opacity: 0, contentMorph: to.contentMorph }, to);
       continue;
     }
@@ -145,7 +152,7 @@ export function compile<T extends Item>(req: Request<T>) {
     emit(s.item, "contract", s.pose, { ...s.pose, ...outward(s.pose, viewport), opacity: 0 }, s);
   }
 
-  const span = (t:Track<T>) => Math.max(t.duration, ...(t.reveal?.map(r=>r.start+r.duration) ?? []));
+  const span = (t:Track<T>) => Math.max(t.duration, t.drawingMs ?? 0, ...(t.reveal?.map(r=>r.start+r.duration) ?? []));
   const byNode = new Map(tracks.map(t => [t.item.id, t]));
   const visiting = new Set<string>(), done = new Set<string>();
   function schedule(t: Track<T>) {
@@ -153,9 +160,11 @@ export function compile<T extends Item>(req: Request<T>) {
     if (visiting.has(t.item.id)) throw new Error("Cyclic materialization");
     visiting.add(t.item.id);
     const parent = t.verb === "materialize" && t.item.causeOf && byNode.get(t.item.causeOf);
-    if (parent && mode !== "restore" && parent.verb !== "contract") {
+    if (parent && (mode !== "restore" || t.drawingMs) && parent.verb !== "contract") {
       schedule(parent);
-      t.start = parent.start + Math.round(span(parent) * .6);
+      t.start = parent.start + (t.drawingMs
+        ? mode==="restore" ? 90 : Math.max(Math.round(parent.duration*.6),Math.round((parent.drawingMs ?? 0)*.34))
+        : Math.round(span(parent) * .6));
     }
     visiting.delete(t.item.id);
     done.add(t.item.id);

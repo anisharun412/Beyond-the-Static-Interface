@@ -11,6 +11,21 @@ const sample = item => ({ item, pose: { ...item.rect, opacity: 1, contentMorph: 
 const plan = (next, rendered = [], options = {}) => compile({ stamp, sourceFrame: 12,
   viewport: { w: 900, h: 600 }, reducedMotion: false, mode: "live", next, rendered, ...options });
 
+test("drawing motion shares scene time, holds still on reflow and settles on scrub",()=>{
+  const drawings=["a","b","c","d"].map((id,i)=>card(id,{kind:"portal",causeOf:"abc"[i-1]}));
+  for (const mode of ["restore","live"]) {
+    const motion=plan(drawings,[],{mode});
+    assert.ok(!motion.overBudget);
+    motion.tracks.forEach((t,i)=>{
+      assert.ok(t.drawingMs>0 && t.start+t.drawingMs<=motion.duration);
+      if(i) assert.ok(t.start>motion.tracks[i-1].start);
+    });
+  }
+  for(const policy of [{mode:"step"},{mode:"scrub"},{reducedMotion:true}])
+    assert.ok(plan(drawings,[],policy).tracks.every(t=>!t.drawingMs));
+  assert.ok(plan(drawings,drawings.map(sample)).tracks.every(t=>!t.drawingMs));
+});
+
 test("stages reveal in causal order, comparisons together, no stagger for reduced motion or scrubbing", () => {
   const scene = relation => card("a", {band:"focus",story:{relation,stages:[{},{}]}});
   const flow = plan([scene("sequence")]);

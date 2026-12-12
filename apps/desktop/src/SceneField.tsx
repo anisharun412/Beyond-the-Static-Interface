@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { compile } from "@ls/choreography";
 import type { Request, Sample } from "@ls/choreography";
+import { Drawing } from "./Drawing";
 import { StoryVisual } from "./StoryVisual";
 import { CsvVisual } from "./CsvVisual";
 import { regionsFor } from "@ls/catalog";
@@ -21,6 +22,7 @@ export type Release = { plan: Timeline; revision: number };
 type Plan = Timeline & { generation: number; revision?: number; viewport: Target["viewport"] };
 
 function body(card: Card, interactive = false, selectedRegion?: string, display?:{view:string;revision:number}) {
+  if(card.kind==="portal") return <Drawing visual={card.visual} selected={selectedRegion==="visual"}/>;
   if(card.kind==="chart")return <><span className="heading" data-region="dataset">{card.name}</span>{card.band==="focus" && display && <CsvVisual key={card.dataRef.snapshotId} reference={card.dataRef} selected={selectedRegion} interactive={interactive} {...display}/>}</>;
   if (card.kind === "diagram") {
     if (card.story) return <StoryVisual story={card.story} focus={card.band==="focus"} selected={selectedRegion} interactive={interactive}/>;
@@ -49,7 +51,8 @@ function body(card: Card, interactive = false, selectedRegion?: string, display?
 
 const face = (card: Card) => card.band === "focus" ? (card.compact ? "focus compact" : "focus") : "summary";
 
-export function SceneField({ onArrange, target, selection, onSelect, onGround, onCommit, onRestored, onPreview, onHistory }: {
+export function SceneField({ onReady, onArrange, target, selection, onSelect, onGround, onCommit, onRestored, onPreview, onHistory }: {
+  onReady: (display?:Target["restoreDisplay"], revision?:number)=>void;
   onArrange?: (node: string, action: "compare" | "bearing", degrees?: number) => void;
   selection?: Pick<RegionContext,"nodeId"|"regionId"|"contentVersion"> | null;
   target?: Target; onSelect: (id: string) => void; onCommit: (release: Release) => void;
@@ -73,6 +76,7 @@ export function SceneField({ onArrange, target, selection, onSelect, onGround, o
   useLayoutEffect(() => {
     const query = matchMedia("(prefers-reduced-motion: reduce)");
     function retarget() {
+      onReady();
       stop.current?.();
       const generation = ++serial.current;
       if (!target || document.hidden) {
@@ -170,6 +174,7 @@ export function SceneField({ onArrange, target, selection, onSelect, onGround, o
     query.addEventListener("change", retarget);
     document.addEventListener("visibilitychange", retarget);
     return () => {
+      onReady();
       serial.current++;
       window.removeEventListener("focus", retarget);
       query.removeEventListener("change", retarget);
@@ -191,7 +196,10 @@ export function SceneField({ onArrange, target, selection, onSelect, onGround, o
       const accepted = reported.current.then(() => invoke<boolean>("scene_presentation", { ack })).catch(() => false);
       reported.current = accepted.then(ok => {
         if (phase !== "settled" || generation !== serial.current) return;
-        if (ok) onRestored();
+        if (ok) {
+          onReady(target?.historyPosition===undefined ? target?.restoreDisplay : undefined,plan.revision);
+          onRestored();
+        }
         else setBlocked(true);
       });
     }
@@ -265,11 +273,16 @@ export function SceneField({ onArrange, target, selection, onSelect, onGround, o
       <button type="button" onClick={() => setRestoreAttempt(n => n + 1)}>Retry saved view</button>
       {target?.historyPosition === undefined && <button type="button" onClick={onPreview}>Continue with local notes</button>}
     </div>}
-    {hovered && <svg className="scene-links" aria-hidden="true">
+    {hovered && hovered.kind!=="portal" && <svg className="scene-links" aria-hidden="true">
       {plan?.tracks.filter(t => t.verb !== "contract" && hovered.neighbours?.includes(t.item.id)).map(({ item }) =>
         <line key={item.id} x1={hovered.rect.x + hovered.rect.w/2} y1={hovered.rect.y + hovered.rect.h/2}
           x2={item.rect.x + item.rect.w/2} y2={item.rect.y + item.rect.h/2}/>)}
     </svg>}
+    <svg className="threads" aria-hidden="true">
+      {plan?.tracks.map(({item,verb})=>item.kind==="portal" && item.causeOf && verb!=="contract" &&
+        plan.tracks.some(t=>t.item.id===item.causeOf && t.item.kind==="portal" && t.verb!=="contract") &&
+        <g key={item.id} data-child={item.id} data-parent={item.causeOf}><path/><circle r="3.5"/></g>)}
+    </svg>
     <div className="motion-layer" ref={layer}>
     {plan?.tracks.map(({item, back, verb, from, to}) => {
       const exiting = verb === "contract";

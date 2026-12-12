@@ -39,7 +39,15 @@ Click a paragraph, select text within one paragraph, or focus an article and pre
 
 Try changing focus twice in quick succession or resizing the window while a note moves. The viewer keeps the previous frame visible while the worker solves the layout. Navigation stays available during motion. Turn on reduced motion in the operating system for short fades and near-instant focus changes.
 
-## Illustrated explanations in 0.2.6
+## Original animated drawings in 0.2.7
+
+Open **Ctrl+K → Explore light through a prism** to try three independent drawings offline. Select the prism or tab to it and press Enter. Its neighbors stay visible when space permits. Close the temporary example to return to your chat.
+
+In a connected new chat, try “Show a seed germinating in three separate animated drawings. Draw the root growing down and the shoot reaching up.” Select one drawing and ask “Keep the shape but add fine root hairs.” A tool-capable model can draw original curves and animate their layers. It may still choose an existing diagram or text. Drawing quality depends on the model.
+
+The selection covers one drawing, including its title and caption. The drawing language is deliberately limited to paths, circles, colors and transforms. DyUI controls the desktop layout, timing and input. It never executes model-supplied HTML or JavaScript. See [architecture](ARCHITECTURE.md) for limits.
+
+## Compact illustrated explanations
 
 Press **Ctrl+K → Explore animated diagrams** to try a water cycle, a build failure and an energy comparison offline. Navigate with the arrows. Select an illustration or focus a stage and press Enter. The sample is temporary. Close it before asking a live question.
 
@@ -63,7 +71,7 @@ Install the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisit
 | `npm run desktop:build` | Compile the release shell and build the Windows NSIS installer. |
 | `npm run check` | Type-check the workspace, check module boundaries and build the web shell. |
 | `npm run test:scene-ui` | After building, run the browser checks in installed Edge. Set `DYUI_BROWSER=chrome` to use Chrome or `DYUI_SCREENSHOTS=1` to capture previews in `target/scene-preview`. |
-| `node tests/installed-windows.mjs` | Close DyUI first. Requires the matching 0.2.6 debug build in the default per-user folder. Exercises WebView2, offline saves, Settings, restart, disconnection, step selection, mixed scene history and draft retention using an isolated profile and a disposable key. |
+| `node tests/installed-windows.mjs` | Close DyUI first. Requires the matching 0.2.7 debug build in the default per-user folder. Exercises WebView2, offline saves, Settings, restart, disconnection, step selection, mixed scene history and draft retention using an isolated profile and a disposable key. |
 | `node tests/installed-windows.mjs --greeting` | Send a greeting through the installed SDK with an offline provider and verify transcript recovery on restart. |
 | `node tests/installed-windows.mjs --redirect` | Interrupt a two-beat explanation by selecting a stage. Ask a follow-up, restart, recover that stage and resume the original explanation. Uses the packaged SDK with an offline provider fixture. |
 | `cargo test --locked -p dyui-desktop` | Exercise the packaged controller, catalog and profile recovery on Windows x64 with disposable databases. |

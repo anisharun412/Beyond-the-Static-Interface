@@ -1,5 +1,13 @@
 # Living Scene alignment
 
+## 0.2.7 · Drawing across the display
+
+The fixed stage vocabulary in 0.2.6 could only illustrate a process inside one component. Following the L2 portal boundary and the L4–L6 ownership in the architecture diagram, the agent can now create original vector drawings as individual objects. A single beat can stage several together. Each has a container-level selection, a content version and an independent update target.
+
+Verification on Windows covered the local prism at desktop and narrow widths, keyboard focus changes, stroke motion, reduced motion, invalid drawings, controller replay and a two-turn installed debug session. The session demonstrated a history distinction. Reopening returned to the selected object in the held beat. Returning to the present revealed its newer version. Follow-up submission now waits for the current measured display to be acknowledged after a focus or composer change.
+
+The built-in prism is an offline interaction example. The installed test uses a different scene supplied through the SDK test provider. Neither establishes the quality or reliability of live Groq output. Cross-object movement is host-directed. A drawing cannot create a native control, choose global coordinates or access external resources. General generated components and executable sandboxes remain separate work.
+
 ## 0.2.6 illustrated explanation review
 
 The user selected animated stages, cycles and comparisons. This extends the agent's choices within the record's component and motion rules (§§5.2a, 5.15, 12.7). The model chooses the meaning of each stage. DyUI draws a registered illustration, verifies the scene and controls timing. A diagram supports 2–4 sequence stages, 3–4 cycle stages or two alternatives. Arbitrary generated visuals remain a separate milestone.

@@ -29,7 +29,7 @@ async function launch(run) {
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=" + port };
   delete env.DYUI_AGENT_MODEL;
   delete env.DYUI_ANTHROPIC_API_KEY;
-  if (["--stories", "--greeting", "--csv-evidence", "--tasks", "--scene-turns", "--interrupt", "--redirect", "--keyboard-redirect"].some(flag => process.argv.includes(flag))) {
+  if (["--freeform", "--stories", "--greeting", "--csv-evidence", "--tasks", "--scene-turns", "--interrupt", "--redirect", "--keyboard-redirect"].some(flag => process.argv.includes(flag))) {
     env.DYUI_OFFLINE_SCENE_SMOKE = "1";
   }
   const trace = env.DYUI_OFFLINE_SCENE_SMOKE === "1" && env.DYUI_TEST_TRACE === "1";
@@ -43,6 +43,13 @@ async function launch(run) {
       await delay(250);
     }
     assert.ok(existsSync(db), "Isolated profile missing. Refusing to enter test notes.");
+    if(env.DYUI_OFFLINE_SCENE_SMOKE==="1"){
+      // Activate the native window before attaching CDP. Late activation can
+      // invalidate a verified frame in the middle of restoring a held beat.
+      const activation=execFileSync("powershell.exe",["-NoProfile","-Command",
+        "(New-Object -ComObject WScript.Shell).AppActivate("+child.pid+")"],{windowsHide:true,encoding:"utf8"});
+      if(trace) console.log("Native window activation",activation.trim());
+    }
     browser = await chromium.connectOverCDP(endpoint, { timeout: 15000 });
     for (let n = 0; n < 80 && !page; n++) {
       page = browser.contexts().flatMap(c => c.pages()).find(p =>
@@ -70,6 +77,14 @@ async function launch(run) {
     };
     await input.or(page.getByRole("navigation",{name:"Explanation playback"})).first().waitFor();
     await button("Settings").waitFor();
+    if (env.DYUI_OFFLINE_SCENE_SMOKE === "1") {
+      await page.waitForFunction(()=>document.hasFocus());
+      if(trace) {
+        page.on("close",()=>console.log("Test WebView closed"));
+        child.on("exit",code=>console.log("Test child exit",code));
+        page.on("console",msg=>{if(msg.type()==="error")console.log(msg.text().slice(0,200));});
+      }
+    }
     await run({ page, input, button, settled });
     assert.deepEqual(errors, []);
   } catch (error) {
@@ -463,6 +478,57 @@ if (redirect || process.argv.includes("--interrupt")) {
   console.log("Resumed an unfinished logical turn at beat two after an installed-app restart");
   process.exit(0);
 }
+if(process.argv.includes("--freeform")){
+  const stable=async page=>{
+    await page.bringToFront();
+    await page.waitForFunction(async ()=>{
+      const layer=document.querySelector(".motion-layer");
+      const generation=layer?.dataset.generation;
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      return document.hasFocus() && layer && !layer.inert && layer.dataset.phase==="settled" &&
+        layer.dataset.generation===generation && document.querySelectorAll(".node .drawing").length===3;
+    },undefined,{timeout:20000});
+  };
+  await launch(async ({page,input,button})=>{
+    page.setDefaultTimeout(120000);
+    await button("Send").waitFor();
+    await input.fill("Show a custom constellation");
+    await input.press("Enter");
+    await page.locator(".agent-answer").waitFor();
+    assert.match(await page.locator(".agent-answer").innerText(),/constellation/);
+    await stable(page);
+    assert.equal(await page.locator(".threads g").count(),2);
+    await page.screenshot({path:output+"/custom.png"});
+    await page.locator(".node .drawing").filter({hasText:"Blue star"}).click();
+    await page.getByRole("button",{name:/Clear reference: Blue star/}).waitFor({timeout:12000});
+    // Send immediately while the selected drawing moves and the composer resizes.
+    await input.fill("Change the star to gold");
+    await input.press("Enter");
+    const golden=page.locator(".node .drawing").filter({hasText:"Golden star"});
+    await golden.or(page.locator(".agent-answer").filter({hasNotText:"constellation"})).first().waitFor();
+    assert.ok(await golden.count(),await page.locator("body").innerText());
+    await page.locator(".agent-answer").filter({hasText:"constellation"}).waitFor();
+    await stable(page);
+    await button("History").click();
+    await page.locator(".node .drawing").filter({hasText:"Blue star"}).waitFor({timeout:15000});
+    await button("Back to latest").click();
+    await page.locator(".node .drawing").filter({hasText:"Golden star"}).waitFor({timeout:15000});
+  });
+  await launch(async ({page,button})=>{
+    // Restart resumes the interrupted explanation. Its held beat predates
+    // the follow-up. Returning to the head must recover the edited drawing.
+    await page.getByLabel("Held selection").filter({hasText:"Blue star"}).waitFor();
+    await page.locator(".node .drawing").filter({hasText:"Blue star"}).waitFor();
+    await button("Back to current scene").click();
+    await page.locator(".node .drawing").filter({hasText:"Golden star"}).waitFor();
+    await stable(page);
+    assert.equal(await page.locator(".node .drawing").filter({hasText:"Golden star"}).count(),1);
+    assert.equal(await page.locator(".threads g").count(),2);
+  });
+  console.log("Custom SDK drawings, selection, update, history and restart passed");
+  process.exit(0);
+}
+
 if(process.argv.includes("--stories")){
   await launch(async ({page,input,button})=>{
     page.setDefaultTimeout(150000);

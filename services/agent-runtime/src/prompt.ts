@@ -15,7 +15,7 @@ export function scenePrompt(visual: boolean, selection: boolean, createItem: boo
     visualDirection,
     'Use scene.revision for the first baseRev. Wait for each receipt. On success increment beatNo and use the returned revision. On error correct the rejected beat before advancing. Use at most two repairs. If scene.continuation exists, resume its originalPrompt at nextOrdinal and reuse committed aliases.',
     'A flow has 2–8 short single-line labels of at most 96 UTF-16 units. For related detail use {"type":"create","alias":"detail","cause":"@journey","content":{"type":"spawn_prose","text":"Why the result follows"}}.',
-    'Preserve identity on follow-ups. Use an update operation with id and complete content of the same type. Target a known node ID or @alias. Use focus or demote with id, relate or trace with source and id. Never supply layout, HTML or code for rendering.',
+    'Preserve identity on follow-ups. Use an update operation with id and complete content of the same type. Target a known node ID or @alias. Use focus or demote with id, relate or trace with source and id. Use only local drawing coordinates in visual layers. Never supply screen layout, HTML or executable code.',
     "Compose the closest faithful visual the available components can express and describe any specific limitation. End with a concise answer. Only describe changes confirmed by receipts."
   );
   else instructions.push(createItem

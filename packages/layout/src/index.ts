@@ -81,16 +81,62 @@ function freeBearing(occupied: number[]) {
   return best;
 }
 
+// Transparent drawings reserve their actual hit surfaces. A scene of prose
+// or mixed cards still uses the reading-area budget and usual pin solver.
+function drawingField(q:SolveRequest) {
+  return q.nodes.length>0 && q.nodes.length<=6 &&
+    q.nodes.every(n=>n.visual && !n.pin && n.bearing===undefined);
+}
+
+function drawingLayout(q:SolveRequest): Placement[] | undefined {
+  const ids = new Set(q.nodes.map(n=>n.id));
+  const order:LayoutInputNode[] = [];
+  while (ids.size) {
+    const ready = q.nodes.filter(n=>ids.has(n.id) && !q.links.some(([a,b])=>b===n.id && ids.has(a)));
+    // A relationship cycle has no start. Break ties by stable identity.
+    const first = (ready.length ? ready : q.nodes.filter(n=>ids.has(n.id)))
+      .sort((a,b)=>compare(a.id,b.id))[0];
+    order.push(first);
+    ids.delete(first.id);
+  }
+  const {x,y,w,h} = q.safe;
+  const height = Math.min(y+h,...q.exclusions.map(e=>e.y-12))-y;
+  const n = order.length;
+  const choices: {score:number;layout:Placement[]}[] = [];
+  for (let cols=1;cols<=Math.min(n,4);cols++) {
+    const rows=Math.ceil(n/cols), cw=w/cols, ch=height/rows;
+    const side=Math.min(cw-16,ch-16,540);
+    if (side<128) continue;
+    const layout=order.map((node,i):Placement=>{
+      const row=Math.floor(i/cols), count=Math.min(cols,n-row*cols);
+      const col=row%2 ? count-1-i%cols : i%cols;
+      const focused=q.focus.some(f=>f.id===node.id);
+      const band=focused?"focus":"field";
+      const min=node.minSize[band];
+      const scale=focused ? 1 : .82;
+      const width=Math.max(min.w,Math.floor(side*scale));
+      const depth=Math.max(min.h,Math.floor(side*scale));
+      const cx=x+w*(col+.5)/count;
+      const cy=y+ch*(row+.5)+(rows===1 && n>1 ? (focused ? -.10 : .06)*(ch-side) : 0);
+      const rect={x:Math.round(cx-width/2),y:Math.round(cy-depth/2),w:width,h:depth};
+      return {id:node.id,rect,anchor:center(rect),band,salience:salience(node,q.activeMs,focused?1:.6)};
+    });
+    if (validate(q,layout)) choices.push({score:side*(.9+.1*n/(rows*cols)),layout});
+  }
+  return choices.sort((a,b)=>b.score-a.score)[0]?.layout;
+}
+
 export function validate(q: SolveRequest, layout: Placement[]) {
   const nodes = new Map(q.nodes.map(n => [n.id,n]));
   const ids = new Set(layout.map(p => p.id));
   const focuses = new Set(q.focus.map(f => f.id));
   const cap = capacity(q.safe,q.exclusions);
+  const drawings = drawingField(q);
   const diag = Math.hypot(q.safe.w,q.safe.h);
   const positions = new Map(layout.map(p => [p.id,center(p.rect)]));
-  if (focuses.size > cap.focus || layout.length !== ids.size ||
+  if (focuses.size > (drawings ? 3 : cap.focus) || layout.length !== ids.size ||
       q.nodes.some(n => (n.pin || focuses.has(n.id)) && !ids.has(n.id)) ||
-      layout.reduce((s,p) => s + area(p.rect),0) > cap.budget) return false;
+      layout.reduce((s,p) => s + area(p.rect),0) > (drawings ? area(q.safe) : cap.budget)) return false;
   const foci = paths(q);
   return layout.every(({id,rect,band,salience},i) => {
     const node = nodes.get(id);
@@ -102,7 +148,7 @@ export function validate(q: SolveRequest, layout: Placement[]) {
       const anchor = anchorFor(id, foci, positions, center(q.safe));
       if (distance(center(rect), anchor) > diag * node.pin.maxRadiusQ/1000) return false;
     }
-    return rect.w >= min.w && rect.h >= min.h && area(rect) >= minimum[band] &&
+    return rect.w >= min.w && rect.h >= min.h && (drawings || area(rect) >= minimum[band]) &&
       q.exclusions.every(o => separated(rect,o)) && layout.slice(0,i).every(p => separated(rect,p.rect));
   });
 }
@@ -117,6 +163,10 @@ export function solve(q: SolveRequest): SolveResult {
       !Number.isFinite(q.activeMs) || new Set(q.focus.map(f => f.id)).size !== q.focus.length ||
       q.focus.some(f => !ids.has(f.id) || !(f.omegaQ >= 0 && f.omegaQ <= 1000))) return fail("invalid");
   if (q.focus.length > 3) return fail("capacity.focus");
+  if (drawingField(q)) {
+    const layout = drawingLayout(q);
+    if (layout) return { stamp,solveId,layout,budget:area(safe),evictions:[],status:"ok" };
+  }
   const cap = capacity(safe, q.exclusions);
   const foci = paths(q);
   const strengths = new Map(foci.map(f => [f.id,f.weight]));

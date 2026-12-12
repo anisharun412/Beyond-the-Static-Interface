@@ -76,6 +76,7 @@ test("Send hi reaches Chat Completions with the DyUI prompt and completes withou
   const prompt = messages.find(m=>m.role==="system").content;
   assert.match(prompt, /You are DyUI/);
   assert.match(prompt, /spawn_story/);
+  assert.match(prompt, /spawn_visual/);
   assert.match(prompt, /mcp__scene__submit_beat/);
   assert.doesNotMatch(prompt, /mcp__scene__read_selection/);
   assert.ok(messages.some(m=>m.role==="user" && m.content.includes('"message":"hi"')));
@@ -104,7 +105,9 @@ test("the packaged runner delivers a named model and a verified tool receipt to 
   const requests = [];
   const name = "mcp__scene__submit_beat";
   const input = { version: 1, beatNo: 1, baseRev: 7,
-    ops: [{ type: "create", alias: "fruit", content: { type: "spawn_prose", text: "Harvest" } }] };
+    ops: [{ type: "create", alias: "fruit", content: { type: "spawn_visual", title: "Harvest",
+      layers: [{circle:[50,50,28],fill:"#ce3826",frames:[[0,-12,0,85,0]]},
+        {path:"M50 26Q50 9 73 12Q70 29 50 26Z",fill:"#116658",delay:25}] } }] };
   const server = createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);

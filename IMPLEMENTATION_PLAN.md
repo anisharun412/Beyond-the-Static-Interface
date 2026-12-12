@@ -2,6 +2,14 @@
 
 The reference is the supplied Living Scene record and the [repository revision](docs/design/LIVING-SCENE-RECORD.md), including §§5.13–5.15 for admission, replay and SDK ownership. No separate research.md was present in the project. The [alignment review](docs/living-scene-alignment.md) maps the earlier requirements. The [architecture](ARCHITECTURE.md) and [verification guide](docs/testing-and-deployment.md) cover runtime contracts, commands and deployment.
 
+## Original visual compositions · 0.2.7
+
+- [x] Add a versioned native interpreter for one-off vector drawings under the portal boundary from the record, §5.2a. Allow multiple independent drawings per agent beat. Preserve the identities of existing catalog components.
+- [x] Stage related drawings across the display. Follow causal order, retarget on focus, respect the composer and reduced motion, and restore saved drawings with the existing scene log.
+- [x] Exercise the local prism example, narrow layouts, malformed programs, selection and native restart. Verify the installed SDK scenario against an offline provider, including immediate follow-up, history and restart.
+- [ ] Evaluate unfamiliar prompts with live providers and human review. The earlier model comparison measured compact illustrations only.
+- [ ] Extend the drawing language to support richer typography, multi-object paths and more flexible placement for mixed scenes. Arbitrary executable content remains outside the trusted renderer.
+
 ## Starting point
 
 - [x] Windows x64 Tauri host, private Node controller, restricted SDK worker, React/WebView2 and SQLite WAL. Migrations 001–005 retain events, artifact references, receipts, conversations, playback and CSV origins.

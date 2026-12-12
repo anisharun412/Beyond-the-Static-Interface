@@ -1,3 +1,5 @@
+import { verifyPortal } from "./portal.ts";
+export { sampleLayer } from "./portal.ts";
 import { describeStory, verifyStory, storySymbols, type Story } from "./story.ts";
 export type { Story } from "./story.ts";
 export const storySize = Object.freeze({w:960,h:500});
@@ -77,14 +79,30 @@ const flowProps = z.strictObject({
 });
 
 const line = (max:number) => z.string().min(1).max(max).regex(/^[^\r\n]+$/).regex(/\S/);
+const paint = z.string().regex(/^#(?:[a-fA-F0-9]{3}|[a-fA-F0-9]{6})$/);
+const coord = z.number().min(-200).max(200);
+const frame = z.tuple([coord,coord,z.number().min(-720).max(720),z.number().min(0).max(400),z.number().min(0).max(100)]);
+const portalProps = z.strictObject({
+  title:line(44), caption:line(96).optional(),
+  layers:z.array(z.strictObject({
+    path:z.string().min(1).max(1024).optional(),
+    circle:z.tuple([coord,coord,z.number().positive().max(160)]).optional(),
+    fill:z.union([paint,z.literal("none")]).optional(), stroke:paint.optional(),
+    width:z.number().min(.1).max(16).optional(), draw:z.boolean().optional(),
+    frames:z.array(frame).min(1).max(8).optional(), delay:z.number().min(0).max(75).optional(),
+  })).min(1).max(32),
+});
+export type Visual = z.infer<typeof portalProps>;
+
 const storyProps = z.strictObject({
   title: line(64), relation: z.enum(["sequence","cycle","compare"]),
   stages: z.array(z.strictObject({label:line(36),symbol:z.enum(storySymbols),detail:line(72).optional()})).min(2).max(4),
 });
 
 const csvProps = z.strictObject({name:z.string().min(1).max(255), dataRef:z.strictObject({source:z.literal("filesystem"),schemaId:z.literal("csv.v1"),locator:z.string().regex(/^attachment:[0-9a-f]{32}$/),snapshotId:z.string().regex(/^[0-9a-f]{64}$/)})});
-export type Content = ({kind:"chart";text:string} & CsvCardProps) | ({ kind: "prose" } & ProseProps) | ({ kind: "diagram"; text: string; story?:Story } & FlowProps);
+export type Content = {kind:"portal";text:string;visual:Visual} | ({kind:"chart";text:string} & CsvCardProps) | ({ kind: "prose" } & ProseProps) | ({ kind: "diagram"; text: string; story?:Story } & FlowProps);
 export function regionsFor(content: Content, band: "focus" | "field") {
+  if (content.kind === "portal") return [{id:"visual",role:"img",text:content.text}];
   if (content.kind === "chart") return describeCsv(content);
   if (content.kind === "diagram" && content.story) return describeStory(content.story, band);
   return content.kind === "diagram" ? describeFlow(content, band) : describe(content, band);
@@ -123,7 +141,7 @@ function flowDefinition(buildDigest: string) {
 }
 
 // Only bundled definitions can be registered. Look up identity before reading props.
-export async function createCatalog(buildDigest: string, flowDigest: string, csvDigest?:string, storyDigest?:string) {
+export async function createCatalog(buildDigest: string, flowDigest: string, csvDigest?:string, storyDigest?:string, portalDigest?:string) {
   const prose = definition(buildDigest), flow = flowDefinition(flowDigest);
   const theme = defaultTheme();
   for (const band of ["focus", "field"] as const) {
@@ -144,7 +162,14 @@ export async function createCatalog(buildDigest: string, flowDigest: string, csv
     subRegions:[{id:"stages",label:"Title and stages",kind:"step",rect:{fn:"storyRegions"}}],
     a11y:{role:"list",describe:"describeStory"},verify:"verifyStory",
     implementation:{lane:"native",entry:"story",buildDigest:storyDigest ?? ""} };
-  const definitions = [...(storyDigest ? [story] : []), prose, flow, ...(csvDigest ? [{ ...flow, componentId:"csv",kind:"chart" as const,displayName:"CSV table and bar chart",purpose:"Inspect measured CSV values",propSchema:z.toJSONSchema(csvProps),subRegions:[{id:"cells",label:"Data cells",kind:"cell",rect:{fn:"cellBounds"}}],a11y:{role:"table",describe:"describeCsv"},implementation:{lane:"native",entry:"csv",buildDigest:csvDigest} }] : [])];
+  if (portalDigest !== undefined && !/^[0-9a-f]{64}$/.test(portalDigest)) throw new Error("Missing portal digest");
+  const portal = { ...flow, componentId:"portal", kind:"portal" as const, displayName:"Custom drawing",
+    purpose:"Animate original vector artwork", propSchema:z.toJSONSchema(portalProps),
+    lod:{focus:{...flow.lod.focus,minSize:{w:180,h:170}},field:{...flow.lod.field,minSize:{w:148,h:128}}},
+    subRegions:[{id:"visual",label:"Drawing",kind:"container",rect:{fn:"bounds"}}],
+    a11y:{role:"img",describe:"describePortal"}, verify:"verifyPortal",
+    implementation:{lane:"native",entry:"portal",buildDigest:portalDigest ?? ""} };
+  const definitions = [...(portalDigest ? [portal] : []), ...(storyDigest ? [story] : []), prose, flow, ...(csvDigest ? [{ ...flow, componentId:"csv",kind:"chart" as const,displayName:"CSV table and bar chart",purpose:"Inspect measured CSV values",propSchema:z.toJSONSchema(csvProps),subRegions:[{id:"cells",label:"Data cells",kind:"cell",rect:{fn:"cellBounds"}}],a11y:{role:"table",describe:"describeCsv"},implementation:{lane:"native",entry:"csv",buildDigest:csvDigest} }] : [])];
   const components = await Promise.all(definitions.map(async def =>
     ({ ...def, hash: await digest(def, def.implementation.buildDigest) })));
   const seed = { components, theme: { ...theme, hash: await digest(theme) } };
@@ -159,7 +184,7 @@ export async function createCatalog(buildDigest: string, flowDigest: string, csv
   }
   function resolve(identity: ComponentRef, props: Json): Content | undefined {
     const { kind, componentId, version, hash } = identity;
-    if ((kind !== "diagram" && kind !== "prose" && kind !== "chart") || !entries.has(kind)) return;
+    if ((kind !== "diagram" && kind !== "prose" && kind !== "chart" && kind !== "portal") || !entries.has(kind)) return;
     if (componentId === "story") {
       if (!storyRef || kind !== "diagram" || version !== storyRef.version || hash !== storyRef.hash) return;
       const parsed = storyProps.safeParse(props);
@@ -169,7 +194,13 @@ export async function createCatalog(buildDigest: string, flowDigest: string, csv
     }
     const def = entries.get(kind)!;
     if (componentId !== def.componentId || version !== def.version || hash !== def.hash) return;
-    if (kind === "chart") {
+    if (kind === "portal") {
+      const parsed = portalProps.safeParse(props);
+      if (parsed.success && verifyPortal(parsed.data)) {
+        const visual = parsed.data;
+        return {kind,visual,text:[visual.title,visual.caption].filter(Boolean).join("\n")};
+      }
+    } else if (kind === "chart") {
       const parsed = csvProps.safeParse(props);
       if (parsed.success) return {kind,...parsed.data,text:parsed.data.name};
     } else if (kind === "diagram") {

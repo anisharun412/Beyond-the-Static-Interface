@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { createCatalog } from "@ls/catalog";
 import { createSolver } from "@ls/layout-worker";
+import { prismSample } from "./prism";
 import { illustratedSample, layoutNodes, restore, sample } from "@ls/presentation";
 import type { SceneItem, Projection, ExplanationPlayback } from "@ls/presentation";
 import type { RegionContext, SolveRequest, SolveResult } from "@ls/protocol";
@@ -17,6 +18,7 @@ import "./style.css";
 
 declare const PROSE_DIGEST: string;
 declare const CSV_DIGEST: string;
+declare const PORTAL_DIGEST: string;
 declare const STORY_DIGEST: string;
 declare const FLOW_DIGEST: string;
 type Catalog = Awaited<ReturnType<typeof createCatalog>>;
@@ -126,6 +128,7 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
   const [expected, setExpected] = useState(0);
   const [layoutFailed, setLayoutFailed] = useState(false);
   const [size, setSize] = useState({ w: 0, h: 0, bottom: 0, boxW: 0, boxH: 0, generation: 0 });
+  const readyDisplay = useRef<{display:NonNullable<Target["restoreDisplay"]>;revision:number}|undefined>(undefined);
   const composer = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -214,8 +217,30 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
       if (request.cancelled) void invoke("scene_cancel_question", { turn, revision }).catch(() => {});
     };
     try {
+      // Focusing a field drawing and removing the previous answer can each
+      // resize the display. Wait for the host's acknowledgement of the latest
+      // frame before opening the turn. Never resubmit a provider request.
+      let display = { ...size, epoch };
+      if (savedView && revision>0) {
+        const deadline=performance.now()+12000;
+        let prior:typeof readyDisplay.current;
+        for (;;) {
+          await new Promise(resolve=>window.setTimeout(resolve,32));
+          if (request.cancelled) return;
+          const ready=readyDisplay.current;
+          if (shownRevision.current!==revision || document.hidden || !composer.current || performance.now()>deadline)
+            throw "The scene isn't ready. Return to the current scene and send your draft again.";
+          if (ready && ready===prior && ready.revision===revision && ready.display.epoch===epoch &&
+              ready.display.boxW===composer.current.offsetWidth && ready.display.boxH===composer.current.offsetHeight &&
+              ready.display.w===document.documentElement.clientWidth && ready.display.h===document.documentElement.clientHeight) {
+            display=ready.display;
+            break;
+          }
+          prior=ready;
+        }
+      }
       const args = { utterance: resume?"Continue the interrupted explanation.":draft, started,
-        reference: !resume && context?.scope === "committed" ? context : null, display: { ...size, epoch,
+        reference: !resume && context?.scope === "committed" ? context : null, display: { ...display,
           reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches } };
       if (!createItem) {
         const text = await invoke<string>("scene_ask", args);
@@ -569,10 +594,10 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
     choose={next=>{
       setWatching(false);setPlaying(false);setHistoryPosition(undefined);setMode(next);
       requestAnimationFrame(()=>input.current?.focus());
-    }} illustrations={()=>playExample(true)} example={()=>playExample()} settings={()=>document.querySelector<HTMLButtonElement>("button.provider")?.click()} disabled={saving}/>;
-  function playExample(illustrated=false){
+    }} drawings={()=>playExample("prism")} illustrations={()=>playExample(true)} example={()=>playExample()} settings={()=>document.querySelector<HTMLButtonElement>("button.provider")?.click()} disabled={saving}/>;
+  function playExample(illustrated:boolean|"prism"=false){
     setWatching(false);setPlaying(false);setHistoryPosition(undefined);
-    cancelPending();setResumeSaved(isTauri());setItems(illustrated ? illustratedSample(catalog) : sample(catalog));setRestoring(false);
+    cancelPending();setResumeSaved(isTauri());setItems(illustrated==="prism" ? prismSample(catalog) : illustrated ? illustratedSample(catalog) : sample(catalog));setRestoring(false);
     setRelease(undefined);setContext(undefined);setIndex(0);field.current?.focus();
   }
   return <section className={active ? "workspace open" : "workspace"} aria-label="DyUI workspace"
@@ -596,7 +621,9 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
       {asking && !active && <div className="pending-scene" role="status" aria-label="Preparing the first scene">
         <i/><i/><i/>
       </div>}
-      <SceneField onArrange={objects && canImport ? (node, action, degrees) => {
+      <SceneField onReady={(display,rev)=>{
+        readyDisplay.current=display && rev!==undefined ? {display,revision:rev} : undefined;
+      }} onArrange={objects && canImport ? (node, action, degrees) => {
         void objects.arrange(node, action, degrees).catch(error =>
           setLoadError(typeof error === "string" ? error : "Could not rearrange the scene."));
       } : undefined} selection={watching ? player?.selection : context} onGround={next => { cancelPending(); setContext(next);
@@ -706,6 +733,7 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
             <button type="submit" className="submit" aria-label="Add to preview" disabled={restoring || invalidFlow || !draft.trim() || full}><Arrow/></button>}
         </footer>
       </form>
+      {!active && !initial.viewId && <button type="button" className="freeform-preview" onClick={()=>playExample("prism")}>Explore light through a prism</button>}
       {!active && !initial.viewId && <button type="button" className="story-preview" onClick={()=>playExample(true)}>Explore animated diagrams</button>}
       {!active && <button className="sample" disabled={saving} onClick={()=>playExample()}>
         <Artwork/><span><small>Try a sample scene</small>The blue hour</span><Arrow direction="right"/>
@@ -717,7 +745,7 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
 }
 
 async function start() {
-  const catalog = await createCatalog(PROSE_DIGEST, FLOW_DIGEST, CSV_DIGEST, STORY_DIGEST);
+  const catalog = await createCatalog(PROSE_DIGEST, FLOW_DIGEST, CSV_DIGEST, STORY_DIGEST, PORTAL_DIGEST);
   const { color } = catalog.manifest().theme;
   for (const [key,token] of Object.entries(color)) document.documentElement.style.setProperty("--"+key.replace(".", "-"),token);
   let projection: Projection = { rev: 0, saveCount: 0, activeMs: 0, nodes: [], total: 0 };

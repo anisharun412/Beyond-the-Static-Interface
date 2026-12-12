@@ -6,6 +6,24 @@ import { BackgroundController } from "@ls/scene-controller";
 import { emptyScene } from "@ls/core";
 import { fixture, batch, spawn } from "./scene-fixture.mjs";
 
+test("original drawings are bounded, selectable and reject executable or malformed layers", async ()=>{
+  const args=["a","b","c","d","e"].map(c=>c.repeat(64));
+  const catalog=await createCatalog(...args);
+  assert.deepEqual(catalog.storyRef,(await createCatalog(...args.slice(0,4))).storyRef);
+  const ref=catalog.refFor("portal");
+  const props={title:"New shape",caption:"A curve changes direction",layers:[
+    {path:"M2,3 C10 11 12 13 14 15 Q20 12 35 8Z",fill:"#b43",frames:[[4,2,90,50,0]]},
+    {circle:[50,50,36],stroke:"#112233",draw:true}]};
+  const content=catalog.resolve(ref,props);
+  assert.deepEqual(regionRanges(content,"focus"),[{id:"visual",start:0,end:content.text.length}]);
+  assert.equal(catalog.accepts({...ref,hash:"1".repeat(64)},props),false);
+  for(const layer of [{path:"M0 0 L"}, {path:"M0 0A5 5 0 2 1 6 7"}, {path:"M0 0 L800 9"},
+    {path:"M0 0L4 5",onload:"alert()"}, {path:"<svg/>"}, {circle:[1,2,3],fill:"url(#evil)"},
+    {circle:[1,2,3],frames:[[0,0,0,500,50]]}, {circle:[1,2,3],path:"M0 0L1 1"}]) {
+    assert.equal(catalog.accepts(ref,{...props,layers:[{fill:"#123",...layer}]}),false);
+  }
+});
+
 test("illustrated stories have a separate identity, strict semantics and stable selectable stages", async () => {
   const old = await createCatalog("a".repeat(64),"b".repeat(64),"c".repeat(64));
   const catalog = await createCatalog("a".repeat(64),"b".repeat(64),"c".repeat(64),"d".repeat(64));

@@ -56,6 +56,12 @@ pub enum SceneContent {
     Prose { text: String },
     #[serde(rename = "spawn_flow")]
     Flow { steps: Vec<String> },
+    #[serde(rename = "spawn_visual")]
+    Visual {
+        title: String,
+        caption: Option<String>,
+        layers: Vec<Value>,
+    },
     #[serde(rename = "spawn_story")]
     Story {
         title: String,
@@ -71,6 +77,25 @@ impl SceneContent {
                 if !text.trim().is_empty() && text.encode_utf16().count() <= 8192 =>
             {
                 Ok(("prose", json!({"text":text})))
+            }
+            Self::Visual {
+                title,
+                caption,
+                layers,
+            } => {
+                if !(1..=32).contains(&layers.len())
+                    || !story_line(&title, 44)
+                    || caption.as_ref().is_some_and(|s| !story_line(s, 96))
+                {
+                    return Err(Error::Rejected(
+                        "Check drawing title, caption and layer count".into(),
+                    ));
+                }
+                let mut props = json!({"title":title,"layers":layers});
+                if let Some(text) = caption {
+                    props["caption"] = json!(text);
+                }
+                Ok(("portal", props))
             }
             Self::Story {
                 title,
@@ -938,6 +963,10 @@ impl SceneHost {
                     "excerpt":text.chars().take(160).collect::<String>()});
                 if node["component"]["componentId"] == "story" {
                     item["story"] = props.clone();
+                } else if node["component"]["componentId"] == "portal"
+                    && scope.as_ref().is_some_and(|s| s["nodeId"] == node["id"])
+                {
+                    item["visual"] = props.clone();
                 }
                 item
             })

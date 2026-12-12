@@ -17,6 +17,22 @@ function scene(count = 3, w = 1440, h = 900) {
   };
 }
 
+test("drawings span the field in causal order and fit above the composer",()=>{
+  for(const [w,h] of [[1390,860],[354,808]]){
+    const q=scene(3,w,h);
+    q.nodes.forEach(n=>{n.visual=true;n.minSize={focus:{w:180,h:170},field:{w:148,h:128}};});
+    q.nodes.reverse();
+    q.links=[["0","1"],["1","2"]];
+    q.exclusions=[{x:0,y:h-150,w,h:150}];
+    const result=solve(q);
+    assert.equal(result.status,"ok");
+    assert.deepEqual(result.layout.map(p=>p.id),["0","1","2"]);
+    assert.ok(validate(q,result.layout));
+    const axis=w>h?"x":"y";
+    assert.ok(result.layout[0].rect[axis]<result.layout[2].rect[axis]);
+  }
+});
+
 test("LLD-A nominal capacity, clipping and union of overlapping exclusions", () => {
   const { safe } = scene();
   assert.deepEqual(capacity(safe, []), { bands: 3, focus: 2, fields: 4, budget: 480000 });

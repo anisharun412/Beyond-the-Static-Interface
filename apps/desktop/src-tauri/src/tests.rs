@@ -11,6 +11,50 @@ fn resources() -> PathBuf {
 
 #[cfg(windows)]
 #[test]
+fn custom_drawings_are_atomic_and_recover_their_selection() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let view = display();
+    let q = host.begin_question(&view, None, true).unwrap();
+    host.start_scene_stream(&q).unwrap();
+    let mut beat = json!({"version":1,"beatNo":1,"baseRev":0,"ops":[
+        {"type":"create","alias":"start","content":{"type":"spawn_visual","title":"Drop","layers":[{"circle":[50,40,12],"fill":"#238"}]}},
+        {"type":"create","alias":"wave","cause":"@start","content":{"type":"spawn_visual","title":"Wave","caption":"Spreading outward","layers":[{"path":"M5 50Q30 20 50 50T95 50","stroke":"url(unsafe)","draw":true}]}}
+    ]});
+    assert!(host.stream_beat(&q, &beat).is_err());
+    assert_eq!(host.projection().unwrap()["rev"], 0);
+    beat["ops"][1]["content"]["layers"][0]["stroke"] = json!("#257693");
+    let receipt = host.stream_beat(&q, &beat).unwrap().unwrap();
+    let id = &receipt["refMap"]["wave"];
+    let revision = receipt["revision"].as_i64().unwrap();
+    drop(host);
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let plan = host.restore_plan(&view, revision, None, None).unwrap();
+    assert_eq!(plan["tracks"].as_array().unwrap().len(), 2);
+    for (phase, frame) in [("started", 1), ("settled", 2)] {
+        assert!(host.acknowledge(
+            &json!({"stamp":plan["stamp"],"revision":revision,"phase":phase,"frameId":frame})
+        ));
+    }
+    let hit = json!({"nodeId":id,"stamp":plan["stamp"],"frameId":2,"revision":revision,"modality":"keyboard","regionId":"visual"});
+    let reference = host.ground(&hit).unwrap();
+    assert_eq!(reference["excerpt"], "Wave\nSpreading outward");
+    let next = host.begin_question(&view, Some(&reference), true).unwrap();
+    let selected = next.handoff["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["id"] == *id)
+        .unwrap();
+    assert_eq!(selected["visual"]["layers"][0]["stroke"], "#257693");
+}
+
+#[cfg(windows)]
+#[test]
 fn illustrated_story_recovers_stage_and_updates_by_identity() {
     let dir = tempfile::tempdir().unwrap();
     let mut host = SceneHost::open(dir.path(), &resources()).unwrap();

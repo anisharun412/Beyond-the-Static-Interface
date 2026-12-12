@@ -48,7 +48,7 @@ export function layoutNodes(items: SceneItem[], catalog: Catalog): LayoutInputNo
   return items.map(item => {
     const { id, kind, intentQ, intentAtMs } = item;
     const lod = catalog.lod(kind);
-    return { id, ...(item.kind==="diagram" && item.story && {preferredFocus:storySize}), prior: 0.5, intentQ, intentAtMs, touches: [],
+    return { id, ...(kind==="portal" && {visual:true}), ...(item.kind==="diagram" && item.story && {preferredFocus:storySize}), prior: 0.5, intentQ, intentAtMs, touches: [],
       minSize: { focus: lod.focus.minSize, field: lod.field.minSize } };
   });
 }

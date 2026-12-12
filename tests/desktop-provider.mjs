@@ -22,7 +22,21 @@ export function offlineProvider(handoff,utterance){
       throw new Error("The selected snapshot did not reach the provider");
     }
     const story = /illustrated water cycle/i.test(utterance);
-    const block=story ? results.length ? {type:"text",text:"The water returns to the sea."}
+    const drawings = /custom constellation/i.test(utterance);
+    const edit = /change the star/i.test(utterance);
+    const block=drawings || edit ? results.length ? {type:"text",text:"The constellation is visible."}
+      : {type:"tool_use",name:"mcp__scene__submit_beat",id:"toolu_freeform",input:{
+        version:1,beatNo:1,baseRev:revision,ops:edit ? [
+          {type:"update",id:source,content:{type:"spawn_visual",title:"Golden star",layers:[{circle:[50,50,30],fill:"#ebb529"}]}}
+        ] : [
+          {type:"create",alias:"star",content:{type:"spawn_visual",title:"Blue star",layers:[
+            {path:"M50 6L62 38L95 42L70 63L78 95L50 75L22 95L30 63L5 42L38 38Z",fill:"#237dd4",frames:[[0,0,90,20,10]]}]}},
+          {type:"create",alias:"ray",cause:"@star",content:{type:"spawn_visual",title:"Light in transit",layers:[
+            {path:"M6 50Q27 9 50 50T94 50",stroke:"#9243ab",width:4,draw:true}]}},
+          {type:"create",alias:"observer",cause:"@ray",content:{type:"spawn_visual",title:"Light received",layers:[
+            {circle:[50,50,35],fill:"#265c72"},{circle:[39,32,8],fill:"#fff",delay:50}]}}
+        ]}}
+      : story ? results.length ? {type:"text",text:"The water returns to the sea."}
       : {type:"tool_use",name:"mcp__scene__submit_beat",id:"toolu_story",input:{
         version:1,beatNo:1,baseRev:revision,ops:[{type:"create",alias:"water",content:{
           type:"spawn_story",title:"How water circulates",relation:"cycle",stages:[

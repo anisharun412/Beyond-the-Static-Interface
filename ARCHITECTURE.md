@@ -1,6 +1,6 @@
 # Living Scene runtime
 
-The [package map](docs/architecture.md) describes the monorepo. The [design record](docs/design/LIVING-SCENE-RECORD.md) defines the intended system. This document describes the implemented Windows application in 0.2.6. See [release gates](IMPLEMENTATION_PLAN.md) for incomplete capabilities.
+The [package map](docs/architecture.md) describes the monorepo. The [design record](docs/design/LIVING-SCENE-RECORD.md) defines the intended system. This document describes the implemented Windows application in 0.2.7. See [release gates](IMPLEMENTATION_PLAN.md) for incomplete capabilities.
 
 ## Trust and lifecycle
 
@@ -33,3 +33,11 @@ The host snapshots up to 128 recent motion patterns before compilation. Signatur
 ## Persistence and recovery
 
 [Schema migrations](crates/scene-store/migrations/README.md) are forward-only. Events and receipts retain their original hashes. Credentials are separate from the SQLite profile. Treat local snapshots, project names, prompts, results and test screenshots as private. Never use a database rollback to resolve an unsupported schema. See [backup and deployment](docs/testing-and-deployment.md).
+
+## Original vector visuals
+
+A create or update in a brokered beat may use `spawn_visual`. The host checks the envelope and the controller resolves the exact portal component version and module digest. The catalog validates a closed drawing language before commit. SQLite stores the original program as node props and the semantic content hash covers the entire drawing. Existing entries retain their own hashes. The browser paints approved primitives with explicit React attributes. It never inserts source markup.
+
+Each drawing has a title (44 UTF-16 units), optional caption (96), and 1–32 layers, bounded to 8,192 serialized UTF-16 units. Each layer uses exactly one circle or path in a local 100 × 100 view, hex paint and optional stroke drawing. Frames encode local translation, rotation in degrees, scale percent and opacity percent. The final pose is always identity. A layer may wait up to 75 percent of its track. Selection returns the entire drawing and supplies its layers to the next scoped turn.
+
+For up to six unpinned drawings without user bearings, layout compares candidate row counts above the composer, orders objects by relationships and gives focused drawings more space. Transparent drawings use their own minimum hit surfaces and the safe-area budget. Pins, bearings and mixed scenes use the standard solver. The choreography compiler schedules causal starts and budgets the internal animation on the same clock as layout transitions. Playback samples that clock for each layer and connection. Reduced motion omits the internal animation. Selection on a moving object uses the existing witnessed-frame path.

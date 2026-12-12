@@ -31,6 +31,33 @@ try {
   assert.ok(Math.abs(cold.y + cold.height/2 - 450) < 2);
   await shot("start");
   await page.emulateMedia({reducedMotion:"no-preference"});
+  await button("Explore light through a prism").click();
+  const drawings = page.locator(".node .drawing");
+  await page.waitForFunction(()=>[...document.querySelectorAll("g[data-ink]")].some(el=>{
+    const x=Number(el.getAttribute("stroke-dashoffset"));
+    return x>0 && x<1;
+  }));
+  await settled();
+  assert.equal(await drawings.count(),3);
+  assert.equal(await page.locator(".threads g").count(),2);
+  await shot("prism");
+  await page.locator("button.related").filter({hasText:"Inside the prism"}).press("Enter");
+  await focus.filter({hasText:"Inside the prism"}).waitFor();
+  await settled();
+  await shot("prism-focus");
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.setViewportSize({width:390,height:844});
+  await page.waitForFunction(()=>document.querySelectorAll(".node .drawing").length===3 &&
+    [...document.querySelectorAll(".node .drawing")].every(el=>el.getBoundingClientRect().right<=390));
+  await settled();
+  const rects=await drawings.evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().toJSON()));
+  for(const [i,a] of rects.entries()) for(const b of rects.slice(i+1)) {
+    assert.ok(a.right<=b.left || b.right<=a.left || a.bottom<=b.top || b.bottom<=a.top);
+  }
+  await shot("prism-phone");
+  await page.setViewportSize({width:1440,height:900});
+  await page.reload();
+  await page.emulateMedia({reducedMotion:"no-preference"});
   await button("Explore animated diagrams").click();
   const story = focus.locator("[data-story]");
   await story.waitFor();

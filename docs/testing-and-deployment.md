@@ -1,5 +1,13 @@
 # Testing and deploying the Windows app
 
+## Testing original animated drawings
+
+With the matching debug installation closed, run `node tests/installed-windows.mjs --freeform` from Windows. The test uses the real SDK and controller with a synthetic provider in a disposable profile. Keep the test window in front. The harness activates its own Windows process before attaching to WebView2 because tab activation by itself can leave the native host unfocused. The host blocks visual commits while out of focus.
+
+The first response creates three independent drawings in one beat. The test immediately sends a follow-up on the selected blue star, verifies a golden replacement and inspects the original through History. After reopening, the held beat still shows the selected blue star. **Back to current scene** must recover the gold version and both links. Run `--stories` separately for the compact cycle and its stage-level selection.
+
+The release SDK loopback checks exercise the packaged provider bridge with fixture credentials. They do not measure live model quality or exercise WebView2. For a live review, use a new chat with an authorized model and a subject outside the illustrated vocabulary. Check factual accuracy and watch for missing labels, illegible colors, unnecessary repetition and excessive motion.
+
 ## Reproduce the checks
 
 Use Windows x64 with Node 24, npm, stable Rust MSVC, the Windows SDK, Visual C++ Build Tools, WebView2 and Edge. The installed upgrade test additionally needs Python with SQLite. Run from the repository root. The native build embeds controller resources and verifies the optional pinned Windows runtime. Keep optional dependencies enabled.
@@ -46,6 +54,7 @@ node tests/installed-windows.mjs --csv-evidence
 node tests/installed-windows.mjs --provider-settings
 node tests/installed-windows.mjs --greeting
 node tests/installed-windows.mjs --stories
+node tests/installed-windows.mjs --freeform
 node tests/installed-windows.mjs --objects
 node tests/installed-windows.mjs --scene-turns
 node tests/installed-windows.mjs --redirect
