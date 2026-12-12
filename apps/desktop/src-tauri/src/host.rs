@@ -372,12 +372,10 @@ impl SceneHost {
         {
             return Err(Error::Denied);
         }
-        let mut question = self.begin_request(display, None, false, None)?;
+        let question = self.begin_request(display, None, false, None)?;
         self.question_cancel = None;
         self.close_turn();
         // An admitted read-only task owns its snapshot and no presentation channel.
-        question.clock = ViewClock::default();
-        question.epoch = 0;
         let session = self.session_id().to_owned();
         let task = &question.cancel_token;
         self.store
@@ -796,9 +794,19 @@ impl SceneHost {
         }
     }
 
+    pub fn observe_focus_change(&mut self, generation: u64, focused: bool) {
+        self.admitted_at = generation;
+        self.focus(focused);
+    }
+
     pub fn focus(&mut self, focused: bool) {
         if focused != self.focused_since.is_some() {
-            self.close_turn();
+            self.last_selection = None;
+            // Focus changes revoke frame witnesses, not an admitted question.
+            // An empty scene has no measured objects to restore.
+            if self.question_cancel.is_none() || self.profile.head > 0 {
+                self.invalidate_presentation();
+            }
             self.presentations.current = None;
         }
         if focused {
@@ -1261,11 +1269,12 @@ impl SceneHost {
     }
 
     // Replacing a measured frame invalidates its geometry. The logical SDK
-    // turn can continue once a new frame has settled in the same window epoch.
+    // turn can continue once a fresh frame has settled. Read-only questions
+    // already own their quoted snapshot and need no presentation to answer.
     fn invalidate_presentation(&mut self) {
         if self.stream.is_some() {
             self.end_beat()
-        } else {
+        } else if self.question_cancel.is_none() {
             self.close_turn()
         }
     }
@@ -1344,8 +1353,6 @@ impl SceneHost {
             handoff,
             evidence,
             cancelled,
-            clock: self.clock.clone(),
-            epoch: self.admitted_at,
             resources: self.resources.clone(),
         })
     }
@@ -1392,10 +1399,21 @@ impl SceneHost {
                 || reply["turn"] != turn
                 || reply["revision"] != revision
                 || stream.initial_revision != revision
-                || self.clock.read() != question.epoch
-                || stream.last.is_null()
+                || self.clock.read() != self.admitted_at
             {
                 return Err(Error::Denied);
+            }
+            if stream.last.is_null() {
+                if self.profile.head != revision
+                    || !reply["text"]
+                        .as_str()
+                        .is_some_and(|s| !s.trim().is_empty() && s.encode_utf16().count() <= 8192)
+                {
+                    return Err(Error::Denied);
+                }
+                return Ok(
+                    json!({"conversational":true,"revision":revision,"answer":reply["text"]}),
+                );
             }
             let mut result = stream.last.clone();
             result["answer"] = reply["text"].clone();
@@ -1404,7 +1422,7 @@ impl SceneHost {
         if self.turn.as_deref() != Some(turn)
             || self.foreground.is_none()
             || self.question_cancel.is_none()
-            || self.clock.read() != question.epoch
+            || self.clock.read() != self.admitted_at
             || self.profile.head != revision
             || reply["turn"] != turn
             || reply["revision"] != revision
@@ -1590,14 +1608,19 @@ impl SceneHost {
     ) -> Result<Option<Value>> {
         let turn = q.handoff["turn"].as_str().ok_or(Error::Protocol)?;
         let revision = q.handoff["revision"].as_i64().ok_or(Error::Protocol)?;
-        if self.clock.read() != q.epoch
-            || q.cancelled.load(std::sync::atomic::Ordering::Acquire)
+        if q.cancelled.load(std::sync::atomic::Ordering::Acquire)
             || !self
                 .question_cancel
                 .as_ref()
                 .is_some_and(|flag| Arc::ptr_eq(flag, &q.cancelled))
         {
             return Err(Error::Denied);
+        }
+        if self.clock.read() != self.admitted_at
+            || self.focused_since.is_none()
+            || !self.usable_view
+        {
+            return Ok(None);
         }
         let beat: SemanticBeat = serde_json::from_value(input.clone())?;
         if let Some(stream) = &self.stream {

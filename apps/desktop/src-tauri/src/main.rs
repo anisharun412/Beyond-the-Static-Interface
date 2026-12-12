@@ -309,6 +309,52 @@ async fn scene_create_content(
     .await
 }
 
+#[cfg(windows)]
+fn submit_visual_beat(
+    state: &std::sync::Mutex<host::SceneHost>,
+    question: &agent_question::Question,
+    beat: &serde_json::Value,
+    beats: Option<&tauri::ipc::Channel<serde_json::Value>>,
+) -> host::Result<serde_json::Value> {
+    use host::Error;
+    use serde_json::json;
+    use std::time::{Duration, Instant};
+
+    let until = Instant::now() + Duration::from_secs(45);
+    loop {
+        // The window needs the host lock to regain focus and settle a new frame.
+        let result = state
+            .lock()
+            .map_err(|_| Error::Denied)?
+            .stream_beat(question, beat);
+        match result {
+            Ok(Some(receipt)) => {
+                beats
+                    .ok_or(Error::Denied)?
+                    .send(receipt.clone())
+                    .map_err(|_| Error::Denied)?;
+                return Ok(receipt);
+            }
+            Ok(None) if Instant::now() < until => std::thread::sleep(Duration::from_millis(32)),
+            Ok(None) => {
+                return Err(Error::Provider(
+                    "Visual update paused too long. Return to the scene and retry.",
+                ))
+            }
+            Err(Error::Rejected(code)) => return Ok(json!({"error":code})),
+            Err(Error::Store(dyui_scene_store::Error::Ordinal(expected))) => {
+                return Ok(json!({"error":"Unexpected ordinal","expected":expected}))
+            }
+            Err(Error::Json(_)) => {
+                return Ok(
+                    json!({"error":"Invalid beat structure. Check operation fields and types."}),
+                )
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
 async fn run_agent(
     window: tauri::WebviewWindow,
     display: serde_json::Value,
@@ -328,7 +374,7 @@ async fn run_agent(
     #[cfg(windows)]
     return tauri::async_runtime::spawn_blocking(move || {
         if !provider_config::offline_fixture() && provider_config::load().is_none() {
-            return Err("The model is unavailable for this question");
+            return Err("No connection available. Open Settings and check the saved provider and model.");
         }
         let state = window.state::<std::sync::Mutex<host::SceneHost>>();
         let question = {
@@ -369,26 +415,14 @@ async fn run_agent(
             .map_err(|_| "Question cancelled")
             .and_then(|_| {
                 question
-                    .run(utterance,|beat|{
-                        let until=std::time::Instant::now()+std::time::Duration::from_secs(12);
-                        loop{
-                            let result=state.lock().map_err(|_|host::Error::Denied)?.stream_beat(&question,&beat);
-                            match result {
-                                Ok(Some(receipt))=>{
-                                    beats.as_ref().ok_or(host::Error::Denied)?.send(receipt.clone()).map_err(|_|host::Error::Denied)?;
-                                    return Ok(receipt)
-                                }
-                                Ok(None) if std::time::Instant::now()<until=>std::thread::sleep(std::time::Duration::from_millis(32)),
-                                Err(host::Error::Rejected(code))=>return Ok(serde_json::json!({"error":code})),
-                                Err(host::Error::Store(dyui_scene_store::Error::Ordinal(expected)))=>
-                                    return Ok(serde_json::json!({"error":"Unexpected ordinal","expected":expected})),
-                                _=>return Err(host::Error::Denied),
-                            }
-                        }
-                    })
+                    .run(
+                        utterance,
+                        |phase| { let _ = started.send(phase.into()); },
+                        |beat| submit_visual_beat(&state, &question, &beat, beats.as_ref()),
+                    )
                     .map_err(|error| match error {
                         host::Error::Provider(message) => message,
-                        host::Error::Denied => "This question was interrupted or timed out. Return to the current scene and try again.",
+                        host::Error::Denied => "The active scene changed during the request. Return to the scene and try again.",
                         _ => "The local model process could not finish. Please retry or restart DyUI.",
                     })
             });
@@ -438,7 +472,7 @@ async fn scene_background_question(
                 "Could not start. Check the project permission, model and active tasks."
             })?;
         tauri::async_runtime::spawn_blocking(move || {
-            let answer = question.run(prompt, |_| Err(host::Error::Denied));
+            let answer = question.run(prompt, |_| {}, |_| Err(host::Error::Denied));
             let text = answer
                 .as_ref()
                 .ok()
@@ -561,9 +595,12 @@ fn main() {
             };
             let generation = clock.invalidate();
             let Ok(mut host) = state.lock() else { return };
+            if let tauri::WindowEvent::Focused(focused) = event {
+                host.observe_focus_change(generation, *focused);
+                return;
+            }
             host.observe_window_change(generation);
             match event {
-                tauri::WindowEvent::Focused(focused) => host.focus(*focused),
                 tauri::WindowEvent::Resized(size) => {
                     host.viewport(size.width > 0 && size.height > 0)
                 }

@@ -1,6 +1,6 @@
 # P3 agent runtime
 
-On Windows x64, **Ask Claude** returns text in the composer. **Send** in prompt mode opens a visual turn. Claude uses a brokered tool to propose successive changes to registered text and flow objects. Both actions use the current foreground view, its durable revision, up to 24 node excerpts and an optional verified reference. You can open DyUI and use the local preview before configuring a provider.
+On Windows x64, **Ask Claude** returns text in the composer. **Send** in prompt mode opens a scene-capable turn. The [system prompt](src/prompt.ts) directs the model to answer greetings and clarifications as text and use a brokered tool for successive changes to registered text and flow objects. Both actions use the current foreground view, its durable revision, up to 24 node excerpts and an optional verified reference. You can open DyUI and use the local preview before configuring a provider.
 
 ## Running a turn
 
@@ -14,6 +14,8 @@ Type a question on an empty or saved scene and choose **Ask Claude**. A live que
 
 The broker uses a fixed internal CLI model alias for alternate routes. Only the trusted runner replaces it with the exact user-selected model. The Chat Completions adapter handles a single sequential function call per response, caps successful bodies at 1 MiB and translates results back into SDK events. It buffers a complete response before emitting events. Streaming token latency, provider billing and support for a particular model require separate live verification. [Speech recognition](https://console.groq.com/docs/speech-to-text) and [synthesis](https://console.groq.com/docs/text-to-speech) are different operations from scene generation.
 
+The composer reports startup before a request leaves the computer. “Contacting the provider” means the trusted runner is attempting a request. “Provider responded” follows a successful upstream response. A visual turn can repeat these phases while it waits for tool receipts. Switching window focus preserves the question. Visual writes wait up to 45 seconds for a focused, usable view and fresh frame evidence when objects are present. Resizing or changing chats still invalidates the active request.
+
 Foreground failures distinguish provider authorization, rate limits, availability, request format, connection and worker failure. The runner drops upstream error bodies. No automatic replay is performed by the desktop host. Completed scene beats remain committed if a later provider exchange fails.
 
 The visual turn uses `mcp__scene__submit_beat`. Each call supplies the protocol version, ordinal, base revision and semantic operations. The broker binds the active chat and turn, resolves registered components and submits the candidate to the controller. The writer commits events and a receipt together. The next beat waits for the previous displayed frame to settle. Saved references retain the selected region, frame, component and content identity. Earlier successful beats remain available if a later request fails.
@@ -22,7 +24,7 @@ If the controller stops while saving a note, the desktop host checks the exact r
 
 ## Process and gateway ownership
 
-The trusted provider runner owns the credential. It forwards validated text requests for the configured model to the Anthropic Messages endpoint over HTTPS. A fresh Windows AppContainer hosts the SDK worker and official CLI. The native bridge launches both executables suspended and checks each token before execution. Each process has its own single-process job. The worker checks host-loopback isolation before receiving scene data, then binds an ephemeral package-local HTTP listener. The CLI receives a turn-specific bearer ticket. The worker and broker exchange bounded messages over private pipes. Closing the turn aborts the upstream request and releases both process jobs.
+The trusted provider runner owns the credential. It forwards validated requests for the configured model to the selected Messages or Chat Completions endpoint. A fresh Windows AppContainer hosts the SDK worker and official CLI. The native bridge launches both executables suspended and checks each token before execution. Each process has its own single-process job. The worker checks host-loopback isolation before receiving scene data, then binds an ephemeral package-local HTTP listener. The CLI receives a turn-specific bearer ticket. The worker and broker exchange bounded messages over private pipes. Closing the turn aborts the upstream request and releases both process jobs.
 
 When either SDK action has a committed reference attached, its selection tool can read up to 4,096 Unicode characters from that reference. Selecting a paragraph makes its visible text available. Highlighting a range limits the read to that range. Clear the reference to ask using just the ordinary scene excerpts.
 

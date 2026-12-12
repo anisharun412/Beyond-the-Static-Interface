@@ -21,7 +21,9 @@ export function offlineProvider(handoff,utterance){
     if (cell && !JSON.stringify(body.messages).includes(cell.ref.snapshotId)) {
       throw new Error("The selected snapshot did not reach the provider");
     }
-    const block=cell ? results.length
+    const block=utterance.trim().toLowerCase()==="hi"
+      ? {type:"text",text:"Hello! What would you like to explore?"}
+      : cell ? results.length
       ? {type:"text",text:JSON.parse(results[0].content).text+" · snapshot "+cell.ref.snapshotId}
       : {type:"tool_use",name:"mcp__scene__read_selection",id:"toolu_cell_1",input:{}}
       : !body.tools?.length || number>(follow?1:2)?{type:"text",text:follow?"Updated the existing stage.":detail}:

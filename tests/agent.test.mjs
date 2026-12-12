@@ -5,11 +5,24 @@ import { EventEmitter } from "node:events";
 import { syncBuiltinESMExports } from "node:module";
 import { PassThrough } from "node:stream";
 import { runWindowsTurn } from "../services/scene-controller/windows-turn.mjs";
+import { scenePrompt } from "../services/agent-runtime/src/prompt.ts";
 import { acknowledgeHandoff } from "../services/agent-runtime/src/index.ts";
 import { anthropicMessages, boundedMessages } from "../services/scene-controller/provider-gateway.mjs";
 import { openTurnGateway } from "../services/agent-runtime/ingress.mjs";
 
 import { chatCompletions } from "../services/scene-controller/chat-completions.mjs";
+
+test("the DyUI system prompt describes only the current turn's tools", () => {
+  const visual = scenePrompt(true, false, true);
+  assert.match(visual, /mcp__scene__submit_beat/);
+  assert.match(visual, /greeting/);
+  assert.match(visual, /nextOrdinal/);
+  assert.doesNotMatch(visual, /read_selection/);
+  const scoped = scenePrompt(false, true, false);
+  assert.match(scoped, /mcp__scene__read_selection/);
+  assert.doesNotMatch(scoped, /submit_beat/);
+  assert.doesNotMatch(scenePrompt(false, false, false), /mcp__/);
+});
 
 test("chat adapter rejects incomplete, unexpected, concurrent and oversized responses", async () => {
   const call = { id:"call_1", function:{ name:"submit", arguments:"{}" } };

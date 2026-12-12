@@ -105,6 +105,7 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
   const savePending = useRef(false);
   const [total, setTotal] = useState(initial.total);
   const [asking, setAsking] = useState(false);
+  const [progress, setProgress] = useState("");
   const [answer, setAnswer] = useState("");
   const [undisplayed, setUndisplayed] = useState<SceneReceipt>();
   const viewIntent = useRef(0);
@@ -197,9 +198,17 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
     viewIntent.current++;
     const request = { revision, cancelled: false, turn: "" };
     questionPending.current = request;
+    setAnswer("");
+    setProgress("Starting the agent…");
     setAsking(true);
     const started = new Channel<string>();
     started.onmessage = turn => {
+      if (turn === "provider_request" || turn === "provider_response") {
+        if (questionPending.current === request && !request.cancelled) {
+          setProgress(turn === "provider_request" ? "Contacting the provider…" : "Provider responded. Preparing your answer…");
+        }
+        return;
+      }
       request.turn = turn;
       if (request.cancelled) void invoke("scene_cancel_question", { turn, revision }).catch(() => {});
     };
@@ -222,12 +231,18 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
           void showSavedNote(receipt);
         }));
       });
-      const receipt = await invoke<SceneReceipt>("scene_create_content", {...args,beats,resume:resume ?? null});
-      if (shownRevision.current < receipt.revision) setUndisplayed(receipt);
+      const receipt = await invoke<SceneReceipt | {conversational:true; revision:number; answer:string}>(
+        "scene_create_content", {...args,beats,resume:resume ?? null});
+      // A commit can win the race with Cancel. Keep its recovery control
+      // even if we have stopped displaying the answer for this request.
+      if (!("conversational" in receipt) && shownRevision.current < receipt.revision) {
+        setUndisplayed(receipt);
+      }
       if (request.cancelled) return;
       if(!resume)setDraft(current => current === draft ? "" : current);
-      setContext(undefined);
       setAnswer(receipt.answer ?? "");
+      if ("conversational" in receipt) return;
+      setContext(undefined);
       if(initial.viewId){
         const next=await invoke<ExplanationPlayback|null>("scene_chat",{view:initial.viewId,
           action:{type:resume?"leave_playback":"playback"}});
@@ -654,7 +669,7 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
         </button>}
       </nav>}
       <form data-activity={asking || saving ? "working" : "ready"} onSubmit={e => { e.preventDefault(); add(); }}>
-        {(asking || saving) && <span role="status" className="activity-state">{asking?agentName+" is working…":"Saving on this device…"}</span>}
+        {(asking || saving) && <span role="status" className="activity-state">{asking?progress:"Saving on this device…"}</span>}
         {undisplayed && <div className="notice" role="status">Scene saved.
           {(!active || savedView) && <button type="button" disabled={asking || restoring || saving}
             onClick={() => void showSavedNote(undisplayed)}>Show saved item</button>}

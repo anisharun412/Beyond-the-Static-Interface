@@ -29,7 +29,7 @@ async function launch(run) {
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=" + port };
   delete env.DYUI_AGENT_MODEL;
   delete env.DYUI_ANTHROPIC_API_KEY;
-  if (["--csv-evidence", "--tasks", "--scene-turns", "--interrupt", "--redirect", "--keyboard-redirect"].some(flag => process.argv.includes(flag))) {
+  if (["--greeting", "--csv-evidence", "--tasks", "--scene-turns", "--interrupt", "--redirect", "--keyboard-redirect"].some(flag => process.argv.includes(flag))) {
     env.DYUI_OFFLINE_SCENE_SMOKE = "1";
   }
   const trace = env.DYUI_OFFLINE_SCENE_SMOKE === "1" && env.DYUI_TEST_TRACE === "1";
@@ -460,6 +460,30 @@ if (redirect || process.argv.includes("--interrupt")) {
   console.log("Resumed an unfinished logical turn at beat two after an installed-app restart");
   process.exit(0);
 }
+if(process.argv.includes("--greeting")){
+  const greeting = "Hello! What would you like to explore?";
+  await launch(async ({page, input, button}) => {
+    await button("Send").waitFor();
+    await input.fill("hi");
+    await input.press("Enter");
+    const answer = page.locator(".agent-answer");
+    await answer.waitFor({timeout:120000});
+    assert.ok((await answer.innerText()).includes(greeting));
+    assert.equal(await input.inputValue(), "");
+    assert.equal(await page.locator("article").count(), 0);
+    await page.waitForTimeout(600);
+  });
+  await launch(async ({page,input,button}) => {
+    assert.equal(await input.inputValue(), "");
+    await page.keyboard.press("Control+k");
+    await button("Chat history").click();
+    await page.locator("p").filter({hasText:greeting}).waitFor();
+    await page.locator("p").filter({hasText:/You\s*hi$/}).waitFor();
+  });
+  console.log("Plain greeting persisted across restart without a scene mutation");
+  process.exit(0);
+}
+
 if(process.argv.includes("--scene-turns")){
   await launch(async({page,input,button,settled})=>{
     page.setDefaultTimeout(120000);

@@ -43,6 +43,8 @@ Try changing focus twice in quick succession or resizing the window while a note
 
 Press **Ctrl+, → Models** and choose the service hosting the ID. For example, select **Groq**, enter `openai/gpt-oss-120b` and a Groq key, and choose **Save settings**. A namespace identifies the model. The selected provider and key determine where the request goes. Verify availability and [tool support](https://console.groq.com/docs/tool-use/overview) with your provider. Custom connections take a complete Chat Completions or Anthropic Messages endpoint. Changing endpoints requires a new key. Settings saves locally without testing access.
 
+Use **Send** for a short greeting or a visual prompt. A greeting can complete in the transcript without adding an object. For a visual test, try “Show evaporation and condensation as a two-step flow.” The composer reports agent startup, provider contact and response processing separately. An explanation can require multiple provider requests. Return to the window within 45 seconds if a visual update is waiting for focus.
+
 Visual turns require a chat model with function calling. Whisper, Orpheus and Prompt Guard are specialized models. Their IDs can be saved but they cannot direct a scene. Requests may send prompts, recent conversation, scene excerpts and selected evidence to the configured endpoint and incur charges. Local editing and history work offline. [Configuration and offline checks](services/agent-runtime/README.md) · [Launch variables](.env.example)
 
 Install the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisites/) including Rust with the MSVC toolchain, Microsoft C++ Build Tools with the Windows SDK, and the WebView2 runtime. After `npm ci`, run one of the following from the repository root.
@@ -53,7 +55,8 @@ Install the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisit
 | `npm run desktop:build` | Compile the release shell and build the Windows NSIS installer. |
 | `npm run check` | Type-check the workspace, check module boundaries and build the web shell. |
 | `npm run test:scene-ui` | After building, run the browser checks in installed Edge. Set `DYUI_BROWSER=chrome` to use Chrome or `DYUI_SCREENSHOTS=1` to capture previews in `target/scene-preview`. |
-| `node tests/installed-windows.mjs` | Close DyUI first. Requires the matching 0.2.4 debug build in the default per-user folder. Exercises WebView2, offline saves, Settings, restart, disconnection, step selection, mixed scene history and draft retention using an isolated profile and a disposable key. |
+| `node tests/installed-windows.mjs` | Close DyUI first. Requires the matching 0.2.5 debug build in the default per-user folder. Exercises WebView2, offline saves, Settings, restart, disconnection, step selection, mixed scene history and draft retention using an isolated profile and a disposable key. |
+| `node tests/installed-windows.mjs --greeting` | Send a greeting through the installed SDK with an offline provider and verify transcript recovery on restart. |
 | `node tests/installed-windows.mjs --redirect` | Interrupt a two-beat explanation by selecting a stage. Ask a follow-up, restart, recover that stage and resume the original explanation. Uses the packaged SDK with an offline provider fixture. |
 | `cargo test --locked -p dyui-desktop` | Exercise the packaged controller, catalog and profile recovery on Windows x64 with disposable databases. |
 

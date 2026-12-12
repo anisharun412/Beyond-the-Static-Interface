@@ -1,4 +1,4 @@
-use crate::host::{Error, Result, ViewClock};
+use crate::host::{Error, Result};
 use serde_json::{json, Value};
 use std::{
     fs::OpenOptions,
@@ -22,11 +22,13 @@ pub struct Question {
     pub reference: Option<Value>,
     pub resources: PathBuf,
     pub cancelled: Arc<AtomicBool>,
-    pub clock: ViewClock,
-    pub epoch: u64,
 }
 fn provider_message(code: Option<&str>) -> &'static str {
     match code {
+        Some("startup") => {
+            "The local agent stopped before contacting the provider. Restart DyUI and retry."
+        }
+        Some("timeout") => "The agent timed out waiting for a reply. Try a shorter request.",
         Some("authorization") => {
             "The provider refused access. Check the key and model permissions in Settings."
         }
@@ -45,12 +47,13 @@ fn provider_message(code: Option<&str>) -> &'static str {
 
 impl Question {
     fn stale(&self) -> bool {
-        self.cancelled.load(Ordering::Acquire) || self.clock.read() != self.epoch
+        self.cancelled.load(Ordering::Acquire)
     }
 
     pub fn run(
         &self,
         utterance: String,
+        mut progress: impl FnMut(&'static str),
         mut submit: impl FnMut(Value) -> Result<Value>,
     ) -> Result<Value> {
         let checks: Value =
@@ -86,7 +89,9 @@ impl Question {
                 .env("DYUI_OFFLINE_SCENE_SMOKE", "1")
                 .env("DYUI_AGENT_MODEL", "claude-sonnet-4-6");
         } else {
-            let provider = self.provider.as_ref().ok_or(Error::Denied)?;
+            let provider = self.provider.as_ref().ok_or(Error::Provider(
+                "No connection available. Open Settings and check the saved provider and model.",
+            ))?;
             if let Some(route) = &provider.route {
                 command
                     .env("DYUI_PROVIDER_PROTOCOL", &route.protocol)
@@ -144,15 +149,25 @@ impl Question {
             serde_json::to_writer(
                 &mut *pipe,
                 &json!({"handoff":self.handoff,"utterance":utterance,"evidence":self.evidence,
-                    "createNote":self.create_note,"sceneTurn":self.create_note}),
+                    "reportProgress":true,"createNote":self.create_note,"sceneTurn":self.create_note}),
             )?;
             pipe.write_all(b"\n")?;
             loop {
-                if self.stale() || start.elapsed() >= Duration::from_secs(190) {
+                if start.elapsed() >= Duration::from_secs(190) {
+                    return Err(Error::Provider(
+                        "The agent timed out. Try a shorter request.",
+                    ));
+                }
+                if self.stale() {
                     return Err(Error::Denied);
                 }
                 use std::sync::mpsc::RecvTimeoutError;
                 match frames.recv_timeout(Duration::from_millis(50)) {
+                    Ok(frame) if frame["kind"] == "progress" => match frame["phase"].as_str() {
+                        Some("request") => progress("provider_request"),
+                        Some("response") => progress("provider_response"),
+                        _ => return Err(Error::Protocol),
+                    },
                     Ok(frame) if frame["kind"] == "turn_error" => {
                         return Err(Error::Provider(provider_message(frame["code"].as_str())));
                     }
@@ -196,15 +211,19 @@ impl Question {
             );
         }
         let reply = result?;
-        if self.stale()
-            || !status.success()
+        if self.stale() {
+            return Err(Error::Denied);
+        }
+        if !status.success()
             || reply["turn"] != self.handoff["turn"]
             || reply["revision"] != self.handoff["revision"]
             || !reply["text"]
                 .as_str()
                 .is_some_and(|s| !s.trim().is_empty() && s.encode_utf16().count() <= 8192)
         {
-            return Err(Error::Denied);
+            return Err(Error::Provider(
+                "The agent returned an invalid answer. Retry or check model compatibility.",
+            ));
         }
         Ok(reply)
     }

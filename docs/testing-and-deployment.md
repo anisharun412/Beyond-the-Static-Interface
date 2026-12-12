@@ -24,6 +24,17 @@ node --test tests/agent-windows.test.mjs
 Remove-Item Env:DYUI_TEST_RELEASE
 ```
 
+After installing the release, verify the same bridge in its per-user installation directory. This check uses the installed executable, Node runtime and controller files. It sends the fixture requests to the loopback test server and does not open the normal desktop profile.
+
+```powershell
+$env:DYUI_TEST_INSTALLED = '1'
+try {
+  node --test --test-name-pattern="Send hi|named model" tests/agent-windows.test.mjs
+} finally {
+  Remove-Item Env:DYUI_TEST_INSTALLED
+}
+```
+
 ## Installed smoke tests
 
 Build with `npm run desktop:build -- --debug`. Close DyUI after saving any preview text. Run the generated NSIS setup in `target/debug/bundle/nsis`, using the default per-user location. Run scenarios one at a time. Running SDK tests during packaging can lock files on Windows.
@@ -33,6 +44,7 @@ node tests/installed-windows.mjs
 node tests/installed-windows.mjs --csv
 node tests/installed-windows.mjs --csv-evidence
 node tests/installed-windows.mjs --provider-settings
+node tests/installed-windows.mjs --greeting
 node tests/installed-windows.mjs --objects
 node tests/installed-windows.mjs --scene-turns
 node tests/installed-windows.mjs --redirect
@@ -41,6 +53,8 @@ node tests/installed-windows.mjs --project-replay
 node tests/installed-windows.mjs --tasks
 node tests/installed-windows.mjs --rapid-commands
 ```
+
+The greeting check sends `hi` in prompt mode, verifies the cleared draft and absence of scene objects, and checks both transcript entries after restart. The packaged loopback check verifies the outbound model, system prompt, message, and request/response phases. Neither test needs a live connection. For a separate authorized live check, start an empty chat with no private context. A greeting can finish in one exchange. Requesting one two-step flow normally requires another exchange after the tool receipt. Check the provider's usage independently.
 
 For an intermittent offline SDK problem, set `$env:DYUI_TEST_TRACE='1'` before running the installed fixture. Clear it with `Remove-Item Env:DYUI_TEST_TRACE` afterward. The diagnostic stream reports worker lifecycle, elapsed time and stale-turn status. It is restricted to offline test profiles. The test harness itself prints fixture text, so use synthetic inputs.
 

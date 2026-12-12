@@ -9,6 +9,34 @@ fn resources() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("gen/controller")
 }
 
+#[cfg(windows)]
+#[test]
+fn foreground_question_survives_focus_changes_but_never_writes_while_blurred() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let q = host.begin_question(&display(), None, true).unwrap();
+    host.start_scene_stream(&q).unwrap();
+    let clock = host.view_clock();
+    host.observe_focus_change(clock.invalidate(), false);
+    let beat = json!({"version":1,"baseRev":0,"beatNo":1,"ops":[{"type":"create","alias":"a",
+        "content":{"type":"spawn_flow","steps":["One","Two"]}}]});
+    assert!(host.stream_beat(&q, &beat).unwrap().is_none());
+    let reply = json!({"turn":q.handoff["turn"],"revision":0,"text":"Hello!"});
+    let answer = host.complete_agent_turn(&q, &reply).unwrap();
+    assert_eq!(
+        answer,
+        json!({"conversational":true,"revision":0,"answer":"Hello!"})
+    );
+    assert_eq!(host.projection().unwrap()["rev"], 0);
+    host.observe_focus_change(clock.invalidate(), true);
+    assert_eq!(host.stream_beat(&q, &beat).unwrap().unwrap()["revision"], 1);
+    host.observe_window_change(clock.invalidate());
+    assert!(host.stream_beat(&q, &beat).is_err());
+    assert!(host.complete_agent_turn(&q, &reply).is_err());
+}
+
 #[test]
 fn chat_switch_invalidates_old_view_and_restores_messages_and_draft() {
     use crate::host::ChatAction;
@@ -306,6 +334,19 @@ fn successive_sdk_beats_wait_for_the_display_and_cancel_on_switch() {
     for (phase, frame) in [("started", 1), ("settled", 2)] {
         assert!(host.acknowledge(
             &json!({"stamp":plan["stamp"],"revision":1,"phase":phase,"frameId":frame})
+        ));
+    }
+    // Even after a settled frame, changing window focus requires a new witness
+    // before the next mutation. The same agent still owns the logical turn.
+    let clock = host.view_clock();
+    host.observe_focus_change(clock.invalidate(), false);
+    assert!(host.stream_beat(&q, &second).unwrap().is_none());
+    host.observe_focus_change(clock.invalidate(), true);
+    assert!(host.stream_beat(&q, &second).unwrap().is_none());
+    let fresh = host.restore_plan(&display, 1, Some(id), None).unwrap();
+    for (phase, frame) in [("started", 3), ("settled", 4)] {
+        assert!(host.acknowledge(
+            &json!({"stamp":fresh["stamp"],"revision":1,"phase":phase,"frameId":frame})
         ));
     }
     let updated = host.stream_beat(&q, &second).unwrap().unwrap();

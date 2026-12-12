@@ -12,7 +12,7 @@ const first = await lines.next();
 if (first.done) process.exit(1);
 const controller = new AbortController();
 let pending;
-let failure = "worker";
+let failure = "startup";
 function submitBeat(beat){
   if(pending)throw new Error("Unexpected concurrent beat");
   pending=Promise.withResolvers();
@@ -29,13 +29,18 @@ void (async()=>{
   controller.abort();pending?.reject(new Error("Turn closed"));
 });
 try {
-  const { handoff, utterance, evidence, createNote,sceneTurn } = JSON.parse(first.value);
+  const { handoff, utterance, evidence, createNote,sceneTurn,reportProgress } = JSON.parse(first.value);
   const protocol=process.env.DYUI_PROVIDER_PROTOCOL, endpoint=process.env.DYUI_PROVIDER_ENDPOINT;
   const model=process.env.DYUI_AGENT_MODEL, key=process.env.DYUI_ANTHROPIC_API_KEY;
   const upstream=DYUI_DEBUG_BUILD && process.env.DYUI_OFFLINE_SCENE_SMOKE==="1"
     ? offlineProvider(handoff,utterance) : protocol==="openai" ? chatCompletions(endpoint,key,model) : anthropicMessages(key,endpoint,model);
   // Expose only a local, bounded error class. An upstream body may contain private data.
+  function progress(phase) {
+    if (reportProgress) process.stdout.write(JSON.stringify({kind:"progress",phase})+"\n");
+  }
   async function send(message, signal) {
+    failure = "worker";
+    progress("request");
     let response;
     try {
       response = await upstream(message, signal);
@@ -53,6 +58,7 @@ try {
       await response.body?.cancel();
       throw new Error("Provider refused request");
     }
+    progress("response");
     return response;
   }
   const answer = await runWindowsTurn({ executable: process.argv[2], resources: process.argv[3],
@@ -67,6 +73,7 @@ try {
       known.includes(error?.message) ? error.message : "worker or transport failure" }));
   }
   if (!controller.signal.aborted) {
+    if (error?.name === "TimeoutError") failure = "timeout";
     process.stdout.write(JSON.stringify({kind:"turn_error", code:failure}) + "\n");
   }
   process.exitCode = 1;

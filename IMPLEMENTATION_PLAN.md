@@ -17,7 +17,9 @@ The reference is the supplied Living Scene record and the [repository revision](
 - [x] Add Anthropic, OpenAI, Groq and custom Messages or Chat Completions routes. Bind the key to the route, require replacement on a route change, keep the launch environment override, and distinguish specialist IDs. Verify a namespaced ID and sequential function call using the packaged SDK and a loopback server.
 - [x] Split local worker failures from provider rejection and interruption. Drop upstream error bodies. Test refusal using a loopback service.
 - [x] Verify the installed SDK selection tool on duplicate-label rows before and after refresh. Compare both returned snapshot IDs with the SQLite event payloads and check the original historical value.
-- [ ] Exercise fresh prompts with authorized live credentials. Check provider-specific token limits, unsupported tools, refusals and billing. Add separate audio and moderation integrations only for matching tasks. Verify CSV answers and data claims against referenced rows.
+- [x] 0.2.5 accepts greetings without a scene mutation and keeps admitted requests alive across focus changes. Verify the installed greeting and transcript restart with a fixture and the packaged system prompt via loopback.
+- [x] Verify the saved Groq route with two synthetic prompts in isolated native sessions. One greeting request returned text at revision zero. Two visual requests produced a validated two-step flow at revision one and an answer. This checked the native SDK path separately from the installed WebView tests.
+- [ ] Check provider-specific token limits, unsupported tools, refusals and billing. Add separate audio and moderation integrations only for matching tasks. Verify CSV answers and data claims against referenced rows.
 
 ### Step 21 · §§5.4–5.6, 6, 12.3–12.9
 

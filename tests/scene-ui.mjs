@@ -220,6 +220,14 @@ try {
       }
       if (command === "scene_cancel_question") { window.cancelled = args; return; }
       if (command === "scene_create_content") {
+        if (args.utterance === "hi") {
+          args.started.onmessage("fixture-turn");
+          args.started.onmessage("provider_request");
+          await new Promise(resolve => { window.providerReplied = resolve; });
+          args.started.onmessage("provider_response");
+          await new Promise(resolve => { window.finishGreeting = resolve; });
+          return { conversational:true, revision:0, answer:"Hello there!" };
+        }
         window.creations = (window.creations ?? 0) + 1;
         window.noteRequest = args.utterance;
         sessionStorage.createdNote = "1";
@@ -466,6 +474,16 @@ try {
   await page.evaluate(() => { delete sessionStorage.historyFixture; });
   await page.evaluate(() => { sessionStorage.emptyScene = "1"; });
   await page.reload();
+  await input.fill("hi");
+  await button("Create with Claude").click();
+  await page.getByText("Contacting the provider…").waitFor();
+  await page.evaluate(() => window.providerReplied());
+  await page.getByText("Provider responded. Preparing your answer…").waitFor();
+  await page.evaluate(() => window.finishGreeting());
+  await page.getByText("Hello there!").waitFor();
+  assert.equal(await input.inputValue(), "");
+  assert.equal(await focus.count(), 0);
+  assert.equal(await button("Show saved item").count(), 0);
   await input.fill("Draft a harvest note");
   await page.evaluate(() => { window.missProjection = true; sessionStorage.rejectRestore = "1"; });
   await button("Create with Claude").click();

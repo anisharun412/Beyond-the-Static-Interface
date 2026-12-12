@@ -9,15 +9,19 @@ import { fileURLToPath } from "node:url";
 import { runWindowsTurn } from "../services/scene-controller/windows-turn.mjs";
 
 const profile = process.env.DYUI_TEST_RELEASE === "1" ? "release" : "debug";
-const base = new URL("../target/" + profile + "/", import.meta.url);
-const executable = fileURLToPath(new URL("dyui-desktop.exe", base));
-const resources = fileURLToPath(new URL("controller", base));
+// Bridge mode never opens the desktop profile. The runner gets only fixture
+// credentials, even when testing the files installed by the release setup.
+const base = process.env.DYUI_TEST_INSTALLED === "1"
+  ? join(process.env.LOCALAPPDATA, "DyUI")
+  : fileURLToPath(new URL("../target/" + profile + "/", import.meta.url));
+const executable = join(base, "dyui-desktop.exe");
+const resources = join(base, "controller");
 const model = "claude-sonnet-4-6";
 const handoff = { type: "open", version: 1, revision: 7, turn: "01J00000000000000000000001",
   nodes: [{ id: "note", kind: "prose", excerpt: "Apples ripen in September." }], scope: null, tools: [] };
 const options = { executable, resources, model, handoff, utterance: "When do the apples ripen?" };
 
-async function packagedQuestion(t, question, onBeat, endpoint, expectedCode = 0) {
+async function packagedQuestion(t, question, onBeat, endpoint, expectedCode = 0, phases = []) {
   const env = { DYUI_AGENT_MODEL: model, DYUI_ANTHROPIC_API_KEY: "fixture-only" };
   if(process.env.DYUI_TEST_TRACE)env.NODE_DEBUG="dyui-turn";
   for (const key of ["SystemRoot", "LOCALAPPDATA", "APPDATA", "USERPROFILE", "TEMP", "TMP"]) {
@@ -37,7 +41,8 @@ async function packagedQuestion(t, question, onBeat, endpoint, expectedCode = 0)
     const lines=createInterface({input:child.stdout,crlfDelay:Infinity});
     lines.on("line",line=>{
       const frame=JSON.parse(line);
-      if(frame.kind==="beat"){
+      if(frame.kind==="progress") phases.push(frame.phase);
+      else if(frame.kind==="beat"){
         if(process.env.DYUI_TEST_TRACE)console.log("Fixture received beat",frame.beat.beatNo);
         child.stdin.write(JSON.stringify({kind:"receipt",receipt:onBeat(frame.beat)})+"\n");
       }else if(frame.kind==="answer"){chunks.push(Buffer.from(JSON.stringify(frame.answer)));}
@@ -48,6 +53,34 @@ async function packagedQuestion(t, question, onBeat, endpoint, expectedCode = 0)
   assert.equal(code, expectedCode);
   return JSON.parse(Buffer.concat(chunks));
 }
+
+test("Send hi reaches Chat Completions with the DyUI prompt and completes without a beat", async t => {
+  const requests = [], phases = [];
+  const server = createServer(async (req,res) => {
+    const chunks = [];
+    for await(const chunk of req) chunks.push(chunk);
+    requests.push(JSON.parse(Buffer.concat(chunks)));
+    res.writeHead(200, {"Content-Type":"application/json"});
+    res.end(JSON.stringify({choices:[{finish_reason:"stop",message:{role:"assistant",content:"Hello!"}}]}));
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+  const answer = await packagedQuestion(t, {
+    handoff:{...handoff,revision:0,nodes:[]}, utterance:"hi", sceneTurn:true, createNote:true, reportProgress:true
+  }, () => assert.fail("Unexpected beat"), "http://127.0.0.1:" + server.address().port + "/openai/v1/chat/completions", 0, phases);
+  assert.equal(requests.length, 1);
+  assert.deepEqual(phases, ["request", "response"]);
+  const {messages,model} = requests[0];
+  assert.equal(model, "openai/gpt-oss-120b");
+  const prompt = messages.find(m=>m.role==="system").content;
+  assert.match(prompt, /You are DyUI/);
+  assert.match(prompt, /mcp__scene__submit_beat/);
+  assert.doesNotMatch(prompt, /mcp__scene__read_selection/);
+  assert.ok(messages.some(m=>m.role==="user" && m.content.includes('"message":"hi"')));
+  assert.equal(answer.text, "Hello!");
+  assert.equal(answer.revision, 0);
+});
 
 test("the runner returns a safe error category for a refused provider credential", async t => {
   let attempts = 0;
