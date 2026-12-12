@@ -56,6 +56,13 @@ pub enum SceneContent {
     Prose { text: String },
     #[serde(rename = "spawn_flow")]
     Flow { steps: Vec<String> },
+    #[serde(rename = "spawn_stage")]
+    Stage {
+        title: String,
+        background: Option<String>,
+        actors: Vec<Value>,
+        cues: Vec<Value>,
+    },
     #[serde(rename = "spawn_diagram")]
     Diagram { title: String, code: String },
     #[serde(rename = "spawn_visual")]
@@ -79,6 +86,21 @@ impl SceneContent {
                 if !text.trim().is_empty() && text.encode_utf16().count() <= 8192 =>
             {
                 Ok(("prose", json!({"text":text})))
+            }
+            Self::Stage {
+                title,
+                background,
+                actors,
+                cues,
+            } if story_line(&title, 80)
+                && (1..=32).contains(&actors.len())
+                && (1..=24).contains(&cues.len()) =>
+            {
+                let mut props = json!({"title":title,"actors":actors,"cues":cues});
+                if let Some(color) = background {
+                    props["background"] = json!(color);
+                }
+                Ok(("stage", props))
             }
             Self::Diagram { title, code }
                 if story_line(&title, 80)
@@ -976,6 +998,11 @@ impl SceneHost {
                     && scope.as_ref().is_some_and(|s| s["nodeId"] == node["id"])
                 {
                     item["visual"] = props.clone();
+                } else if node["component"]["componentId"] == "stage" {
+                    item["format"] = json!("stage");
+                    if scope.as_ref().is_some_and(|s| s["nodeId"] == node["id"]) {
+                        item["stage"] = props.clone();
+                    }
                 } else if node["component"]["componentId"] == "mermaid" {
                     item["format"] = json!("mermaid");
                     if scope.as_ref().is_some_and(|s| s["nodeId"] == node["id"]) {

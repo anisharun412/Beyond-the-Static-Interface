@@ -1,5 +1,6 @@
 import { diagramError, diagramRegions, grammar, type Diagram } from "./mermaid.ts";
 export { diagramError, diagramRegions, type Diagram };
+import { stageRegions, verifyStage } from "./stage.ts";
 import { verifyPortal } from "./portal.ts";
 export { sampleLayer } from "./portal.ts";
 import { describeStory, verifyStory, storySymbols, type Story } from "./story.ts";
@@ -96,6 +97,23 @@ const portalProps = z.strictObject({
 });
 export type Visual = z.infer<typeof portalProps>;
 
+const actorId=z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,23}$/);
+const stageProps=z.strictObject({
+  title:line(80), background:paint.optional(),
+  actors:z.array(z.strictObject({
+    id:actorId, label:line(48), color:paint.optional(), glyph:line(8).optional(),
+    layers:portalProps.shape.layers.optional(),
+    shape:z.enum(["orb","tile","pill","plain","diamond","device"]).optional(),
+  })).min(1).max(32),
+  cues:z.array(z.strictObject({
+    caption:line(240), rows:z.array(z.array(z.union([actorId,z.literal("-")])).min(1).max(12)).min(1).max(10),
+    shot:z.tuple([z.number().min(0).max(160),z.number().min(0).max(100),z.number().min(1).max(6)]).optional(),
+    focus:actorId.optional(), seconds:z.number().min(2).max(30).optional(),
+    routes:z.array(z.strictObject({from:actorId,to:actorId,label:line(32).optional(),color:paint.optional()})).max(12).optional(),
+  })).min(1).max(24),
+});
+export type Stage=z.infer<typeof stageProps>;
+
 const diagramProps = z.strictObject({title:line(80),code:z.string().min(1).max(8192)});
 const storyProps = z.strictObject({
   title: line(64), relation: z.enum(["sequence","cycle","compare"]),
@@ -103,10 +121,11 @@ const storyProps = z.strictObject({
 });
 
 const csvProps = z.strictObject({name:z.string().min(1).max(255), dataRef:z.strictObject({source:z.literal("filesystem"),schemaId:z.literal("csv.v1"),locator:z.string().regex(/^attachment:[0-9a-f]{32}$/),snapshotId:z.string().regex(/^[0-9a-f]{64}$/)})});
-export type Content = {kind:"portal";text:string;visual:Visual} | ({kind:"chart";text:string} & CsvCardProps) | ({ kind: "prose" } & ProseProps) | ({ kind: "diagram"; text: string; story?:Story; mermaid?:Diagram } & FlowProps);
+export type Content = {kind:"portal";text:string;visual:Visual} | ({kind:"chart";text:string} & CsvCardProps) | ({ kind: "prose" } & ProseProps) | ({ kind: "diagram"; text: string; story?:Story; mermaid?:Diagram; stage?:Stage } & FlowProps);
 export function regionsFor(content: Content, band: "focus" | "field") {
   if (content.kind === "portal") return [{id:"visual",role:"img",text:content.text}];
   if (content.kind === "chart") return describeCsv(content);
+  if (content.kind === "diagram" && content.stage) return stageRegions(content.stage);
   if (content.kind === "diagram" && content.mermaid) return diagramRegions(content.mermaid);
   if (content.kind === "diagram" && content.story) return describeStory(content.story, band);
   return content.kind === "diagram" ? describeFlow(content, band) : describe(content, band);
@@ -145,7 +164,7 @@ function flowDefinition(buildDigest: string) {
 }
 
 // Only bundled definitions can be registered. Look up identity before reading props.
-export async function createCatalog(buildDigest: string, flowDigest: string, csvDigest?:string, storyDigest?:string, portalDigest?:string, mermaidDigest?:string) {
+export async function createCatalog(buildDigest: string, flowDigest: string, csvDigest?:string, storyDigest?:string, portalDigest?:string, mermaidDigest?:string, stageDigest?:string) {
   const prose = definition(buildDigest), flow = flowDefinition(flowDigest);
   const theme = defaultTheme();
   for (const band of ["focus", "field"] as const) {
@@ -179,11 +198,21 @@ export async function createCatalog(buildDigest: string, flowDigest: string, csv
     subRegions:[{id:"source",label:"Diagram lines",kind:"step",rect:{fn:"diagramRegions"}}],
     a11y:{role:"figure",describe:"diagramRegions"},verify:"diagramError",
     implementation:{lane:"native",entry:"mermaid",grammar,buildDigest:mermaidDigest ?? ""}};
-  const definitions = [...(mermaidDigest ? [mermaid] : []), ...(portalDigest ? [portal] : []), ...(storyDigest ? [story] : []), prose, flow, ...(csvDigest ? [{ ...flow, componentId:"csv",kind:"chart" as const,displayName:"CSV table and bar chart",purpose:"Inspect measured CSV values",propSchema:z.toJSONSchema(csvProps),subRegions:[{id:"cells",label:"Data cells",kind:"cell",rect:{fn:"cellBounds"}}],a11y:{role:"table",describe:"describeCsv"},implementation:{lane:"native",entry:"csv",buildDigest:csvDigest} }] : [])];
+  if (stageDigest !== undefined && !/^[0-9a-f]{64}$/.test(stageDigest)) throw new Error("Missing stage digest");
+  const stage={...flow,componentId:"stage",displayName:"Live explanation",
+    purpose:"Show changing relationships and illustrated actors across time",propSchema:z.toJSONSchema(stageProps),
+    subRegions:[{id:"actors",label:"Actors at each cue",kind:"step",rect:{fn:"stageRegions"}}],
+    a11y:{role:"figure",describe:"stageRegions"},verify:"verifyStage",
+    implementation:{lane:"native",entry:"stage",buildDigest:stageDigest ?? ""}};
+  const definitions = [...(stageDigest ? [stage] : []), ...(mermaidDigest ? [mermaid] : []), ...(portalDigest ? [portal] : []), ...(storyDigest ? [story] : []), prose, flow, ...(csvDigest ? [{ ...flow, componentId:"csv",kind:"chart" as const,displayName:"CSV table and bar chart",purpose:"Inspect measured CSV values",propSchema:z.toJSONSchema(csvProps),subRegions:[{id:"cells",label:"Data cells",kind:"cell",rect:{fn:"cellBounds"}}],a11y:{role:"table",describe:"describeCsv"},implementation:{lane:"native",entry:"csv",buildDigest:csvDigest} }] : [])];
   const components = await Promise.all(definitions.map(async def =>
     ({ ...def, hash: await digest(def, def.implementation.buildDigest) })));
   const seed = { components, theme: { ...theme, hash: await digest(theme) } };
-  const entries = new Map(components.filter(c=>c.componentId !== "story" && c.componentId !== "mermaid").map(def => [def.kind, def]));
+  const entries = new Map(components.filter(c=>c.componentId !== "story" && c.componentId !== "mermaid" && c.componentId !== "stage").map(def => [def.kind, def]));
+  const live=components.find(c=>c.componentId==="stage");
+  const stageRef:ComponentRef|undefined=live && Object.freeze({
+    kind:live.kind,componentId:live.componentId,version:live.version,hash:live.hash,
+  });
   const diagrams = components.find(c=>c.componentId==="mermaid");
   const mermaidRef:ComponentRef | undefined = diagrams && Object.freeze({
     kind:diagrams.kind,componentId:diagrams.componentId,version:diagrams.version,hash:diagrams.hash,
@@ -199,6 +228,12 @@ export async function createCatalog(buildDigest: string, flowDigest: string, csv
   function resolve(identity: ComponentRef, props: Json): Content | undefined {
     const { kind, componentId, version, hash } = identity;
     if ((kind !== "diagram" && kind !== "prose" && kind !== "chart" && kind !== "portal") || !entries.has(kind)) return;
+    if (componentId==="stage") {
+      if (!stageRef || kind!=="diagram" || version!==stageRef.version || hash!==stageRef.hash) return;
+      const parsed=stageProps.safeParse(props);
+      if (!parsed.success || !verifyStage(parsed.data)) return;
+      return {kind,stage:parsed.data,steps:[],text:stageRegions(parsed.data).map(r=>r.text).join("\n")};
+    }
     if (componentId==="mermaid") {
       if (!mermaidRef || kind!=="diagram" || version!==mermaidRef.version || hash!==mermaidRef.hash) return;
       const parsed=diagramProps.safeParse(props);
@@ -232,7 +267,7 @@ export async function createCatalog(buildDigest: string, flowDigest: string, csv
     }
   }
   return {
-    ref: refFor("prose"), storyRef, mermaidRef, refFor, resolve, hash: await digest(seed),
+    ref: refFor("prose"), storyRef, mermaidRef, stageRef, refFor, resolve, hash: await digest(seed),
     manifest: () => structuredClone(seed),
     lod: (kind: Content["kind"]) => structuredClone(entries.get(kind)!.lod),
     accepts: (identity: ComponentRef, props: Json) => !!resolve(identity, props),

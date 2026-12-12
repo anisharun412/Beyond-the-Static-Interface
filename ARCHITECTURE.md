@@ -1,6 +1,16 @@
 # Living Scene runtime
 
-The [package map](docs/architecture.md) describes the monorepo. The [design record](docs/design/LIVING-SCENE-RECORD.md) defines the intended system. This document describes the implemented Windows application in 0.2.8. See [release gates](IMPLEMENTATION_PLAN.md) for incomplete capabilities.
+The [package map](docs/architecture.md) describes the monorepo. The [design record](docs/design/LIVING-SCENE-RECORD.md) defines the intended system. This document describes the implemented Windows application in 0.2.9. See [release gates](IMPLEMENTATION_PLAN.md) for incomplete capabilities.
+
+## Live composition and playback
+
+A visual turn may combine multiple scene operations. The [direction module](services/agent-runtime/src/visual-direction.ts) separates original drawings, live timelines, formal Mermaid source and small illustrated strips. The gateway caps output at 4,096 tokens when the authorized beat tool is advertised, otherwise 2,048, subject to lower upstream limits.
+
+`spawn_stage` carries a title, optional background, 1–32 actors and 1–24 cues. Rust supplies the registered component identity. The [catalog](packages/catalog/src/index.ts) and [stage validator](packages/catalog/src/stage.ts) check schema, 24 KiB total payload, paint, paths, unique identities, visible route endpoints and camera targets. Layer sets reuse the existing drawing validator. The content hash and cue-specific actor region travel with a selection. The selected stage is projected back to the agent for complete identity-preserving updates. Old component digests stay separate.
+
+[Layout](apps/desktop/src/stageLayout.ts) converts relative groups to local positions and routes. The [player](apps/desktop/src/LiveStage.tsx) keeps labels at reading size, samples keyframes and animates transfers in causal order. A wide shot frames one layered actor in a local 160 × 100 coordinate system. Shot changes animate the SVG view box. The model supplies data only. No generated code, external art service, video file or additional network capability is required.
+
+One native commit saves the complete timeline in the existing event log. The active cue number is a device-local playback preference in WebView storage keyed by object and content version. Scrubbing the timeline makes no SQLite commits. History is read-only and never overwrites that preference. Native beat replay and cue playback have separate clocks. The local voice can hold the cue boundary until speech completes.
 
 ## Trust and lifecycle
 

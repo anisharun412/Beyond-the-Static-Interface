@@ -6,6 +6,26 @@ import { BackgroundController } from "@ls/scene-controller";
 import { emptyScene } from "@ls/core";
 import { fixture, batch, spawn } from "./scene-fixture.mjs";
 
+test("stages preserve old identities, validate all frames and ground a repeated actor by cue",async()=>{
+  const args=["a","b","c","d","e","f"].map(c=>c.repeat(64));
+  const old=await createCatalog(...args),catalog=await createCatalog(...args,args[0]);
+  assert.deepEqual(catalog.mermaidRef,old.mermaidRef);
+  assert.deepEqual(catalog.refFor("diagram"),old.refFor("diagram"));
+  const actors=Array.from({length:9},(_,i)=>({id:"n"+i,label:"Cell "+i}));
+  const cue={caption:"Spread",rows:[actors.slice(0,4).map(a=>a.id),actors.slice(4).map(a=>a.id)],routes:[{from:"n1",to:"n4"}]};
+  const stage={title:"Diffusion",actors,cues:[cue,{caption:"Spotlight",rows:[["n4"]]}]};
+  const ref=catalog.stageRef;
+  const content=catalog.resolve(ref,stage);
+  const region=regionRanges(content,"focus").at(-1);
+  assert.equal(region.id,"cue-1-n4");
+  assert.equal(content.text.slice(region.start,region.end),"Cell 4");
+  for (const change of [{actors:actors.concat(actors[1])},{background:"url(x)"},{actors:[{...actors[0],layers:[{path:"<script>",fill:"#fff"}]},...actors.slice(1)]},
+    {cues:[{...cue,shot:[80,50,1]}]},{cues:[{...cue,focus:"missing"}]},{cues:[{...cue,routes:[{from:"n0",to:"n0"}]}]},
+    {cues:[{...cue,rows:[...cue.rows,["n0"]]}]},{cues:[{...cue,seconds:-5}]},{cues:[cue,{caption:"Stale",rows:[["n4"]],routes:cue.routes}]}]) {
+    assert.equal(catalog.accepts(ref,{...stage,...change}),false);
+  }
+});
+
 test("Mermaid has separate identity, stable line regions and bounded plain source",async()=>{
   const args=["a","b","c","d","e","f"].map(c=>c.repeat(64));
   const catalog=await createCatalog(...args);

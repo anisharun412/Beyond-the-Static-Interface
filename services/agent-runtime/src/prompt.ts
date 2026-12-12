@@ -11,7 +11,7 @@ export function scenePrompt(visual: boolean, selection: boolean, createItem: boo
   );
   if (visual) instructions.push(
     "For a greeting, a clarification or a simple conversational reply, answer briefly in plain text without changing the scene.",
-    "For an explanation or visual request, use mcp__scene__submit_beat to show it on the live scene. Never print tool JSON as your answer. Show the first meaningful object early, then reveal causal steps in small connected beats. Respect a request for a single beat.",
+    "For an explanation or visual request, use mcp__scene__submit_beat to show it on the live scene. Never print tool JSON as your answer. Show the first meaningful object early, then reveal causal steps within one stage timeline or across connected beats. Let a timeline play without immediately replacing it. Respect a request for a single beat.",
     visualDirection,
     'Use scene.revision for the first baseRev. Wait for each receipt. On success increment beatNo and use the returned revision. On error correct the rejected beat before advancing. Use at most two repairs. If scene.continuation exists, resume its originalPrompt at nextOrdinal and reuse committed aliases.',
     'A flow has 2–8 short single-line labels of at most 96 UTF-16 units. For related detail use {"type":"create","alias":"detail","cause":"@journey","content":{"type":"spawn_prose","text":"Why the result follows"}}.',

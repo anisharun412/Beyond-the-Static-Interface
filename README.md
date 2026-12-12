@@ -39,6 +39,17 @@ Click a paragraph, select text within one paragraph, or focus an article and pre
 
 Try changing focus twice in quick succession or resizing the window while a note moves. The viewer keeps the previous frame visible while the worker solves the layout. Navigation stays available during motion. Turn on reduced motion in the operating system for short fades and near-instant focus changes.
 
+## Live explanations in 0.2.9
+
+Use **Ctrl+K → Follow a live payment** to see how requests and confirmations travel. **Watch a solar eclipse** instead uses a continuous illustration, moving foreground and close-up. Both examples work offline and are temporary. Close the sample to return to the chat.
+
+For a connected chat, try “Give me a live free-form explanation of how a library routes an interlibrary loan. Show the route, then zoom into the handoff.” Another prompt to try is “Animate a cross-section of a volcano with original artwork. Move in on the vent, then pull back.” Request Mermaid explicitly for formal syntax. The model chooses its output and may need a correction.
+
+- **Pause**, **Play**, the arrows and the segmented timeline control the explanation. With keyboard focus inside the visual, Left and Right step through cues. Space toggles play when the canvas has focus. Reduced motion starts paused and shows the completed geometry.
+- Pick an object in a generated timeline with the pointer or Tab and Enter. The player stops and the composer references that object at that cue. Ask a follow-up like “Why is this part needed?” Clear the reference with the × button when you change subject.
+- **Voice on** reads captions through a local system voice during playback. Captions remain visible without a voice. A paused cue resumes its motion and restarts its sentence.
+- A generated timeline is one committed object. Its internal cues have separate selection targets. History shows a still of the earlier version. Returning to a saved version on this device restores the cue, without auto-playing it. Large compositions may scroll.
+
 ## Technical diagrams in 0.2.8
 
 Press **Ctrl+K → Create a Mermaid diagram**. Pick an ER, architecture, workflow or sequence example. Paste plain Mermaid source to replace it. **Add to scene** becomes available when the local renderer verifies a preview. Select a diagram and use **Ctrl+K → Edit this diagram** to revise the same object. Both operations work offline. A local diagram save leaves your composer draft alone.

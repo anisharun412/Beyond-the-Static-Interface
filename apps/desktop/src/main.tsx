@@ -3,6 +3,8 @@ import { createRoot } from "react-dom/client";
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { createCatalog } from "@ls/catalog";
 import { createSolver } from "@ls/layout-worker";
+import { eclipseSample } from "./eclipseSample";
+import { paymentSample } from "./paymentSample";
 import { prismSample } from "./prism";
 import { illustratedSample, layoutNodes, restore, sample } from "@ls/presentation";
 import type { SceneItem, Projection, ExplanationPlayback } from "@ls/presentation";
@@ -20,6 +22,7 @@ import "./style.css";
 
 declare const PROSE_DIGEST: string;
 declare const CSV_DIGEST: string;
+declare const STAGE_DIGEST: string;
 declare const MERMAID_DIGEST: string;
 declare const PORTAL_DIGEST: string;
 declare const STORY_DIGEST: string;
@@ -613,10 +616,10 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
     choose={next=>{
       setWatching(false);setPlaying(false);setHistoryPosition(undefined);setMode(next);
       requestAnimationFrame(()=>input.current?.focus());
-    }} drawings={()=>playExample("prism")} illustrations={()=>playExample(true)} example={()=>playExample()} settings={()=>document.querySelector<HTMLButtonElement>("button.provider")?.click()} disabled={saving}/>;
-  function playExample(illustrated:boolean|"prism"=false){
+    }} eclipse={()=>playExample("eclipse")} liveExample={()=>playExample("live")} drawings={()=>playExample("prism")} illustrations={()=>playExample(true)} example={()=>playExample()} settings={()=>document.querySelector<HTMLButtonElement>("button.provider")?.click()} disabled={saving}/>;
+  function playExample(illustrated:boolean|"prism"|"live"|"eclipse"=false){
     setWatching(false);setPlaying(false);setHistoryPosition(undefined);
-    cancelPending();setResumeSaved(isTauri());setItems(illustrated==="prism" ? prismSample(catalog) : illustrated ? illustratedSample(catalog) : sample(catalog));setRestoring(false);
+    cancelPending();setResumeSaved(isTauri());setItems(illustrated==="eclipse" ? eclipseSample(catalog) : illustrated==="live" ? paymentSample(catalog) : illustrated==="prism" ? prismSample(catalog) : illustrated ? illustratedSample(catalog) : sample(catalog));setRestoring(false);
     setRelease(undefined);setContext(undefined);setIndex(0);field.current?.focus();
   }
   return <section className={active ? "workspace open" : "workspace"} aria-label="DyUI workspace"
@@ -711,7 +714,7 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
         Showing {items.length} of {total} saved items
       </div>}
       {active && <nav aria-label="Scene navigation" inert={restoring || saving}>
-        {player && <button disabled={playerBusy} onClick={togglePlayback}>{asking?"Pause explanation":held?"Resume explanation":"Replay explanation"}</button>}
+        {player && (asking || !player.finished || player.beats.length>1 || !(selected?.kind==="diagram" && selected.stage)) && <button disabled={playerBusy} onClick={togglePlayback}>{asking?"Pause explanation":held?"Resume explanation":"Replay explanation"}</button>}
         {savedView && <button disabled={!canBrowse} aria-keyshortcuts="Control+Shift+H"
           title={saveCount < 2 ? "Save one more item to open history" : "History (Ctrl+Shift+H)"}
           onClick={() => browse(saveCount - 1)}>History</button>}
@@ -761,6 +764,8 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
             <button type="submit" className="submit" aria-label="Add to preview" disabled={restoring || invalidFlow || !draft.trim() || full}><Arrow/></button>}
         </footer>
       </form>
+      {!active && !initial.viewId && <button type="button" className="sky-preview" onClick={()=>playExample("eclipse")}>Watch a solar eclipse</button>}
+      {!active && !initial.viewId && <button type="button" className="live-preview" onClick={()=>playExample("live")}>Follow a live payment</button>}
       {!active && !initial.viewId && <button type="button" className="freeform-preview" onClick={()=>playExample("prism")}>Explore light through a prism</button>}
       {!active && !initial.viewId && <button type="button" className="story-preview" onClick={()=>playExample(true)}>Explore animated diagrams</button>}
       {!active && <button className="sample" disabled={saving} onClick={()=>playExample()}>
@@ -773,7 +778,7 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
 }
 
 async function start() {
-  const catalog = await createCatalog(PROSE_DIGEST, FLOW_DIGEST, CSV_DIGEST, STORY_DIGEST, PORTAL_DIGEST, MERMAID_DIGEST);
+  const catalog = await createCatalog(PROSE_DIGEST, FLOW_DIGEST, CSV_DIGEST, STORY_DIGEST, PORTAL_DIGEST, MERMAID_DIGEST, STAGE_DIGEST);
   const { color } = catalog.manifest().theme;
   for (const [key,token] of Object.entries(color)) document.documentElement.style.setProperty("--"+key.replace(".", "-"),token);
   let projection: Projection = { rev: 0, saveCount: 0, activeMs: 0, nodes: [], total: 0 };

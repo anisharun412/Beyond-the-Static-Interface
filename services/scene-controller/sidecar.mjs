@@ -30,7 +30,7 @@ function send(data) {
 }
 
 // Only the parent can send commands. No listeners, filesystem paths or SQL.
-const catalog = await createCatalog(PROSE_DIGEST, FLOW_DIGEST, CSV_DIGEST, STORY_DIGEST, PORTAL_DIGEST, MERMAID_DIGEST);
+const catalog = await createCatalog(PROSE_DIGEST, FLOW_DIGEST, CSV_DIGEST, STORY_DIGEST, PORTAL_DIGEST, MERMAID_DIGEST, STAGE_DIGEST);
 const init = receive();
 if (init.type !== "init") throw new Error("Expected initialization");
 send({ type: "catalog", seed: catalog.manifest() });

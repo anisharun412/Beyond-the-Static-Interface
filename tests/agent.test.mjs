@@ -16,6 +16,9 @@ test("the DyUI system prompt describes only the current turn's tools", () => {
   const visual = scenePrompt(true, false, true);
   assert.match(visual, /mcp__scene__submit_beat/);
   assert.match(visual, /greeting/);
+  assert.match(visual, /spawn_stage/);
+  assert.match(visual, /never Mermaid/);
+  assert.doesNotMatch(scenePrompt(false,true,false),/spawn_stage/);
   assert.match(visual, /spawn_story/);
   assert.match(visual, /spawn_visual/);
   assert.match(visual, /spawn_diagram/);
@@ -31,6 +34,13 @@ test("the DyUI system prompt describes only the current turn's tools", () => {
   assert.match(scoped, /mcp__scene__read_selection/);
   assert.doesNotMatch(scoped, /submit_beat/);
   assert.doesNotMatch(scenePrompt(false, false, false), /mcp__/);
+});
+
+test("visual output allowance follows the admitted beat tool",()=>{
+  const request={model:"m",messages:[{role:"user",content:"Explain"}],max_tokens:8192,tools:[{name:"mcp__scene__submit_beat"}]};
+  assert.equal(boundedMessages(request,"m"),null);
+  assert.equal(boundedMessages(request,"m",false,undefined,[]).max_tokens,4096);
+  assert.equal(boundedMessages({...request,max_tokens:512},"m",false,undefined,[]).max_tokens,512);
 });
 
 test("chat adapter rejects incomplete, unexpected, concurrent and oversized responses", async () => {

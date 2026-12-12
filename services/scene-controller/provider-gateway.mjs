@@ -6,7 +6,7 @@ const selectionTool = {
 };
 
 const beatTool={
-  name:"mcp__scene__submit_beat",description:"Commit one semantic explanation beat. Use spawn_diagram (title, code) for Mermaid, ER, architecture and labeled diagrams. Compose multiple create operations with aliases and spawn_visual content (title, layers) for custom drawings. Use spawn_story for compact diagrams. Use the revision in its receipt for the next beat.",
+  name:"mcp__scene__submit_beat",description:"Commit one semantic explanation beat. Use spawn_stage (title, actors, cues) for live free-form explanations. Use spawn_diagram (title, code) for Mermaid. Compose multiple create operations with aliases and spawn_visual content (title, layers) for custom drawings. Use spawn_story for compact diagrams. Use the revision in its receipt for the next beat.",
   input_schema:{type:"object",properties:{version:{type:"integer",const:1},beatNo:{type:"integer",minimum:1,maximum:16},
     baseRev:{type:"integer",minimum:0},ops:{type:"array",minItems:1,maxItems:12,items:{type:"object"}}},
     required:["version","beatNo","baseRev","ops"],additionalProperties:false},
@@ -44,7 +44,7 @@ export function boundedMessages(body, model, scoped = false, releasedEvidence,be
   const system = textContent(body.system);
   if (body.system !== undefined && !system) return null;
   return { model, messages, system, ...(tools.length ? { tools:advertised } : {}), stream: body.stream === true,
-    max_tokens: Math.min(Number.isSafeInteger(body.max_tokens) ? body.max_tokens : 1024, 2048) };
+    max_tokens: Math.min(Number.isSafeInteger(body.max_tokens) ? body.max_tokens : 1024, advertised.includes(beatTool) ? 4096 : 2048) };
 }
 
 function toolExchange(assistant, user, evidence,name,input) {

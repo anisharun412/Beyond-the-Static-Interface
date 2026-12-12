@@ -1,5 +1,11 @@
 # Testing and deploying the Windows app
 
+## Testing live explanations
+
+Run `npm run check` then `npm run test:live` in a Windows checkout with Edge. The browser tests exercise a moving payment route, actor selection, pause, stepping, replay, reduced motion, narrow layouts and a panoramic eclipse. Preview screenshots go to `target/scene-preview`. The ordinary catalog suite checks malformed data and compatibility with prior identities.
+
+With the matching **debug** installation closed, use `node tests/installed-windows.mjs --living`. Keep the app focused. The test uses a disposable profile and a synthetic upstream, submits an illustrated garden through the SDK, selects Roots by keyboard, updates the same object, inspects history, restarts, checks the restored cue and opens both temporary examples. It does not measure provider creativity. For a separate authorized model evaluation, use previously unseen subjects, check identity and route accuracy, then request the same topic as Mermaid and a free-form drawing.
+
 ## Testing Mermaid diagrams
 
 Run `npm run check`, then `npm run test:diagrams` with Edge installed. The test exercises local previews, malformed and disallowed input, animation, keyboard-accessible controls, source and label grounding, and side-by-side and narrow layouts. Screenshots are written under `target/scene-preview`.

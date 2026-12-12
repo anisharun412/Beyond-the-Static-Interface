@@ -29,7 +29,7 @@ async function launch(run) {
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=" + port };
   delete env.DYUI_AGENT_MODEL;
   delete env.DYUI_ANTHROPIC_API_KEY;
-  if (["--diagrams", "--freeform", "--stories", "--greeting", "--csv-evidence", "--tasks", "--scene-turns", "--interrupt", "--redirect", "--keyboard-redirect"].some(flag => process.argv.includes(flag))) {
+  if (["--living", "--diagrams", "--freeform", "--stories", "--greeting", "--csv-evidence", "--tasks", "--scene-turns", "--interrupt", "--redirect", "--keyboard-redirect"].some(flag => process.argv.includes(flag))) {
     env.DYUI_OFFLINE_SCENE_SMOKE = "1";
   }
   const trace = env.DYUI_OFFLINE_SCENE_SMOKE === "1" && env.DYUI_TEST_TRACE === "1";
@@ -478,6 +478,60 @@ if (redirect || process.argv.includes("--interrupt")) {
   console.log("Resumed an unfinished logical turn at beat two after an installed-app restart");
   process.exit(0);
 }
+if(process.argv.includes("--living")){
+  const ready=async (page,title)=>{
+    await page.locator("article .live-stage").filter({hasText:title}).waitFor();
+    await page.locator('.motion-layer[data-phase="settled"]').waitFor({state:"attached"});
+  };
+  await launch(async ({page,button,input})=>{
+    page.setDefaultTimeout(90000);
+    await button("Send").waitFor();
+    await input.fill("Garden exchange");
+    await input.press("Enter");
+    const answer=page.locator(".agent-answer");
+    await answer.waitFor();
+    assert.match(await answer.innerText(),/Garden ready/);
+    await ready(page,"A growing garden");
+    await button("Cue 2").click();
+    assert.equal(await page.locator("article .stage-actor").count(),6);
+    await page.screenshot({path:output+"/garden.png"});
+    await button("Roots").press("Enter");
+    await page.getByRole("button",{name:/Clear reference:.*Roots/}).waitFor({timeout:10000});
+    await input.fill("Magnify the roots");
+    await input.press("Enter");
+    await ready(page,"Roots in detail");
+    await answer.waitFor();
+    await button("History").click();
+    await ready(page,"A growing garden");
+    assert.equal(await page.locator("article .stage-controls").count(),0);
+    await button("Back to latest").click();
+    await ready(page,"Roots in detail");
+    await button("Cue 4").click();
+    await page.getByText("Fine root hairs increase the absorbing surface.",{exact:true}).waitFor();
+  });
+  await launch(async ({page,button})=>{
+    page.setDefaultTimeout(30000);
+    await button("Back to current scene").click();
+    await ready(page,"Roots in detail");
+    assert.equal(await page.locator("article .live-stage").getAttribute("data-cue"),"3");
+    await page.keyboard.press("Control+k");
+    await button("Follow a live payment").click();
+    await ready(page,"A payment in motion");
+    await button("Cue 3").click();
+    await page.screenshot({path:output+"/payment.png"});
+    await button("Close sample").click();
+    await ready(page,"Roots in detail");
+    await page.keyboard.press("Control+k");
+    await button("Watch a solar eclipse").click();
+    await ready(page,"When the Sun disappears");
+    await button("Cue 2").click();
+    await page.locator("article .panorama").waitFor();
+    await page.screenshot({path:output+"/eclipse.png"});
+  });
+  console.log("Installed timeline, actor grounding, scoped update, history, restart and local example passed");
+  process.exit(0);
+}
+
 if(process.argv.includes("--diagrams")){
   async function ready(page,title) {
     await page.locator("article .technical").filter({hasText:title}).locator("img").waitFor();

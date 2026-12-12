@@ -2,6 +2,16 @@
 
 The reference is the supplied Living Scene record and the [repository revision](docs/design/LIVING-SCENE-RECORD.md), including §§5.13–5.15 for admission, replay and SDK ownership. No separate research.md was present in the project. The [alignment review](docs/living-scene-alignment.md) maps the earlier requirements. The [architecture](ARCHITECTURE.md) and [verification guide](docs/testing-and-deployment.md) cover runtime contracts, commands and deployment.
 
+## Live explanations · 0.2.9
+
+- [x] Separate free-form art, formal diagrams and changing compositions in the visual tool instructions.
+- [x] Validate timeline payloads, stable actor identity, ordered transfers and camera bounds with a separately hashed stage component.
+- [x] Implement responsive staging, labels, keyframes, camera moves, interruption, stepping, captions, optional local speech and device-local cue recovery.
+- [x] Provide offline examples for a multi-party exchange and an illustrated close-up.
+- [x] Test generated scene transport, keyboard selection, a scoped follow-up, history and restart with an installed debug executable and a deterministic upstream.
+- [ ] Compare unseen prompts on authorized live providers, including long scenes and mixed media. Measure visual accuracy, latency and readability.
+- [ ] Evaluate screen-reader and voice timing on multiple Windows configurations. Calibrate dense edge routing and text collision handling.
+
 ## Technical diagram composition · 0.2.8
 
 - [x] Add a Mermaid source component with agent guidance, deterministic admission restrictions and isolated local rendering.

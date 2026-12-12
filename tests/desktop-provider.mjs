@@ -28,7 +28,28 @@ export function offlineProvider(handoff,utterance){
     const rename=/add shipping/i.test(utterance);
     if(rename && !handoff.nodes.some(n=>n.id===source && n.mermaid?.code.includes("CUSTOMER")))throw Error("Missing diagram selection");
     const code="erDiagram\n CUSTOMER ||--o{ PURCHASE : places\n CUSTOMER {\n int id PK\n string email\n }\n PURCHASE {\n int id PK\n int customer_id FK\n }";
-    const block=schema || rename ? results.length ? {type:"text",text:"Schema ready."}
+    const garden=/garden exchange/i.test(utterance);
+    const zoom=/magnify the roots/i.test(utterance);
+    const earlier=handoff.nodes.find(n=>n.id===source)?.stage;
+    if(zoom && (!earlier || handoff.scope.regionId!=="cue-1-root")) throw Error("Missing actor and cue");
+    const gardenStage={
+      type:"spawn_stage",title:"A growing garden",background:"#f6f5e9",
+      actors:[{id:"seed",label:"Seed",glyph:"S",color:"#ffb475",shape:"diamond"},
+        {id:"root",label:"Roots",layers:[{path:"M50 8V58L28 88M50 55L75 91",stroke:"#76482f",draw:true,width:6}]},
+        {id:"leaf",label:"Leaves",color:"#6dc893",layers:[{path:"M22 84Q4 22 89 14Q98 83 22 84Z",fill:"#399775"},{path:"M10 94L68 37",stroke:"#144338",draw:true,width:4}]},
+        {id:"water",label:"Rain",glyph:"H₂O",shape:"pill",color:"#8ecdfa"},
+        {id:"sun",label:"Sunlight",glyph:"☀",color:"#ffcd54"},
+        {id:"soil",label:"Soil",shape:"tile",glyph:"N",color:"#e6b18f"}],
+      cues:[{caption:"A seed takes up water.",rows:[["seed","water"]],routes:[{from:"water",to:"seed"}]},
+        {caption:"Roots take up water and minerals while leaves capture sunlight.",rows:[["sun","leaf","water"],["seed","root","soil"]],focus:"root",
+          routes:[{from:"sun",to:"leaf",label:"Energy"},{from:"soil",to:"root",label:"Minerals"}]},
+        {caption:"Water travels up to the leaves.",rows:[["leaf"],["root"]],routes:[{from:"root",to:"leaf",label:"Water"}]}]};
+    const block=garden || zoom ? results.length ? {type:"text",text:"Garden ready."} :
+      {type:"tool_use",name:"mcp__scene__submit_beat",id:"toolu_garden",input:{version:1,beatNo:1,baseRev:revision,
+        ops:[zoom?{type:"update",id:source,content:{type:"spawn_stage",...earlier,title:"Roots in detail",
+          cues:[...earlier.cues,{rows:[["root"]],caption:"Fine root hairs increase the absorbing surface."}]}}:
+          {type:"create",alias:"growth",content:gardenStage}]}}
+      : schema || rename ? results.length ? {type:"text",text:"Schema ready."}
       : {type:"tool_use",name:"mcp__scene__submit_beat",id:"toolu_diagram",input:{
           version:1,beatNo:1,baseRev:revision,ops:rename?
             [{type:"update",id:source,content:{type:"spawn_diagram",title:"Shipping model",code:code+"\n PURCHASE ||--o| SHIPMENT : ships"}}]:

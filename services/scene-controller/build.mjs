@@ -50,16 +50,17 @@ const agent = (await build({ ...options, entryPoints: ["services/agent-runtime/s
 writeFileSync(resolve(process.argv[2], "agent.base64"), Buffer.from(agent).toString("base64"));
 const prose = (await build({ ...options, entryPoints: ["packages/catalog/src/prose.ts"] })).outputFiles[0].contents;
 const flow = (await build({ ...options, entryPoints: ["packages/catalog/src/flow.ts"] })).outputFiles[0].contents;
+const stage = (await build({ ...options, entryPoints:["packages/catalog/src/stage.ts"] })).outputFiles[0].contents;
 const mermaid = (await build({ ...options, entryPoints:["packages/catalog/src/mermaid.ts"] })).outputFiles[0].contents;
 const portal = (await build({ ...options, entryPoints:["packages/catalog/src/portal.ts"] })).outputFiles[0].contents;
 const story = (await build({ ...options, entryPoints:["packages/catalog/src/story.ts"] })).outputFiles[0].contents;
 const csv = (await build({ ...options, entryPoints:["packages/catalog/src/csv.ts"] })).outputFiles[0].contents;
 const controller = (await build({
   ...options, entryPoints: ["services/scene-controller/sidecar.mjs"],
-  define: { PROSE_DIGEST: JSON.stringify(sha(prose)), FLOW_DIGEST: JSON.stringify(sha(flow)), CSV_DIGEST:JSON.stringify(sha(csv)), MERMAID_DIGEST:JSON.stringify(sha(mermaid)), PORTAL_DIGEST:JSON.stringify(sha(portal)), STORY_DIGEST:JSON.stringify(sha(story)) },
+  define: { PROSE_DIGEST: JSON.stringify(sha(prose)), FLOW_DIGEST: JSON.stringify(sha(flow)), CSV_DIGEST:JSON.stringify(sha(csv)), STAGE_DIGEST:JSON.stringify(sha(stage)), MERMAID_DIGEST:JSON.stringify(sha(mermaid)), PORTAL_DIGEST:JSON.stringify(sha(portal)), STORY_DIGEST:JSON.stringify(sha(story)) },
   plugins: [{ name: "native-components", setup(api) {
-    api.onLoad({ filter: /[\\/]catalog[\\/]src[\\/](prose|flow|csv|story|portal|mermaid)\.ts$/ }, ({ path }) => ({
-      contents: Buffer.from(path.endsWith("mermaid.ts") ? mermaid : path.endsWith("portal.ts") ? portal : path.endsWith("story.ts") ? story : path.endsWith("flow.ts") ? flow : path.endsWith("csv.ts") ? csv : prose).toString(), loader: "js",
+    api.onLoad({ filter: /[\\/]catalog[\\/]src[\\/](prose|flow|csv|story|portal|mermaid|stage)\.ts$/ }, ({ path }) => ({
+      contents: Buffer.from(path.endsWith("stage.ts") ? stage : path.endsWith("mermaid.ts") ? mermaid : path.endsWith("portal.ts") ? portal : path.endsWith("story.ts") ? story : path.endsWith("flow.ts") ? flow : path.endsWith("csv.ts") ? csv : prose).toString(), loader: "js",
     }));
   } }],
 })).outputFiles[0].contents;
@@ -70,8 +71,9 @@ publish("csv.mjs",csv);
 publish("story.mjs",story);
 publish("portal.mjs",portal);
 publish("mermaid.mjs",mermaid);
+publish("stage.mjs",stage);
 writeFileSync(resolve(process.argv[2], "checksums.json"), JSON.stringify({
-  "node.exe": pinned, "controller.mjs": sha(controller), "prose.mjs": sha(prose), "flow.mjs": sha(flow), "csv.mjs":sha(csv), "story.mjs":sha(story), "portal.mjs":sha(portal), "mermaid.mjs":sha(mermaid),
+  "node.exe": pinned, "controller.mjs": sha(controller), "prose.mjs": sha(prose), "flow.mjs": sha(flow), "csv.mjs":sha(csv), "story.mjs":sha(story), "portal.mjs":sha(portal), "mermaid.mjs":sha(mermaid), "stage.mjs":sha(stage),
   "sdk-worker.mjs": sha(sdkWorker), "claude.exe": cliHash,
   "provider-runner.mjs": sha(provider),
 }));

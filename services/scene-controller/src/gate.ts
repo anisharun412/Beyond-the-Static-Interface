@@ -61,7 +61,7 @@ export async function verifyPlan(state: SceneState, catalog: Catalog, view: View
       const content = contents.get(id)!;
       const lod = catalog.lod(content.kind);
       return { id, intentQ, intentAtMs,
-        ...(content.kind==="diagram" && content.mermaid && {diagram:true}),
+        ...(content.kind==="diagram" && (content.mermaid || content.stage) && {diagram:true}),
         ...(content.kind === "portal" && {visual:true}),
         ...(content.kind === "diagram" && content.story && {preferredFocus:storySize}),
         ...(pinned && { pin: { minLOD: "focus" as const, salienceFloorQ: 700, maxRadiusQ: 1000 } }),

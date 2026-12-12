@@ -11,12 +11,12 @@ type Chat = { project?: string; id: string; title: string; status: "active" | "h
 type Message = { id: number; role: string; body: string; revision: number };
 export type Mode = "prompt" | "text" | "flow";
 
-export function ChatControls({ view, flush, onSwitch, choose, example, illustrations, drawings, diagram, editDiagram, settings, objects, background, importWorkflow, importCsv, refreshCsv, disabled }: {
+export function ChatControls({ view, flush, onSwitch, choose, example, illustrations, drawings, liveExample, eclipse, diagram, editDiagram, settings, objects, background, importWorkflow, importCsv, refreshCsv, disabled }: {
   background?: (prompt:string) => Promise<void>;
   objects?: ObjectControls;
   importWorkflow?: () => void;
   view: string; flush: () => Promise<void>; onSwitch: (p: Projection) => void;
-  choose: (mode: Mode) => void; example: () => void; illustrations: () => void; drawings: () => void; diagram?:()=>void; editDiagram?:()=>void; settings: () => void; importCsv?:()=>void; refreshCsv?:()=>void; disabled: boolean;
+  choose: (mode: Mode) => void; example: () => void; illustrations: () => void; drawings: () => void; liveExample: () => void; eclipse: () => void; diagram?:()=>void; editDiagram?:()=>void; settings: () => void; importCsv?:()=>void; refreshCsv?:()=>void; disabled: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const dwell = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -119,6 +119,8 @@ export function ChatControls({ view, flush, onSwitch, choose, example, illustrat
           {importWorkflow && <button type="button" onClick={() => select(importWorkflow)}>Replay GitHub Actions JSON</button>}
           {importCsv && <button type="button" onClick={()=>select(importCsv)}>Import CSV</button>}
           {refreshCsv && <button type="button" onClick={()=>select(refreshCsv)}>Refresh CSV</button>}
+          <button type="button" onClick={()=>select(eclipse)}>Watch a solar eclipse</button>
+          <button type="button" onClick={()=>select(liveExample)}>Follow a live payment</button>
           <button type="button" onClick={()=>select(drawings)}>Explore light through a prism</button>
           <button type="button" onClick={()=>select(illustrations)}>Explore animated diagrams</button>
           <button type="button" onClick={()=>select(example)}>Explore the blue hour</button>

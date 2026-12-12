@@ -1,5 +1,11 @@
 # Living Scene alignment
 
+## 0.2.9 · A live explanation inside a committed scene
+
+The agent can choose a cast, original vector art, a visual hierarchy, the order of exchanges, captions and close-ups. The renderer owns geometry and timing, including a paused state when the user points at an actor. Formal Mermaid and the older drawings remain separate choices. Each actor is addressable within its cue. Pinning, history and independent scene layout still apply to the whole timeline object. The app saves the cue index locally, without frame-exact synchronization across devices.
+
+The installed debug workflow exercised a six-actor garden and a follow-up scoped to Roots. The installed app also opened the payment exchange and the eclipse close-up. Browser tests exercised moving transfers, cue navigation, replay, reduced motion, camera interpolation and a 390-pixel viewport. These fixtures establish rendering and transport behavior. They cannot establish that any particular live model will compose a good visual for an unfamiliar request. Dense diagrams may require scrolling or splitting the scene. A route label that cannot fit between actors is available in the active transfer caption during playback.
+
 ## 0.2.8 · Labeled technical diagrams
 
 The agent can choose Mermaid for relational data and technical structures while retaining free-form artwork, prose and structured data as separate objects. The geometry inside a diagram is computed by the local engine. The scene solver controls how much display space each component gets. The motion compiler coordinates reveals and view changes. A unique diagram label or source line is a selectable region tied to the displayed content version. The agent can revise a selected diagram by identity. Local edits also use the event log.
