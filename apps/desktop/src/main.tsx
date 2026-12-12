@@ -7,13 +7,16 @@ import { layoutNodes, restore, sample } from "@ls/presentation";
 import type { SceneItem, Projection, ExplanationPlayback } from "@ls/presentation";
 import type { RegionContext, SolveRequest, SolveResult } from "@ls/protocol";
 import { SceneField } from "./SceneField";
+import { narrate } from "./narration";
 import { HistoryBar } from "./HistoryBar";
+import type { ObjectControls } from "./SceneObjects";
 import { ChatControls, type Mode } from "./ChatControls";
-import { ClaudeSettings, type ProviderStatus } from "./ClaudeSettings";
+import { ClaudeSettings, specialistModel, type ProviderStatus } from "./ClaudeSettings";
 import type { Release, Target } from "./SceneField";
 import "./style.css";
 
 declare const PROSE_DIGEST: string;
+declare const CSV_DIGEST: string;
 declare const FLOW_DIGEST: string;
 type Catalog = Awaited<ReturnType<typeof createCatalog>>;
 type SceneReceipt = { revision: number; nodeId: string; answer?:string };
@@ -61,6 +64,9 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
   const [player,setPlayer]=useState(initial.playback);
   const [watching,setWatching]=useState(Boolean(initial.playback?.held));
   const [playing,setPlaying]=useState(false);
+  const [narration, setNarration] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [voiceError, setVoiceError] = useState("");
   const [playerBusy,setPlayerBusy]=useState(false);
   const [resumeAfterRestore,setResumeAfterRestore]=useState<string>();
   const playerLock=useRef(false);
@@ -93,7 +99,8 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
   const steps = draft.trim().split(/->|→|\r?\n/).map(s => s.trim());
   const invalidFlow = flow && !!draft.trim() && !catalog.accepts(catalog.refFor("diagram"), { steps });
   const [provider, setProvider] = useState<ProviderStatus>({ source: "offline", model: null });
-  const agentAvailable = provider.source !== "offline";
+  const agentAvailable = provider.source !== "offline" && !specialistModel(provider.model);
+  const agentName=provider.route?"model":"Claude";
   const [saving, setSaving] = useState(false);
   const savePending = useRef(false);
   const [total, setTotal] = useState(initial.total);
@@ -232,7 +239,7 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
         await showSavedNote(receipt);
       }
     } catch (error) {
-      if (!request.cancelled) setAnswer(typeof error === "string" ? error : "Claude could not finish this request.");
+      if (!request.cancelled) setAnswer(typeof error === "string" ? error : "The model could not finish this request.");
     } finally {
       questionPending.current = undefined;
       setAsking(false);
@@ -357,14 +364,49 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
   useEffect(()=>{
     if(!watching || !playing || !held || !player || playerBusy)return;
     if(held.revision<revision && historyRevision!==held.revision)return;
-    const timer=window.setTimeout(()=>{
+    let elapsed = false;
+    let spoken = !narration;
+    const advance = () => {
+      if (!elapsed || !spoken) return;
       if(document.hidden){setPlaying(false);return;}
       const next=player.beats.find(beat=>beat.ordinal===held.ordinal+1);
       if(next)void seekBeat(next.ordinal,true);
       else setPlaying(false);
-    },1800);
-    return ()=>window.clearTimeout(timer);
-  },[watching,playing,held,player,playerBusy,historyRevision,revision]);
+    };
+    const timer = window.setTimeout(() => { elapsed = true; advance(); }, 1800);
+    const pause = () => setPlaying(false);
+    window.addEventListener("blur", pause);
+    const frame = field.current;
+    const start = performance.now();
+    let stop: (() => void) | undefined;
+    function read() {
+      if (!narration || stop) return;
+      const article = frame?.querySelector("article");
+      const text = [...(article?.querySelectorAll<HTMLElement>("[data-region]") ?? [])]
+        .map(region => region.innerText).join(". ");
+      stop = narrate(text, () => {
+        performance.measure("dyui.narration.start", { start });
+        setSpeaking(true);
+      }, ok => {
+        setSpeaking(false);
+        if (!ok) setVoiceError("Local narration unavailable. Check your Windows speech voices.");
+        spoken = true;
+        advance();
+      });
+    }
+    function presented(event: Event) {
+      if ((event as CustomEvent).detail.phase === "settled") read();
+    }
+    if (frame?.querySelector('.motion-layer[data-phase="settled"]')) read();
+    else frame?.addEventListener("dyui:presentation", presented);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("blur", pause);
+      frame?.removeEventListener("dyui:presentation", presented);
+      stop?.();
+      setSpeaking(false);
+    };
+  },[watching,playing,held,player,playerBusy,historyRevision,revision,narration]);
   useEffect(() => {
     const navigate = (event: KeyboardEvent) => {
       if (event.isComposing || event.defaultPrevented || event.repeat) return;
@@ -390,7 +432,7 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
     const text = draft.trim();
     if (restoring || saving || asking || !text || items.length >= 64 || invalidFlow) return;
     if (agentAvailable && mode==="prompt" && persistent) {
-      if (text.length>4096) {setLoadError("Use up to 4096 characters for a Claude prompt.");return;}
+      if (text.length>4096) {setLoadError("Use up to 4096 characters for a prompt.");return;}
       void ask(true);
       return;
     }
@@ -445,7 +487,69 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
       ({ ...items.find(n => n.id === id)!, band, rect })) };
   }, [size, expected, items, selected, revision, savedView, layout, layoutFailed, displayedPosition,watching,selectionGeneration]);
   const full = items.length >= 64;
-  const commands=initial.viewId && <ChatControls view={initial.viewId} onSwitch={onSwitch} flush={flushDraft}
+  const csvPicker=useRef<HTMLInputElement>(null);
+  const requestedCsv=useRef<{node?:string;revision:number;workflow:boolean}|undefined>(undefined);
+  const pickCsv=(node?:string, workflow=false)=>{
+    requestedCsv.current={node,revision,workflow};
+    if(csvPicker.current)csvPicker.current.accept = workflow ? ".json,application/json" : ".csv,text/csv";
+    csvPicker.current?.click();
+  };
+  async function importCsv(file:File){
+    const request=requestedCsv.current;
+    requestedCsv.current=undefined;
+    if (!request || request.revision !== revision || savePending.current || !canImport || !initial.viewId) return;
+    savePending.current = true;
+    setSaving(true);
+    setLoadError("");
+    try {
+      if(file.size>(request.workflow ? 1048576 : 131072))throw new Error("Choose a CSV file of 128 KiB or less.");
+      const text=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(await file.arrayBuffer());
+      const receipt=await invoke<SceneReceipt>("scene_chat",{view:initial.viewId,action:{type:request.workflow ? "import_workflow" : "import_csv",
+        ...(!request.workflow && {node:request.node ?? null}),name:file.name,text,revision,display:{...size,epoch,reducedMotion:matchMedia("(prefers-reduced-motion: reduce)").matches}}});
+      setUndisplayed(receipt);
+      setContext(undefined);
+      await showSavedNote(receipt);
+    } catch (error) {
+      setLoadError(request.workflow ? "Choose a GitHub Actions job or jobs export up to 1 MiB with ordered steps and commit IDs." :
+        file.size > 131072 ? "Choose a CSV file of 128 KiB or less." :
+        error instanceof TypeError ? "Save this CSV as UTF-8 and retry." :
+        "Could not import this CSV. Check the headers, row lengths and limits of 2,000 rows and 64 columns.");
+    } finally {
+      savePending.current = false;
+      setSaving(false);
+    }
+  }
+  const canImport=!undisplayed && !watching && historyPosition===undefined && !asking && !saving && !restoring && !resumeSaved;
+  const objects: ObjectControls | undefined = savedView && !watching && !asking && !resumeSaved && historyPosition === undefined ? {
+    revision,
+    async arrange(node, action, degrees) {
+      if (savePending.current || !initial.viewId) throw new Error("Busy");
+      savePending.current = true;
+      setSaving(true);
+      const started = performance.now();
+      try {
+        const receipt = await invoke<SceneReceipt>("scene_chat", {
+          view: initial.viewId,
+          action: { type: "arrange", node, action, degrees, revision,
+            display: { ...size, epoch, reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches } }
+        });
+        setUndisplayed(receipt);
+        if (action === "recover") recoveryStart.current = started;
+        await showSavedNote(receipt);
+      } finally {
+        savePending.current = false;
+        setSaving(false);
+      }
+    }
+  } : undefined;
+  const recoveryStart = useRef<number | undefined>(undefined);
+  const commands=initial.viewId && <ChatControls objects={objects}
+    background={agentAvailable && canImport ? prompt => invoke<void>("scene_background_question", {
+      view: initial.viewId, prompt,
+      display: { ...size, epoch, reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches }
+    }) : undefined} view={initial.viewId} onSwitch={onSwitch} flush={flushDraft}
+    importWorkflow={canImport ? () => pickCsv(undefined, true) : undefined}
+    importCsv={canImport?()=>pickCsv():undefined} refreshCsv={canImport && selected?.kind==="chart" && !selected.name.startsWith("Simulated · ")?()=>pickCsv(selected.id):undefined}
     choose={next=>{
       setWatching(false);setPlaying(false);setHistoryPosition(undefined);setMode(next);
       requestAnimationFrame(()=>input.current?.focus());
@@ -460,7 +564,7 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
     onKeyDown={event => {
       if (historyPosition !== undefined) return;
       if (!(event.target instanceof Element) || !field.current?.contains(event.target) ||
-          !active || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+          event.target.closest("select,input,textarea") || !active || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
         event.preventDefault();
         const step=event.key==="ArrowLeft"?-1:1;
@@ -472,14 +576,24 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
         event.preventDefault();togglePlayback();
       }
     }}>
+    <input ref={csvPicker} hidden type="file" aria-label="CSV file" accept=".csv,text/csv" onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(file)void importCsv(file);}}/>
     <section className="field" ref={field} tabIndex={0} aria-label="Scene" inert={saving}>
       {asking && !active && <div className="pending-scene" role="status" aria-label="Preparing the first scene">
         <i/><i/><i/>
       </div>}
-      <SceneField selection={watching ? player?.selection : context} onGround={next => { cancelPending(); setContext(next);
+      <SceneField onArrange={objects && canImport ? (node, action, degrees) => {
+        void objects.arrange(node, action, degrees).catch(error =>
+          setLoadError(typeof error === "string" ? error : "Could not rearrange the scene."));
+      } : undefined} selection={watching ? player?.selection : context} onGround={next => { cancelPending(); setContext(next);
         if(next && initial.viewId)void invoke<ExplanationPlayback|null>("scene_chat",{view:initial.viewId,action:{type:"playback"}})
           .then(setPlayer).catch(()=>{});
-      }} target={live ?? target} onCommit={accept} onRestored={() => setRestoring(false)}
+      }} target={live ?? target} onCommit={accept} onRestored={() => {
+        setRestoring(false);
+        if (recoveryStart.current !== undefined) {
+          performance.measure("dyui.object.recovery", {start: recoveryStart.current});
+          recoveryStart.current = undefined;
+        }
+      }}
         onHistory={setHistoryRevision}
         onPreview={() => {
           cancelPending();
@@ -499,6 +613,13 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
       {watching && player && held ? <nav aria-label="Explanation playback">
         <strong aria-live="polite">Beat {held.ordinal} of {player.beats.length}</strong>
         {player.selection?.excerpt && <span aria-label="Held selection">Selected · {player.selection.excerpt}</span>}
+        <button aria-pressed={narration} onClick={() => {
+          window.speechSynthesis?.getVoices();
+          setVoiceError("");
+          setNarration(value => !value);
+        }}>Narration {narration ? "on" : "off"}</button>
+        {speaking && <span role="status">Speaking</span>}
+        {voiceError && <span role="alert">{voiceError}</span>}
         <button disabled={playerBusy || held.ordinal===1} onClick={()=>void seekBeat(held.ordinal-1)}>Previous beat</button>
         <button disabled={playerBusy} onClick={()=>{
           if(player.finished && !playing && held.ordinal===player.beats.at(-1)?.ordinal)void seekBeat(player.beats[0].ordinal,true);
@@ -510,7 +631,7 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
       </nav> : historyPosition !== undefined ? <HistoryBar position={historyPosition} last={saveCount - 1}
         revision={historyRevision} onSeek={browse}/> : <>
       {!active && <div className="brand"><Mark/><h1>DyUI</h1>
-        {persistent && <p>{agentAvailable?"What would you like to understand?":"Try the guided scene or write an idea. Connect Claude in Settings to ask for a visual explanation."}</p>}
+        {persistent && <p>{agentAvailable?"What would you like to understand?":"Try the guided scene or write an idea. Connect a chat model in Settings to ask for a visual explanation."}</p>}
       </div>}
       {loadError && <div className="notice" role="alert">{loadError}</div>}
       {resumeSaved && !active && !undisplayed && <button type="button" className="resume" onClick={() => void showSavedNote()}>
@@ -533,17 +654,17 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
         </button>}
       </nav>}
       <form data-activity={asking || saving ? "working" : "ready"} onSubmit={e => { e.preventDefault(); add(); }}>
-        {(asking || saving) && <span role="status" className="activity-state">{asking?"Claude is working…":"Saving on this device…"}</span>}
+        {(asking || saving) && <span role="status" className="activity-state">{asking?agentName+" is working…":"Saving on this device…"}</span>}
         {undisplayed && <div className="notice" role="status">Scene saved.
           {(!active || savedView) && <button type="button" disabled={asking || restoring || saving}
             onClick={() => void showSavedNote(undisplayed)}>Show saved item</button>}
         </div>}
-        {answer && <div className="agent-answer" role="status" aria-label="Claude response">{answer}
+        {answer && <div className="agent-answer" role="status" aria-label={agentName+" response"}>{answer}
           <button type="button" onClick={() => setAnswer("")}>Dismiss</button></div>}
         {selected?.reference && <small className="reference" title={selected.reference.excerpt}>In reply to “{selected.reference.excerpt}”</small>}
         <textarea rows={2} aria-label="Scene input" ref={input} maxLength={8192}
           value={draft} onChange={e => setDraft(e.target.value)}
-          placeholder={flow ? "Build → Test → Deploy" : agentAvailable ? "Write an idea or ask Claude…" : "What’s on your mind?"}
+          placeholder={flow ? "Build → Test → Deploy" : agentAvailable ? "Write an idea or ask the "+(provider.route?"model…":"assistant…") : "What’s on your mind?"}
           aria-invalid={invalidFlow} aria-describedby={invalidFlow ? "flow-error" : undefined}
           onKeyDown={e => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); add(); }
@@ -557,14 +678,14 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
           </select>}
           {context ? <button type="button" className="context" aria-label={"Clear reference: " + context.excerpt}
             title={"Clear reference: " + context.excerpt} onClick={() => { cancelPending(); setContext(undefined); }}>↳ {context.excerpt} ×</button> :
-          <span className="hint">{flow ? "Separate steps with → or ->" : persistent && agentAvailable && mode==="prompt" ? "Enter to ask Claude" : persistent ? (saveCount === 1 ? "Saved · One more save unlocks history" :
+          <span className="hint">{flow ? "Separate steps with → or ->" : persistent && agentAvailable && mode==="prompt" ? "Enter to ask "+agentName : persistent ? (saveCount === 1 ? "Saved · One more save unlocks history" :
             saveCount ? "Saved on this device" : "Enter to save · Shift+Enter for a new line") :
             full ? "Remove an item to add more" : "Local preview · Unsaved"}</span>}
           {agentAvailable && !flow && (asking || (!resumeSaved && !undisplayed && (!active || savedView))) &&
             <><button type="button" className="agent-action" disabled={!asking && (saving || restoring || !draft.trim() || draft.length > 4096)}
-              onClick={() => { if (asking) cancelPending(); else void ask(); }}>{asking ? "Cancel request" : "Ask Claude"}</button>
+              onClick={() => { if (asking) cancelPending(); else void ask(); }}>{asking ? "Cancel request" : "Ask "+agentName}</button>
               {(!initial.viewId || mode==="text") && <button type="button" disabled={asking || saving || restoring || !draft.trim() || draft.length > 4096}
-                onClick={() => void ask(true)}>Create with Claude</button>}</>}
+                onClick={() => void ask(true)}>Create with {agentName}</button>}</>}
           {persistent ? <button type="submit" className="submit save" disabled={saving || asking || restoring || !!undisplayed || invalidFlow || !draft.trim()}>
             {saving ? "Saving…" : flow ? "Save flow" : agentAvailable && mode==="prompt" ? "Send" : "Save note"}</button> :
             <button type="submit" className="submit" aria-label="Add to preview" disabled={restoring || invalidFlow || !draft.trim() || full}><Arrow/></button>}
@@ -580,7 +701,7 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
 }
 
 async function start() {
-  const catalog = await createCatalog(PROSE_DIGEST, FLOW_DIGEST);
+  const catalog = await createCatalog(PROSE_DIGEST, FLOW_DIGEST, CSV_DIGEST);
   const { color } = catalog.manifest().theme;
   for (const [key,token] of Object.entries(color)) document.documentElement.style.setProperty("--"+key.replace(".", "-"),token);
   let projection: Projection = { rev: 0, saveCount: 0, activeMs: 0, nodes: [], total: 0 };

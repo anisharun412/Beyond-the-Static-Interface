@@ -47,6 +47,7 @@ const component = z.strictObject({
 const alias = name.refine(value => value !== "__proto__");
 const target = z.union([digest, z.strictObject({ ref: alias })]);
 const witness = z.strictObject({
+  dataCell:z.strictObject({ref:z.strictObject({source:z.literal("filesystem"),schemaId:z.literal("csv.v1"),locator:name,snapshotId:digest}),row:clock,column:clock,header:z.string(),label:z.string()}).optional(),
   component:component.optional(),
   nodeId:digest, modality:z.enum(["pointer","keyboard","text"]), regionId:name.optional(),
   selection:z.strictObject({start:clock,end:clock}).optional(), revision:clock,frameId:clock,
@@ -60,20 +61,26 @@ const spawn = z.strictObject({
 const promote = z.strictObject({
   type: z.literal("promote"), id: target, deltaQ: z.int().min(1).max(1000),
 });
+const arrange = z.strictObject({
+  type: z.literal("arrange"), id: digest,
+  action: z.enum(["focus", "compare", "pin", "unpin", "dismiss", "recover", "bearing"]),
+  degrees: z.int().min(0).max(359).optional(),
+});
 const batch = z.strictObject({
   sessionId: name, correlation: name, baseRev: clock, aliasScope: name.optional(),
   agentBeat: z.strictObject({
     version: z.literal(1), turnId: name, batchId: name, beatNo: z.int().positive(),
   }),
-  ops: z.array(z.discriminatedUnion("type", [spawn, promote, promote.extend({type:z.literal("demote")}),
+  ops: z.array(z.discriminatedUnion("type", [arrange, spawn, promote, promote.extend({type:z.literal("demote")}),
     z.strictObject({type:z.literal("update"),id:target,props:z.json()}),
     z.strictObject({type:z.enum(["relate","trace"]),id:target,source:target})])).min(1).max(64),
 });
 const event = z.strictObject({
   eventId: name, sessionId: name, seq: z.int().positive(), schemaVersion: z.literal(1),
-  author: z.enum(["agent", "system"]), txn: name, correlation: name, activeMs: clock, wallMs: clock,
-  prevHash: digest, hash: digest, type: z.enum(["spawn", "promote","demote","update","relate","trace"]),
+  author: z.enum(["agent", "system", "user"]), txn: name, correlation: name, activeMs: clock, wallMs: clock,
+  prevHash: digest, hash: digest, type: z.enum(["spawn", "promote","demote","update","relate","trace","arrange"]),
   payload: z.discriminatedUnion("type", [
+    arrange,
     spawn.extend({ id: digest, cause: digest.optional(), turnId: name, semanticContentHash: digest }),
     promote.extend({ id: digest }),
     promote.extend({type:z.literal("demote"),id:digest}),

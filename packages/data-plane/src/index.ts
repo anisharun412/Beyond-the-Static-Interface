@@ -65,6 +65,26 @@ export function resolveCell(snapshot: CsvSnapshot, address: CellAddress) {
     value: snapshot.rows[row][column], provenance: snapshot.provenance };
 }
 
+export async function csvPage(origin:CsvOrigin, bytes:Uint8Array, offset:number, column:number|null) {
+  const snapshot = await importCsv(origin,bytes);
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset >= snapshot.rows.length) throw new Error("Invalid row offset");
+  const numericColumns:number[] = [];
+  let bars: ReturnType<typeof barSeries> = [];
+  for (let i=0;i<snapshot.headers.length;i++) {
+    try {
+      const series = barSeries(snapshot,0,i);
+      numericColumns.push(i);
+      if (column === i || (column == null && (!bars.length || (bars[0].cell.column === 0 && i > 0)))) bars=series;
+    } catch { /* Non-numeric columns stay available in the table. */ }
+  }
+  if (column != null && !numericColumns.includes(column)) throw new Error("Select a numeric column");
+  return {ref:snapshot.ref,name:origin.name,importedAt:origin.importedAt,headers:snapshot.headers,total:snapshot.rows.length,
+    offset,rows:snapshot.rows.slice(offset,offset+12),numericColumns,column:bars[0]?.cell.column ?? null,
+    minimum: bars.reduce((min, bar) => Math.min(min, bar.value), 0),
+    maximum: bars.reduce((max, bar) => Math.max(max, bar.value), 0),
+    values:bars.slice(offset,offset+12).map(bar=>bar.value)};
+}
+
 export function barSeries(snapshot: CsvSnapshot, labelColumn: number, valueColumn: number) {
   return snapshot.rows.map((_, row) => {
     const label = resolveCell(snapshot, { ref: snapshot.ref, row, column: labelColumn });

@@ -3,7 +3,9 @@
 //! No SQL, database path or admission capability belongs on the webview IPC surface.
 
 mod csv;
+mod familiarity;
 mod profile;
+mod questions;
 mod sessions;
 mod writer;
 pub use csv::{CsvDataRef, CsvSnapshot, StoredCsv};
@@ -89,6 +91,18 @@ impl SceneStore {
             tx.execute_batch(include_str!("../migrations/005_csv_origin.sql"))?;
             tx.pragma_update(None, "user_version", 5)?;
         }
+        if version < 6 {
+            tx.execute_batch(include_str!("../migrations/006_projects.sql"))?;
+            tx.pragma_update(None, "user_version", 6)?;
+        }
+        if version < 7 {
+            tx.execute_batch(include_str!("../migrations/007_background.sql"))?;
+            tx.pragma_update(None, "user_version", 7)?;
+        }
+        if version < 8 {
+            tx.execute_batch(include_str!("../migrations/008_familiarity.sql"))?;
+            tx.pragma_update(None, "user_version", 8)?;
+        }
         tx.commit()?;
         Ok(Self { db })
     }
@@ -124,13 +138,17 @@ fn check_schema(db: &Connection) -> Result<i64, Error> {
             [],
             |r| r.get(0),
         )?,
-        (2..=5, APPLICATION_ID) => db.query_row(
+        (2..=8, APPLICATION_ID) => db.query_row(
             "SELECT EXISTS(SELECT 1 FROM pragma_table_info('session') WHERE name='draft')
              AND EXISTS(SELECT 1 FROM pragma_table_info('chat_message') WHERE name='revision')
              AND EXISTS(SELECT 1 FROM pragma_table_info('batch_receipt') WHERE name='beat_no')
              AND (?1=2 OR EXISTS(SELECT 1 FROM pragma_table_info('playback_cursor') WHERE name='focus_id'))
              AND (?1<4 OR EXISTS(SELECT 1 FROM pragma_table_info('playback_cursor') WHERE name='selection_json'))
-             AND (?1<5 OR EXISTS(SELECT 1 FROM pragma_table_info('csv_origin') WHERE name='source_name'))",
+             AND (?1<5 OR EXISTS(SELECT 1 FROM pragma_table_info('csv_origin') WHERE name='source_name'))
+             AND (?1<6 OR (EXISTS(SELECT 1 FROM pragma_table_info('project') WHERE name='provider_allowed')
+             AND EXISTS(SELECT 1 FROM pragma_table_info('session') WHERE name='project_id')))
+             AND (?1<7 OR EXISTS(SELECT 1 FROM pragma_table_info('background_question') WHERE name='task_id'))
+             AND (?1<8 OR EXISTS(SELECT 1 FROM pragma_index_list('familiarity') WHERE name='familiarity_recent'))",
             [version],
             |r| r.get(0),
         )?,

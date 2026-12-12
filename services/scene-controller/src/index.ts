@@ -94,7 +94,7 @@ export class SceneController {
     if (!admission) throw new SceneError("NOT_ADMITTED");
     const now = performance.now();
     this.#times = this.#times.filter(time => now - time < 60_000);
-    if (admission.author !== "system") {
+    if (!admission.author || admission.author === "agent") {
       if (this.#times.length >= 30) throw new SceneError("E6002");
       this.#times.push(now);
     }
@@ -108,7 +108,7 @@ export class SceneController {
       if (!("manifest" in this.#catalog)) throw new SceneError("NOT_ADMITTED");
       gate = await verifyPlan(candidate.state, this.#catalog as Parameters<typeof verifyPlan>[1],
         admission.view, admission.candidateId, admission.generation, batch.baseRev, opHash, false,
-        admission.author === "system");
+        admission.author === "system" || admission.author === "user");
     }
     if (!this.#host.isCurrent(batch, admission)) throw new SceneError("NOT_ADMITTED");
     const receipt = parseReceipt(await this.#writer.commit({

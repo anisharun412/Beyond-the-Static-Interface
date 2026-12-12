@@ -76,7 +76,15 @@ export interface ComponentRef {
 export type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json };
 export type Target = string | { readonly ref: string };
 export type LinkKind = "relate" | "trace";
+export interface FieldGesture {
+  readonly type: "arrange";
+  readonly id: string;
+  readonly action: "focus" | "compare" | "pin" | "unpin" | "dismiss" | "recover" | "bearing";
+  readonly degrees?: number;
+}
+
 export type AgentOp =
+  | FieldGesture
   | { readonly type: "spawn"; readonly ref: string; readonly component: ComponentRef;
       readonly props: Json; readonly cause?: Target; readonly witness?: RegionContext }
   | { readonly type: "promote" | "demote"; readonly id: Target; readonly deltaQ: number }
@@ -93,6 +101,7 @@ export interface SubmitBatch {
 }
 
 export type NormalizedOp =
+  | FieldGesture
   | { readonly type: "spawn"; readonly id: string; readonly turnId: string; readonly ref: string;
       readonly component: ComponentRef; readonly props: Json; readonly semanticContentHash: string;
       readonly cause?: string; readonly witness?: RegionContext }
@@ -105,7 +114,7 @@ export interface AgentEvent {
   readonly sessionId: string;
   readonly seq: number;
   readonly schemaVersion: 1;
-  readonly author: "agent" | "system";
+  readonly author: "agent" | "system" | "user";
   readonly txn: string;
   readonly correlation: string;
   readonly activeMs: number;
@@ -125,6 +134,7 @@ export interface RegionHit {
 }
 
 export interface RegionContext extends RegionHit {
+  dataCell?: {ref:CsvDataRef;row:number;column:number;header:string;label:string};
   component?: ComponentRef;
   stamp: SolveRequest["stamp"];
   revision: number;

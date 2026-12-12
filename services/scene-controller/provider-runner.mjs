@@ -1,5 +1,6 @@
 import { createInterface } from "node:readline";
 import { runWindowsTurn } from "./windows-turn.mjs";
+import { chatCompletions } from "./chat-completions.mjs";
 import { anthropicMessages } from "./provider-gateway.mjs";
 import { offlineProvider } from "../../tests/desktop-provider.mjs";
 
@@ -28,10 +29,12 @@ void (async()=>{
 });
 try {
   const { handoff, utterance, evidence, createNote,sceneTurn } = JSON.parse(first.value);
+  const protocol=process.env.DYUI_PROVIDER_PROTOCOL, endpoint=process.env.DYUI_PROVIDER_ENDPOINT;
+  const model=process.env.DYUI_AGENT_MODEL, key=process.env.DYUI_ANTHROPIC_API_KEY;
   const send=DYUI_DEBUG_BUILD && process.env.DYUI_OFFLINE_SCENE_SMOKE==="1"
-    ? offlineProvider(handoff,utterance) : anthropicMessages(process.env.DYUI_ANTHROPIC_API_KEY);
+    ? offlineProvider(handoff,utterance) : protocol==="openai" ? chatCompletions(endpoint,key,model) : anthropicMessages(key,endpoint,model);
   const answer = await runWindowsTurn({ executable: process.argv[2], resources: process.argv[3],
-    model: process.env.DYUI_AGENT_MODEL, send,
+    model:protocol ? "claude-sonnet-4-6" : model, send,
     signal: controller.signal, handoff, utterance, evidence, createNote,submitBeat:sceneTurn?submitBeat:undefined });
   process.stdout.write(JSON.stringify(sceneTurn?{kind:"answer",answer}:answer)+"\n");
 } catch {

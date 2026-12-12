@@ -13,6 +13,7 @@ mod provider_config;
 #[cfg(test)]
 mod tests;
 mod transport;
+mod workflow;
 use tauri::Manager;
 
 #[tauri::command]
@@ -84,7 +85,21 @@ async fn scene_chat(
         let state = window.state::<std::sync::Mutex<host::SceneHost>>();
         let mut host = state.lock().map_err(|_| "Chat unavailable")?;
         host.chat_command(&view, action)
-            .map_err(|_| "Chat changed or could not be saved. Reopen Chats and try again.")
+            .map_err(|error| match error {
+                host::Error::Rejected(code) if code == "TASK_ACTIVE" => {
+                    "Finish or cancel active questions before changing project permissions."
+                }
+                host::Error::Rejected(code) if code == "CAPACITY" => {
+                    "The display is full. Release a pin or end the comparison."
+                }
+                host::Error::Rejected(code) if code == "LAST_NODE" => {
+                    "Keep one object on the display. Start a new chat for an empty scene."
+                }
+                host::Error::Rejected(code) if code == "PINNED" => {
+                    "Unpin this object before dismissing it."
+                }
+                _ => "Chat changed or could not be saved. Reopen Chats and try again.",
+            })
     })
     .await
     .map_err(|_| "Chat unavailable")?
@@ -228,6 +243,7 @@ fn scene_save_provider(
     window: tauri::WebviewWindow,
     model: String,
     key: Option<String>,
+    route: Option<serde_json::Value>,
 ) -> Result<serde_json::Value, &'static str> {
     if window.label() != "main" {
         return Err("Unavailable");
@@ -235,7 +251,11 @@ fn scene_save_provider(
     #[cfg(windows)]
     return Ok(serde_json::json!(provider_config::save(
         &model,
-        key.as_deref()
+        key.as_deref(),
+        route
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|_| "Invalid provider endpoint")?
     )?));
     #[cfg(not(windows))]
     Err("Unavailable")
@@ -303,18 +323,21 @@ async fn run_agent(
         || utterance.trim().is_empty()
         || utterance.encode_utf16().count() > 4096
     {
-        return Err("Claude is unavailable for this question");
+        return Err("The model is unavailable for this question");
     }
     #[cfg(windows)]
     return tauri::async_runtime::spawn_blocking(move || {
         if !provider_config::offline_fixture() && provider_config::load().is_none() {
-            return Err("Claude is unavailable for this question");
+            return Err("The model is unavailable for this question");
         }
         let state = window.state::<std::sync::Mutex<host::SceneHost>>();
         let question = {
             let mut host = state.lock().map_err(|_| "Scene unavailable")?;
             host.check_view(display["epoch"].as_str().unwrap_or(""))
                 .map_err(|_| "View changed")?;
+            if !host.provider_allowed().map_err(|_| "Could not read project permissions")? {
+                return Err("This project is offline. Allow model requests in Chat history to continue.");
+            }
             let question = host
                 .begin_request(&display, reference.as_ref(), create_note,resume.as_deref())
                 .map_err(|_| {
@@ -363,7 +386,7 @@ async fn run_agent(
                             }
                         }
                     })
-                    .map_err(|_| "Claude could not finish this question")
+                    .map_err(|_| "The model could not finish this question. Check the endpoint, key and model capabilities.")
             });
         let mut host = state.lock().map_err(|_| "Scene unavailable")?;
         let completed = result.and_then(|reply| {
@@ -385,6 +408,50 @@ async fn run_agent(
     })
     .await
     .map_err(|_| "Scene unavailable")?;
+    #[cfg(not(windows))]
+    Err("Windows agent unavailable")
+}
+
+#[tauri::command]
+async fn scene_background_question(
+    window: tauri::WebviewWindow,
+    view: String,
+    prompt: String,
+    display: serde_json::Value,
+) -> Result<(), &'static str> {
+    if window.label() != "main" || prompt.trim().is_empty() || prompt.encode_utf16().count() > 4096
+    {
+        return Err("Enter a question of up to 4,096 characters.");
+    }
+    #[cfg(windows)]
+    return tauri::async_runtime::spawn_blocking(move || {
+        let state = window.state::<std::sync::Mutex<host::SceneHost>>();
+        let (session, question) = state
+            .lock()
+            .map_err(|_| "Chat unavailable")?
+            .background_question(&view, &prompt, &display)
+            .map_err(|_| {
+                "Could not start. Check the project permission, model and active tasks."
+            })?;
+        tauri::async_runtime::spawn_blocking(move || {
+            let answer = question.run(prompt, |_| Err(host::Error::Denied));
+            let text = answer
+                .as_ref()
+                .ok()
+                .and_then(|value| value["text"].as_str());
+            let state = window.state::<std::sync::Mutex<host::SceneHost>>();
+            let saved = state.lock().ok().and_then(|mut host| {
+                host.complete_background(&session, &question.cancel_token, text)
+                    .ok()
+            });
+            if saved.is_none() {
+                eprintln!(r#"{{"event":"background_result_store_failed"}}"#);
+            }
+        });
+        Ok(())
+    })
+    .await
+    .map_err(|_| "Chat unavailable")?;
     #[cfg(not(windows))]
     Err("Windows agent unavailable")
 }
@@ -424,6 +491,7 @@ fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             scene_chat,
+            scene_background_question,
             scene_toggle_fullscreen,
             scene_displays,
             scene_select_display,

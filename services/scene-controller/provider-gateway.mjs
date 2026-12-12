@@ -81,11 +81,11 @@ function textContent(value) {
   return value.map(({text}) => ({type: "text", text}));
 }
 
-export function anthropicMessages(apiKey) {
+export function anthropicMessages(apiKey, endpoint="https://api.anthropic.com/v1/messages", upstreamModel) {
   if (typeof apiKey !== "string" || !apiKey.trim()) throw new Error("Provider credential required");
-  return (message, signal) => fetch("https://api.anthropic.com/v1/messages", {
+  return (message, signal) => fetch(endpoint, {
     method: "POST", redirect: "error", signal,
     headers: { "content-type": "application/json", "anthropic-version": "2023-06-01", "x-api-key": apiKey },
-    body: JSON.stringify(message),
+    body: JSON.stringify({...message,model:upstreamModel ?? message.model}),
   });
 }

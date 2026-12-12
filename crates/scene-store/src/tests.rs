@@ -4,6 +4,20 @@ use tempfile::TempDir;
 
 mod controller;
 
+#[test]
+fn exposure_requires_unique_delivery_and_decays_by_pattern() {
+    let (_dir, mut store) = profile();
+    let pattern = "a".repeat(64);
+    assert!(store.record_exposure("first", &pattern, 10).unwrap());
+    assert!(!store.record_exposure("first", &pattern, 15).unwrap());
+    assert!(store.record_exposure("second", &pattern, 10).unwrap());
+    assert_eq!(store.exposure_snapshot(5).unwrap()[&pattern], 2000);
+    assert_eq!(
+        store.exposure_snapshot(10 + 30 * 86_400_000_i64).unwrap()[&pattern],
+        736
+    );
+}
+
 struct Guard(Option<Candidate>);
 impl AdmissionFence for Guard {
     fn matches_event(&self, _: usize, _: &str) -> bool {
@@ -163,13 +177,69 @@ fn count(db: &Connection, sql: &str) -> i64 {
 }
 
 #[test]
+fn background_questions_cannot_cross_chats_or_overwrite_cancellation() {
+    let (_dir, mut store) = profile();
+    store.start_question("s", "q", "Question", 0, 1).unwrap();
+    store.create_session("other", 2).unwrap();
+    assert!(!store
+        .finish_question("q", "other", "completed", Some("wrong"))
+        .unwrap());
+    assert!(store.finish_question("q", "s", "cancelled", None).unwrap());
+    assert!(!store
+        .finish_question("q", "s", "completed", Some("late"))
+        .unwrap());
+    assert_eq!(store.questions("s").unwrap()[0]["status"], "cancelled");
+    store
+        .start_question("other", "q2", "Question", 0, 3)
+        .unwrap();
+    store.interrupt_unfinished_questions().unwrap();
+    assert_eq!(
+        store.questions("other").unwrap()[0]["status"],
+        "interrupted"
+    );
+}
+
+#[test]
+fn project_permissions_follow_chat_membership_and_survive_reopen() {
+    let (dir, mut store) = profile();
+    assert!(store.provider_allowed("s").unwrap());
+    store.create_project("s", "p", "Sunrise").unwrap();
+    assert!(!store.provider_allowed("s").unwrap());
+    assert!(store.create_project("s", "q", "sunrise").is_err());
+    store.allow_provider("s", "p", true).unwrap();
+    store
+        .switch_chat(
+            "s",
+            &Profile {
+                session_id: "second".into(),
+                head: 0,
+                active_ms: 0,
+            },
+            true,
+            false,
+            2,
+        )
+        .unwrap();
+    assert!(store.provider_allowed("second").unwrap());
+    assert_eq!(store.chats("Sunrise", 0).unwrap().len(), 2);
+    store.create_project("second", "q", "Private").unwrap();
+    assert!(store.allow_provider("second", "p", false).is_err());
+    drop(store);
+    let store = SceneStore::open(dir.path().join("scene.db")).unwrap();
+    assert!(!store.provider_allowed("second").unwrap());
+    assert_eq!(store.projects("second").unwrap()["current"], "q");
+    store.move_chat("second", Some("p")).unwrap();
+    assert!(store.provider_allowed("second").unwrap());
+}
+
+#[test]
 fn profile_settings_and_session_switch_are_durable() {
     let (dir, mut store) = profile();
     store.create_session("second", 2).unwrap();
     assert!(store.create_session("s", 3).is_err());
     drop(store);
     let db = SceneStore::open(dir.path().join("scene.db")).unwrap().db;
-    assert_eq!(count(&db, "PRAGMA user_version"), 5);
+    assert_eq!(count(&db, "PRAGMA user_version"), 8);
     assert_eq!(count(&db, "PRAGMA foreign_keys"), 1);
     assert_eq!(count(&db, "PRAGMA recursive_triggers"), 1);
     assert_eq!(count(&db, "PRAGMA synchronous"), 2);

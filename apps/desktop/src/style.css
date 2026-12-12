@@ -14,9 +14,17 @@
 .chat-panel header,.chat-row { display: flex; align-items: center; justify-content: space-between; gap: .5rem }
 .chat-panel fieldset { border: 0; padding: 0; display: grid; gap: .7rem; min-width: 0 }
 .chat-panel button { background: #eaf1ed; border-radius: .4rem; padding: .45rem .7rem; text-align: left }
+.chat-panel textarea { width:100%; border:1px solid #abbfb5; border-radius:.4rem; padding:.5rem }
+.chat-panel fieldset section { margin-top:1rem; border-top:1px solid #d8e1dc; padding:.7rem 0; overflow-wrap:anywhere }
+.chat-panel details > * { display:block; margin:.5rem 0 }
+.chat-panel details summary { display:list-item; cursor:pointer }
+.chat-panel details input[type=checkbox] { width:auto; margin-right:.5rem }
+.chat-panel select { max-width:100%; display:block; font:inherit }
 .chat-panel input { width: 100%; font: inherit; border: 1px solid #abbfb5; border-radius: .4rem; padding: .4rem }
 .chat-row { flex-wrap: wrap; border-bottom: 1px solid #d8e1dc; padding-bottom: .5rem }
 .chat-row :first-child { flex: 1 1 100%; overflow-wrap: anywhere }
+.chat-row .object-title { width:100%; overflow-wrap:anywhere; font-weight:600 }
+.chat-row small { color:#49655d }
 .chat-panel p { white-space: pre-wrap; overflow-wrap: anywhere; margin: .4rem 0 }
 .composer > form[data-activity=working] { outline: 2px solid #478878; outline-offset: 2px }
 .activity-state { position: absolute; right: 1rem; bottom: 100%; margin-bottom: .25rem; font-size: .8rem; color: #335a50 }
@@ -39,6 +47,9 @@ button { cursor: pointer }
     radial-gradient(ellipse at 0% 100%, #e2ece8, transparent 54%),
     radial-gradient(ellipse at 100% 0%, #e6ebf3, transparent 52%), #f6f6f2;
 }
+.scene-links { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; stroke:#347765; stroke-width:2; animation:trace-link 1.5s ease-out forwards }
+@keyframes trace-link { 0% { opacity:0 } 20%,55% { opacity:.75 } 100% { opacity:0 } }
+@media (prefers-reduced-motion:reduce) { .scene-links { animation:none; opacity:.6 } }
 .workspace::before {
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background: radial-gradient(#35585328 .75px, transparent 1px) center / 23px 23px;
@@ -73,6 +84,30 @@ footer .hint, footer .context { margin-right: auto; min-width: 0 }
 .flow-row:not(:last-child)::after { position: absolute; content: ""; width: 2px; top: calc(50% + 15px); bottom: -24px; left: 14px; background: #a9c9bf }
 .flow-label { flex: 1; min-width: 0; display: block; padding: 10px 14px; background: #f2f7f5; color: var(--text);
   border: 1px solid #c3dbd2; border-radius: 12px; font-weight: 600; font-size: 16px; white-space: pre-wrap }
+.workflow section { overflow-wrap:anywhere; animation:stage-in .25s ease-out }
+.workflow section strong { font-size:1.2rem }
+.workflow nav button { padding:.35rem .5rem; border-radius:.4rem; background:#edf4f0 }
+@keyframes stage-in { from { opacity:0; transform:translateY(.3rem) } }
+@media (prefers-reduced-motion:reduce) { .workflow section { animation:none } }
+.csv-visual { overflow:auto; max-height:calc(100% - 36px); font-size:14px }
+.csv-meta { margin:4px 0 10px; color:var(--accent-1) }
+.csv-scroll { overflow:auto; margin-top:10px }
+.csv-visual table { border-collapse:collapse; width:100% }
+.csv-visual td,.csv-visual th { border-bottom:1px solid #b5ccc5; text-align:left; padding:3px 6px; white-space:pre }
+.csv-visual button { color:inherit; font:inherit; background:transparent; border:0; cursor:pointer }
+.csv-bar { display:grid; grid-template-columns:minmax(50px,1fr) minmax(30px,2fr) auto; align-items:center; gap:8px; width:100%; text-align:left }
+.csv-visual select { padding:.3rem .6rem; border:1px solid #b5ccc5; border-radius:.4rem; background:white; font:inherit; color:inherit }
+.csv-bar { grid-template-columns:minmax(48px,1fr) minmax(50px,2fr) minmax(56px,1fr); min-height:30px }
+.csv-bar > span:first-child,.csv-bar b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.csv-bar b { text-align:right; font-variant-numeric:tabular-nums }
+.bar-track { position:relative; height:12px; background:#e9efeb }
+.csv-bar i { position:absolute; height:12px; background:#287b70 }
+.csv-bar .bar-zero { top:-3px; height:18px; width:1px; background:#63746d }
+.csv-visual button:is(:hover,[aria-current=true]) { background:#daebe4; border-radius:.25rem }
+.csv-visual td button { min-width:2rem; text-align:left; padding:.2rem }
+.prefs-disclosure { overflow-wrap:anywhere }
+.csv-bar i.negative { background:#995129 }
+.csv-visual nav { display:flex; align-items:center; justify-content:space-between }
 .flow-label[role=button] { cursor: pointer }
 .node [data-region][aria-current=true] { outline: 2px solid var(--accent-1); outline-offset: 2px }
 .flow-label[role=button]:hover { background: #e1f1eb; border-color: var(--accent-1) }

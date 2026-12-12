@@ -9,6 +9,23 @@ import { acknowledgeHandoff } from "../services/agent-runtime/src/index.ts";
 import { anthropicMessages, boundedMessages } from "../services/scene-controller/provider-gateway.mjs";
 import { openTurnGateway } from "../services/agent-runtime/ingress.mjs";
 
+import { chatCompletions } from "../services/scene-controller/chat-completions.mjs";
+
+test("chat adapter rejects incomplete, unexpected, concurrent and oversized responses", async () => {
+  const call = { id:"call_1", function:{ name:"submit", arguments:"{}" } };
+  const choice = (tool_calls, finish_reason = "tool_calls") =>
+    Response.json({choices:[{finish_reason,message:{tool_calls}}]});
+  for (const response of [choice([call,call]), choice([call],"length"), choice([],"stop"),
+    choice([{...call,id:undefined}]), choice([{...call,function:{name:"other",arguments:"{}"}}]),
+    choice([{...call,function:{name:"submit",arguments:"null"}}]), new Response("x".repeat(1024*1024+1))]) {
+    const send = chatCompletions("https://example.org","fixture","alias",async (_, options) => {
+      assert.equal(options.redirect,"error");
+      return response;
+    });
+    await assert.rejects(send({messages:[],tools:[{name:"submit"}]}), /tool|provider|response/i);
+  }
+});
+
 const turn = "01J00000000000000000000001";
 const node = { id: "note", kind: "prose", excerpt: "早上好" };
 const handoff = { version: 1, type: "open", turn, revision: 2, nodes: [node],

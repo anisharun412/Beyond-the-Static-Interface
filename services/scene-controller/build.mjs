@@ -50,20 +50,22 @@ const agent = (await build({ ...options, entryPoints: ["services/agent-runtime/s
 writeFileSync(resolve(process.argv[2], "agent.base64"), Buffer.from(agent).toString("base64"));
 const prose = (await build({ ...options, entryPoints: ["packages/catalog/src/prose.ts"] })).outputFiles[0].contents;
 const flow = (await build({ ...options, entryPoints: ["packages/catalog/src/flow.ts"] })).outputFiles[0].contents;
+const csv = (await build({ ...options, entryPoints:["packages/catalog/src/csv.ts"] })).outputFiles[0].contents;
 const controller = (await build({
   ...options, entryPoints: ["services/scene-controller/sidecar.mjs"],
-  define: { PROSE_DIGEST: JSON.stringify(sha(prose)), FLOW_DIGEST: JSON.stringify(sha(flow)) },
+  define: { PROSE_DIGEST: JSON.stringify(sha(prose)), FLOW_DIGEST: JSON.stringify(sha(flow)), CSV_DIGEST:JSON.stringify(sha(csv)) },
   plugins: [{ name: "native-components", setup(api) {
-    api.onLoad({ filter: /[\\/]catalog[\\/]src[\\/](prose|flow)\.ts$/ }, ({ path }) => ({
-      contents: Buffer.from(path.endsWith("flow.ts") ? flow : prose).toString(), loader: "js",
+    api.onLoad({ filter: /[\\/]catalog[\\/]src[\\/](prose|flow|csv)\.ts$/ }, ({ path }) => ({
+      contents: Buffer.from(path.endsWith("flow.ts") ? flow : path.endsWith("csv.ts") ? csv : prose).toString(), loader: "js",
     }));
   } }],
 })).outputFiles[0].contents;
 publish("controller.mjs", controller);
 publish("prose.mjs", prose);
 publish("flow.mjs", flow);
+publish("csv.mjs",csv);
 writeFileSync(resolve(process.argv[2], "checksums.json"), JSON.stringify({
-  "node.exe": pinned, "controller.mjs": sha(controller), "prose.mjs": sha(prose), "flow.mjs": sha(flow),
+  "node.exe": pinned, "controller.mjs": sha(controller), "prose.mjs": sha(prose), "flow.mjs": sha(flow), "csv.mjs":sha(csv),
   "sdk-worker.mjs": sha(sdkWorker), "claude.exe": cliHash,
   "provider-runner.mjs": sha(provider),
 }));

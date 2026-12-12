@@ -5,6 +5,33 @@ import { SceneController } from "@ls/scene-controller";
 import { emptyScene, replay, sha256 } from "@ls/core";
 import { batch, fixture, spawn } from "./scene-fixture.mjs";
 
+test("gestures require user admission and replay pins, comparison, bearing and dormant recovery", async () => {
+  const { controller, writer, host } = fixture();
+  const { refMap: { a, b } } = await controller.submit(batch([spawn("a"), spawn("b")]));
+  const change = (id, action, degrees) => {
+    const rev = controller.snapshot().rev;
+    const request = batch([{ type: "arrange", id, action, ...(degrees !== undefined && { degrees }) }], 1, rev);
+    request.correlation = request.aliasScope = request.agentBeat.turnId = "gesture-" + rev;
+    return controller.submit(request);
+  };
+  await assert.rejects(change(a, "pin"), { code: "NOT_ADMITTED" });
+  const admit = host.admit.bind(host);
+  host.admit = request => ({ ...admit(request), author: "user" });
+  await change(a, "bearing", 210);
+  await change(a, "compare");
+  assert.equal(controller.snapshot().comparison, a);
+  await change(a, "pin");
+  await assert.rejects(change(a, "dismiss"), { code: "PINNED" });
+  await change(a, "unpin");
+  await change(a, "dismiss");
+  assert.equal(controller.snapshot().nodes.get(a).state, "dormant");
+  await assert.rejects(change(b, "dismiss"), { code: "LAST_NODE" });
+  await change(a, "recover");
+  assert.equal(controller.snapshot().focusId, a);
+  assert.equal(controller.snapshot().nodes.get(a).bearing, 210);
+  assert.deepEqual(await replay(emptyScene("s"), writer.ranges), controller.snapshot());
+});
+
 test("updates retain identity and typed links through replay",async()=>{
   const {controller,writer}=fixture();
   const first=await controller.submit(batch([spawn("sun"),spawn("moon")]));
@@ -186,6 +213,32 @@ async function foreground() {
   const request = batch([{ ...spawn(), component: catalog.ref }]);
   return { controller, host, writer, catalog, display, request };
 }
+
+test("pacing reuses a witnessed structural pattern independently of text and node ID", async () => {
+  async function create(label, exposures) {
+    const {controller, host, writer, request} = await foreground();
+    const admit = host.admit;
+    host.admit = req => {
+      const admission = admit(req);
+      admission.view.exposures = exposures;
+      return admission;
+    };
+    const commit = writer.commit.bind(writer);
+    let plan;
+    writer.commit = write => {
+      plan = write.gate.plan;
+      return commit(write);
+    };
+    request.ops[0].props = { text: label.repeat(300) };
+    await controller.submit(request);
+    return plan;
+  }
+  const initial = await create("a", {});
+  const repeated = await create("b", { [initial.pattern]: 9000 });
+  assert.match(initial.pattern, /^[a-f0-9]{64}$/);
+  assert.equal(repeated.pattern, initial.pattern);
+  assert.ok(repeated.duration > 0 && repeated.duration < initial.duration);
+});
 
 test("foreground proof binds the exact normalized operations, timeline and display", async () => {
   const { controller, writer, request, display, catalog } = await foreground();

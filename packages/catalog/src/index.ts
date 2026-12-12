@@ -1,3 +1,4 @@
+import { describeCsv, type CsvCardProps } from "./csv.ts";
 import canonicalize from "canonicalize";
 import { z } from "zod";
 import type { ComponentRef, Json } from "@ls/protocol";
@@ -72,8 +73,10 @@ const flowProps = z.strictObject({
   steps: z.array(z.string().min(1).max(96).regex(/^[^\r\n]+$/).regex(/\S/)).min(2).max(8),
 });
 
-export type Content = ({ kind: "prose" } & ProseProps) | ({ kind: "diagram"; text: string } & FlowProps);
+const csvProps = z.strictObject({name:z.string().min(1).max(255), dataRef:z.strictObject({source:z.literal("filesystem"),schemaId:z.literal("csv.v1"),locator:z.string().regex(/^attachment:[0-9a-f]{32}$/),snapshotId:z.string().regex(/^[0-9a-f]{64}$/)})});
+export type Content = ({kind:"chart";text:string} & CsvCardProps) | ({ kind: "prose" } & ProseProps) | ({ kind: "diagram"; text: string } & FlowProps);
 export function regionsFor(content: Content, band: "focus" | "field") {
+  if (content.kind === "chart") return describeCsv(content);
   return content.kind === "diagram" ? describeFlow(content, band) : describe(content, band);
 }
 
@@ -110,7 +113,7 @@ function flowDefinition(buildDigest: string) {
 }
 
 // Only bundled definitions can be registered. Look up identity before reading props.
-export async function createCatalog(buildDigest: string, flowDigest: string) {
+export async function createCatalog(buildDigest: string, flowDigest: string, csvDigest?:string) {
   const prose = definition(buildDigest), flow = flowDefinition(flowDigest);
   const theme = defaultTheme();
   for (const band of ["focus", "field"] as const) {
@@ -123,7 +126,8 @@ export async function createCatalog(buildDigest: string, flowDigest: string) {
     if (!verify(sample, band, describe(sample, band)) ||
         !verifyFlow(sequence, band, describeFlow(sequence, band))) throw new Error("Invalid native component");
   }
-  const components = await Promise.all([prose, flow].map(async def =>
+  const definitions = [prose, flow, ...(csvDigest ? [{ ...flow, componentId:"csv",kind:"chart" as const,displayName:"CSV table and bar chart",purpose:"Inspect measured CSV values",propSchema:z.toJSONSchema(csvProps),subRegions:[{id:"cells",label:"Data cells",kind:"cell",rect:{fn:"cellBounds"}}],a11y:{role:"table",describe:"describeCsv"},implementation:{lane:"native",entry:"csv",buildDigest:csvDigest} }] : [])];
+  const components = await Promise.all(definitions.map(async def =>
     ({ ...def, hash: await digest(def, def.implementation.buildDigest) })));
   const seed = { components, theme: { ...theme, hash: await digest(theme) } };
   const entries = new Map(components.map(def => [def.kind, def]));
@@ -133,10 +137,13 @@ export async function createCatalog(buildDigest: string, flowDigest: string) {
   }
   function resolve(identity: ComponentRef, props: Json): Content | undefined {
     const { kind, componentId, version, hash } = identity;
-    if (kind !== "diagram" && kind !== "prose") return;
+    if ((kind !== "diagram" && kind !== "prose" && kind !== "chart") || !entries.has(kind)) return;
     const def = entries.get(kind)!;
     if (componentId !== def.componentId || version !== def.version || hash !== def.hash) return;
-    if (kind === "diagram") {
+    if (kind === "chart") {
+      const parsed = csvProps.safeParse(props);
+      if (parsed.success) return {kind,...parsed.data,text:parsed.data.name};
+    } else if (kind === "diagram") {
       const parsed = flowProps.safeParse(props);
       if (parsed.success) return { kind, steps: parsed.data.steps, text: parsed.data.steps.join("\n") };
     } else {

@@ -1,25 +1,35 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { BackgroundQuestions } from "./BackgroundQuestions";
+import { SceneObjects } from "./SceneObjects";
+import type { ObjectControls } from "./SceneObjects";
 import { createPortal } from "react-dom";
 import type { Projection } from "@ls/presentation";
 
-type Chat = { id: string; title: string; status: "active" | "history" | "archived" };
+type Projects = { current: string | null; projects: {id: string; name: string; allowed: boolean}[] };
+type Chat = { project?: string; id: string; title: string; status: "active" | "history" | "archived" };
 type Message = { id: number; role: string; body: string; revision: number };
 export type Mode = "prompt" | "text" | "flow";
 
-export function ChatControls({ view, flush, onSwitch, choose, example, settings, disabled }: {
+export function ChatControls({ view, flush, onSwitch, choose, example, settings, objects, background, importWorkflow, importCsv, refreshCsv, disabled }: {
+  background?: (prompt:string) => Promise<void>;
+  objects?: ObjectControls;
+  importWorkflow?: () => void;
   view: string; flush: () => Promise<void>; onSwitch: (p: Projection) => void;
-  choose: (mode: Mode) => void; example: () => void; settings: () => void; disabled: boolean;
+  choose: (mode: Mode) => void; example: () => void; settings: () => void; importCsv?:()=>void; refreshCsv?:()=>void; disabled: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const dwell = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const lock = useRef(false);
   const [busy,setBusy] = useState(false);
-  const [panel,setPanel] = useState<"commands"|"chats">("commands");
+  const [panel,setPanel] = useState<"commands"|"chats"|"objects"|"tasks">("commands");
   const [open,setOpen] = useState(false);
   const [query,setQuery] = useState("");
   const [offset,setOffset] = useState(0);
   const [refresh,setRefresh] = useState(0);
+  const [projects, setProjects] = useState<Projects>();
+  const [projectName, setProjectName] = useState("");
+  const project = projects?.projects.find(p => p.id === projects.current);
   const [chats,setChats] = useState<Chat[]>([]);
   const [messages,setMessages] = useState<Message[]>([]);
   const [older,setOlder] = useState(false);
@@ -40,7 +50,7 @@ export function ChatControls({ view, flush, onSwitch, choose, example, settings,
       const next=await command<Projection|null>(action);
       if (next) { dialog.current?.close(); onSwitch(next); }
       else { setRename(undefined); setRefresh(n=>n+1); }
-    } catch { setError("Could not change chats. Your current draft is still here."); }
+    } catch (reason) { setError(typeof reason === "string" ? reason : "Could not change chats. Your current draft is still here."); }
     finally { lock.current=false; setBusy(false); }
   }
   useEffect(()=>{
@@ -53,6 +63,9 @@ export function ChatControls({ view, flush, onSwitch, choose, example, settings,
   useEffect(()=>{
     if (!open || panel!=="chats") return;
     let current=true;
+    command<Projects>({ type:"projects" }).then(value => {
+      if (current) { setProjects(value); setProjectName(""); }
+    }).catch(() => { if (current) setError("Could not read projects."); });
     command<Message[]>({type:"messages",before:null}).then(value=>{
       if(current){setMessages(value);setOlder(value.length===32);}
     }).catch(()=>{if(current)setError("Could not read the transcript.");});
@@ -79,23 +92,54 @@ export function ChatControls({ view, flush, onSwitch, choose, example, settings,
       onPointerEnter={()=>{dwell.current=setTimeout(()=>show("chats"),350);}}
       onPointerLeave={()=>clearTimeout(dwell.current)}>Chats</button>, document.body)}
     <dialog className="chat-panel" ref={dialog} aria-labelledby="chat-heading"
-      onClose={()=>setOpen(false)} onKeyDown={e=>e.stopPropagation()}>
-      <header><h2 id="chat-heading">{panel==="commands"?"Commands":"Chats"}</h2>
+      onClose={event=>{
+        // A previous close event can arrive after Ctrl+K reopened the same dialog.
+        if (!event.currentTarget.open) setOpen(false);
+      }} onKeyDown={e=>{
+        e.stopPropagation();
+        if (e.key === "Enter" && e.target instanceof HTMLInputElement && !e.nativeEvent.isComposing) {
+          e.preventDefault();
+        }
+      }}>
+      <header><h2 id="chat-heading">{panel==="commands"?"Commands":panel==="objects"?"Scene objects":panel==="tasks"?"Tasks":"Chats"}</h2>
         <button type="button" onClick={()=>dialog.current?.close()}>Close</button></header>
       {error && <p role="alert">{error}</p>}
-      <fieldset disabled={busy}><button type="button" onClick={()=>void change({type:"new"})}>New Chat</button>
+      {open && panel === "tasks" ? <BackgroundQuestions view={view} start={background}/> :
+        open && panel === "objects" && objects ? <SceneObjects controls={objects} view={view}
+        close={() => dialog.current?.close()}/> : <fieldset disabled={busy}>
+        <button type="button" onClick={() => setPanel("tasks")}>Tasks</button>
+        {objects && <button type="button" onClick={() => setPanel("objects")}>Scene objects</button>}<button type="button" onClick={()=>void change({type:"new"})}>New Chat</button>
         {panel==="commands"?<>
           <button type="button" onClick={()=>setPanel("chats")}>Chat history</button>
           <button type="button" onClick={()=>select(()=>choose("prompt"))}>Ask about the scene</button>
           <button type="button" onClick={()=>select(()=>choose("text"))}>Write a local note</button>
           <button type="button" onClick={()=>select(()=>choose("flow"))}>Create a local flow</button>
+          {importWorkflow && <button type="button" onClick={() => select(importWorkflow)}>Replay GitHub Actions JSON</button>}
+          {importCsv && <button type="button" onClick={()=>select(importCsv)}>Import CSV</button>}
+          {refreshCsv && <button type="button" onClick={()=>select(refreshCsv)}>Refresh CSV</button>}
           <button type="button" onClick={()=>select(example)}>Explore the blue hour</button>
           <button type="button" onClick={()=>select(settings)}>Settings</button>
           <button type="button" onClick={()=>void invoke("scene_toggle_fullscreen").then(()=>dialog.current?.close()).catch(()=>setError("Could not change the display."))}>Toggle full screen</button>
         </>:<>
+          {projects && <details>
+            <summary>Project · {project?.name ?? "Unassigned"}</summary>
+            <label>Move this chat to<select value={projects.current ?? ""}
+              onChange={e => void change({type:"move_chat", project:e.target.value || null})}>
+              <option value="">Unassigned</option>
+              {projects.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select></label>
+            {project && <label><input type="checkbox" checked={project.allowed}
+              onChange={e => void change({type:"allow_provider", project:project.id, allowed:e.target.checked})}/>
+              Allow model requests for this project</label>}
+            <label>New project<input maxLength={100} value={projectName} onChange={e => setProjectName(e.target.value)}/></label>
+            <button type="button" disabled={!projectName.trim()}
+              onClick={() => void change({type:"create_project", name:projectName})}>Create project and move chat</button>
+            <small>New chats inherit the current project. New projects start offline.</small>
+          </details>}
           <label>Search chats<input type="search" value={query} maxLength={100}
             onChange={e=>{setQuery(e.target.value);setOffset(0);}}/></label>
           {chats.map(chat=><div className="chat-row" key={chat.id}>
+            {chat.project && <small>{chat.project}</small>}
             {chat.status==="history"?<button type="button" onClick={()=>void change({type:"open",id:chat.id})}>{chat.title}</button>
               :<strong>{chat.title} <small>{chat.status==="active"?"Current":"Archived"}</small></strong>}
             <button type="button" aria-label={"Rename "+chat.title} onClick={()=>setRename(chat)}>Rename</button>
@@ -114,9 +158,9 @@ export function ChatControls({ view, flush, onSwitch, choose, example, settings,
             }catch{setError("Could not load older messages.");}finally{setBusy(false);}
           }}>Earlier messages</button>}
           {messages.length===0 && <p>No messages yet.</p>}
-          {messages.map(m=><p key={m.id}><strong>{m.role==="user"?"You":m.role==="assistant"?"Claude":"Tool"}</strong><br/>{m.body}</p>)}
+          {messages.map(m=><p key={m.id}><strong>{m.role==="user"?"You":m.role==="assistant"?"Assistant":"Tool"}</strong><br/>{m.body}</p>)}
         </>}
-      </fieldset>
+      </fieldset>}
     </dialog>
   </>;
 }

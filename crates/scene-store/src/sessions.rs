@@ -160,12 +160,77 @@ impl SceneStore {
         }
     }
 
+    pub fn projects(&self, session: &str) -> Result<Value, Error> {
+        let current: Option<String> = self.db.query_row(
+            "SELECT project_id FROM session WHERE session_id=?1 AND status='active'",
+            [session],
+            |r| r.get(0),
+        )?;
+        let mut stmt = self.db.prepare(
+            "SELECT project_id,name,provider_allowed FROM project ORDER BY name COLLATE NOCASE",
+        )?;
+        let projects = stmt.query_map([], |r| Ok(json!({
+            "id":r.get::<_,String>(0)?, "name":r.get::<_,String>(1)?, "allowed":r.get::<_,bool>(2)?
+        })))?.collect::<Result<Vec<_>,_>>()?;
+        Ok(json!({"current":current, "projects":projects}))
+    }
+
+    pub fn create_project(&mut self, session: &str, id: &str, name: &str) -> Result<(), Error> {
+        let name = name.trim();
+        if name.is_empty() || name.chars().count() > 100 || name.chars().any(char::is_control) {
+            return Err(Error::InvalidBeat);
+        }
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.execute(
+            "INSERT INTO project(project_id,name) VALUES(?1,?2)",
+            params![id, name],
+        )?;
+        if tx.execute(
+            "UPDATE session SET project_id=?1 WHERE session_id=?2 AND status='active'",
+            params![id, session],
+        )? != 1
+        {
+            return Err(Error::NotAdmitted);
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn move_chat(&self, session: &str, project: Option<&str>) -> Result<(), Error> {
+        self.require_change(self.db.execute(
+            "UPDATE session SET project_id=?1 WHERE session_id=?2 AND status='active'",
+            params![project, session],
+        )?)
+    }
+
+    pub fn allow_provider(&self, session: &str, project: &str, allowed: bool) -> Result<(), Error> {
+        self.require_change(self.db.execute(
+            "UPDATE project SET provider_allowed=?1 WHERE project_id=?2 AND EXISTS(
+                SELECT 1 FROM session WHERE session_id=?3 AND status='active' AND project_id=?2)",
+            params![allowed, project, session],
+        )?)
+    }
+
+    pub fn provider_allowed(&self, session: &str) -> Result<bool, Error> {
+        Ok(self.db.query_row(
+            "SELECT project_id IS NULL OR EXISTS(
+            SELECT 1 FROM project p WHERE p.project_id=s.project_id AND p.provider_allowed=1)
+            FROM session s WHERE session_id=?1 AND status='active'",
+            [session],
+            |r| r.get(0),
+        )?)
+    }
+
     pub fn chats(&self, query: &str, offset: u32) -> Result<Vec<Value>, Error> {
-        let mut stmt=self.db.prepare("SELECT session_id,coalesce(title,'New chat'),status,head_seq
+        let mut stmt=self.db.prepare("SELECT session_id,coalesce(title,'New chat'),status,head_seq,
+            (SELECT name FROM project WHERE project.project_id=session.project_id)
             FROM session WHERE instr(lower(coalesce(title,'New chat')),lower(?1))>0
+            OR project_id IN (SELECT project_id FROM project WHERE instr(lower(name),lower(?1))>0)
             ORDER BY status='active' DESC,status='archived',last_active_wall DESC, session_id LIMIT 50 OFFSET ?2")?;
         let rows=stmt.query_map(params![query,offset],|r| Ok(json!({"id":r.get::<_,String>(0)?,
-            "title":r.get::<_,String>(1)?,"status":r.get::<_,String>(2)?,"revision":r.get::<_,i64>(3)?})))?;
+            "title":r.get::<_,String>(1)?,"status":r.get::<_,String>(2)?,"revision":r.get::<_,i64>(3)?,"project":r.get::<_,Option<String>>(4)?})))?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
@@ -243,8 +308,9 @@ impl SceneStore {
         if tx.execute("UPDATE session SET status=?2,last_active_wall=?3 WHERE session_id=?1 AND status='active'",
             params![from,if archive {"archived"} else {"history"},wall])?!=1{return Err(Error::NotAdmitted)}
         if fresh {
-            tx.execute("INSERT INTO session(session_id,status,created_wall,last_active_wall,schema_version) VALUES(?1,'active',?2,?2,1)",
-                params![to.session_id,wall])?;
+            tx.execute("INSERT INTO session(session_id,status,created_wall,last_active_wall,schema_version,project_id)
+                SELECT ?1,'active',?2,?2,1,project_id FROM session WHERE session_id=?3",
+                params![to.session_id,wall,from])?;
         }else if tx.execute("UPDATE session SET status='active',last_active_wall=?2 WHERE session_id=?1 AND status='history' AND head_seq=?3",
             params![to.session_id,wall,to.head])?!=1{return Err(Error::NotAdmitted)}
         tx.commit()?;

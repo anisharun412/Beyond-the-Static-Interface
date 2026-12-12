@@ -1,6 +1,7 @@
 fn main() {
     for path in [
         "../../../packages/core/src",
+        "../../../packages/data-plane/src",
         "../../../packages/catalog/src",
         "../../../packages/layout/src",
         "../../../packages/choreography/src",

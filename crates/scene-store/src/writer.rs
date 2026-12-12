@@ -54,12 +54,14 @@ pub struct Event {
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Author {
+    User,
     Agent,
     System,
 }
 impl Author {
     pub fn name(self) -> &'static str {
         match self {
+            Self::User => "user",
             Self::Agent => "agent",
             Self::System => "system",
         }
@@ -145,11 +147,11 @@ impl SceneStore {
         snapshot: &CsvSnapshot,
     ) -> Result<Vec<u8>, Error> {
         let reference = serde_json::to_value(snapshot.reference())?;
-        if !request
-            .ops
-            .iter()
-            .any(|op| op.get("data") == Some(&reference) || op.get("dataRef") == Some(&reference))
-        {
+        if !request.ops.iter().any(|op| {
+            op.get("data") == Some(&reference)
+                || op.get("dataRef") == Some(&reference)
+                || op["props"].get("dataRef") == Some(&reference)
+        }) {
             return Err(Error::InvalidBeat);
         }
         self.commit_batch(request, fence, Some(snapshot))
@@ -230,6 +232,7 @@ impl SceneStore {
             if !std::iter::once(event).chain(attachments).all(|e| {
                 e.payload.get("data") == Some(&reference)
                     || e.payload.get("dataRef") == Some(&reference)
+                    || e.payload["props"].get("dataRef") == Some(&reference)
             }) {
                 return Err(Error::InvalidBeat);
             }
@@ -300,15 +303,19 @@ impl SceneStore {
         } else if let [op] = request.ops.as_slice() {
             if op["type"] == "spawn" {
                 let props = &op["props"];
-                let body = props["text"].as_str().map(String::from).or_else(|| {
-                    props["steps"].as_array().map(|steps| {
-                        steps
-                            .iter()
-                            .filter_map(Value::as_str)
-                            .collect::<Vec<_>>()
-                            .join(" → ")
-                    })
-                });
+                let body = props["text"]
+                    .as_str()
+                    .or_else(|| props["name"].as_str())
+                    .map(String::from)
+                    .or_else(|| {
+                        props["steps"].as_array().map(|steps| {
+                            steps
+                                .iter()
+                                .filter_map(Value::as_str)
+                                .collect::<Vec<_>>()
+                                .join(" → ")
+                        })
+                    });
                 if let Some(body) = body {
                     let local =
                         b.turn_id.starts_with("local-") && candidate.author.name() == "system";

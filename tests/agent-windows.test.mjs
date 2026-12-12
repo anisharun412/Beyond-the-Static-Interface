@@ -1,27 +1,34 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { spawn } from "node:child_process";
+import { createServer } from "node:http";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runWindowsTurn } from "../services/scene-controller/windows-turn.mjs";
 
-const executable = fileURLToPath(new URL("../target/debug/dyui-desktop.exe", import.meta.url));
-const resources = fileURLToPath(new URL("../target/debug/controller", import.meta.url));
+const profile = process.env.DYUI_TEST_RELEASE === "1" ? "release" : "debug";
+const base = new URL("../target/" + profile + "/", import.meta.url);
+const executable = fileURLToPath(new URL("dyui-desktop.exe", base));
+const resources = fileURLToPath(new URL("controller", base));
 const model = "claude-sonnet-4-6";
 const handoff = { type: "open", version: 1, revision: 7, turn: "01J00000000000000000000001",
   nodes: [{ id: "note", kind: "prose", excerpt: "Apples ripen in September." }], scope: null, tools: [] };
 const options = { executable, resources, model, handoff, utterance: "When do the apples ripen?" };
 
-async function packagedQuestion(t, question, onBeat) {
+async function packagedQuestion(t, question, onBeat, endpoint) {
   const env = { DYUI_AGENT_MODEL: model, DYUI_ANTHROPIC_API_KEY: "fixture-only" };
   if(process.env.DYUI_TEST_TRACE)env.NODE_DEBUG="dyui-turn";
   for (const key of ["SystemRoot", "LOCALAPPDATA", "APPDATA", "USERPROFILE", "TEMP", "TMP"]) {
     if (process.env[key]) env[key] = process.env[key];
   }
   const preload = new URL("./agent-provider-fixture.mjs", import.meta.url).href;
-  const child = spawn(join(resources, "node.exe"), ["--import", preload, join(resources, "provider-runner.mjs"), executable, resources],
+  const flags = endpoint ? [] : ["--import", preload];
+  if (endpoint) Object.assign(env, {
+    DYUI_PROVIDER_PROTOCOL: "openai", DYUI_PROVIDER_ENDPOINT: endpoint, DYUI_AGENT_MODEL: "openai/gpt-oss-120b",
+  });
+  const child = spawn(join(resources, "node.exe"), [...flags, join(resources, "provider-runner.mjs"), executable, resources],
     { env, windowsHide: true, timeout: 190_000, stdio: ["pipe", "pipe", process.env.DYUI_TEST_TRACE?"inherit":"ignore"] });
   t.after(() => child.kill());
   const exited = once(child, "close");
@@ -41,6 +48,45 @@ async function packagedQuestion(t, question, onBeat) {
   assert.equal(code, 0);
   return JSON.parse(Buffer.concat(chunks));
 }
+
+test("the packaged runner delivers a named model and a verified tool receipt to Chat Completions", async t => {
+  const requests = [];
+  const name = "mcp__scene__submit_beat";
+  const input = { version: 1, beatNo: 1, baseRev: 7,
+    ops: [{ type: "create", alias: "fruit", content: { type: "spawn_prose", text: "Harvest" } }] };
+  const server = createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const body = JSON.parse(Buffer.concat(chunks));
+    requests.push({ body, url: req.url, auth: req.headers.authorization });
+    const call = { id: "call_1", type: "function", function: { name, arguments: JSON.stringify(input) } };
+    const first = requests.length === 1;
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ choices: [{ finish_reason: first ? "tool_calls" : "stop",
+      message: first ? { role: "assistant", content: null, tool_calls: [call] }
+        : { role: "assistant", content: "September harvest." } }] }));
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+  const beats = [];
+  const answer = await packagedQuestion(t, { handoff, utterance: "Show the harvest", sceneTurn: true, createNote: true },
+    beat => { beats.push(beat); return { revision: 8, beatNo: 1, refMap: {} }; },
+    "http://127.0.0.1:" + server.address().port + "/v1/chat/completions");
+  assert.equal(answer.text, "September harvest.");
+  assert.deepEqual(beats, [input]);
+  assert.equal(requests.length, 2);
+  for (const { url, auth, body } of requests) {
+    assert.equal(url, "/v1/chat/completions");
+    assert.equal(auth, "Bearer fixture-only");
+    assert.equal(body.model, "openai/gpt-oss-120b");
+    assert.deepEqual(body.tools.map(t => t.function.name), [name]);
+  }
+  const result = requests[1].body.messages.at(-1);
+  assert.equal(result.role, "tool");
+  assert.equal(result.tool_call_id, "call_1");
+  assert.equal(JSON.parse(result.content).revision, 8);
+});
 
 test("the packaged provider runner answers while its native cancellation pipe stays open", async t => {
   const reply = await packagedQuestion(t, { handoff, utterance: options.utterance });

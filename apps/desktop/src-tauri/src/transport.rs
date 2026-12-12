@@ -70,7 +70,13 @@ impl Controller {
 
     pub fn start(dir: &Path) -> Result<Self> {
         let checks: Value = serde_json::from_str(CHECKSUMS)?;
-        for name in ["node.exe", "controller.mjs", "prose.mjs", "flow.mjs"] {
+        for name in [
+            "node.exe",
+            "controller.mjs",
+            "prose.mjs",
+            "flow.mjs",
+            "csv.mjs",
+        ] {
             verify_resource(&mut fs::File::open(dir.join(name))?, &checks[name])?;
         }
         let script = dir.join("controller.mjs");
@@ -118,7 +124,7 @@ impl Controller {
             child,
             input,
             output,
-            module_digests: serde_json::json!({"prose": checks["prose.mjs"], "flow": checks["flow.mjs"]}),
+            module_digests: serde_json::json!({"prose": checks["prose.mjs"], "flow": checks["flow.mjs"], "csv": checks["csv.mjs"]}),
         })
     }
 

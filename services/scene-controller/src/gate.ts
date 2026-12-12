@@ -16,6 +16,7 @@ export interface Display {
 export interface View {
   display: Display;
   focusId?: string;
+  exposures?: Record<string, number>;
   sourceFrame: number;
   rendered: Sample<Card>[];
 }
@@ -30,8 +31,12 @@ export async function verifyPlan(state: SceneState, catalog: Catalog, view: View
 
   const { theme } = catalog.manifest();
   const contents = new Map<string, Content>();
-  if ((!restore && !localSave && state.nodes.size > 24) || !state.nodes.size) throw new SceneError("CAPACITY");
-  const nodes = [...state.nodes.values()].sort((a,b) => b.lastSeq - a.lastSeq).slice(0,24);
+  const live = [...state.nodes.values()].filter(node => node.state === "live");
+  if (!live.length) throw new SceneError("CAPACITY");
+  const primary = (restore && view.focusId) || state.focusId;
+  const required = new Set([primary, state.comparison, ...live.filter(n => n.pinned).map(n => n.id)]);
+  const nodes = live.sort((a,b) => Number(required.has(b.id)) - Number(required.has(a.id)) ||
+    b.lastSeq - a.lastSeq).slice(0,24);
   for (const n of nodes) {
     const content = catalog.resolve(n.component, n.props);
     if (!content ||
@@ -42,30 +47,34 @@ export async function verifyPlan(state: SceneState, catalog: Catalog, view: View
   const focusId = restore && view.focusId !== undefined ? view.focusId :
     nodes.find(node=>node.id===state.focusId)?.id ?? nodes[0].id;
   if (!nodes.some(n => n.id === focusId)) throw new SceneError("INVALID_VIEW");
+  const foci = [...new Set([focusId, ...nodes.filter(n => n.pinned || n.id === state.comparison).map(n => n.id)])];
   const stamp: SolveRequest["stamp"] = { version: 1, sessionId: state.sessionId, candidateId,
     baseRev, viewEpoch: epoch, displayGeneration: display.generation, layoutGeneration: generation };
   const q: SolveRequest = {
     stamp, solveId: generation, safe: { x: 18, y: 18, w: w-36, h: h-36 },
     exclusions: [{ x: Math.floor((w-boxW)/2), y: h-bottom-boxH, w: boxW, h: boxH }],
-    activeMs: state.activeMs, focus: [{ id: focusId, omegaQ: 1000 }],
+    activeMs: state.activeMs, focus: foci.map((id, index) => ({ id, omegaQ: index ? 850 : 1000 })),
+    previous: Object.fromEntries(rendered.map(({item}) => [item.id, item.rect])),
     links: nodes.flatMap(n => [...(n.causeOf?[n.causeOf]:[]),...(n.links??[]).map(link=>link.source)]
       .map(source=>[source,n.id] as [string,string])),
-    nodes: nodes.map(({id,intentQ,intentAtMs}) => {
+    nodes: nodes.map(({id,intentQ,intentAtMs,pinned,bearing}) => {
       const lod = catalog.lod(contents.get(id)!.kind);
-      return { id, intentQ, intentAtMs, prior: .5, touches: [],
+      return { id, intentQ, intentAtMs,
+        ...(pinned && { pin: { minLOD: "focus" as const, salienceFloorQ: 700, maxRadiusQ: 1000 } }),
+        ...(bearing !== undefined && { bearing: bearing * Math.PI / 180 }), prior: .5, touches: [],
         minSize: { focus: lod.focus.minSize, field: lod.field.minSize } };
     }),
   };
   const result = solve(q);
   // A direct save can focus the new item on a crowded display. All older
   // items remain in the log. Agent proposals still require full coverage.
-  const compact = (restore && result.status === "infeasible") ||
-    (localSave && (result.status !== "ok" || result.layout.length !== nodes.length));
+  if (!restore && foci.length > 1 && result.status === "infeasible") throw new SceneError("CAPACITY");
+  const compact = (restore || localSave) && result.status === "infeasible";
   const reading = { x: 12, y: 12, w: w-24, h: h-boxH-bottom-36 };
   const minimum = catalog.lod(contents.get(focusId)!.kind).focus.minSize;
   if (compact && (reading.w < minimum.w || reading.h < minimum.h))
     throw new SceneError("UNSAFE_LAYOUT");
-  if (!compact && ((!restore && (result.status !== "ok" || result.layout.length !== nodes.length))
+  if (!compact && ((!restore && !localSave && (result.status !== "ok" || result.layout.length !== nodes.length))
     || !validate(q, result.layout)))
     throw new SceneError("UNSAFE_LAYOUT");
   try { auditContrast(theme.color.text, theme.color.surface); }
@@ -79,10 +88,24 @@ export async function verifyPlan(state: SceneState, catalog: Catalog, view: View
     const n = state.nodes.get(id)!;
     const regions = regionRanges(props, band);
     return { id, band, rect, component:n.component, contentVersion: n.semanticContentHash, regions, ...(compact && { compact }), source: "Saved", intentQ: n.intentQ, intentAtMs: n.intentAtMs,
-      ...props, ...(n.causeOf && { causeOf: n.causeOf }), ...(n.reference && {reference:n.reference}) };
+      ...props, anchor: result.layout.find(position => position.id === id)?.anchor, neighbours: q.links.filter(pair => pair.includes(id)).map(pair => pair[0] === id ? pair[1] : pair[0]), ...(n.causeOf && { causeOf: n.causeOf }), ...(n.reference && {reference:n.reference}) };
   });
-  const plan = compile({ stamp, sourceFrame, rendered, next, viewport: { w,h },
-    reducedMotion, mode: restore ? "restore" : "live" });
+  const build = (exposureRatio: number) => compile({ stamp, sourceFrame, rendered, next, viewport: { w,h },
+    exposureRatio, reducedMotion, mode: restore ? "restore" : "live" });
+  const first = build(0);
+  const byId = new Map(first.tracks.map(track => [track.item.id, track]));
+  // Canonical parent paths encode causal shape without storing labels or IDs.
+  const pattern = await sha256(first.tracks.map(track => {
+    const path: string[] = [];
+    let current: typeof track | undefined = track;
+    while (current && path.length < first.tracks.length) {
+      path.push(current.item.kind + "/" + current.verb);
+      current = current.item.causeOf ? byId.get(current.item.causeOf) : undefined;
+    }
+    return path.join("<");
+  }).sort());
+  const exposure = restore ? 0 : view.exposures?.[pattern] ?? 0;
+  const plan = { ...(exposure > 0 ? build(exposure / 4000) : first), pattern };
   const tracks = new Map(plan.tracks.map(t => [t.item.id,t]));
   const exits = plan.tracks.filter(t => t.verb === "contract");
   if (tracks.size !== plan.tracks.length || tracks.size !== next.length + exits.length ||

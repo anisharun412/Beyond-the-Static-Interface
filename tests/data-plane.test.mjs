@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import { barSeries, csvLimits, importCsv, resolveCell } from "@ls/data-plane";
+import { barSeries, csvPage, csvLimits, importCsv, resolveCell } from "@ls/data-plane";
 
 const origin = { locator: "attachment:" + "f".repeat(32), name: "regions.csv", importedAt: 1000 };
 const csv = text => new TextEncoder().encode(text);
@@ -22,6 +22,19 @@ test("a mark and a table cell resolve the same row, value, and original bytes", 
   bytes.fill(0);
   assert.equal(snapshot.rows[0][0], "North, coast");
   assert.throws(() => { snapshot.rows[0][1] = "changed"; });
+});
+
+test("chart scale covers all rows on every page and text-only files remain tables", async () => {
+  const data = csv("label,value,other\n" + "East,1.00,4\n".repeat(11) + "West,-10,4\nWest,20,5");
+  const first = await csvPage(origin, data, 0, null);
+  const last = await csvPage(origin, data, 12, 1);
+  assert.deepEqual([first.minimum, first.maximum, last.minimum, last.maximum], [-10, 20, -10, 20]);
+  assert.equal(first.rows.length, 12);
+  assert.deepEqual(last.values, [20]);
+  assert.deepEqual((await csvPage(origin, data, 12, 2)).values, [5]);
+  await assert.rejects(csvPage(origin, data, 13, 1));
+  await assert.rejects(csvPage(origin, data, 0, 0));
+  assert.equal((await csvPage(origin, csv("label\nEast"), 0, null)).column, null);
 });
 
 test("refresh preserves historical coordinates and refuses cross-version lookups", async () => {

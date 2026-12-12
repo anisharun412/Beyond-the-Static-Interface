@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { compile } from "@ls/choreography";
 import type { Request, Sample } from "@ls/choreography";
+import { CsvVisual } from "./CsvVisual";
 import { regionsFor } from "@ls/catalog";
 import type { RegionContext } from "@ls/protocol";
 import { readHit } from "./proseInput";
@@ -18,7 +19,8 @@ type Timeline = ReturnType<typeof compile<Card>>;
 export type Release = { plan: Timeline; revision: number };
 type Plan = Timeline & { generation: number; revision?: number; viewport: Target["viewport"] };
 
-function body(card: Card, interactive = false, selectedRegion?: string) {
+function body(card: Card, interactive = false, selectedRegion?: string, display?:{view:string;revision:number}) {
+  if(card.kind==="chart")return <><span className="heading" data-region="dataset">{card.name}</span>{card.band==="focus" && display && <CsvVisual key={card.dataRef.snapshotId} reference={card.dataRef} selected={selectedRegion} interactive={interactive} {...display}/>}</>;
   if (card.kind === "diagram") {
     const focus = card.band === "focus";
     return <>
@@ -45,7 +47,8 @@ function body(card: Card, interactive = false, selectedRegion?: string) {
 
 const face = (card: Card) => card.band === "focus" ? (card.compact ? "focus compact" : "focus") : "summary";
 
-export function SceneField({ target, selection, onSelect, onGround, onCommit, onRestored, onPreview, onHistory }: {
+export function SceneField({ onArrange, target, selection, onSelect, onGround, onCommit, onRestored, onPreview, onHistory }: {
+  onArrange?: (node: string, action: "compare" | "bearing", degrees?: number) => void;
   selection?: Pick<RegionContext,"nodeId"|"regionId"|"contentVersion"> | null;
   target?: Target; onSelect: (id: string) => void; onCommit: (release: Release) => void;
   onGround: (context: RegionContext | undefined) => void;
@@ -215,6 +218,9 @@ export function SceneField({ target, selection, onSelect, onGround, onCommit, on
   }, [plan]);
 
   const done = settled === plan?.generation;
+  const [hover, setHover] = useState<string>();
+  const dragging = useRef<{ x: number; y: number; moved: boolean } | undefined>(undefined);
+  const hovered = done && plan?.tracks.find(track => track.item.id === hover)?.item;
   async function inspect(card: Card, element: HTMLElement, eventTarget: EventTarget | null,
     modality: "pointer" | "keyboard", select = false) {
     if (target?.historyPosition !== undefined || !plan || plan.generation !== serial.current || layer.current?.inert || document.hidden) return;
@@ -257,6 +263,11 @@ export function SceneField({ target, selection, onSelect, onGround, onCommit, on
       <button type="button" onClick={() => setRestoreAttempt(n => n + 1)}>Retry saved view</button>
       {target?.historyPosition === undefined && <button type="button" onClick={onPreview}>Continue with local notes</button>}
     </div>}
+    {hovered && <svg className="scene-links" aria-hidden="true">
+      {plan?.tracks.filter(t => t.verb !== "contract" && hovered.neighbours?.includes(t.item.id)).map(({ item }) =>
+        <line key={item.id} x1={hovered.rect.x + hovered.rect.w/2} y1={hovered.rect.y + hovered.rect.h/2}
+          x2={item.rect.x + item.rect.w/2} y2={item.rect.y + item.rect.h/2}/>)}
+    </svg>}
     <div className="motion-layer" ref={layer}>
     {plan?.tracks.map(({item, back, verb, from, to}) => {
       const exiting = verb === "contract";
@@ -266,6 +277,7 @@ export function SceneField({ target, selection, onSelect, onGround, onCommit, on
       const other: Card = back ??
         { ...item, band: item.band === "focus" ? "field" : "focus" };
       return <div className="moving" key={item.id} data-verb={verb}
+        onPointerEnter={() => setHover(item.id)} onPointerLeave={() => setHover(undefined)}
         style={{ width: item.rect.w, height: item.rect.h }}>
         {exiting ? <div className={"ghost " + face(item)} aria-hidden="true" inert>{body(item)}</div> :
           item.band === "focus" ? <article data-kind={item.kind} className={"node " + face(item)} tabIndex={0}
@@ -273,12 +285,30 @@ export function SceneField({ target, selection, onSelect, onGround, onCommit, on
               if (window.getSelection()?.isCollapsed === false) void inspect(item, e.currentTarget, e.target, "pointer");
             }}
             onClick={e => {
-              if (window.getSelection()?.isCollapsed !== false) void inspect(item, e.currentTarget, e.target, "pointer");
+              if (window.getSelection()?.isCollapsed !== false) void inspect(item, e.currentTarget, e.target, e.detail === 0 ? "keyboard" : "pointer");
             }}
-            onKeyUp={e => { if (e.key === "Enter" || (e.shiftKey && e.key.startsWith("Arrow"))) void inspect(item, e.currentTarget, e.target, "keyboard"); }}
-            aria-label={regionsFor(item,item.band)[0]?.text.slice(0,80)}>{body(item, target?.historyPosition === undefined, selectedRegion)}</article> :
+            onKeyUp={e => { if ((e.target as HTMLElement).closest("button")) return; if (e.key === "Enter" || (e.shiftKey && e.key.startsWith("Arrow"))) void inspect(item, e.currentTarget, e.target, "keyboard"); }}
+            aria-label={regionsFor(item,item.band)[0]?.text.slice(0,80)}>{body(item, target?.historyPosition === undefined, selectedRegion,{view:plan!.stamp.viewEpoch,revision:plan!.revision ?? plan!.stamp.baseRev})}</article> :
             <button type="button" data-kind={item.kind} className="node related summary" disabled={target?.historyPosition !== undefined}
-              onClick={e => void inspect(item, e.currentTarget, e.target, e.detail === 0 ? "keyboard" : "pointer", true)}>{body(item)}</button>}
+              onPointerDown={e => {
+                dragging.current = undefined;
+                if (!onArrange || !item.anchor || !done || e.button !== 0) return;
+                dragging.current = { x: e.clientX, y: e.clientY, moved: false };
+                e.currentTarget.setPointerCapture(e.pointerId);
+              }}
+              onPointerUp={e => {
+                const drag = dragging.current;
+                if (!drag || !item.anchor || Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 8) return;
+                drag.moved = true;
+                const radians = Math.atan2(e.clientY - item.anchor.y, e.clientX - item.anchor.x);
+                onArrange?.(item.id, "bearing", (Math.round(radians * 180 / Math.PI) + 360) % 360);
+              }}
+              onPointerCancel={() => { dragging.current = undefined; }}
+              onClick={e => {
+                if (dragging.current?.moved && e.detail) { dragging.current = undefined; return; }
+                if (e.ctrlKey && onArrange) { onArrange(item.id, "compare"); return; }
+                void inspect(item, e.currentTarget, e.target, e.detail === 0 ? "keyboard" : "pointer", true);
+              }}>{body(item)}</button>}
         {!done && (from.contentMorph !== Number(item.band === "focus") || to.contentMorph !== from.contentMorph) &&
           <div className={"ghost " + face(other)} aria-hidden="true" inert>{body(other)}</div>}
       </div>;

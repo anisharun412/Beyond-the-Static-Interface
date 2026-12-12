@@ -29,7 +29,7 @@ async function launch(run) {
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=" + port };
   delete env.DYUI_AGENT_MODEL;
   delete env.DYUI_ANTHROPIC_API_KEY;
-  if (["--scene-turns", "--interrupt", "--redirect", "--keyboard-redirect"].some(flag => process.argv.includes(flag))) {
+  if (["--tasks", "--scene-turns", "--interrupt", "--redirect", "--keyboard-redirect"].some(flag => process.argv.includes(flag))) {
     env.DYUI_OFFLINE_SCENE_SMOKE = "1";
   }
   const child = spawn(exe, [], { env, windowsHide: false, stdio: "ignore" });
@@ -93,7 +93,12 @@ function eventHashes(path){
 if(process.argv.includes("--seed-upgrade")){
   await launch(async({page,input,button,settled})=>{
     await input.fill("Upgrade fixture");await button("Save note").click();await settled("Upgrade fixture");
-    await page.getByRole("combobox",{name:"Local format"}).selectOption("flow");
+    const format = page.getByRole("combobox",{name:"Local format"});
+    if (await format.isVisible()) await format.selectOption("flow");
+    else {
+      await page.keyboard.press("Control+k");
+      await button("Create a local flow").click();
+    }
     await input.fill("Review -> Preserve");await button("Save flow").click();await settled("Preserve");
   });
   writeFileSync(fixture,JSON.stringify({id,hashes:eventHashes(db)}));
@@ -112,6 +117,216 @@ if(process.argv.includes("--check-upgrade")){
   });
   assert.equal(eventHashes(db),source.hashes);
   console.log("Verified the upgraded copy and every original event hash");process.exit(0);
+}
+if (process.argv.includes("--rapid-commands")) {
+  await launch(async ({page, button}) => {
+    for (let n = 0; n < 4; n++) {
+      await page.keyboard.press("Control+k");
+      await button("Chat history").click();
+      await page.getByText("Current", {exact:true}).waitFor();
+      await button("Close").click();
+    }
+  });
+  console.log("Verified rapid Commands reopen retains the current chat.");
+  process.exit(0);
+}
+if (process.argv.includes("--tasks")) {
+  async function tasks(page, button) {
+    await page.keyboard.press("Control+k");
+    await button("Tasks").click();
+  }
+  await launch(async ({page, button}) => {
+    page.setDefaultTimeout(100000);
+    await tasks(page, button);
+    await page.getByLabel("Background question").fill("Explain the eclipse.");
+    await button("Ask in background").click();
+    await button("Cancel task").waitFor();
+    await button("Close").click();
+    await page.keyboard.press("Control+n");
+    await page.getByRole("dialog").waitFor({state:"hidden"});
+    await tasks(page,button);
+    await page.getByText("No background questions yet.").waitFor();
+    await Promise.all([
+      page.locator("dialog[open]").evaluate(element => new Promise(resolve =>
+        element.addEventListener("close", () => resolve(true), {once:true}))),
+      button("Close").click(),
+    ]);
+    await page.keyboard.press("Control+k");
+    await button("Chat history").click();
+    await button("New chat").click();
+    await page.getByRole("dialog").waitFor({state:"hidden"});
+    await tasks(page,button);
+    await page.getByText("The Moon crosses the line of sight.").waitFor();
+  });
+  await launch(async ({page,button}) => {
+    await tasks(page,button);
+    await page.getByText("The Moon crosses the line of sight.").waitFor();
+    await page.getByLabel("Background question").fill("Cancel this task");
+    await button("Ask in background").click();
+    await button("Cancel task").click();
+    await page.getByText(/· cancelled/).waitFor();
+  });
+  console.log("Verified background question isolation, completion, restart and cancellation.");
+  process.exit(0);
+}
+if (process.argv.includes("--project-replay")) {
+  const sha = "a".repeat(40);
+  const job = { id: 81, run_id: 19, head_sha: sha, name: "Linux",
+    steps: ["Checkout", "Test"].map((name, i) => ({ name, number: i+1, status: "completed",
+      conclusion: i ? "failure" : "success" })) };
+  await launch(async ({page, button}) => {
+    await page.keyboard.press("Control+k");
+    await button("Chat history").click();
+    await page.locator("summary").click();
+    await page.getByLabel("New project", { exact:true }).fill("Research");
+    await button("Create project and move chat").click();
+    const permission = page.getByRole("checkbox", {name:/Allow model requests/});
+    await permission.waitFor();
+    assert.equal(await permission.isChecked(), false);
+    await permission.click();
+    await page.locator('input[type="checkbox"]:checked').waitFor();
+    await page.locator("fieldset:enabled").waitFor();
+    await button("Close").click();
+    await page.keyboard.press("Control+k");
+    const picker = page.waitForEvent("filechooser");
+    await button("Replay GitHub Actions JSON").click();
+    await (await picker).setFiles({name:"job.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(job))});
+    await page.getByText("Checkout", {exact:true}).waitFor();
+    await button("Play simulation").click();
+    await page.getByText("Test", {exact:true}).waitFor();
+    await page.locator("[data-region=cell-1-1]").click();
+    await page.getByRole("button", { name:/Clear reference: Simulated .*Test .*Outcome = failure/ }).waitFor();
+    await page.screenshot({path:join(output,"workflow.png")});
+  });
+  await launch(async ({page,button}) => {
+    await page.getByText("Checkout", {exact:true}).waitFor();
+    await button("Next step").click();
+    await page.getByText(sha).waitFor();
+    await page.keyboard.press("Control+n");
+    await page.getByRole("heading",{name:"DyUI"}).waitFor();
+    await page.keyboard.press("Control+k");
+    await button("Chat history").click();
+    await page.locator("summary").filter({hasText:"Research"}).click();
+    assert.ok(await page.getByRole("checkbox", {name:/Allow model requests/}).isChecked());
+  });
+  console.log("Verified project creation, opt-in, inheritance and simulated job replay with selected evidence after restart.");
+  process.exit(0);
+}
+if (process.argv.includes("--objects")) {
+  async function objects(page, button) {
+    await page.keyboard.press("Control+k");
+    await button("Scene objects").click();
+    return page.locator(".chat-row").filter({ hasText: "Orchard" });
+  }
+  await launch(async ({ page, button, input, settled }) => {
+    for (const label of ["Orchard", "Harvest"]) {
+      await input.fill(label);
+      await button("Save note").click();
+      await settled(label);
+    }
+    const row = await objects(page, button);
+    await row.getByRole("button", { name: "Compare" }).click();
+    await settled("Orchard");
+    assert.equal(await page.locator("article").count(), 2);
+    await objects(page, button);
+    await row.getByRole("button", { name: "Pin", exact: true }).click();
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+    await settled("Harvest");
+  });
+  await launch(async ({ page, button, settled }) => {
+    await settled("Orchard");
+    const row = await objects(page, button);
+    await row.getByRole("button", { name: "Unpin" }).click();
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+    await settled("Harvest");
+    await objects(page, button);
+    await row.getByRole("button", { name: "Dismiss" }).click();
+    await page.locator("article").getByText("Orchard").waitFor({ state: "hidden" });
+    await settled("Harvest");
+    await objects(page, button);
+    await page.getByLabel("Find an object").fill("Orch");
+    await row.getByText("Dormant").waitFor();
+    await row.getByRole("button", { name: "Orchard" }).click();
+    await settled("Orchard");
+    await button("History").click();
+    await settled("Harvest");
+    assert.equal(await page.locator(".node").filter({ hasText: "Orchard" }).count(), 0);
+    await button("Back to latest").click();
+    await settled("Orchard");
+  });
+  console.log("Verified comparison, pin persistence, dismissal, search, recovery, and historical visibility.");
+  process.exit(0);
+}
+if (process.argv.includes("--csv")) {
+  const table = page => page.getByRole("table",{name:"CSV table"});
+  const upload = async (page,button,command,text) => {
+    await page.keyboard.press("Control+k");
+    const picker = page.waitForEvent("filechooser");
+    await button(command).click();
+    await (await picker).setFiles({name:"markets.csv",mimeType:"text/csv",buffer:Buffer.from(text)});
+  };
+  await launch(async({page,button})=>{
+    await upload(page,button,"Import CSV","A,B\n1");
+    await page.getByText(/Could not import this CSV/).waitFor();
+    await upload(page,button,"Import CSV","Market,Revenue,Units\r\nNorth,1.50,2\r\nNorth,-2.75,3\r\n");
+    await table(page).getByRole("button",{name:"-2.75",exact:true}).click();
+    await button("Clear reference: Row 2 · North · Revenue = -2.75").waitFor();
+    await page.getByRole("button",{name:"North · Revenue · 1.50",exact:true}).click();
+    await button("Clear reference: Row 1 · North · Revenue = 1.50").waitFor();
+    await page.getByRole("combobox",{name:"Chart measure"}).selectOption("2");
+    await page.getByRole("button",{name:"North · Units · 3",exact:true}).press("Enter");
+    await button("Clear reference: Row 2 · North · Units = 3").waitFor();
+    await upload(page,button,"Refresh CSV","Market,Revenue,Units\nNorth,16.25,2\nNorth,-8.00,3\n");
+    await table(page).getByText("16.25",{exact:true}).waitFor();
+    await page.getByRole("button",{name:"North · Revenue · -8.00",exact:true}).waitFor();
+    await button("History").click();
+    await table(page).getByText("1.50",{exact:true}).waitFor();
+    await page.getByRole("button",{name:"North · Revenue · -2.75",exact:true}).waitFor();
+    await button("Back to latest").click();
+    await table(page).getByText("16.25",{exact:true}).waitFor();
+    await page.locator('.motion-layer[data-phase="settled"]').waitFor({ state:"attached" });
+    await page.screenshot({path:join(output,"csv-scene.png")});
+  });
+  await launch(async({page,button})=>{
+    await table(page).getByText("16.25",{exact:true}).waitFor();
+    await button("History").click();
+    await table(page).getByText("1.50",{exact:true}).waitFor();
+  });
+  const events=JSON.parse(execFileSync("python",["-c",
+    "import sqlite3,sys,json,pathlib; db=sqlite3.connect(pathlib.Path(sys.argv[1]).as_uri()+'?mode=ro',uri=True); print(json.dumps([json.loads(x[0]) for x in db.execute('SELECT payload FROM event ORDER BY seq')]))",db],{encoding:"utf8"}));
+  assert.deepEqual(events.map(e=>e.type),["spawn","update"]);
+  assert.equal(events[0].id,events[1].id);
+  assert.equal(events[0].props.dataRef.locator,events[1].props.dataRef.locator);
+  assert.notEqual(events[0].props.dataRef.snapshotId,events[1].props.dataRef.snapshotId);
+  console.log("Passed installed picker, cell and bar selection, column switching, refresh by identity, frozen history, restart.");
+  process.exit(0);
+}
+if(process.argv.includes("--provider-settings")){
+  await launch(async({page,button})=>{
+    await page.keyboard.press("Control+,");
+    await page.getByRole("combobox",{name:"Provider",exact:true}).selectOption("groq");
+    await page.getByLabel("Model ID",{exact:true}).fill("openai/gpt-oss-120b");
+    await page.getByLabel("Provider API key",{exact:true}).fill("gsk_offline_example_only");
+    await button("Save settings").click();await page.getByText(/Settings saved/).waitFor();
+    assert.equal(await page.getByLabel("Provider API key",{exact:true}).inputValue(),"");
+  });
+  await launch(async({page,button})=>{
+    await page.keyboard.press("Control+,");
+    await page.waitForFunction(()=>document.querySelector('input[placeholder^="Exact model ID"]')?.value==="openai/gpt-oss-120b");
+    await page.getByRole("combobox",{name:"Provider",exact:true}).selectOption("custom-chat");
+    await page.getByLabel("API endpoint",{exact:true}).fill("https://example.org/v1/chat/completions");
+    await page.getByLabel("Model ID",{exact:true}).fill("qwen/qwen3.8-27b");
+    assert.ok(await button("Save settings").isDisabled());
+    await page.getByLabel("Provider API key",{exact:true}).fill("offline_custom_provider_key");
+    await button("Save settings").click();await page.getByText(/Settings saved/).waitFor();
+    await page.getByLabel("Model ID",{exact:true}).fill("whisper-large-v3");
+    await button("Save settings").click();await page.getByText(/Settings saved/).waitFor();
+    await page.getByText(/serves audio or moderation/).waitFor();
+    await button("Disconnect").click();await button("Remove key").click();
+    await page.getByText(/Provider disconnected/).waitFor();
+  });
+  console.log("Passed installed provider selection, exact model ID persistence, credential isolation and specialist model notice.");
+  process.exit(0);
 }
 const notes = ["Morning walk by the river", "Pack a sketchbook for Saturday", "Meet at the footbridge at nine"];
 const keyboardRedirect = process.argv.includes("--keyboard-redirect");
@@ -276,7 +491,7 @@ await launch(async ({ page, input, button, settled }) => {
   await page.getByText("Offline", { exact: true }).waitFor();
   await button("Display").click();
   await page.getByRole("button",{name:/Current$/}).waitFor();
-  await button("Claude").click();
+  await button("Models").click();
   await page.locator("dialog[open]").screenshot({ path: output + "/settings.png" });
   assert.ok(await button("Save settings").isDisabled());
   await button("Close settings").click();
@@ -322,7 +537,7 @@ await launch(async ({ page, input, button, settled }) => {
   await button("Cancel").click();
   await button("Disconnect").click();
   await button("Remove key").click();
-  await page.getByText(/Claude disconnected/).waitFor();
+  await page.getByText(/Provider disconnected/).waitFor();
   await button("Close settings").click();
   assert.equal(await button("Ask Claude").count(), 0);
   await settled(notes[2]);

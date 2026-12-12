@@ -765,9 +765,15 @@ fn foreground_receipt_precedes_release_and_acks_are_ordered() {
     assert!(!host.acknowledge(&ack));
     ack["phase"] = json!("settled");
     assert!(!host.acknowledge(&ack));
+    let pacing = dyui_scene_store::SceneStore::open(dir.path().join("scene.sqlite3")).unwrap();
+    assert!(pacing.exposure_snapshot(0).unwrap().is_empty());
     ack["frameId"] = json!(4);
     assert!(host.acknowledge(&ack));
     assert!(!host.acknowledge(&ack));
+    assert_eq!(
+        pacing.exposure_snapshot(0).unwrap()[plan["pattern"].as_str().unwrap()],
+        1000
+    );
     let turn = host.open_foreground_turn(&view).unwrap();
     let mut next = SubmitBatch {
         session_id: host.session_id().into(),

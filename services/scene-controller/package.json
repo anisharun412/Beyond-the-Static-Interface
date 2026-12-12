@@ -7,6 +7,7 @@
   "dependencies": {
     "@ls/catalog": "0.0.0",
     "@ls/choreography": "0.0.0",
+    "@ls/data-plane": "0.0.0",
     "@ls/core": "0.0.0",
     "@ls/layout": "0.0.0",
     "@ls/protocol": "0.0.0"

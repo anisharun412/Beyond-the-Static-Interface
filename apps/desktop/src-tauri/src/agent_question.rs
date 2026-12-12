@@ -14,6 +14,7 @@ use std::{
 };
 
 pub struct Question {
+    pub provider: Option<crate::provider_config::Provider>,
     pub cancel_token: String,
     pub create_note: bool,
     pub handoff: Value,
@@ -67,10 +68,15 @@ impl Question {
                 .env("DYUI_OFFLINE_SCENE_SMOKE", "1")
                 .env("DYUI_AGENT_MODEL", "claude-sonnet-4-6");
         } else {
-            let provider = crate::provider_config::load().ok_or(Error::Denied)?;
+            let provider = self.provider.as_ref().ok_or(Error::Denied)?;
+            if let Some(route) = &provider.route {
+                command
+                    .env("DYUI_PROVIDER_PROTOCOL", &route.protocol)
+                    .env("DYUI_PROVIDER_ENDPOINT", &route.endpoint);
+            }
             command
-                .env("DYUI_AGENT_MODEL", provider.model)
-                .env("DYUI_ANTHROPIC_API_KEY", provider.key);
+                .env("DYUI_AGENT_MODEL", &provider.model)
+                .env("DYUI_ANTHROPIC_API_KEY", &provider.key);
         }
         let mut child = command
             .arg(self.resources.join("provider-runner.mjs"))

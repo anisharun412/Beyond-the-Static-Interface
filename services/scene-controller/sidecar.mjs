@@ -1,4 +1,5 @@
 import { readSync, writeSync } from "node:fs";
+import { csvPage } from "@ls/data-plane";
 import { createCatalog } from "@ls/catalog";
 import { emptyScene, replay, sha256, SceneError } from "@ls/core";
 import { verifyPlan } from "./src/gate.ts";
@@ -29,7 +30,7 @@ function send(data) {
 }
 
 // Only the parent can send commands. No listeners, filesystem paths or SQL.
-const catalog = await createCatalog(PROSE_DIGEST, FLOW_DIGEST);
+const catalog = await createCatalog(PROSE_DIGEST, FLOW_DIGEST, CSV_DIGEST);
 const init = receive();
 if (init.type !== "init") throw new Error("Expected initialization");
 send({ type: "catalog", seed: catalog.manifest() });
@@ -77,10 +78,30 @@ for (;;) {
       if (!(error instanceof SceneError)) throw error;
       send({ type: "rejected", code: error.code });
     }
+  } else if (msg.type === "csvPage" && controller) {
+    try { send({type:"csvPage",page:await csvPage(msg.origin, new TextEncoder().encode(msg.text), msg.offset, msg.column)}); }
+    catch { send({type:"rejected",code:"Invalid CSV data or coordinates"}); }
+  } else if (msg.type === "objects" && controller) {
+    const scene = controller.snapshot();
+    const visible = new Set(msg.visible);
+    const query = msg.query.trim().toLowerCase();
+    const rows = [];
+    for (const node of scene.nodes.values()) {
+      const { props, id, pinned, state, intentQ, lastSeq } = node;
+      const label = props.name ?? props.text ?? props.steps.join(" → ");
+      if (!label.toLowerCase().includes(query)) continue;
+      const dormant = state === "dormant" || !visible.has(id);
+      const rank = (1 + intentQ / 1000) / (1 + (scene.rev - lastSeq) / 8);
+      rows.push({ id, pinned, dormant, rank, comparison: scene.comparison === id,
+        primary: scene.focusId === id, label: Array.from(label).slice(0, 96).join("") });
+    }
+    rows.sort((a,b) => Number(b.dormant) - Number(a.dormant) || b.rank - a.rank || a.id.localeCompare(b.id));
+    send({ type: "objects", rev: scene.rev, total: rows.length, items: rows.slice(msg.offset, msg.offset + 32) });
   } else if (msg.type === "projection" && controller) {
     const scene = controller.snapshot();
     const live = [...scene.nodes.values()].filter(n => n.state === "live");
-    const nodes = live.sort((a, b) => b.lastSeq - a.lastSeq).slice(0, 24)
+    const priority = n => Number(n.id === scene.focusId || n.id === scene.comparison || n.pinned);
+    const nodes = live.sort((a, b) => priority(b) - priority(a) || b.lastSeq - a.lastSeq).slice(0, 24)
       .map(({ id, component, props, intentQ, intentAtMs, causeOf,reference,links }) =>
         ({ id, component, props, intentQ, intentAtMs, causeOf,reference,links }));
     send({ type: "projection", rev: scene.rev, activeMs: scene.activeMs, focusId:scene.focusId, nodes, total: live.length });

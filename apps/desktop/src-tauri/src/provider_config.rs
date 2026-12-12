@@ -11,7 +11,29 @@ use windows_sys::Win32::{
 const STORE_ERROR: &str = "Windows couldn’t access the saved key. Try again.";
 type Result<T> = std::result::Result<T, &'static str>;
 
+#[derive(Clone, Debug, PartialEq, serde::Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Route {
+    pub protocol: String,
+    pub endpoint: String,
+}
+impl Route {
+    fn valid(&self) -> bool {
+        let Ok(url) = tauri::Url::parse(&self.endpoint) else {
+            return false;
+        };
+        let local = matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
+        matches!(self.protocol.as_str(), "openai" | "anthropic")
+            && (url.scheme() == "https" || (local && url.scheme() == "http"))
+            && url.host().is_some()
+            && url.username().is_empty()
+            && url.password().is_none()
+            && url.fragment().is_none()
+            && url.query().is_none()
+    }
+}
 pub struct Provider {
+    pub route: Option<Route>,
     pub model: String,
     pub key: String,
     source: &'static str,
@@ -21,17 +43,21 @@ pub struct Provider {
 pub struct Status {
     pub source: &'static str,
     model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    route: Option<Route>,
 }
 
 fn status_of(provider: Option<Provider>) -> Status {
     match provider {
         Some(p) => Status {
             source: p.source,
+            route: p.route,
             model: Some(p.model),
         },
         None => Status {
             source: "offline",
             model: None,
+            route: None,
         },
     }
 }
@@ -49,6 +75,7 @@ fn pair(model: &str, key: &str, source: &'static str) -> Option<Provider> {
     }
     Some(Provider {
         model: model.to_owned(),
+        route: None,
         key: key.to_owned(),
         source,
     })
@@ -125,43 +152,93 @@ impl Store {
                     .map(|b| u16::from_le_bytes([b[0], b[1]]))
                     .collect();
                 let secret = String::from_utf16(&key).ok()?;
-                pair(&model, secret.trim_end_matches('\0'), "windows")
+                if model.starts_with('{') {
+                    #[derive(serde::Deserialize)]
+                    struct Config {
+                        model: String,
+                        route: Route,
+                    }
+                    let conf: Config = serde_json::from_str(&model).ok()?;
+                    if !conf.route.valid() {
+                        return None;
+                    }
+                    let mut provider = pair(&conf.model, &secret, "windows")?;
+                    provider.route = Some(conf.route);
+                    Some(provider)
+                } else {
+                    pair(&model, secret.trim_end_matches('\0'), "windows")
+                }
             })();
             CredFree(ptr.cast());
             value.map(Some).ok_or(STORE_ERROR)
         }
     }
 
+    #[cfg(test)]
     fn save(&self, model: &str, replacement: Option<&str>) -> Result<Status> {
+        self.save_route(model, replacement, None)
+    }
+
+    fn save_route(
+        &self,
+        model: &str,
+        replacement: Option<&str>,
+        route: Option<Route>,
+    ) -> Result<Status> {
         if self.environment().is_some() {
             return Err("Claude is managed by the launch environment.");
         }
         let model = model.trim();
-        if !model.starts_with("claude-")
-            || model.len() <= 7
+        if route.as_ref().is_some_and(|r| !r.valid()) {
+            return Err("Use an HTTPS endpoint or a local loopback endpoint.");
+        }
+        if model.is_empty()
+            || model.starts_with("sk-")
+            || (route.is_none() && (!model.starts_with("claude-") || model.len() <= 7))
             || model.len() > 128
             || !model
                 .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+                .all(|b| b.is_ascii_alphanumeric() || b"-_./:@".contains(&b))
         {
-            return Err("Enter a Claude API model ID beginning with claude-.");
+            return Err("Enter a valid model ID for the selected provider.");
         }
         let key = match replacement {
             Some(value) => {
                 let value = value.trim();
-                if !value.starts_with("sk-ant-")
-                    || value.len() < 16
+                if value.is_empty()
+                    || model == value
+                    || (route.is_none() && (!value.starts_with("sk-ant-") || value.len() < 16))
                     || value.len() > 1280
                     || !value.bytes().all(|b| b.is_ascii_graphic())
                 {
-                    return Err("Enter an Anthropic API key that starts with sk-ant-.");
+                    return Err(if route.is_none() {
+                        "Enter an Anthropic API key that starts with sk-ant-."
+                    } else {
+                        "Enter a valid API key for the selected provider."
+                    });
                 }
                 value.to_owned()
             }
-            None => self.read()?.ok_or("Enter your Anthropic API key.")?.key,
+            None => {
+                self.read()?
+                    .filter(|p| p.route == route)
+                    .ok_or("Enter a key for this endpoint.")?
+                    .key
+            }
         };
+        if key == model {
+            return Err("Enter the model ID in the model field.");
+        }
         let mut name = self.name();
-        let mut user: Vec<u16> = model.encode_utf16().chain([0]).collect();
+        let metadata = if let Some(route) = &route {
+            serde_json::json!({"model":model,"route":route}).to_string()
+        } else {
+            model.to_owned()
+        };
+        if metadata.encode_utf16().count() > 512 {
+            return Err("Endpoint and model name are too long.");
+        }
+        let mut user: Vec<u16> = metadata.encode_utf16().chain([0]).collect();
         let mut blob: Vec<u16> = key.encode_utf16().collect();
         let entry = CREDENTIALW {
             Type: CRED_TYPE_GENERIC,
@@ -183,6 +260,7 @@ impl Store {
         Ok(Status {
             source: "windows",
             model: Some(model.to_owned()),
+            route,
         })
     }
 
@@ -208,6 +286,7 @@ pub fn status() -> Result<Status> {
         return Ok(Status {
             source: "fixture",
             model: Some("Offline test fixture".into()),
+            route: None,
         });
     }
     Store::current().read().map(status_of)
@@ -219,8 +298,8 @@ pub fn offline_fixture() -> bool {
         && std::env::var("DYUI_TEST_PROFILE")
             .is_ok_and(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()))
 }
-pub fn save(model: &str, key: Option<&str>) -> Result<Status> {
-    Store::current().save(model, key)
+pub fn save(model: &str, key: Option<&str>, route: Option<Route>) -> Result<Status> {
+    Store::current().save_route(model, key, route)
 }
 pub fn remove() -> Result<Status> {
     Store::current().remove()
@@ -261,6 +340,38 @@ fn settings_round_trip_never_returns_saved_key() {
         .save("claude-other", Some("sk-ant-second-fixture"))
         .unwrap();
     let new = store.read().unwrap().unwrap();
+    let mut route = Route {
+        protocol: "openai".into(),
+        endpoint: "https://example.org/v1/chat/completions".into(),
+    };
+    assert!(store
+        .save_route("qwen/qwen3.8-27b", None, Some(route.clone()))
+        .is_err());
+    store
+        .save_route(
+            "qwen/qwen3.8-27b",
+            Some("fixture-only"),
+            Some(route.clone()),
+        )
+        .unwrap();
+    assert_eq!(store.read().unwrap().unwrap().route, Some(route.clone()));
+    assert!(store
+        .save_route("fixture-only", None, Some(route.clone()))
+        .is_err());
+    assert_eq!(store.read().unwrap().unwrap().model, "qwen/qwen3.8-27b");
+    route.endpoint = "https://second.example.org/v1/chat/completions".into();
+    assert!(store
+        .save_route("openai/gpt-oss-20b", None, Some(route.clone()))
+        .is_err());
+    for invalid in [
+        "http://example.org",
+        "https://u:p@example.org",
+        "https://example.org/?key=secret",
+        "file:///tmp",
+    ] {
+        route.endpoint = invalid.into();
+        assert!(!route.valid());
+    }
     store.remove().unwrap();
     assert_eq!(new.key, "sk-ant-second-fixture");
     assert!(store.read().unwrap().is_none());

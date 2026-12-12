@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { createPortal } from "react-dom";
 
-export type ProviderStatus = { source: "offline" | "environment" | "windows" | "fixture"; model: string | null };
+type Route = { protocol:"openai"|"anthropic";endpoint:string };
+const endpoints={groq:"https://api.groq.com/openai/v1/chat/completions",openai:"https://api.openai.com/v1/chat/completions"};
+export const specialistModel=(id:string|null)=>/^(whisper-|canopylabs\/orpheus|meta-llama\/llama-prompt-guard)/i.test(id ?? "");
+export type ProviderStatus = { source: "offline" | "environment" | "windows" | "fixture"; model: string | null; route?: Route };
 const models = [
   ["claude-sonnet-5-5", "Claude Sonnet 5.5"],
   ["claude-haiku-5-5", "Claude Haiku 5.5"],
@@ -37,6 +40,9 @@ export function ClaudeSettings({ status, onChange, disabled }: {
     catch{setError("Could not read the connected monitors.");}
     finally{setPending(false);}
   }
+  const [provider,setProvider]=useState("anthropic"), [endpoint,setEndpoint]=useState("");
+  const route:Route|undefined=provider==="anthropic"?undefined:{protocol:provider==="custom-messages"?"anthropic":"openai",endpoint:endpoint.trim()};
+  const sameRoute=(route?.endpoint??"")===(status.route?.endpoint??"") && route?.protocol===status.route?.protocol;
   const [model, setModel] = useState("");
   const [custom, setCustom] = useState("");
   const [pending, setPending] = useState(false);
@@ -49,7 +55,7 @@ export function ClaudeSettings({ status, onChange, disabled }: {
   const timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
   useEffect(()=>()=>clearTimeout(timer.current),[]);
   const managed = status.source === "environment" || status.source==="fixture";
-  const selected = (model === "custom" ? custom : model).trim();
+  const selected = (provider!=="anthropic" || model === "custom" ? custom : model).trim();
 
   useEffect(() => {
     const shortcut = (e: KeyboardEvent) => {
@@ -71,7 +77,9 @@ export function ClaudeSettings({ status, onChange, disabled }: {
     setConfirm(false);
     setError("");
     const id = next.model ?? models[0][0];
-    const known = models.some(([value]) => value === id);
+    setProvider(next.route ? (Object.entries(endpoints).find(([,url])=>url===next.route!.endpoint && next.route!.protocol==="openai")?.[0] ?? (next.route.protocol==="openai"?"custom-chat":"custom-messages")) : "anthropic");
+    setEndpoint(next.route?.endpoint??"");
+    const known = !next.route && models.some(([value]) => value === id);
     setModel(known ? id : "custom");
     setCustom(known ? "" : id);
   }
@@ -91,7 +99,7 @@ export function ClaudeSettings({ status, onChange, disabled }: {
   async function update(remove = false) {
     if (pending || managed) return;
     const key = secret.current?.value.trim() || null;
-    if (!remove && key && !/^sk-ant-[!-~]{9,1273}$/.test(key)) {
+    if (!remove && !route && key && !/^sk-ant-[!-~]{9,1273}$/.test(key)) {
       setError("Enter an Anthropic API key starting with sk-ant- and containing no spaces.");
       secret.current?.focus();
       return;
@@ -101,12 +109,12 @@ export function ClaudeSettings({ status, onChange, disabled }: {
     setError("");
     try {
       const next = remove ? await invoke<ProviderStatus>("scene_remove_provider") :
-        await invoke<ProviderStatus>("scene_save_provider", { model: selected, key });
+        await invoke<ProviderStatus>("scene_save_provider", { model: selected, key, route:route??null });
       onChange(next);
       reset(next);
-      setMessage(remove ? "Claude disconnected. Your saved notes are unchanged." : "Settings saved. No request was sent to Claude.");
-    } catch {
-      setError(remove ? "Couldn’t remove the saved key. Try again." : "Couldn’t save settings. Check your model ID and API key, then try again.");
+      setMessage(remove ? "Provider disconnected." : "Settings saved on this device.");
+    } catch (reason) {
+      setError(typeof reason === "string" ? reason : remove ? "Couldn’t remove the saved key. Try again." : "Couldn’t save settings. Check your model ID and API key, then try again.");
     } finally { setPending(false); }
   }
 
@@ -123,7 +131,7 @@ export function ClaudeSettings({ status, onChange, disabled }: {
       <div className="prefs-frame">
         <aside>
           <h2 id="settings-title">Settings</h2>
-          <button aria-pressed={section === "claude"} onClick={() => setSection("claude")}><Icon name="claude"/>Claude</button>
+          <button aria-pressed={section === "claude"} onClick={() => setSection("claude")}><Icon name="claude"/>Models</button>
           <button aria-pressed={section === "keys"} disabled={pending} onClick={() => {
             clearKey(); setConfirm(false); setSection("keys");
           }}><Icon name="keys"/>Shortcuts</button>
@@ -134,7 +142,7 @@ export function ClaudeSettings({ status, onChange, disabled }: {
         {section === "keys" ? <section className="prefs-content">
           <h3>Keyboard shortcuts</h3>
           <p>Notes and history work offline.</p>
-          <dl>{[["Save a scene item", "Enter"], ["New line", "Shift + Enter"], ["Previous or next item", "←  →"],
+          <dl>{[["Save a scene item", "Enter"], ["New line", "Shift + Enter"], ["Windows voice typing in the composer", "Win + H"], ["Previous or next item", "←  →"],
             ["New chat","Ctrl + N"],["Commands","Ctrl + K"],["Toggle full screen","F11"],
             ["Open scene history", "Ctrl + Shift + H"], ["Back to latest", "Esc"], ["Open settings", "Ctrl + ,"]].map(([label, keys]) =>
               <div key={label}><dt>{label}</dt><dd><kbd>{keys}</kbd></dd></div>)}</dl>
@@ -147,38 +155,48 @@ export function ClaudeSettings({ status, onChange, disabled }: {
             {d.label || "Display "+(i+1)} · {d.width} × {d.height}{d.selected?" · Current":""}</button>)}
           {error && <p role="alert">{error}</p>}
         </section> : <section className="prefs-content">
-          <div className="prefs-heading"><h3>Claude</h3>
+          <div className="prefs-heading"><h3>Model connection</h3>
             <span className={status.source === "offline" ? "" : "configured"}>
               {managed ? "Managed" : saved ? "Configured" : "Offline"}
             </span>
           </div>
-          <p>Ask questions or create text and flow diagrams with Claude. You can also build scenes offline.</p>
+          <p>Choose the service that hosts your model. Scene generation uses a chat model that supports function calling.</p>
           {managed ? <div className="prefs-info"><b>{status.model}</b>
             <p>Your launch environment supplies the model and API key. Remove both DyUI environment variables and restart to manage them here.</p>
           </div> : confirm ? <div className="prefs-info">
-            <h4>Disconnect Claude?</h4>
+            <h4>Disconnect provider?</h4>
             <p>This removes the saved API key from this device. Your notes and history stay here.</p>
             <div className="prefs-actions"><button onClick={() => setConfirm(false)} disabled={pending}>Cancel</button>
               <button className="danger" disabled={pending} onClick={() => void update(true)}>Remove key</button></div>
           </div> : <form className="prefs-form" onSubmit={event => { event.preventDefault(); void update(); }}
               onChange={() => { setError(""); setMessage(""); }} autoComplete="off">
-            <label>Model<select disabled={pending} value={model} onChange={e => setModel(e.target.value)}>
+            <label>Provider<select aria-label="Provider" value={provider} disabled={pending} onChange={e=>{
+              const p=e.target.value;clearKey();setProvider(p);setEndpoint(endpoints[p as keyof typeof endpoints]??"");
+              setCustom("");setModel(models[0][0]);
+            }}>
+              <option value="anthropic">Anthropic</option><option value="groq">Groq</option><option value="openai">OpenAI</option>
+              <option value="custom-chat">Custom · OpenAI Chat Completions</option><option value="custom-messages">Custom · Anthropic Messages</option>
+            </select></label>
+            {provider.startsWith("custom") && <label>API endpoint<input type="url" required maxLength={320} value={endpoint} disabled={pending}
+              placeholder={provider==="custom-chat"?"https://host/v1/chat/completions":"https://host/v1/messages"} onChange={e=>{clearKey();setEndpoint(e.target.value);}}/></label>}
+            {provider==="anthropic" && <label>Model<select disabled={pending} value={model} onChange={e => setModel(e.target.value)}>
               {models.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
               <option value="custom">Custom model ID</option>
-            </select></label>
-            {model === "custom" && <label>Model ID<input value={custom} maxLength={128} required
-              disabled={pending} placeholder="claude-…" pattern="claude-[a-zA-Z0-9._\-]+" onChange={e => setCustom(e.target.value)}/></label>}
-            <label>Anthropic API key<input ref={secret} type="password" autoComplete="new-password"
-              disabled={pending} required={!saved} spellCheck={false} maxLength={1280}
-              placeholder={saved ? "Key saved · Paste a new key to replace it" : "sk-ant-…"}
+            </select></label>}
+            {(provider!=="anthropic" || model === "custom") && <label>Model ID<input value={custom} maxLength={128} required
+              disabled={pending} placeholder={provider==="anthropic"?"claude-…":"Exact model ID, including its namespace"} onChange={e => setCustom(e.target.value)}/></label>}
+            {specialistModel(selected) && <p>This model serves audio or moderation. Choose a text model with tool calling for visual explanations.</p>}
+            <label>{route?"Provider API key":"Anthropic API key"}<input ref={secret} type="password" autoComplete="new-password"
+              disabled={pending} required={!saved || !sameRoute} spellCheck={false} maxLength={1280}
+              placeholder={saved && sameRoute ? "Key saved · Paste a replacement" : route?"API key for this endpoint":"sk-ant-…"}
               onInput={event => setHasKey(!!event.currentTarget.value.trim())}/></label>
             <small><Icon name="lock"/>Stored securely on this device.</small>
-            <p className="prefs-disclosure">Only Claude actions send your prompt and scene excerpts to Anthropic. API usage may incur charges.</p>
+            <p className="prefs-disclosure">Asking the model sends your prompt and scene excerpts to {route?.endpoint ?? "Anthropic"}. Provider charges may apply.</p>
             <div className="prefs-actions">
               {saved && <button className="disconnect" type="button" disabled={pending} onClick={() => {
                 clearKey(); setError(""); setMessage(""); setConfirm(true);
               }}>Disconnect</button>}
-              <button className="primary" type="submit" disabled={pending || !selected || (!hasKey && (!saved || selected === status.model))}>
+              <button className="primary" type="submit" disabled={pending || !selected || (!hasKey && (!saved || !sameRoute || selected === status.model))}>
                 {pending ? "Please wait…" : "Save settings"}
               </button>
             </div>

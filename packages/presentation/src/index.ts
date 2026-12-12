@@ -5,6 +5,8 @@ type Catalog = Awaited<ReturnType<typeof createCatalog>>;
 export type SceneItem = Content & {
   id: string;
   source: "Sample" | "Preview" | "Saved";
+  anchor?: { x: number; y: number };
+  neighbours?: string[];
   causeOf?: string;
   reference?: RegionContext;
   intentQ: number;
