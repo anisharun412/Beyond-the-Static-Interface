@@ -80,7 +80,7 @@ For **Google AI Studio**, open **Ctrl+, → Models → Google AI Studio (Gemini)
 
 Try a greeting and then a visual prompt such as “Show a seed growing into a plant.” A greeting checks the basic request. A visual checks tool calls and the return of scene receipts. Both use your provider account and may incur charges. A 404 usually means the model is unavailable. For a 400 check the API key, model ID and function calling support.
 
-If a Gemini greeting works but a visual hits an output limit or tool error, try “Show only the first stage in one diagram.” DyUI accepts one scene call at a time so each change can use the previous saved revision. A blocked response, an empty reply and an invalid tool call have distinct messages. You can keep your existing saved key when upgrading to 0.2.11.
+DyUI 0.2.12 gives supported Google AI Studio thinking models more room for diagrams and asks for low reasoning effort. You can keep your saved key. The higher per-request ceiling can increase usage on complex scenes. DyUI never retries a truncated reply automatically. If Gemini still reaches its limit, earlier saved stages remain available. Ask for the next stage from the current scene.
 
 Press **Ctrl+, → Models** and choose the service hosting the ID. For example, select **Groq**, enter `openai/gpt-oss-120b` and a Groq key, and choose **Save settings**. A namespace identifies the model. The selected provider and key determine where the request goes. Verify availability and [tool support](https://console.groq.com/docs/tool-use/overview) with your provider. Custom connections take a complete Chat Completions or Anthropic Messages endpoint. Changing endpoints requires a new key. Settings saves locally without testing access.
 

@@ -1,6 +1,6 @@
 import { createInterface } from "node:readline";
 import { runWindowsTurn } from "./windows-turn.mjs";
-import { chatCompletions, geminiEndpoint, GeminiResponseError } from "./chat-completions.mjs";
+import { chatCompletions, geminiEndpoint, GeminiResponseError, usesGeminiThinking } from "./chat-completions.mjs";
 import { anthropicMessages } from "./provider-gateway.mjs";
 import { offlineProvider } from "../../tests/desktop-provider.mjs";
 
@@ -65,6 +65,7 @@ try {
     return response;
   }
   const answer = await runWindowsTurn({ executable: process.argv[2], resources: process.argv[3],
+    geminiThinking:protocol==="openai" && usesGeminiThinking(endpoint,model),
     model:protocol ? "claude-sonnet-4-6" : model, send,
     signal: controller.signal, handoff, utterance, evidence, createNote,submitBeat:sceneTurn?submitBeat:undefined });
   process.stdout.write(JSON.stringify(sceneTurn?{kind:"answer",answer}:answer)+"\n");

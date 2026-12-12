@@ -5,6 +5,13 @@ import { isDeepStrictEqual } from "node:util";
 export const geminiEndpoint="https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
 const beatName="mcp__scene__submit_beat";
 
+// Only enable Google's reasoning control on known thinking text models.
+// The provider URL and model come from the trusted runner, never the worker.
+export function usesGeminiThinking(endpoint,model) {
+  return endpoint===geminiEndpoint &&
+    /^gemini-(?:(?:2\.5|3(?:\.\d+)?)-(?:flash(?:-lite)?|pro)|4(?:\.\d+)?-(?:neon|hydrogen|flash|pro))(?:-preview|-latest|-\d{3})?(?:-\d{2}-\d{2})?$/.test(model);
+}
+
 // Send only locally assigned categories to the host. Provider text, signatures
 // and JSON parser errors may contain private scene data.
 export class GeminiResponseError extends Error {
@@ -110,7 +117,7 @@ export function chatCompletions(endpoint,key,model,request=fetch) {
     const messages=[];
     if(message.system){
       const transport=google && message.tools?.some(tool=>tool.name===beatName)
-        ? "\nFor Gemini function calls only, keep version, beatNo and baseRev as integers. Serialize the ops array shown in examples to one JSON string in the ops argument. Call one tool at a time and wait for its result."
+        ? "\nFor Gemini function calls only, keep version, beatNo and baseRev as integers. Serialize the ops array shown in examples to one JSON string in the ops argument. Call one tool at a time and wait for its result. For large requests, submit a compact, complete first scene, then add detail in subsequent beats. Reuse actor IDs across cues. Keep the final summary brief."
         : "";
       messages.push({role:"system",content:text(message.system)+transport});
     }
@@ -125,7 +132,7 @@ export function chatCompletions(endpoint,key,model,request=fetch) {
     }
     const tools=message.tools?.map(t=>({type:"function",function:{name:t.name,description:t.description,parameters:google ? googleParameters(t) : t.input_schema}}));
     const body=google
-      ? {model,messages,max_tokens:message.max_tokens,...(tools?.length && {tools})}
+      ? {model,messages,max_tokens:message.max_tokens,...(usesGeminiThinking(endpoint,model) && {reasoning_effort:"low"}),...(tools?.length && {tools})}
       : {model,messages,max_completion_tokens:message.max_tokens,...(tools?.length && {tools,parallel_tool_calls:false})};
     const response=await request(endpoint,{method:"POST",signal,redirect:"error",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
       body:JSON.stringify(body)});

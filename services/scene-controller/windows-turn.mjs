@@ -7,7 +7,7 @@ const trace = debuglog("dyui-turn");
 
 // One native bridge per turn. The caller owns admission, model selection and
 // the provider credential. The Windows child receives a private environment.
-export async function runWindowsTurn({ executable, resources, handoff, utterance, evidence, createNote = false, submitBeat, model, send, signal }) {
+export async function runWindowsTurn({ executable, resources, handoff, utterance, evidence, createNote = false, submitBeat, model, send, signal, geminiThinking = false }) {
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(180_000)]);
   deadline.throwIfAborted();
   const scoped = evidence != null;
@@ -77,7 +77,7 @@ export async function runWindowsTurn({ executable, resources, handoff, utterance
         beatHistory.push({beat:event.beat,text});
         sdkInput({kind:"beatReceipt",text});
       } else if (spawned && event.kind === "provider") {
-        const message = boundedMessages(event.message, model, scoped, releasedEvidence,beatHistory);
+        const message = boundedMessages(event.message, model, scoped, releasedEvidence,beatHistory,geminiThinking);
         if (!message || event.id !== ++requests || requests > (submitBeat?12:4) ||
             Buffer.byteLength(JSON.stringify(message)) > 256 * 1024) throw new Error("Unauthorized provider request");
         const response = await send(message, deadline);

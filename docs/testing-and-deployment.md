@@ -6,6 +6,8 @@ Run `npm test` for signed sequential exchanges and `cargo test --locked -p dyui-
 
 For release verification in PowerShell, set `$env:DYUI_TEST_INSTALLED="1"`, run `node --test --test-name-pattern=Gemini tests/agent-windows.test.mjs`, then run `Remove-Item Env:DYUI_TEST_INSTALLED`. The first fixture supplies a signed call with a `stop` finish and string-encoded operations. It checks the decoded stage, ordered receipt and original signed arguments. The second checks that a malformed function call reaches the host as `gemini_tool` without private response text. These tests use the installed executable in bridge mode and replace network transport with synthetic data. Testing a real model and its quota requires separate authorization.
 
+For 0.2.12 the Gemini fixture checks the actual serialized request for `gemini-3.8-flash`, including low reasoning effort, 8,192 tokens with the scene tool and 4,096 without it. It simulates exhaustion for the previous request shape. A third test forces a length finish inside a tool argument and rejects any attempt to submit that beat. This verifies request policy and failure handling. It cannot measure live model consumption.
+
 ## Testing live explanations
 
 Run `npm run check` then `npm run test:live` in a Windows checkout with Edge. The browser tests exercise a moving payment route, actor selection, pause, stepping, replay, reduced motion, narrow layouts and a panoramic eclipse. Preview screenshots go to `target/scene-preview`. The ordinary catalog suite checks malformed data and compatibility with prior identities.

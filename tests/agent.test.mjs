@@ -10,7 +10,7 @@ import { acknowledgeHandoff } from "../services/agent-runtime/src/index.ts";
 import { anthropicMessages, boundedMessages } from "../services/scene-controller/provider-gateway.mjs";
 import { openTurnGateway } from "../services/agent-runtime/ingress.mjs";
 
-import { chatCompletions, geminiEndpoint } from "../services/scene-controller/chat-completions.mjs";
+import { chatCompletions, geminiEndpoint, usesGeminiThinking } from "../services/scene-controller/chat-completions.mjs";
 
 test("the DyUI system prompt describes only the current turn's tools", () => {
   const visual = scenePrompt(true, false, true);
@@ -41,6 +41,44 @@ test("visual output allowance follows the admitted beat tool",()=>{
   assert.equal(boundedMessages(request,"m"),null);
   assert.equal(boundedMessages(request,"m",false,undefined,[]).max_tokens,4096);
   assert.equal(boundedMessages({...request,max_tokens:512},"m",false,undefined,[]).max_tokens,512);
+});
+
+test("Gemini thinking allowance requires a trusted route and an admitted scene tool",()=>{
+  const request={model:"m",messages:[{role:"user",content:"Show"}],max_tokens:64000,
+    geminiThinking:true,reasoning_effort:"high"};
+  const visual={...request,tools:[{name:"mcp__scene__submit_beat"}]};
+  const cap=(body,thinking)=>boundedMessages(body,"m",false,undefined,[],thinking)?.max_tokens;
+  assert.equal(cap(request),2048);
+  assert.equal(cap(visual),4096);
+  assert.equal(cap(request,true),4096);
+  assert.equal(cap(visual,true),8192);
+  assert.equal(cap({...visual,max_tokens:512},true),512);
+  assert.equal(cap({...visual,max_tokens:undefined},true),8192);
+  assert.equal(boundedMessages(visual,"m",false,undefined,undefined,true),null);
+  for(const bad of [0,-1,2.5,"8192",null])assert.equal(cap({...visual,max_tokens:bad},true),undefined);
+});
+
+test("only supported Google thinking models receive a reasoning effort",async()=>{
+  const other="https://other.example/v1/chat/completions";
+  for(const [endpoint,model,thinking] of [
+    [geminiEndpoint,"gemini-3.8-flash",true],
+    [geminiEndpoint,"gemini-3.1-pro-preview",true],
+    [geminiEndpoint,"gemini-2.5-flash-lite",true],
+    [geminiEndpoint,"gemini-4-hydrogen",true],
+    [geminiEndpoint,"gemini-2.0-flash",false],
+    [geminiEndpoint,"gemini-2.5-flash-preview-tts",false],
+    [geminiEndpoint,"custom-model",false],
+    [other,"gemini-3.8-flash",false]
+  ]){
+    assert.equal(usesGeminiThinking(endpoint,model),thinking);
+    const send=chatCompletions(endpoint,"fixture",model,async(_,options)=>{
+      const body=JSON.parse(options.body);
+      assert.equal(body.reasoning_effort,thinking?"low":undefined);
+      assert.equal(body.max_tokens??body.max_completion_tokens,512);
+      return Response.json({choices:[{finish_reason:"stop",message:{content:"Hello"}}]});
+    });
+    await send({model:"local",messages:[{role:"user",content:"Hi"}],max_tokens:512});
+  }
 });
 
 test("Google AI Studio carries each opaque signature only on its exact originating call",async()=>{

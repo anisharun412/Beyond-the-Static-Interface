@@ -1,6 +1,6 @@
 # Living Scene runtime
 
-The [package map](docs/architecture.md) describes the monorepo. The [design record](docs/design/LIVING-SCENE-RECORD.md) defines the intended system. This document describes the implemented Windows application in 0.2.11. See [release gates](IMPLEMENTATION_PLAN.md) for incomplete capabilities.
+The [package map](docs/architecture.md) describes the monorepo. The [design record](docs/design/LIVING-SCENE-RECORD.md) defines the intended system. This document describes the implemented Windows application in 0.2.12. See [release gates](IMPLEMENTATION_PLAN.md) for incomplete capabilities.
 
 ## Google AI Studio response handling
 
@@ -8,7 +8,7 @@ The [adapter](services/scene-controller/chat-completions.mjs) advertises a JSON 
 
 ## Live composition and playback
 
-A visual turn may combine multiple scene operations. The [direction module](services/agent-runtime/src/visual-direction.ts) separates original drawings, live timelines, formal Mermaid source and small illustrated strips. The gateway caps output at 4,096 tokens when the authorized beat tool is advertised, otherwise 2,048, subject to lower upstream limits.
+A visual turn may combine multiple scene operations. The [direction module](services/agent-runtime/src/visual-direction.ts) separates original drawings, live timelines, formal Mermaid source and small illustrated strips. The gateway normally caps each reply at 4,096 tokens when the authorized beat tool is advertised and 2,048 otherwise. For recognized Gemini thinking models on the Google AI Studio endpoint, the caps are 8,192 and 4,096 respectively, including reasoning. The trusted runner selects this policy using the native connection. Worker fields cannot select a larger allowance. Smaller SDK requests still apply. Neither the 32 KiB beat limit nor the number of authorized calls increases.
 
 `spawn_stage` carries a title, optional background, 1–32 actors and 1–24 cues. Rust supplies the registered component identity. The [catalog](packages/catalog/src/index.ts) and [stage validator](packages/catalog/src/stage.ts) check schema, 24 KiB total payload, paint, paths, unique identities, visible route endpoints and camera targets. Layer sets reuse the existing drawing validator. The content hash and cue-specific actor region travel with a selection. The selected stage is projected back to the agent for complete identity-preserving updates. Old component digests stay separate.
 

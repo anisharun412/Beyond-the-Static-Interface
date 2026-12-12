@@ -2,6 +2,16 @@
 
 The reference is the supplied Living Scene record and the [repository revision](docs/design/LIVING-SCENE-RECORD.md), including §§5.13–5.15 for admission, replay and SDK ownership. No separate research.md was present in the project. The [alignment review](docs/living-scene-alignment.md) maps the earlier requirements. The [architecture](ARCHITECTURE.md) and [verification guide](docs/testing-and-deployment.md) cover runtime contracts, commands and deployment.
 
+## Gemini output limits · 0.2.12
+
+- [x] Reproduce the old request shape with an offline transport that simulates exhaustion of the shared reasoning and output budget.
+- [x] Request low reasoning effort on supported AI Studio thinking models. Raise the per-request ceiling only for those models and respect smaller SDK limits.
+- [x] Encourage the model to split complex visuals into complete, sequential scene changes. Reject truncated calls before submission.
+- [x] Verify the release and installed runner against the new fixture, including a deliberately truncated scene.
+- [ ] Confirm generation against a real Google AI Studio project with separate authorization.
+
+Windows verification passed for type checking, 82 repository tests, two targeted native provider tests, 12 release SDK tests and five installed bridge checks. The installed tests repeat selected release cases with an offline transport.
+
 ## Gemini response compatibility · 0.2.11
 
 - [x] Reproduce the rejection of a signed scene call with a `stop` finish and accept a single advertised call.
