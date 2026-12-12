@@ -10,9 +10,13 @@ import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright-core";
 
 assert.equal(process.platform, "win32");
-const exe = join(process.env.LOCALAPPDATA, "DyUI", "dyui-desktop.exe");
+// A second, debug-only Tauri identifier permits settings regression tests
+// without interrupting a running production instance. Require its own DB.
+const isolated=process.argv.includes("--isolated-build");
+const exe = isolated ? join(process.cwd(),"target","debug","dyui-desktop.exe")
+  : join(process.env.LOCALAPPDATA, "DyUI", "dyui-desktop.exe");
 const id = randomUUID().replaceAll("-", "");
-const root = join(process.env.LOCALAPPDATA, "dev.dyui.desktop", "test-profiles", id);
+const root = join(process.env.LOCALAPPDATA, isolated?"dev.dyui.desktop.smoke":"dev.dyui.desktop", "test-profiles", id);
 const db = join(root, "scene.sqlite3");
 assert.ok(existsSync(exe) && !existsSync(root));
 const output = "target/installed-test";
@@ -360,6 +364,48 @@ if (process.argv.includes("--csv")) {
   console.log("Passed installed picker, cell and bar selection, column switching, refresh by identity, frozen history, restart.");
   process.exit(0);
 }
+if(process.argv.includes("--gemini-settings")){
+  const provider=page=>page.getByRole("combobox",{name:"Provider",exact:true});
+  const model=page=>page.getByLabel("Model ID",{exact:true});
+  const key=page=>page.getByLabel("Provider API key",{exact:true});
+  await launch(async({page,button})=>{
+    await page.keyboard.press("Control+,");
+    await provider(page).selectOption("gemini");
+    assert.equal(await model(page).inputValue(),"gemini-3.8-flash");
+    assert.equal(await page.getByLabel("API endpoint",{exact:true}).count(),0);
+    await model(page).fill("models/gemini-test");
+    assert.ok(await button("Save settings").isDisabled());
+    await key(page).fill("fixture-only");
+    await button("Save settings").click();
+    await page.getByText(/Settings saved/).waitFor();
+    assert.equal(await model(page).inputValue(),"gemini-test");
+    assert.equal(await key(page).inputValue(),"");
+  });
+  await launch(async({page,button})=>{
+    await page.keyboard.press("Control+,");
+    await page.getByText(/Use a Gemini API key/).waitFor();
+    assert.equal(await provider(page).inputValue(),"gemini");
+    assert.equal(await model(page).inputValue(),"gemini-test");
+    assert.equal(await key(page).inputValue(),"");
+    await page.screenshot({path:output+"/gemini-settings.png"});
+    await provider(page).selectOption("groq");
+    await button("GPT-OSS 120B").click();
+    assert.ok(await button("Save settings").isDisabled());
+    await provider(page).selectOption("custom-chat");
+    await page.getByLabel("API endpoint",{exact:true}).fill("https://generativelanguage.googleapis.com/v1beta/openai/");
+    await model(page).fill("google/gemini-test2");
+    await key(page).fill("fixture-only");
+    await button("Save settings").click();
+    await page.getByText(/Settings saved/).waitFor();
+    assert.equal(await provider(page).inputValue(),"gemini");
+    assert.equal(await model(page).inputValue(),"gemini-test2");
+    await button("Disconnect").click();await button("Remove key").click();
+    await page.getByText(/Provider disconnected/).waitFor();
+  });
+  console.log("Gemini preset, migration, restart and key isolation passed.");
+  process.exit(0);
+}
+
 if(process.argv.includes("--provider-settings")){
   await launch(async({page,button})=>{
     await page.keyboard.press("Control+,");

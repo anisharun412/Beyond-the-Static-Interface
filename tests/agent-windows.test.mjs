@@ -28,9 +28,11 @@ async function packagedQuestion(t, question, onBeat, endpoint, expectedCode = 0,
     if (process.env[key]) env[key] = process.env[key];
   }
   const preload = new URL("./agent-provider-fixture.mjs", import.meta.url).href;
-  const flags = endpoint ? [] : ["--import", preload];
+  const gemini=endpoint==="https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+  const flags = gemini ? ["--import",new URL("./gemini-provider-fixture.mjs",import.meta.url).href] :
+    endpoint ? [] : ["--import", preload];
   if (endpoint) Object.assign(env, {
-    DYUI_PROVIDER_PROTOCOL: "openai", DYUI_PROVIDER_ENDPOINT: endpoint, DYUI_AGENT_MODEL: "openai/gpt-oss-120b",
+    DYUI_PROVIDER_PROTOCOL: "openai", DYUI_PROVIDER_ENDPOINT: endpoint, DYUI_AGENT_MODEL: gemini?"gemini-test":"openai/gpt-oss-120b",
   });
   const child = spawn(join(resources, "node.exe"), [...flags, join(resources, "provider-runner.mjs"), executable, resources],
     { env, windowsHide: true, timeout: 190_000, stdio: ["pipe", "pipe", process.env.DYUI_TEST_TRACE?"inherit":"ignore"] });
@@ -53,6 +55,17 @@ async function packagedQuestion(t, question, onBeat, endpoint, expectedCode = 0,
   assert.equal(code, expectedCode);
   return JSON.parse(Buffer.concat(chunks));
 }
+
+test("Gemini completes a signed scene call through the packaged runner",async t=>{
+  const beats=[];
+  const answer=await packagedQuestion(t,{handoff,utterance:"Show a harvest",sceneTurn:true,createNote:true},
+    beat=>{beats.push(beat);return {revision:8,beatNo:1,refMap:{}};},
+    "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions");
+  assert.equal(answer.text,"Harvest shown.");
+  assert.equal(beats.length,1);
+  assert.equal(beats[0].ops[0].content.type,"spawn_stage");
+  assert.doesNotMatch(JSON.stringify(beats),/opaque/);
+});
 
 test("Send hi reaches Chat Completions with the DyUI prompt and completes without a beat", async t => {
   const requests = [], phases = [];

@@ -1,6 +1,6 @@
 import { createInterface } from "node:readline";
 import { runWindowsTurn } from "./windows-turn.mjs";
-import { chatCompletions } from "./chat-completions.mjs";
+import { chatCompletions, geminiEndpoint } from "./chat-completions.mjs";
 import { anthropicMessages } from "./provider-gateway.mjs";
 import { offlineProvider } from "../../tests/desktop-provider.mjs";
 
@@ -49,7 +49,9 @@ try {
       throw error;
     }
     if (!response.ok) {
-      failure = [401, 403].includes(response.status) ? "authorization"
+      failure = endpoint===geminiEndpoint && response.status===404 ? "gemini_model"
+        : endpoint===geminiEndpoint && response.status===400 ? "gemini_request"
+        : [401, 403].includes(response.status) ? "authorization"
         : response.status === 429 ? "rate_limit"
         : response.status >= 500 ? "unavailable"
         : "request";

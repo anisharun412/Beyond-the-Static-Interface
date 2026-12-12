@@ -1,5 +1,11 @@
 # Testing and deploying the Windows app
 
+## Testing Google AI Studio
+
+Run `npm test` for signed sequential exchanges and `cargo test --locked -p dyui-desktop provider_config` for endpoint normalization. The Windows SDK suite includes `node --test --test-name-pattern=Gemini tests/agent-windows.test.mjs` with an offline fetch fixture. Run `node tests/installed-windows.mjs --gemini-settings` with the debug install closed to check preset persistence and credential isolation. If the normal app must remain open, build a separate application identity with `npm run desktop:build -- --debug --no-bundle --config ../../tests/tauri.smoke.json` and run `node tests/installed-windows.mjs --isolated-build --gemini-settings` from the repository root. This exercises the uninstalled debug binary. It requires the separate test database before entering any data.
+
+The fixture uses synthetic data. Testing a real model and its quota requires separate authorization.
+
 ## Testing live explanations
 
 Run `npm run check` then `npm run test:live` in a Windows checkout with Edge. The browser tests exercise a moving payment route, actor selection, pause, stepping, replay, reduced motion, narrow layouts and a panoramic eclipse. Preview screenshots go to `target/scene-preview`. The ordinary catalog suite checks malformed data and compatibility with prior identities.

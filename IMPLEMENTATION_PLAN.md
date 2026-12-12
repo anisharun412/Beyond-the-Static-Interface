@@ -2,6 +2,13 @@
 
 The reference is the supplied Living Scene record and the [repository revision](docs/design/LIVING-SCENE-RECORD.md), including §§5.13–5.15 for admission, replay and SDK ownership. No separate research.md was present in the project. The [alignment review](docs/living-scene-alignment.md) maps the earlier requirements. The [architecture](ARCHITECTURE.md) and [verification guide](docs/testing-and-deployment.md) cover runtime contracts, commands and deployment.
 
+## Google AI Studio · 0.2.10
+
+- [x] Add an editable Gemini preset and normalize recognized AI Studio base URLs and model prefixes on read and save.
+- [x] Carry each call's signature through the trusted runner and keep it out of the worker and scene history.
+- [x] Test sequential signed exchanges, call isolation and a full offline scene round trip with the packaged SDK.
+- [ ] Confirm project access and model availability with a separately authorized live Gemini request.
+
 ## Live explanations · 0.2.9
 
 - [x] Separate free-form art, formal diagrams and changing compositions in the visual tool instructions.

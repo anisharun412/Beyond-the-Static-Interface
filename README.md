@@ -76,6 +76,10 @@ The Groq model shortcuts in **Settings → Models** fill the model ID. Choose **
 
 ## Run the Windows desktop shell
 
+For **Google AI Studio**, open **Ctrl+, → Models → Google AI Studio (Gemini)**. Choose a function-calling [Gemini model](https://ai.google.dev/gemini-api/docs/models) available in your project. Enter the [AI Studio API key](https://aistudio.google.com/apikey) in **Provider API key** and choose **Save settings**. The default model is editable. DyUI supplies [Google’s Chat Completions endpoint](https://ai.google.dev/gemini-api/docs/openai). A saved Google OpenAI base URL is recognized automatically. Do not paste keys into URLs. This preset is for the Gemini Developer API. Vertex AI has separate authentication.
+
+Try a greeting and then a visual prompt such as “Show a seed growing into a plant.” A greeting checks the basic request. A visual checks tool calls and the return of scene receipts. Both use your provider account and may incur charges. A 404 usually means the model is unavailable. For a 400 check the API key, model ID and function calling support.
+
 Press **Ctrl+, → Models** and choose the service hosting the ID. For example, select **Groq**, enter `openai/gpt-oss-120b` and a Groq key, and choose **Save settings**. A namespace identifies the model. The selected provider and key determine where the request goes. Verify availability and [tool support](https://console.groq.com/docs/tool-use/overview) with your provider. Custom connections take a complete Chat Completions or Anthropic Messages endpoint. Changing endpoints requires a new key. Settings saves locally without testing access.
 
 Use **Send** for a short greeting or a visual prompt. A greeting can complete in the transcript without adding an object. For a visual test, try “Show evaporation and condensation as a two-step flow.” The composer reports agent startup, provider contact and response processing separately. An explanation can require multiple provider requests. Return to the window within 45 seconds if a visual update is waiting for focus.

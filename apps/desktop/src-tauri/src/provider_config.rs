@@ -17,7 +17,50 @@ pub struct Route {
     pub protocol: String,
     pub endpoint: String,
 }
+const GEMINI_CHAT: &str =
+    "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+
 impl Route {
+    // Resolve only documented AI Studio aliases at Google's exact HTTPS origin.
+    // Check the original string before normalization so a URL with credentials,
+    // a query or a fragment can never become a valid saved route.
+    fn normalized(mut self, model: &str) -> Result<(Self, String)> {
+        if !self.valid() {
+            return Err(
+                "Use an HTTPS endpoint or a local loopback endpoint. Keep API keys out of URLs.",
+            );
+        }
+        let url = tauri::Url::parse(&self.endpoint).map_err(|_| "Invalid endpoint.")?;
+        if url.host_str() != Some("generativelanguage.googleapis.com") || url.port().is_some() {
+            return Ok((self, model.to_owned()));
+        }
+        let id = model
+            .strip_prefix("models/")
+            .or_else(|| model.strip_prefix("google/"))
+            .unwrap_or(model);
+        let path = url.path().trim_end_matches('/');
+        let native = ["v1", "v1beta"]
+            .iter()
+            .any(|version| path == format!("/{version}/models/{id}:generateContent"));
+        if native
+            || matches!(
+                path,
+                "" | "/v1"
+                    | "/v1beta"
+                    | "/v1beta/openai"
+                    | "/v1beta/openai/chat/completions"
+                    | "/v1/chat/completions"
+                    | "/v1beta/chat/completions"
+                    | "/v1beta/models"
+            )
+        {
+            self.protocol = "openai".to_owned();
+            self.endpoint = GEMINI_CHAT.to_owned();
+            return Ok((self, id.to_owned()));
+        }
+        Ok((self, model.to_owned()))
+    }
+
     fn valid(&self) -> bool {
         let Ok(url) = tauri::Url::parse(&self.endpoint) else {
             return false;
@@ -159,11 +202,9 @@ impl Store {
                         route: Route,
                     }
                     let conf: Config = serde_json::from_str(&model).ok()?;
-                    if !conf.route.valid() {
-                        return None;
-                    }
-                    let mut provider = pair(&conf.model, &secret, "windows")?;
-                    provider.route = Some(conf.route);
+                    let (route, model) = conf.route.normalized(&conf.model).ok()?;
+                    let mut provider = pair(&model, &secret, "windows")?;
+                    provider.route = Some(route);
                     Some(provider)
                 } else {
                     pair(&model, secret.trim_end_matches('\0'), "windows")
@@ -189,8 +230,13 @@ impl Store {
             return Err("Claude is managed by the launch environment.");
         }
         let model = model.trim();
-        if route.as_ref().is_some_and(|r| !r.valid()) {
-            return Err("Use an HTTPS endpoint or a local loopback endpoint.");
+        let normalized = route.map(|r| r.normalized(model)).transpose()?;
+        let (route, model) = match normalized.as_ref() {
+            Some((route, id)) => (Some(route.clone()), id.as_str()),
+            None => (None, model),
+        };
+        if route.as_ref().is_some_and(|r| r.endpoint == GEMINI_CHAT) && model.contains('/') {
+            return Err("Use the Gemini model ID from Google AI Studio, without a URL.");
         }
         if model.is_empty()
             || model.starts_with("sk-")
@@ -279,6 +325,43 @@ impl Store {
         }
         Ok(status_of(None))
     }
+}
+
+#[test]
+fn ai_studio_routes_are_scoped_to_google() {
+    let route = |url: &str| Route {
+        protocol: "openai".into(),
+        endpoint: url.to_owned(),
+    };
+    for suffix in [
+        "",
+        "/v1beta/openai/",
+        "/v1beta/openai/chat/completions",
+        "/v1beta/models/gemini-test:generateContent",
+    ] {
+        let (fixed, id) = route(&format!(
+            "https://generativelanguage.googleapis.com{suffix}"
+        ))
+        .normalized("models/gemini-test")
+        .unwrap();
+        assert_eq!(fixed.endpoint, GEMINI_CHAT);
+        assert_eq!(id, "gemini-test");
+    }
+    for url in [
+        "https://generativelanguage.googleapis.com.example.org/v1beta/openai/",
+        "https://example.org/v1beta/openai",
+        "https://generativelanguage.googleapis.com:8443/v1beta/openai",
+    ] {
+        assert_eq!(
+            route(url).normalized("google/test").unwrap(),
+            (route(url), "google/test".into())
+        );
+    }
+    assert!(
+        route("https://generativelanguage.googleapis.com/v1beta/openai?key=private")
+            .normalized("test")
+            .is_err()
+    );
 }
 
 pub fn status() -> Result<Status> {

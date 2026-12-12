@@ -29,6 +29,8 @@ fn provider_message(code: Option<&str>) -> &'static str {
             "The local agent stopped before contacting the provider. Restart DyUI and retry."
         }
         Some("timeout") => "The agent timed out waiting for a reply. Try a shorter request.",
+        Some("gemini_model") => "Google AI Studio could not find this model. Check the Gemini model ID and its availability in your project.",
+        Some("gemini_request") => "Google AI Studio rejected the request (400). Check your Gemini API key and choose a model that supports function calling.",
         Some("authorization") => {
             "The provider refused access. Check the key and model permissions in Settings."
         }

@@ -10,7 +10,7 @@ import { acknowledgeHandoff } from "../services/agent-runtime/src/index.ts";
 import { anthropicMessages, boundedMessages } from "../services/scene-controller/provider-gateway.mjs";
 import { openTurnGateway } from "../services/agent-runtime/ingress.mjs";
 
-import { chatCompletions } from "../services/scene-controller/chat-completions.mjs";
+import { chatCompletions, geminiEndpoint } from "../services/scene-controller/chat-completions.mjs";
 
 test("the DyUI system prompt describes only the current turn's tools", () => {
   const visual = scenePrompt(true, false, true);
@@ -41,6 +41,47 @@ test("visual output allowance follows the admitted beat tool",()=>{
   assert.equal(boundedMessages(request,"m"),null);
   assert.equal(boundedMessages(request,"m",false,undefined,[]).max_tokens,4096);
   assert.equal(boundedMessages({...request,max_tokens:512},"m",false,undefined,[]).max_tokens,512);
+});
+
+test("Google AI Studio carries each opaque signature only on its exact originating call",async()=>{
+  const name="mcp__scene__submit_beat";
+  const initial={model:"local",max_tokens:2048,messages:[{role:"user",content:"Explain"}],
+    tools:[{name,input_schema:{type:"object",additionalProperties:false,properties:{version:{type:"integer",const:1}}}}]};
+  const messages=[...initial.messages];
+  const requests=[];
+  const send=chatCompletions(geminiEndpoint,"fixture","gemini-test",async (url,options)=>{
+    assert.equal(url,"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions");
+    assert.equal(options.headers.Authorization,"Bearer fixture");
+    assert.equal(options.redirect,"error");
+    const body=JSON.parse(options.body);
+    assert.equal(body.max_tokens,2048);
+    assert.equal(body.model,"gemini-test");
+    assert.equal(body.tools[0].function.parameters.additionalProperties,undefined);
+    requests.push(body);
+    const i=requests.length;
+    return Response.json({choices:[{finish_reason:"tool_calls",message:{tool_calls:[{
+      type:"function",...(i===1 && {id:"google:id/1"}),function:{name,arguments:JSON.stringify({beatNo:i})},
+      extra_content:{google:{thought_signature:"opaque-"+i},ignore:"never replay"}
+    }]}}]});
+  });
+  for(let i=0;i<3;i++){
+    const response=await (await send({...initial,messages})).json();
+    assert.doesNotMatch(JSON.stringify(response),/opaque-|google:id/);
+    const call=response.content[0];
+    messages.push({role:"assistant",content:[call]},{role:"user",content:[{type:"tool_result",tool_use_id:call.id,content:"ok"}]});
+    const history=requests[i].messages;
+    for(let j=1;j<=i;j++){
+      const sent=history[2*j-1].tool_calls[0];
+      assert.deepEqual(sent.extra_content,{google:{thought_signature:"opaque-"+j}});
+      assert.equal(history[2*j].name,name);
+      assert.equal(history[2*j].tool_call_id,sent.id);
+      if(j===1) assert.equal(sent.id,"google:id/1");
+    }
+  }
+  await assert.rejects(chatCompletions(geminiEndpoint,"fixture","gemini-test",()=>assert.fail())({...initial,messages}),/Unknown Gemini/);
+  messages[1].content[0].input.beatNo=45;
+  await assert.rejects(send({...initial,messages}),/Gemini call changed/);
+  assert.equal(requests.length,3);
 });
 
 test("chat adapter rejects incomplete, unexpected, concurrent and oversized responses", async () => {
