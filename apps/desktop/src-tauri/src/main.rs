@@ -260,7 +260,10 @@ async fn scene_ask(
     reference: Option<serde_json::Value>,
     started: tauri::ipc::Channel<String>,
 ) -> Result<serde_json::Value, &'static str> {
-    run_agent(window, display, utterance, reference, started, false, None).await
+    run_agent(
+        window, display, utterance, reference, started, false, None, None,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -271,6 +274,7 @@ async fn scene_create_content(
     reference: Option<serde_json::Value>,
     started: tauri::ipc::Channel<String>,
     beats: tauri::ipc::Channel<serde_json::Value>,
+    resume: Option<String>,
 ) -> Result<serde_json::Value, &'static str> {
     run_agent(
         window,
@@ -280,6 +284,7 @@ async fn scene_create_content(
         started,
         true,
         Some(beats),
+        resume,
     )
     .await
 }
@@ -292,6 +297,7 @@ async fn run_agent(
     started: tauri::ipc::Channel<String>,
     create_note: bool,
     beats: Option<tauri::ipc::Channel<serde_json::Value>>,
+    resume: Option<String>,
 ) -> Result<serde_json::Value, &'static str> {
     if window.label() != "main"
         || utterance.trim().is_empty()
@@ -310,11 +316,11 @@ async fn run_agent(
             host.check_view(display["epoch"].as_str().unwrap_or(""))
                 .map_err(|_| "View changed")?;
             let question = host
-                .begin_question(&display, reference.as_ref(), create_note)
+                .begin_request(&display, reference.as_ref(), create_note,resume.as_deref())
                 .map_err(|_| {
                     "The scene changed. Select the reference again or clear it before retrying."
                 })?;
-            if host
+            if resume.is_none() && host
                 .message(
                     question.handoff["turn"]
                         .as_str()
@@ -327,16 +333,16 @@ async fn run_agent(
                 host.close_turn();
                 return Err("Could not save this message");
             }
+            if create_note {
+                host.start_scene_stream(&question).map_err(|_|"Scene changed")?;
+            }
             question
         };
         let turn = question.handoff["turn"]
             .as_str()
             .ok_or("Scene unavailable")?;
-        let revision = question.handoff["revision"]
-            .as_i64()
-            .ok_or("Scene unavailable")?;
         let result = started
-            .send(turn.to_owned())
+            .send(question.cancel_token.clone())
             .map_err(|_| "Question cancelled")
             .and_then(|_| {
                 question
@@ -374,7 +380,7 @@ async fn run_agent(
             }
             Ok(result)
         });
-        host.finish_question(turn, revision);
+        host.finish_request(&question.cancel_token);
         completed
     })
     .await
@@ -392,7 +398,8 @@ fn scene_cancel_question(
 ) {
     if window.label() == "main" {
         if let Ok(mut host) = state.lock() {
-            host.finish_question(&turn, revision);
+            let _ = revision;
+            host.finish_request(&turn);
         }
     }
 }

@@ -6,4 +6,8 @@
 
 Keep released migrations unchanged. Add a numbered migration and upgrade tests for each later version. The writer refuses unversioned nonempty databases and unknown versions. Never reset a profile to bypass that check.
 
+[003_playback.sql](003_playback.sql) stores one held explanation per chat. A composite foreign key ties its position to an existing committed beat. Scene event bytes and receipts retain their original hashes. Completed and unfinished turns are distinguished by their durable assistant response.
+
+[004_playback_selection.sql](004_playback_selection.sql) adds the witnessed region to a held beat. Older cursors open at the same object and beat. The stored selection lets the desktop identify the region when replaying that version of the object. A new interaction goes through the current presentation verifier. [SQLite ADD COLUMN](https://www.sqlite.org/lang_altertable.html#alter_table_add_column)
+
 Run `cargo test --locked -p dyui-scene-store` from the repository root. Tests use disposable local files. The restart test exits a child process after commit and retries from a new connection. It does not simulate power loss.

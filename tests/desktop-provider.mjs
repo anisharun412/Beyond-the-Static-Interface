@@ -7,7 +7,10 @@ export function offlineProvider(handoff,utterance){
   const detail=eclipse?"The Moon crosses the line of sight.":"A failed assertion stops the test job.";
   return async body=>{
     const results=body.messages.flatMap(m=>Array.isArray(m.content)?m.content:[]).filter(b=>b.type==="tool_result");
-    const number=results.length+1;
+    const number=results.length+(handoff.continuation?.nextOrdinal ?? 1);
+    if(number===2 && /pause at the first beat/i.test(utterance)){
+      await new Promise(resolve=>setTimeout(resolve,6000));
+    }
     const revision=results.length?JSON.parse(results.at(-1).content).revision:handoff.revision;
     const source=handoff.scope?.nodeId ?? handoff.nodes.find(n=>n.kind==="diagram")?.id;
     const create=number===1&&!follow;

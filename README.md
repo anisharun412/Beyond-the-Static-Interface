@@ -10,6 +10,8 @@ Press **Ctrl+N** for a new chat. Dwell at the left edge or use **Commands → Ch
 
 The sample is temporary. Choose **Close sample** to return to the normal workspace before writing a note you want to keep. If verification fails and you choose the local preview, **Add to preview** only changes the preview. Look for **Save note** to confirm that you are in the persistent workspace.
 
+In a generated scene, **Replay explanation** plays the saved beats. Use **Pause explanation** to hold a live turn. **Inspect scene** returns to the current scene for a follow-up. **Resume explanation** continues an unfinished turn with Claude or replays a completed explanation locally. With the scene focused, Space controls playback and the arrow keys step through a replay. Typing in the composer keeps the usual editing shortcuts.
+
 ## Start the browser preview
 
 Install Node.js 24 LTS with npm. Open a terminal at the repository root (the folder containing this README).
@@ -40,7 +42,8 @@ Install the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisit
 | `npm run desktop:build` | Compile the release shell and build the Windows NSIS installer. |
 | `npm run check` | Type-check the workspace, check module boundaries and build the web shell. |
 | `npm run test:scene-ui` | After building, run the browser checks in installed Edge. Set `DYUI_BROWSER=chrome` to use Chrome or `DYUI_SCREENSHOTS=1` to capture previews in `target/scene-preview`. |
-| `node tests/installed-windows.mjs` | Close DyUI first. Requires the matching 0.2.2 debug build in the default per-user folder. Exercises WebView2, offline saves, Settings, restart, disconnection, step selection, mixed scene history and draft retention using an isolated profile and a disposable key. |
+| `node tests/installed-windows.mjs` | Close DyUI first. Requires the matching 0.2.3 debug build in the default per-user folder. Exercises WebView2, offline saves, Settings, restart, disconnection, step selection, mixed scene history and draft retention using an isolated profile and a disposable key. |
+| `node tests/installed-windows.mjs --redirect` | Interrupt a two-beat explanation by selecting a stage. Ask a follow-up, restart, recover that stage and resume the original explanation. Uses the packaged SDK with an offline provider fixture. |
 | `cargo test --locked -p dyui-desktop` | Exercise the packaged controller, catalog and profile recovery on Windows x64 with disposable databases. |
 
 The Windows x64 build includes its own pinned Node runtime. Keep npm optional dependencies enabled. The desktop profile lives under the Tauri local app-data directory for `dev.dyui.desktop`. Browser preview does not open this profile.
@@ -69,4 +72,4 @@ Run `cargo test --locked -p dyui-scene-store` to exercise the native [SQLite wri
 
 Read the [architecture and directory map](docs/architecture.md) first. The [design index](docs/design/README.md) connects it to the canonical research record and all three Eraser LLDs. Each reserved package has an entry point and a README describing its owner. The initial shell requires no API keys.
 
-The original skeleton ZIP and `dyui.bundle` contain the initial scaffold. Version 0.2.1 adds local chat sessions to the interactive flow diagrams introduced in 0.2.0. See the [Living Scene alignment review](docs/living-scene-alignment.md) for coverage and remaining work.
+The original skeleton ZIP and `dyui.bundle` contain the initial scaffold. Version 0.2.3 adds interruption and saved playback to agent-directed scenes and local chat sessions. See the [Living Scene alignment review](docs/living-scene-alignment.md) for coverage and remaining work.

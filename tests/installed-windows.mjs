@@ -29,7 +29,9 @@ async function launch(run) {
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=" + port };
   delete env.DYUI_AGENT_MODEL;
   delete env.DYUI_ANTHROPIC_API_KEY;
-  if(process.argv.includes("--scene-turns"))env.DYUI_OFFLINE_SCENE_SMOKE="1";
+  if (["--scene-turns", "--interrupt", "--redirect", "--keyboard-redirect"].some(flag => process.argv.includes(flag))) {
+    env.DYUI_OFFLINE_SCENE_SMOKE = "1";
+  }
   const child = spawn(exe, [], { env, windowsHide: false, stdio: "ignore" });
   let browser, page;
   try {
@@ -57,7 +59,7 @@ async function launch(run) {
       await page.locator("article").getByText(text, { exact: true }).waitFor();
       await page.locator('.motion-layer[data-phase="settled"]').waitFor({state:"attached"});
     };
-    await input.waitFor();
+    await input.or(page.getByRole("navigation",{name:"Explanation playback"})).first().waitFor();
     await button("Settings").waitFor();
     await run({ page, input, button, settled });
     assert.deepEqual(errors, []);
@@ -98,24 +100,110 @@ if(process.argv.includes("--seed-upgrade")){
   console.log("Seeded the previous install");process.exit(0);
 }
 if(process.argv.includes("--check-upgrade")){
-  const source=JSON.parse(readFileSync(fixture,"utf8"));
+  const manifest = process.argv[process.argv.indexOf("--check-upgrade") + 1] ?? fixture;
+  const source=JSON.parse(readFileSync(manifest,"utf8"));
   assert.match(source.id,/^[0-9a-f]{32}$/);
   mkdirSync(root,{recursive:true});
   execFileSync("python",["-c",
     "import pathlib,sqlite3,sys; src=sqlite3.connect(pathlib.Path(sys.argv[1]).as_uri()+'?mode=ro',uri=True); dst=sqlite3.connect(sys.argv[2]); src.backup(dst); dst.close(); src.close()",
     join(root,"..",source.id,"scene.sqlite3"),db]);
   await launch(async({button,settled})=>{
-    await settled("Preserve");await button("History").click();await settled("Upgrade fixture");
+    await settled(source.latest ?? "Preserve");await button("History").click();await settled(source.previous ?? "Upgrade fixture");
   });
   assert.equal(eventHashes(db),source.hashes);
   console.log("Verified the upgraded copy and every original event hash");process.exit(0);
 }
 const notes = ["Morning walk by the river", "Pack a sketchbook for Saturday", "Meet at the footbridge at nine"];
+const keyboardRedirect = process.argv.includes("--keyboard-redirect");
+const redirect = keyboardRedirect || process.argv.includes("--redirect");
+if (redirect || process.argv.includes("--interrupt")) {
+  await launch(async({page,input,button,settled})=>{
+    page.setDefaultTimeout(120000);
+    await button("Send").waitFor();
+    if (keyboardRedirect) {
+      await page.emulateMedia({reducedMotion:"reduce"});
+    } else if (redirect) {
+      await page.emulateMedia({reducedMotion:"no-preference"});
+      await page.evaluate(() => {
+        document.addEventListener("click", event => {
+          if (event.isTrusted && event.target.closest('[data-region="step-1"]')) {
+            window.pointedPhase = event.target.closest(".motion-layer")?.dataset.phase;
+          }
+        }, {capture:true});
+      });
+    }
+    await input.fill("Explain a pipeline and pause at the first beat.");await input.press("Enter");
+    if (keyboardRedirect) {
+      await settled("Run tests");
+      await page.locator('article [data-region="step-1"]').press("Enter");
+    } else if (redirect) {
+      const point = await page.waitForFunction(() => {
+        const stage = document.querySelector('.motion-layer[data-phase="started"] article [data-region="step-1"]');
+        if (!stage || +stage.closest(".moving").style.opacity < 0.6 || +stage.closest("article").style.opacity < 0.6) return;
+        const rect = stage.getBoundingClientRect();
+        const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+        if (stage.contains(document.elementFromPoint(x, y))) return {x, y};
+      });
+      const {x, y} = await point.jsonValue();
+      await page.mouse.click(x, y);
+      assert.equal(await page.evaluate(() => window.pointedPhase), "started", "The pointer must hit during motion");
+    }
+    if (redirect) {
+      await button("Clear reference: Run tests").waitFor();
+      console.log("Selected Run tests", keyboardRedirect ? "by keyboard with reduced motion" : "with the pointer during motion");
+      await input.fill("Why can the second stage fail?");
+      await button("Send").click();
+      await settled("Inspect assertion");
+      await page.getByLabel("Claude response").filter({hasText:"Updated the existing stage."}).waitFor();
+      console.log("Received the follow-up about the selected stage");
+    } else {
+      await settled("Run tests");
+      await button("Pause explanation").click();
+      await page.getByText("Beat 1 of 1").waitFor();
+    }
+  });
+  await launch(async({page,button,settled})=>{
+    page.setDefaultTimeout(120000);
+    if (keyboardRedirect) await page.emulateMedia({reducedMotion:"reduce"});
+    await page.getByText("Beat 1 of 1").waitFor();
+    if (redirect) await page.getByLabel("Held selection").filter({hasText:"Run tests"}).waitFor();
+    await settled("Run tests");
+    if (redirect) {
+      await page.locator('article [data-region="step-1"][aria-current="true"]').waitFor();
+      await page.screenshot({path:join(output,"held-stage.png")});
+      console.log("Reopened the held stage and matched its highlighted region");
+    }
+    if (keyboardRedirect) await button("Resume").press("Enter");
+    else await button("Resume").click();
+    await settled("A failed assertion stops the test job.");
+    await page.getByLabel("Claude response").filter({hasText:"A failed assertion stops the test job."}).waitFor();
+  });
+  const receipts = JSON.parse(execFileSync("python", ["-c",
+    "import json,pathlib,sqlite3,sys; db=sqlite3.connect(pathlib.Path(sys.argv[1]).as_uri()+'?mode=ro',uri=True); print(json.dumps(db.execute('SELECT turn_id, beat_no FROM batch_receipt ORDER BY first_seq').fetchall()))",
+    db], {encoding:"utf8"}));
+  const original = receipts[0][0];
+  if (redirect) {
+    assert.equal(receipts.length, 3);
+    assert.notEqual(receipts[1][0], original);
+    assert.equal(receipts[1][1], 1);
+  } else {
+    assert.equal(receipts.length, 2);
+  }
+  assert.deepEqual([receipts[0], receipts.at(-1)], [[original, 1], [original, 2]]);
+  console.log("Resumed an unfinished logical turn at beat two after an installed-app restart");
+  process.exit(0);
+}
 if(process.argv.includes("--scene-turns")){
   await launch(async({page,input,button,settled})=>{
     page.setDefaultTimeout(120000);
     page.on("console",message=>{if(message.type()==="error")console.error("WebView error",message.text());});
     await page.evaluate(()=>{
+      window.fixtureFrames=[];
+      document.addEventListener("dyui:presentation",event=>{
+        if(event.detail.phase==="settled"){
+          window.fixtureFrames.push(document.querySelector("article")?.innerText ?? "");
+        }
+      });
       const observer=new MutationObserver(()=>{
         const message=document.querySelector(".agent-answer")?.textContent;
         const current=document.querySelector('article')?.getAttribute("aria-label");
@@ -130,26 +218,37 @@ if(process.argv.includes("--scene-turns")){
     const prompt=async text=>{console.log("Submitting fixture prompt",text);await input.fill(text);await input.press("Enter");};
     await button("Send").waitFor();
     await prompt("Show what happens between pushing a commit and seeing a failed test.");
-    await settled("Run tests");
     await settled("A failed assertion stops the test job.");
-    await page.getByLabel("Claude response").waitFor();
+    await page.getByLabel("Claude response").filter({hasText:"A failed assertion stops the test job."}).waitFor();
+    assert.ok(await page.evaluate(()=>window.fixtureFrames.some(text=>text.includes("Run tests"))));
     await button("Next item").click();await settled("Run tests");
     await page.locator('article [data-region="step-1"]').click();
     await button("Clear reference: Run tests").waitFor();
     await prompt("Why can the second stage fail?");
     await settled("Inspect assertion");
     await page.getByText("Updated the existing stage.",{exact:false}).waitFor();
+    await button("Resume explanation").click();
+    await page.getByRole("navigation",{name:"Explanation playback"}).waitFor();
+    await button("Previous beat").click();
+    await settled("Run tests");
+    await page.getByText("Beat 1 of 2").waitFor();
+    await button("Inspect scene").click();
+    await settled("Inspect assertion");
     await page.keyboard.press("Control+n");
     await page.getByRole("heading",{name:"DyUI",exact:true}).waitFor();
     await button("Send").waitFor();
     await prompt("Show how an eclipse unfolds.");
-    await settled("Alignment");await settled("The Moon crosses the line of sight.");
+    await settled("The Moon crosses the line of sight.");
+    assert.ok(await page.evaluate(()=>window.fixtureFrames.some(text=>text.includes("Alignment"))));
     await page.getByLabel("Claude response").waitFor();
   });
   await launch(async({page,button,settled})=>{
     await settled("The Moon crosses the line of sight.");
     await page.keyboard.press("Control+k");await button("Chat history").click();
     await page.getByRole("button",{name:/^Show what happens between pushing/}).first().click();
+    await page.getByText("Beat 1 of 2").waitFor();
+    await settled("Run tests");
+    await button("Back to current scene").click();
     await settled("Inspect assertion");
   });
   const rows=JSON.parse(execFileSync("python",["-c",

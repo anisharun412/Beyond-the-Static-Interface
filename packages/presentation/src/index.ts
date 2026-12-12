@@ -11,7 +11,16 @@ export type SceneItem = Content & {
   intentAtMs: number;
 }
 
+export interface ExplanationPlayback {
+  finished:boolean;
+  turn:string;
+  beats: {ordinal:number;revision:number;save:number}[];
+  held:number|null;
+  focus:string|null;
+    selection?: Pick<RegionContext,"nodeId"|"regionId"|"contentVersion"|"excerpt"> | null;
+}
 export interface Projection {
+  playback?:ExplanationPlayback|null;
   sessionId?: string;
   viewId?: string;
   focusId?:string;

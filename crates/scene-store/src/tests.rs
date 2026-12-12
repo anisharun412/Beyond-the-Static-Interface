@@ -169,7 +169,7 @@ fn profile_settings_and_session_switch_are_durable() {
     assert!(store.create_session("s", 3).is_err());
     drop(store);
     let db = SceneStore::open(dir.path().join("scene.db")).unwrap().db;
-    assert_eq!(count(&db, "PRAGMA user_version"), 2);
+    assert_eq!(count(&db, "PRAGMA user_version"), 4);
     assert_eq!(count(&db, "PRAGMA foreign_keys"), 1);
     assert_eq!(count(&db, "PRAGMA recursive_triggers"), 1);
     assert_eq!(count(&db, "PRAGMA synchronous"), 2);
@@ -225,6 +225,41 @@ fn migrates_registered_v1_profiles_in_place() {
     assert_eq!(store.chats("legacy", 0).unwrap()[0]["id"], "old");
     assert_eq!(store.draft("old").unwrap(), ("".into(), "prompt".into()));
     assert!(store.recent_messages("old", None).unwrap().is_empty());
+}
+
+#[test]
+fn migrates_a_held_beat_without_a_region() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("held.db");
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch(include_str!("../migrations/001_initial.sql"))
+        .unwrap();
+    db.execute_batch(include_str!("../migrations/002_conversations.sql"))
+        .unwrap();
+    db.execute_batch(include_str!("../migrations/003_playback.sql"))
+        .unwrap();
+    db.pragma_update(None, "application_id", APPLICATION_ID)
+        .unwrap();
+    db.pragma_update(None, "user_version", 3).unwrap();
+    let mut old = SceneStore { db };
+    old.create_session("s", 1).unwrap();
+    let mut beat = request();
+    beat.agent_beat.batch_id = "beat-1".into();
+    old.commit_agent(&beat, &Guard(Some(candidate()))).unwrap();
+    old.db
+        .execute(
+            "INSERT INTO playback_cursor VALUES ('s','t',1,'original')",
+            [],
+        )
+        .unwrap();
+    drop(old);
+
+    let store = SceneStore::open(path).unwrap();
+    let playback = store.playback("s").unwrap();
+    assert_eq!(playback["held"], 1);
+    assert_eq!(playback["focus"], "original");
+    assert!(playback["selection"].is_null());
+    assert_eq!(playback["beats"][0]["revision"], 2);
 }
 
 #[test]

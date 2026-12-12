@@ -10,6 +10,7 @@ pub struct Verified {
     pub revision: i64,
     started: Option<u64>,
     settled: Option<u64>,
+    witnessed_hit: Option<(u64, String)>,
 }
 
 pub struct Binding<'a> {
@@ -57,6 +58,7 @@ impl Binding<'_> {
             revision,
             started: None,
             settled: None,
+            witnessed_hit: None,
         })
     }
 }
@@ -112,10 +114,16 @@ impl Presentations {
 
     pub fn grounded_text(&self, hit: &Value, head: i64) -> Option<(Value, String)> {
         let run = self.current.as_ref()?;
+        let frame = hit["frameId"].as_u64()?;
+        let node = hit["nodeId"].as_str()?;
+        let witnessed = run
+            .witnessed_hit
+            .as_ref()
+            .is_some_and(|(at, id)| *at == frame && id == node);
         if run.revision != head
             || hit["revision"] != head
             || hit["stamp"] != run.plan["stamp"]
-            || hit["frameId"].as_u64()? != run.settled?
+            || (Some(frame) != run.settled && !witnessed)
         {
             return None;
         }
@@ -152,7 +160,7 @@ impl Presentations {
         };
         let text = String::from_utf16(slice).ok()?;
         let excerpt: String = text.chars().take(160).collect();
-        let mut context = json!({"nodeId":id,"stamp":run.plan["stamp"],"frameId":run.settled?,
+        let mut context = json!({"nodeId":id,"stamp":run.plan["stamp"],"frameId":frame,
             "revision":head,"modality":modality,"band":item["band"],"scope":"committed",
             "contentVersion":item["contentVersion"].as_str()?,"excerpt":excerpt});
         if hit.get("regionId").is_some() {
@@ -183,6 +191,28 @@ impl Presentations {
             return false;
         }
         match ack["phase"].as_str() {
+            Some("hit_frame") if run.started.is_some_and(|start| frame >= start) => {
+                let Some(id) = ack["nodeId"].as_str() else {
+                    return false;
+                };
+                let visible = run.plan["tracks"].as_array().is_some_and(|tracks| {
+                    tracks.iter().any(|track| {
+                        track["verb"] != "contract"
+                            && track["item"]["id"] == id
+                            && track["item"]["contentVersion"] == ack["contentVersion"]
+                            && track["item"]["band"] == ack["band"]
+                    })
+                });
+                if !visible
+                    || run
+                        .witnessed_hit
+                        .as_ref()
+                        .is_some_and(|(at, _)| *at > frame)
+                {
+                    return false;
+                }
+                run.witnessed_hit = Some((frame, id.into()));
+            }
             Some("started") if run.started.is_none() && head >= self.started_rev => {
                 run.started = Some(frame);
                 self.started_rev = head;

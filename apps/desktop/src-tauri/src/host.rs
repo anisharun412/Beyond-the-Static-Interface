@@ -134,6 +134,8 @@ impl AdmissionFence for Fence<'_> {
 }
 
 pub struct SceneHost {
+    last_selection: Option<(Value, String)>,
+    cancel_token: Option<String>,
     stream: Option<SceneStream>,
     view_id: String,
     #[cfg(windows)]
@@ -188,6 +190,8 @@ impl SceneHost {
             |first| Ok(store.next_range(&profile.session_id, first)?),
         )?;
         Ok(Self {
+            last_selection: None,
+            cancel_token: None,
             stream: None,
             view_id: id(),
             #[cfg(windows)]
@@ -275,6 +279,7 @@ impl SceneHost {
     fn record_commit(&mut self, revision: i64) {
         // Lost acknowledgement recovery may see this same receipt a second time.
         if revision > self.profile.head {
+            self.last_selection = None;
             self.save_ends.push(revision);
             self.profile.head = revision;
             self.frozen = None;
@@ -321,6 +326,7 @@ impl SceneHost {
     }
 
     pub fn observe_window_change(&mut self, generation: u64) {
+        self.last_selection = None;
         self.presentations.current = None;
         self.close_turn();
         self.admitted_at = generation;
@@ -341,6 +347,20 @@ impl SceneHost {
     pub fn chat_command(&mut self, view: &str, action: ChatAction) -> Result<Value> {
         self.check_view(view)?;
         match action {
+            ChatAction::Playback => return Ok(self.store.playback(self.session_id())?),
+            ChatAction::Hold {
+                turn,
+                ordinal,
+                focus,
+            } => {
+                self.store
+                    .hold_beat(self.session_id(), &turn, ordinal, focus.as_deref())?;
+                return Ok(self.store.playback(self.session_id())?);
+            }
+            ChatAction::LeavePlayback => {
+                self.store.leave_playback(self.session_id())?;
+                return Ok(self.store.playback(self.session_id())?);
+            }
             ChatAction::List { query, offset } => {
                 return Ok(json!(self.store.chats(&query, offset)?))
             }
@@ -394,6 +414,7 @@ impl SceneHost {
         self.delivery = None;
         self.controller = Some(controller);
         self.profile = profile;
+        self.last_selection = None;
         self.save_ends = ends;
         self.view_id = id();
         if self.focused_since.is_some() {
@@ -418,6 +439,7 @@ impl SceneHost {
         let mut projection = self.read_replica(Self::read_projection)?;
         projection["saveCount"] = json!(self.save_ends.len());
         projection["viewId"] = json!(self.view_id);
+        projection["playback"] = self.store.playback(self.session_id())?;
         projection["sessionId"] = json!(self.session_id());
         let (draft, mode) = self.store.draft(self.session_id())?;
         projection["draft"] = json!(draft);
@@ -472,11 +494,19 @@ impl SceneHost {
             return Err(Error::Denied);
         }
         self.close_turn();
-        self.admit_agent(None)
+        self.admit_agent(None, None)
     }
 
     /// Private scheduler API. Telemetry cannot issue a turn or submit operations.
     pub fn open_foreground_turn(&mut self, display: &Value) -> Result<String> {
+        self.foreground_with_continuation(display, None)
+    }
+
+    fn foreground_with_continuation(
+        &mut self,
+        display: &Value,
+        continuation: Option<(&str, Value)>,
+    ) -> Result<String> {
         if self.clock.read() != self.admitted_at
             || !valid_display(display)
             || !self.usable_view
@@ -487,18 +517,25 @@ impl SceneHost {
         let source = self.presentations.source(display, self.profile.head)?;
         let scope = self.pending_scope.take();
         self.close_turn();
-        let turn = self.admit_agent(scope)?;
+        let turn = self.admit_agent(scope, continuation)?;
         self.foreground = Some(source);
         Ok(turn)
     }
 
-    fn admit_agent(&mut self, scope: Option<Value>) -> Result<String> {
+    fn admit_agent(
+        &mut self,
+        scope: Option<Value>,
+        continuation: Option<(&str, Value)>,
+    ) -> Result<String> {
         let generation = self.generation;
         let snapshot = self.read_replica(Self::read_projection)?;
         if self.generation != generation {
             return Err(Error::Denied);
         }
-        let turn = id();
+        let turn = continuation
+            .as_ref()
+            .map(|(root, _)| (*root).to_owned())
+            .unwrap_or_else(id);
         let nodes: Vec<_> = snapshot["nodes"]
             .as_array()
             .ok_or(Error::Protocol)?
@@ -522,8 +559,11 @@ impl SceneHost {
             json!({"role":message["role"],"revision":message["revision"],
                 "excerpt":message["body"].as_str().unwrap_or_default().chars().take(320).collect::<String>()})
         }).collect();
-        let handoff = json!({"type":"open","version":1,"turn":turn,"revision":self.profile.head,
+        let mut handoff = json!({"type":"open","version":1,"turn":turn,"revision":self.profile.head,
             "conversation":conversation,"nodes":nodes,"scope":scope,"tools":[]});
+        if let Some((_, resume)) = continuation {
+            handoff["continuation"] = resume;
+        }
         let received = self.exchange_agent(&handoff)?;
         if received
             != json!({"type":"received","version":1,"turn":turn,"revision":self.profile.head,
@@ -577,12 +617,34 @@ impl SceneHost {
         {
             return None;
         }
-        let context = self.presentations.ground(hit, self.profile.head)?;
+        let (context, text) = self.presentations.grounded_text(hit, self.profile.head)?;
+        self.store
+            .remember_selection(
+                self.session_id(),
+                self.profile.head,
+                context["nodeId"].as_str()?,
+                &Self::agent_scope(&context),
+            )
+            .ok()?;
         // An explicit user target supersedes the open scheduler turn.
         self.close_turn();
         // Presentation stamps and native witnesses stay with their verifier.
         self.pending_scope = Some(Self::agent_scope(&context));
+        self.last_selection = Some((context.clone(), text));
         Some(context)
+    }
+
+    fn selected_text(&self, hit: &Value, revision: i64) -> Option<(Value, String)> {
+        self.presentations.grounded_text(hit, revision).or_else(|| {
+            self.last_selection
+                .as_ref()
+                .filter(|(context, _)| {
+                    context == hit
+                        && context["revision"] == revision
+                        && revision == self.profile.head
+                })
+                .cloned()
+        })
     }
 
     fn agent_scope(context: &Value) -> Value {
@@ -606,7 +668,7 @@ impl SceneHost {
             .is_some_and(|p| p.plan["stamp"] == *stamp)
         {
             self.presentations.current = None;
-            self.close_turn();
+            self.invalidate_presentation();
         }
     }
 
@@ -639,11 +701,7 @@ impl SceneHost {
         {
             return Err(Error::Denied);
         }
-        if self.stream.is_some() && self.turn.is_none() {
-            self.end_beat()
-        } else {
-            self.close_turn()
-        }
+        self.invalidate_presentation();
         self.presentations.current = None;
         let candidate = json!(id());
         let mut view = self
@@ -776,6 +834,7 @@ impl SceneHost {
     }
 
     pub fn close_turn(&mut self) {
+        self.cancel_token = None;
         self.stream = None;
         if let Some(flag) = self.question_cancel.take() {
             flag.store(true, std::sync::atomic::Ordering::Release);
@@ -791,6 +850,30 @@ impl SceneHost {
         self.turn = None;
     }
 
+    // Replacing a measured frame invalidates its geometry. The logical SDK
+    // turn can continue once a new frame has settled in the same window epoch.
+    fn invalidate_presentation(&mut self) {
+        if self.stream.is_some() {
+            self.end_beat()
+        } else {
+            self.close_turn()
+        }
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn start_scene_stream(&mut self, q: &crate::agent_question::Question) -> Result<()> {
+        let turn = q.handoff["turn"].as_str().ok_or(Error::Denied)?;
+        if self.turn.as_deref() != Some(turn) {
+            return Err(Error::Denied);
+        }
+        self.stream = Some(SceneStream {
+            turn: turn.into(),
+            initial_revision: self.profile.head,
+            last: Value::Null,
+        });
+        Ok(())
+    }
+
     #[cfg(windows)]
     pub(crate) fn begin_question(
         &mut self,
@@ -798,13 +881,30 @@ impl SceneHost {
         reference: Option<&Value>,
         create_note: bool,
     ) -> Result<crate::agent_question::Question> {
+        self.begin_request(display, reference, create_note, None)
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn begin_request(
+        &mut self,
+        display: &Value,
+        reference: Option<&Value>,
+        create_note: bool,
+        resume: Option<&str>,
+    ) -> Result<crate::agent_question::Question> {
+        let continuation = match resume {
+            Some(turn) if create_note && reference.is_none() => {
+                Some((turn, self.store.continuation(self.session_id(), turn)?))
+            }
+            Some(_) => return Err(Error::Denied),
+            None => None,
+        };
         // A follow-up can reuse a selection while its original frame is current.
         // Re-derive the excerpt from the native presentation for every question.
         let (scope, evidence) = match reference {
             Some(hit) => {
                 let (context, text) = self
-                    .presentations
-                    .grounded_text(hit, self.profile.head)
+                    .selected_text(hit, self.profile.head)
                     .ok_or(Error::Denied)?;
                 if &context != hit {
                     return Err(Error::Denied);
@@ -817,11 +917,14 @@ impl SceneHost {
             None => (None, None),
         };
         self.pending_scope = scope;
-        self.open_foreground_turn(display)?;
+        self.foreground_with_continuation(display, continuation)?;
         let handoff = self.admitted_handoff.take().ok_or(Error::Denied)?;
         let cancelled = Arc::new(std::sync::atomic::AtomicBool::new(false));
         self.question_cancel = Some(cancelled.clone());
+        let cancel_token = id();
+        self.cancel_token = Some(cancel_token.clone());
         Ok(crate::agent_question::Question {
+            cancel_token,
             create_note,
             reference: reference.cloned(),
             handoff,
@@ -848,12 +951,23 @@ impl SceneHost {
         current
     }
 
+    pub(crate) fn finish_request(&mut self, token: &str) -> bool {
+        if self.cancel_token.as_deref() != Some(token) {
+            return false;
+        }
+        self.close_turn();
+        true
+    }
+
     #[cfg(windows)]
     pub(crate) fn complete_agent_turn(
         &mut self,
         question: &crate::agent_question::Question,
         reply: &Value,
     ) -> Result<Value> {
+        if self.cancel_token.as_deref() != Some(&question.cancel_token) {
+            return Err(Error::Denied);
+        }
         let turn = question.handoff["turn"].as_str().ok_or(Error::Protocol)?;
         let revision = question.handoff["revision"]
             .as_i64()
@@ -921,10 +1035,7 @@ impl SceneHost {
         let source = self.presentations.source(display, revision)?;
         let cause = match reference {
             Some(hit) => {
-                let (context, _) = self
-                    .presentations
-                    .grounded_text(hit, revision)
-                    .ok_or(Error::Denied)?;
+                let (context, _) = self.selected_text(hit, revision).ok_or(Error::Denied)?;
                 if &context != hit {
                     return Err(Error::Denied);
                 }
@@ -1247,14 +1358,38 @@ struct SceneStream {
 #[derive(serde::Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ChatAction {
-    List { query: String, offset: u32 },
-    Messages { before: Option<i64> },
-    Draft { text: String, mode: String },
-    Rename { id: String, title: String },
-    Archive { id: String },
-    Restore { id: String },
+    Playback,
+    Hold {
+        turn: String,
+        ordinal: i64,
+        focus: Option<String>,
+    },
+    LeavePlayback,
+    List {
+        query: String,
+        offset: u32,
+    },
+    Messages {
+        before: Option<i64>,
+    },
+    Draft {
+        text: String,
+        mode: String,
+    },
+    Rename {
+        id: String,
+        title: String,
+    },
+    Archive {
+        id: String,
+    },
+    Restore {
+        id: String,
+    },
     New,
-    Open { id: String },
+    Open {
+        id: String,
+    },
 }
 
 #[derive(serde::Deserialize)]

@@ -3,6 +3,121 @@ use rusqlite::{params, OptionalExtension, TransactionBehavior};
 use serde_json::{json, Value};
 
 impl SceneStore {
+    /// A held explanation survives later follow-up turns and process restarts.
+    pub fn playback(&self, session: &str) -> Result<Value, Error> {
+        let current: Option<(String, i64, Option<String>, Option<String>)> = self
+            .db
+            .query_row(
+                "SELECT turn_id,beat_no,focus_id,selection_json FROM playback_cursor WHERE session_id=?1",
+                [session],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .optional()?;
+        let (turn, held, focus, selection) = match current {
+            Some((turn, beat, focus, json)) => {
+                let selection = json
+                    .map(|s| serde_json::from_str::<Value>(&s))
+                    .transpose()?;
+                (turn, Some(beat), focus, selection)
+            }
+            None => {
+                let turn:Option<String>=self.db.query_row("SELECT turn_id FROM batch_receipt
+                    WHERE session_id=?1 AND batch_id='beat-' || beat_no ORDER BY last_seq DESC LIMIT 1",
+                    [session],|r|r.get(0)).optional()?;
+                let Some(turn) = turn else {
+                    return Ok(Value::Null);
+                };
+                (turn, None, None, None)
+            }
+        };
+        let mut statement=self.db.prepare("SELECT b.beat_no,b.last_seq,
+            (SELECT count(*) FROM batch_receipt s WHERE s.session_id=b.session_id AND s.last_seq<=b.last_seq)
+            FROM batch_receipt b WHERE b.session_id=?1 AND b.turn_id=?2
+            AND b.batch_id='beat-' || b.beat_no ORDER BY b.beat_no")?;
+        let beats = statement
+            .query_map(params![session, turn], |r| {
+                Ok(json!({"ordinal":r.get::<_,i64>(0)?,
+            "revision":r.get::<_,i64>(1)?,"save":r.get::<_,i64>(2)?}))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        let finished: bool = self.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM chat_message WHERE session_id=?1
+            AND turn_id=?2 AND role='assistant')",
+            params![session, turn],
+            |row| row.get(0),
+        )?;
+        Ok(
+            json!({"turn":turn,"held":held,"focus":focus,"selection":selection,"beats":beats,"finished":finished}),
+        )
+    }
+
+    pub fn continuation(&self, session: &str, turn: &str) -> Result<Value, Error> {
+        let player = self.playback(session)?;
+        if player["turn"] != turn || player["held"].is_null() || player["finished"] != false {
+            return Err(Error::NotAdmitted);
+        }
+        let prompt: String = self.db.query_row(
+            "SELECT body FROM chat_message WHERE session_id=?1 AND turn_id=?2 AND role='user'",
+            params![session, turn],
+            |r| r.get(0),
+        )?;
+        let mut stmt=self.db.prepare("SELECT receipt_json FROM batch_receipt WHERE session_id=?1 AND turn_id=?2 ORDER BY beat_no")?;
+        let rows = stmt.query_map(params![session, turn], |r| r.get::<_, Vec<u8>>(0))?;
+        let mut aliases = serde_json::Map::new();
+        let mut count = 0;
+        for row in rows {
+            let receipt: Value = serde_json::from_slice(&row?)?;
+            aliases.extend(
+                receipt["refMap"]
+                    .as_object()
+                    .ok_or(Error::Integrity)?
+                    .clone(),
+            );
+            count += 1;
+        }
+        Ok(
+            json!({"originalPrompt":prompt,"nextOrdinal":count+1,"aliases":aliases,"heldBeat":player["held"]}),
+        )
+    }
+
+    pub fn hold_beat(
+        &self,
+        session: &str,
+        turn: &str,
+        beat: i64,
+        focus: Option<&str>,
+    ) -> Result<(), Error> {
+        if focus.is_some_and(|id| id.len() != 64 || !id.bytes().all(|b| b.is_ascii_hexdigit())) {
+            return Err(Error::InvalidBeat);
+        }
+        self.require_change(self.db.execute("INSERT INTO playback_cursor(session_id,turn_id,beat_no,focus_id)
+            SELECT session_id,turn_id,beat_no,?4 FROM batch_receipt WHERE session_id=?1 AND turn_id=?2
+            AND beat_no=?3 AND batch_id='beat-' || beat_no
+            ON CONFLICT(session_id) DO UPDATE SET turn_id=excluded.turn_id,beat_no=excluded.beat_no,
+            focus_id=excluded.focus_id,selection_json=NULL",
+            params![session,turn,beat,focus])?)
+    }
+
+    pub fn leave_playback(&self, session: &str) -> Result<(), Error> {
+        self.db
+            .execute("DELETE FROM playback_cursor WHERE session_id=?1", [session])?;
+        Ok(())
+    }
+    pub fn remember_selection(
+        &self,
+        session: &str,
+        revision: i64,
+        focus: &str,
+        selection: &Value,
+    ) -> Result<(), Error> {
+        self.db.execute("INSERT INTO playback_cursor(session_id,turn_id,beat_no,focus_id,selection_json)
+            SELECT session_id,turn_id,beat_no,?3,?4 FROM batch_receipt
+            WHERE session_id=?1 AND last_seq=?2 AND batch_id='beat-' || beat_no
+            ON CONFLICT(session_id) DO UPDATE SET focus_id=excluded.focus_id,selection_json=excluded.selection_json
+            WHERE playback_cursor.turn_id=excluded.turn_id AND playback_cursor.beat_no=excluded.beat_no",
+            params![session,revision,focus,serde_json::to_string(selection)?])?;
+        Ok(())
+    }
     pub fn session_profile(&self, id: &str) -> Result<Profile, Error> {
         Ok(self.db.query_row(
             "SELECT head_seq,coalesce(active_ms,0) FROM session s

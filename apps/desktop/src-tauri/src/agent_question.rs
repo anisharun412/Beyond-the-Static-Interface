@@ -14,6 +14,7 @@ use std::{
 };
 
 pub struct Question {
+    pub cancel_token: String,
     pub create_note: bool,
     pub handoff: Value,
     pub evidence: Option<Value>,

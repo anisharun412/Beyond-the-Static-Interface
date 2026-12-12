@@ -18,7 +18,7 @@ type Timeline = ReturnType<typeof compile<Card>>;
 export type Release = { plan: Timeline; revision: number };
 type Plan = Timeline & { generation: number; revision?: number; viewport: Target["viewport"] };
 
-function body(card: Card, interactive = false) {
+function body(card: Card, interactive = false, selectedRegion?: string) {
   if (card.kind === "diagram") {
     const focus = card.band === "focus";
     return <>
@@ -27,7 +27,7 @@ function body(card: Card, interactive = false) {
         {regionsFor(card, card.band).map((step, i) =>
           <span key={step.id} role={focus ? "listitem" : undefined} className="flow-row">
             {focus && <span aria-hidden="true" className="flow-index">{i + 1}</span>}
-            <span data-region={step.id} className="flow-label" role={interactive ? "button" : undefined}
+            <span data-region={step.id} aria-current={step.id === selectedRegion || undefined} className="flow-label" role={interactive ? "button" : undefined}
               tabIndex={interactive ? 0 : undefined} onKeyDown={e => {
                 if (interactive && e.key === " ") { e.preventDefault(); e.currentTarget.click(); }
               }}>{step.text}</span>
@@ -38,14 +38,15 @@ function body(card: Card, interactive = false) {
   return <>
     <span className="source"><i/>{card.source}</span>
     {regionsFor(card, card.band).map(p => p.role === "heading"
-      ? <span key={p.id} data-region={p.id} className="heading" role="heading" aria-level={"level" in p ? p.level : undefined}>{p.text}</span>
-      : <span key={p.id} data-region={p.id} className="paragraph">{p.text}</span>)}
+      ? <span key={p.id} data-region={p.id} aria-current={p.id === selectedRegion || undefined} className="heading" role="heading" aria-level={"level" in p ? p.level : undefined}>{p.text}</span>
+      : <span key={p.id} data-region={p.id} aria-current={p.id === selectedRegion || undefined} className="paragraph">{p.text}</span>)}
   </>;
 }
 
 const face = (card: Card) => card.band === "focus" ? (card.compact ? "focus compact" : "focus") : "summary";
 
-export function SceneField({ target, onSelect, onGround, onCommit, onRestored, onPreview, onHistory }: {
+export function SceneField({ target, selection, onSelect, onGround, onCommit, onRestored, onPreview, onHistory }: {
+  selection?: Pick<RegionContext,"nodeId"|"regionId"|"contentVersion"> | null;
   target?: Target; onSelect: (id: string) => void; onCommit: (release: Release) => void;
   onGround: (context: RegionContext | undefined) => void;
   onRestored: () => void; onPreview: () => void;
@@ -190,8 +191,9 @@ export function SceneField({ target, onSelect, onGround, onCommit, onRestored, o
       frameId.current++;
     }, phase => {
       if (serial.current !== generation) return;
+      if (phase==="started" && plan.revision!==undefined && target?.historyPosition===undefined)el.inert=false;
       if (phase === "settled") {
-        if (plan.revision !== undefined && mode === "restore") onRestored();
+        if (plan.revision !== undefined) onRestored();
         samples.current = samples.current.filter((_,i) => tracks[i].verb !== "contract");
         if (plan.revision !== undefined) witnessed.current = plan;
         setSettled(generation);
@@ -212,13 +214,24 @@ export function SceneField({ target, onSelect, onGround, onCommit, onRestored, o
   const done = settled === plan?.generation;
   async function inspect(card: Card, element: HTMLElement, eventTarget: EventTarget | null,
     modality: "pointer" | "keyboard", select = false) {
-    if (target?.historyPosition !== undefined || !plan || !done || plan.generation !== serial.current || layer.current?.inert || document.hidden) return;
+    if (target?.historyPosition !== undefined || !plan || plan.generation !== serial.current || layer.current?.inert || document.hidden) return;
     const ticket = ++request.current;
     const hit = readHit(card.id, element, eventTarget, modality);
     if (!hit) { onGround(undefined); return; }
     const input = { ...hit, stamp: plan.stamp, frameId: frameId.current, revision: plan.revision ?? plan.stamp.baseRev };
     let result: RegionContext | undefined;
     if (plan.revision !== undefined) {
+      const motionSample=!done && samples.current.find(sample=>sample.item.id===card.id);
+      if(!done && (!motionSample || motionSample.pose.opacity<0.5 ||
+        (motionSample.back && (card.band==="focus"?motionSample.pose.contentMorph:1-motionSample.pose.contentMorph)<0.5)))return;
+      if(motionSample){
+        const item=motionSample.item;
+        const ack={phase:"hit_frame",stamp:plan.stamp,revision:plan.revision,frameId:input.frameId,
+          nodeId:item.id,contentVersion:item.contentVersion,band:item.band};
+        const accepted=reported.current.then(()=>invoke<boolean>("scene_presentation",{ack})).catch(()=>false);
+        reported.current=accepted.then(()=>{});
+        if(!await accepted)return;
+      }
       onGround(undefined);
       await reported.current;
       if (ticket !== request.current || plan.generation !== serial.current) return;
@@ -234,7 +247,7 @@ export function SceneField({ target, onSelect, onGround, onCommit, onRestored, o
     }
     if (ticket !== request.current || plan.generation !== serial.current || document.hidden) return;
     onGround(result);
-    if (result && select && hit.modality !== "text") onSelect(card.id);
+    if (result && (select || !done) && hit.modality !== "text") onSelect(card.id);
   }
   return <>
     {blocked && <div role="alert">Saved scene could not be verified for this window.
@@ -244,6 +257,8 @@ export function SceneField({ target, onSelect, onGround, onCommit, onRestored, o
     <div className="motion-layer" ref={layer}>
     {plan?.tracks.map(({item, back, verb, from, to}) => {
       const exiting = verb === "contract";
+      const selectedRegion = selection && item.id === selection.nodeId && item.contentVersion === selection.contentVersion
+        ? selection.regionId : undefined;
       if (done && exiting) return null;
       const other: Card = back ??
         { ...item, band: item.band === "focus" ? "field" : "focus" };
@@ -258,7 +273,7 @@ export function SceneField({ target, onSelect, onGround, onCommit, onRestored, o
               if (window.getSelection()?.isCollapsed !== false) void inspect(item, e.currentTarget, e.target, "pointer");
             }}
             onKeyUp={e => { if (e.key === "Enter" || (e.shiftKey && e.key.startsWith("Arrow"))) void inspect(item, e.currentTarget, e.target, "keyboard"); }}
-            aria-label={regionsFor(item,item.band)[0]?.text.slice(0,80)}>{body(item, target?.historyPosition === undefined)}</article> :
+            aria-label={regionsFor(item,item.band)[0]?.text.slice(0,80)}>{body(item, target?.historyPosition === undefined, selectedRegion)}</article> :
             <button type="button" data-kind={item.kind} className="node related summary" disabled={target?.historyPosition !== undefined}
               onClick={e => void inspect(item, e.currentTarget, e.target, e.detail === 0 ? "keyboard" : "pointer", true)}>{body(item)}</button>}
         {!done && (from.contentMorph !== Number(item.band === "focus") || to.contentMorph !== from.contentMorph) &&

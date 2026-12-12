@@ -1,5 +1,13 @@
 # Living Scene alignment
 
+## Step 19 · Playback and interruption
+
+DyUI records a held explanation by chat, logical turn, beat ordinal and selected region. Reopening the explanation restores its beat and labels the selected stage. The renderer highlights the region when its object and content version match the saved selection. The playback controls visit complete receipts from that explanation. An intervening follow-up has its own receipts. The separate History control continues to inspect all committed saves in the chat. Leaving the playback surface to inspect the scene preserves the held beat.
+
+**Pause explanation** interrupts generation after a displayed beat. Resuming an unfinished explanation opens a fresh SDK request with the original prompt, committed object aliases, next ordinal and current scene revision. A fresh cancellation token belongs to each request. Reopening a chat restores its held beat. Completed explanations support local replay without calling Claude.
+
+During motion, the renderer checks the displayed face and samples the frame at input. The host checks the presentation stamp, frame, object ID, band and content version before deriving the selected region. A native regression selects a moving step, restarts, and commits the next beat under the original turn ID. The installed fixture exercises the UI and bundled SDK separately. Playback dwell is provisional. Speech, perceptual testing and hardware latency measurements remain open.
+
 ## Step 18 · Agent-directed scenes
 
 The composer supplies the selected region, a bounded scene projection and recent chat excerpts to the Windows agent. Each accepted beat can create prose or a flow, revise props by identity, link objects, trace a dependency, or change emphasis. A visual turn receives its committed revision and created IDs before proposing the next beat. The controller and layout solver verify content, placement and causal order before the host releases a frame.

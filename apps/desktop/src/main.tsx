@@ -4,7 +4,7 @@ import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { createCatalog } from "@ls/catalog";
 import { createSolver } from "@ls/layout-worker";
 import { layoutNodes, restore, sample } from "@ls/presentation";
-import type { SceneItem, Projection } from "@ls/presentation";
+import type { SceneItem, Projection, ExplanationPlayback } from "@ls/presentation";
 import type { RegionContext, SolveRequest, SolveResult } from "@ls/protocol";
 import { SceneField } from "./SceneField";
 import { HistoryBar } from "./HistoryBar";
@@ -53,15 +53,25 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
   const [epoch] = useState(()=>initial.viewId ?? crypto.randomUUID());
   const [items, setItems] = useState(() => restore(initial, catalog));
   const [restoring, setRestoring] = useState(() => isTauri() && initial.nodes.length > 0);
-  const [index, setIndex] = useState(()=>Math.max(0,initial.nodes.findIndex(n=>n.id===initial.focusId)));
+  const [index, setIndex] = useState(()=>Math.max(0,initial.nodes.findIndex(n=>n.id===(initial.playback?.focus ?? initial.focusId))));
   const [revision, setRevision] = useState(initial.rev);
   const [saveCount, setSaveCount] = useState(initial.saveCount);
   const [historyPosition, setHistoryPosition] = useState<number>();
   const [historyRevision, setHistoryRevision] = useState<number | null>();
+  const [player,setPlayer]=useState(initial.playback);
+  const [watching,setWatching]=useState(Boolean(initial.playback?.held));
+  const [playing,setPlaying]=useState(false);
+  const [playerBusy,setPlayerBusy]=useState(false);
+  const [resumeAfterRestore,setResumeAfterRestore]=useState<string>();
+  const playerLock=useRef(false);
+  const held=player?.beats.find(beat=>beat.ordinal===player.held);
+  const frozenBeat=watching && held && held.revision<revision ? held.save : undefined;
+  const displayedPosition=historyPosition ?? frozenBeat;
   const [resumeSaved, setResumeSaved] = useState(Boolean(warning));
   const [loadError, setLoadError] = useState(warning);
   const [release, setRelease] = useState<Release>();
   const [context, setContext] = useState<RegionContext>();
+  const [selectionGeneration,setSelectionGeneration]=useState(0);
   const [draft, setDraft] = useState(initial.draft ?? "");
   const [mode,setMode] = useState<Mode>(initial.mode ?? (initial.viewId ? "prompt" : "text"));
   const flow=mode==="flow";
@@ -92,6 +102,13 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
   const [undisplayed, setUndisplayed] = useState<SceneReceipt>();
   const viewIntent = useRef(0);
   const questionPending = useRef<{ turn?: string; revision: number; cancelled: boolean } | undefined>(undefined);
+  useEffect(()=>{
+    if(!initial.viewId)return;
+    let current=true;
+    void invoke<ExplanationPlayback|null>("scene_chat",{view:initial.viewId,action:{type:"playback"}})
+      .then(next=>{if(current && !playerLock.current)setPlayer(next);}).catch(()=>{});
+    return ()=>{current=false;};
+  },[revision,initial.viewId]);
   const shownRevision = useRef(initial.rev);
   useEffect(() => {
     if (isTauri()) void invoke<ProviderStatus>("scene_agent_status").then(setProvider).catch(() => {});
@@ -168,8 +185,8 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
     }
   }
 
-  async function ask(createItem = false) {
-    if (questionPending.current || !draft.trim()) return;
+  async function ask(createItem = false,resume?:string) {
+    if (questionPending.current || (!resume && !draft.trim())) return;
     viewIntent.current++;
     const request = { revision, cancelled: false, turn: "" };
     questionPending.current = request;
@@ -180,8 +197,8 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
       if (request.cancelled) void invoke("scene_cancel_question", { turn, revision }).catch(() => {});
     };
     try {
-      const args = { utterance: draft, started,
-        reference: context?.scope === "committed" ? context : null, display: { ...size, epoch,
+      const args = { utterance: resume?"Continue the interrupted explanation.":draft, started,
+        reference: !resume && context?.scope === "committed" ? context : null, display: { ...size, epoch,
           reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches } };
       if (!createItem) {
         const text = await invoke<string>("scene_ask", args);
@@ -190,15 +207,25 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
       }
       const beats=new Channel<SceneReceipt>(receipt=>{
         if (request.cancelled || receipt.revision<=shownRevision.current) return;
-        setUndisplayed(receipt);
-        void showSavedNote(receipt);
+        // The plan and its durable receipt arrive over different channels.
+        // Let the witnessed live delivery win before requesting a restore.
+        requestAnimationFrame(()=>requestAnimationFrame(()=>{
+          if(request.cancelled || receipt.revision<=shownRevision.current)return;
+          setUndisplayed(receipt);
+          void showSavedNote(receipt);
+        }));
       });
-      const receipt = await invoke<SceneReceipt>("scene_create_content", {...args,beats});
+      const receipt = await invoke<SceneReceipt>("scene_create_content", {...args,beats,resume:resume ?? null});
       if (shownRevision.current < receipt.revision) setUndisplayed(receipt);
       if (request.cancelled) return;
-      setDraft(current => current === draft ? "" : current);
+      if(!resume)setDraft(current => current === draft ? "" : current);
       setContext(undefined);
       setAnswer(receipt.answer ?? "");
+      if(initial.viewId){
+        const next=await invoke<ExplanationPlayback|null>("scene_chat",{view:initial.viewId,
+          action:{type:resume?"leave_playback":"playback"}});
+        setPlayer(next);
+      }
       // The first commit has no subscribed view. A lost live delivery uses the
       // same verified restore as a reopened scene, starting at the durable head.
       if (shownRevision.current < receipt.revision) {
@@ -278,6 +305,66 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
     setRestoring(position === undefined);
     setHistoryPosition(position);
   }
+
+  async function seekBeat(ordinal:number, playNext=false, inspect=false) {
+    if(!player || playerLock.current || !initial.viewId)return;
+    const destination=player.beats.find(beat=>beat.ordinal===ordinal);
+    if(!destination)return;
+    playerLock.current=true;setPlayerBusy(true);
+    try{
+      const next=await invoke<ExplanationPlayback>("scene_chat",{view:initial.viewId,action:{
+        type:"hold",turn:player.turn,ordinal,focus:inspect ? selected?.id ?? null : null,
+      }});
+      cancelPending();setRelease(undefined);setContext(undefined);
+      setPlayer(next);setPlaying(playNext);setWatching(!inspect);setHistoryRevision(undefined);
+    }catch{setLoadError("Could not open that explanation beat.");}
+    finally{playerLock.current=false;setPlayerBusy(false);}
+  }
+  async function leavePlayer(){
+    if(playerLock.current || !initial.viewId)return;
+    playerLock.current=true;setPlayerBusy(true);setPlaying(false);
+    try{
+      const next=await invoke<ExplanationPlayback|null>("scene_chat",{view:initial.viewId,action:{type:"leave_playback"}});
+      setPlayer(next);setWatching(false);setRelease(undefined);
+    }catch{setLoadError("Could not return to the current scene.");}
+    finally{playerLock.current=false;setPlayerBusy(false);}
+  }
+  function togglePlayback(){
+    if(!player?.beats.length)return;
+    if(asking){
+      const beat=player.beats.filter(beat=>beat.revision<=shownRevision.current).at(-1);
+      if(beat)void seekBeat(beat.ordinal);
+      return;
+    }
+    if(watching && held && !player.finished && agentAvailable){
+      setPlaying(false);setWatching(false);setRelease(undefined);setRestoring(true);
+      setResumeAfterRestore(player.turn);
+      return;
+    }
+    if(watching){setPlaying(value=>!value);return;}
+    if(player.held && !player.finished && agentAvailable){
+      void ask(true,player.turn);
+      return;
+    }
+    void seekBeat(player.held ?? player.beats[0].ordinal,true);
+  }
+  useEffect(()=>{
+    if(resumeAfterRestore && !watching && !restoring && !asking){
+      setResumeAfterRestore(undefined);
+      void ask(true,resumeAfterRestore);
+    }
+  },[resumeAfterRestore,watching,restoring,asking]);
+  useEffect(()=>{
+    if(!watching || !playing || !held || !player || playerBusy)return;
+    if(held.revision<revision && historyRevision!==held.revision)return;
+    const timer=window.setTimeout(()=>{
+      if(document.hidden){setPlaying(false);return;}
+      const next=player.beats.find(beat=>beat.ordinal===held.ordinal+1);
+      if(next)void seekBeat(next.ordinal,true);
+      else setPlaying(false);
+    },1800);
+    return ()=>window.clearTimeout(timer);
+  },[watching,playing,held,player,playerBusy,historyRevision,revision]);
   useEffect(() => {
     const navigate = (event: KeyboardEvent) => {
       if (event.isComposing || event.defaultPrevented || event.repeat) return;
@@ -347,7 +434,7 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
       baseRev: revision, candidateId: selected?.id ?? "", layoutGeneration: expected,
       displayGeneration: size.generation };
     if (!selected) return { stamp, viewport: size, next: [] };
-    if (savedView) return { stamp, viewport: size, next: [], restoreDisplay: { ...size, epoch }, focusId: selected.id, historyPosition };
+    if (savedView) return { stamp, viewport: size, next: [], restoreDisplay: { ...size, epoch }, focusId: selected.id, historyPosition:displayedPosition };
     if (!layoutFailed && (layout?.solveId !== expected || layout.stamp.displayGeneration !== size.generation ||
       layout.stamp.candidateId !== selected.id)) return;
     if (!layout || layoutFailed || layout.status === "infeasible") {
@@ -356,8 +443,15 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
     }
     return { stamp: layout.stamp, viewport: size, next: layout.layout.map(({id,rect,band}) =>
       ({ ...items.find(n => n.id === id)!, band, rect })) };
-  }, [size, expected, items, selected, revision, savedView, layout, layoutFailed, historyPosition]);
+  }, [size, expected, items, selected, revision, savedView, layout, layoutFailed, displayedPosition,watching,selectionGeneration]);
   const full = items.length >= 64;
+  const commands=initial.viewId && <ChatControls view={initial.viewId} onSwitch={onSwitch} flush={flushDraft}
+    choose={next=>{
+      setWatching(false);setPlaying(false);setHistoryPosition(undefined);setMode(next);
+      requestAnimationFrame(()=>input.current?.focus());
+    }} example={()=>{
+      setWatching(false);setPlaying(false);setHistoryPosition(undefined);playExample();
+    }} settings={()=>document.querySelector<HTMLButtonElement>("button.provider")?.click()} disabled={saving}/>;
   function playExample(){
     cancelPending();setResumeSaved(isTauri());setItems(sample(catalog));setRestoring(false);
     setRelease(undefined);setContext(undefined);setIndex(0);field.current?.focus();
@@ -369,12 +463,22 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
           !active || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
         event.preventDefault();
-        cycle(event.key === "ArrowLeft" ? -1 : 1);
+        const step=event.key==="ArrowLeft"?-1:1;
+        if(watching && held)void seekBeat(held.ordinal+step);
+        else cycle(step);
         field.current?.focus();
+      }else if(event.key===" " && player && !(event.target as Element).closest("button,[role=button]")){
+        event.preventDefault();togglePlayback();
       }
     }}>
-    <section className="field" ref={field} tabIndex={-1} aria-label="Scene" inert={saving}>
-      <SceneField onGround={next => { cancelPending(); setContext(next); }} target={live ?? target} onCommit={accept} onRestored={() => setRestoring(false)}
+    <section className="field" ref={field} tabIndex={0} aria-label="Scene" inert={saving}>
+      {asking && !active && <div className="pending-scene" role="status" aria-label="Preparing the first scene">
+        <i/><i/><i/>
+      </div>}
+      <SceneField selection={watching ? player?.selection : context} onGround={next => { cancelPending(); setContext(next);
+        if(next && initial.viewId)void invoke<ExplanationPlayback|null>("scene_chat",{view:initial.viewId,action:{type:"playback"}})
+          .then(setPlayer).catch(()=>{});
+      }} target={live ?? target} onCommit={accept} onRestored={() => setRestoring(false)}
         onHistory={setHistoryRevision}
         onPreview={() => {
           cancelPending();
@@ -385,11 +489,24 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
         setRelease(undefined);
         const next = items.findIndex(n => n.id === id);
         if (next >= 0) setIndex(next);
+        setSelectionGeneration(value=>value+1);
         field.current?.focus();
       }}/>
     </section>
     <div ref={composer} className="composer">
-      {historyPosition !== undefined ? <HistoryBar position={historyPosition} last={saveCount - 1}
+      {(watching || historyPosition!==undefined) && commands}
+      {watching && player && held ? <nav aria-label="Explanation playback">
+        <strong aria-live="polite">Beat {held.ordinal} of {player.beats.length}</strong>
+        {player.selection?.excerpt && <span aria-label="Held selection">Selected · {player.selection.excerpt}</span>}
+        <button disabled={playerBusy || held.ordinal===1} onClick={()=>void seekBeat(held.ordinal-1)}>Previous beat</button>
+        <button disabled={playerBusy} onClick={()=>{
+          if(player.finished && !playing && held.ordinal===player.beats.at(-1)?.ordinal)void seekBeat(player.beats[0].ordinal,true);
+          else togglePlayback();
+        }}>{playing?"Pause":player.finished && held.ordinal===player.beats.at(-1)?.ordinal?"Replay from start":"Resume"}</button>
+        <button disabled={playerBusy || held.ordinal===player.beats.length} onClick={()=>void seekBeat(held.ordinal+1)}>Next beat</button>
+        <button disabled={playerBusy} onClick={()=>{setPlaying(false);setWatching(false);}}>Inspect scene</button>
+        <button disabled={playerBusy} onClick={()=>void leavePlayer()}>Back to current scene</button>
+      </nav> : historyPosition !== undefined ? <HistoryBar position={historyPosition} last={saveCount - 1}
         revision={historyRevision} onSeek={browse}/> : <>
       {!active && <div className="brand"><Mark/><h1>DyUI</h1>
         {persistent && <p>{agentAvailable?"What would you like to understand?":"Try the guided scene or write an idea. Connect Claude in Settings to ask for a visual explanation."}</p>}
@@ -403,6 +520,7 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
         Showing {items.length} of {total} saved items
       </div>}
       {active && <nav aria-label="Scene navigation" inert={restoring || saving}>
+        {player && <button disabled={playerBusy} onClick={togglePlayback}>{asking?"Pause explanation":held?"Resume explanation":"Replay explanation"}</button>}
         {savedView && <button disabled={!canBrowse} aria-keyshortcuts="Control+Shift+H"
           title={saveCount < 2 ? "Save one more item to open history" : "History (Ctrl+Shift+H)"}
           onClick={() => browse(saveCount - 1)}>History</button>}
@@ -431,9 +549,7 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
           }}/>
         {invalidFlow && <small id="flow-error" role="alert">Enter 2–8 steps separated by →, {"->"} or new lines. Use up to 96 characters per step.</small>}
         <footer>
-          {initial.viewId && <ChatControls view={initial.viewId} onSwitch={onSwitch} flush={flushDraft}
-            choose={next=>{setMode(next);input.current?.focus();}} example={playExample}
-            settings={()=>document.querySelector<HTMLButtonElement>("button.provider")?.click()} disabled={saving || restoring}/>}
+          {commands}
           {!initial.viewId && <select className="format" value={flow ? "flow" : "text"} aria-label="Local format" disabled={saving || asking}
             onChange={e => { setFlow(e.target.value === "flow"); input.current?.focus(); }}>
             <option value="text">Text</option><option value="flow">Flow</option>

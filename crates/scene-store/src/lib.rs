@@ -75,6 +75,14 @@ impl SceneStore {
             tx.execute_batch(include_str!("../migrations/002_conversations.sql"))?;
             tx.pragma_update(None, "user_version", 2)?;
         }
+        if version < 3 {
+            tx.execute_batch(include_str!("../migrations/003_playback.sql"))?;
+            tx.pragma_update(None, "user_version", 3)?;
+        }
+        if version < 4 {
+            tx.execute_batch(include_str!("../migrations/004_playback_selection.sql"))?;
+            tx.pragma_update(None, "user_version", 4)?;
+        }
         tx.commit()?;
         Ok(Self { db })
     }
@@ -110,11 +118,13 @@ fn check_schema(db: &Connection) -> Result<i64, Error> {
             [],
             |r| r.get(0),
         )?,
-        (2, APPLICATION_ID) => db.query_row(
+        (2..=4, APPLICATION_ID) => db.query_row(
             "SELECT EXISTS(SELECT 1 FROM pragma_table_info('session') WHERE name='draft')
              AND EXISTS(SELECT 1 FROM pragma_table_info('chat_message') WHERE name='revision')
-             AND EXISTS(SELECT 1 FROM pragma_table_info('batch_receipt') WHERE name='beat_no')",
-            [],
+             AND EXISTS(SELECT 1 FROM pragma_table_info('batch_receipt') WHERE name='beat_no')
+             AND (?1=2 OR EXISTS(SELECT 1 FROM pragma_table_info('playback_cursor') WHERE name='focus_id'))
+             AND (?1<4 OR EXISTS(SELECT 1 FROM pragma_table_info('playback_cursor') WHERE name='selection_json'))",
+            [version],
             |r| r.get(0),
         )?,
         _ => false,

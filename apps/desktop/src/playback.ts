@@ -4,7 +4,7 @@ import type { Pose, Sample, Track, Velocity } from "@ls/choreography";
 import type { SceneItem } from "@ls/presentation";
 import type { Band, Rect } from "@ls/protocol";
 
-export type Card = SceneItem & { band: Band; rect: Rect; compact?: boolean };
+export type Card = SceneItem & { band: Band; rect: Rect; compact?: boolean; contentVersion?: string };
 
 export function play(layer: HTMLElement, tracks: Track<Card>[], reduced: boolean,
   painted: (samples: Sample<Card>[]) => void, notify: (phase: "started" | "settled") => void) {

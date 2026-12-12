@@ -322,6 +322,66 @@ fn successive_sdk_beats_wait_for_the_display_and_cancel_on_switch() {
 }
 
 #[test]
+fn a_moving_selection_resumes_its_turn_after_restart() {
+    use crate::host::ChatAction;
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let display = display();
+    let q = host.begin_question(&display, None, true).unwrap();
+    let root = q.handoff["turn"].as_str().unwrap();
+    host.message(root, "user", "Explain a pipeline").unwrap();
+    let first = json!({"version":1,"baseRev":0,"beatNo":1,"ops":[{"type":"create","alias":"pipeline",
+        "content":{"type":"spawn_flow","steps":["Commit","Test"]}}]});
+    let receipt = host.stream_beat(&q, &first).unwrap().unwrap();
+    let id = receipt["refMap"]["pipeline"].as_str().unwrap();
+    let plan = host.restore_plan(&display, 1, Some(id), None).unwrap();
+    let stamp = &plan["stamp"];
+    assert!(host.acknowledge(&json!({"phase":"started","revision":1,"frameId":1,"stamp":stamp})));
+    let hit = json!({"nodeId":id,"stamp":stamp,"frameId":3,"revision":1,"modality":"pointer","regionId":"step-1"});
+    assert!(host.ground(&hit).is_none());
+    assert!(host.acknowledge(
+        &json!({"phase":"hit_frame","nodeId":id,"band":"focus","revision":1,
+        "contentVersion":plan["tracks"][0]["item"]["contentVersion"],"frameId":3,"stamp":stamp})
+    ));
+    assert_eq!(host.ground(&hit).unwrap()["excerpt"], "Test");
+    assert!(q.cancelled.load(std::sync::atomic::Ordering::Acquire));
+    drop(host);
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let state = host.projection().unwrap();
+    assert_eq!(state["playback"]["held"], 1);
+    assert_eq!(state["playback"]["focus"], id);
+    assert_eq!(state["playback"]["selection"]["regionId"], "step-1");
+    assert_eq!(state["playback"]["selection"]["excerpt"], "Test");
+    let plan = host.restore_plan(&display, 1, Some(id), None).unwrap();
+    for (phase, frame) in [("started", 1), ("settled", 2)] {
+        assert!(host.acknowledge(
+            &json!({"phase":phase,"revision":1,"frameId":frame,"stamp":plan["stamp"]})
+        ));
+    }
+    let next = host
+        .begin_request(&display, None, true, Some(root))
+        .unwrap();
+    assert_ne!(next.cancel_token, q.cancel_token);
+    assert!(!host.finish_request(&q.cancel_token));
+    assert_eq!(next.handoff["continuation"]["nextOrdinal"], 2);
+    assert_eq!(next.handoff["continuation"]["aliases"]["pipeline"], id);
+    let second = json!({"version":1,"baseRev":1,"beatNo":2,"ops":[{"type":"create","alias":"detail","cause":"@pipeline",
+        "content":{"type":"spawn_prose","text":"Run tests"}}]});
+    assert_eq!(
+        host.stream_beat(&next, &second).unwrap().unwrap()["revision"],
+        2
+    );
+    let state = host
+        .chat_command(state["viewId"].as_str().unwrap(), ChatAction::Playback)
+        .unwrap();
+    assert_eq!(state["beats"].as_array().unwrap().len(), 2);
+}
+
+#[test]
 fn offline_notes_survive_restart_without_an_agent_or_a_duplicate_commit() {
     let dir = tempfile::tempdir().unwrap();
     let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
