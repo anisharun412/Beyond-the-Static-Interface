@@ -1,8 +1,27 @@
 # DyUI · Dynamic UI with Agents
 
-A Windows-first desktop workspace for Living Scene. The scaffold opens a small React window in Tauri 2. It includes the module layout and initial protocol types for implementing the system.
+A Windows-first desktop workspace for Living Scene. The Tauri host starts a private Node controller and restores the active SQLite session. React displays a verified projection of up to 24 live objects, with priority for focus, comparison and pins. Search reaches the full scene. The browser preview works without a profile.
 
-## Start here
+## Use the installed Windows app
+
+Open DyUI and type in the centered composer. Offline, Enter saves a local note. With a compatible chat model configured, Enter starts a visual explanation. The model can build related objects over successive beats and update an existing object by identity. Use **Commands** or **Ctrl+K** to choose **Write a local note**, **Create a local flow**, or the interactive blue-hour example. For a flow, enter `Build → Test → Deploy` and choose **Save flow**. Select the test step with the pointer or Tab and Enter before adding a related note.
+
+Press **Ctrl+N** for a new chat. Dwell at the left edge or use **Commands → Chat history** to reopen, search, rename, archive or restore a chat and read its transcript. Each chat keeps its own scene and draft. Within a chat, **History** becomes available after the second save. Choose **Back to latest** to resume writing. Use **Ctrl+,** for Settings and **F11** to leave or enter full screen.
+
+The sample is temporary. Choose **Close sample** to return to the normal workspace before writing a note you want to keep. If verification fails and you choose the local preview, **Add to preview** only changes the preview. Look for **Save note** to confirm that you are in the persistent workspace.
+
+In a generated scene, **Pause explanation** holds the current beat. You can also select a moving stage and ask about it. **Inspect scene** opens the current scene for a follow-up. Reopen the chat to see the held beat and its highlighted stage. **Resume** continues an unfinished explanation with the configured model. **Replay explanation** plays completed beats locally. With the scene focused, Space controls playback and the left and right arrow keys step through the explanation. The composer keeps its usual text-editing shortcuts.
+
+## Work with your data
+
+- Press **Ctrl+K → Import CSV**. Use UTF-8 with a header and up to 2,000 rows, 64 columns and 128 KiB. A fully numeric column enables a signed bar chart. Change **Measure** to compare another column. Select a cell or bar with a click or Tab and Enter. The composer shows the exact row and measure.
+- With the dataset in focus, use **Commands → Refresh CSV** and pick the replacement. **History** shows the previous snapshot. The app retains imported data in the local database even after the original file changes.
+- **Commands → Scene objects** finds earlier objects. Compare, pin, dismiss or bring one back by its label. Drag a Field item to set its bearing. Unpin an object if space runs out.
+- In **Chat history**, expand **Project** to create a project or move the current chat. New projects begin offline. Enable model requests explicitly before using a configured provider. New chats inherit the project. Use **Commands → Tasks** to ask a read-only background question. Reopen Tasks in that chat to inspect the answer, cancel or retry.
+- Use **Commands → Replay GitHub Actions JSON** with a saved [workflow job or list of jobs](https://docs.github.com/en/rest/actions/workflow-jobs) from one run. The simulation displays the supplied step outcomes and commit IDs. It cannot trigger a workflow. The JSON limit is 1 MiB and the normalized table must fit the CSV limits.
+- In local explanation playback, turn **Narration** on to try an installed on-device voice. Availability depends on Windows and WebView2. Use **Win+H** in the composer for Windows voice typing.
+
+## Start the browser preview
 
 Install Node.js 24 LTS with npm. Open a terminal at the repository root (the folder containing this README).
 
@@ -12,9 +31,56 @@ npm run check
 npm run dev
 ```
 
-Open http://127.0.0.1:1420 for the browser shell. In GitHub Codespaces, open forwarded port 1420 from the Ports tab. The dev container supports this web workflow.
+Open http://127.0.0.1:1420 or use forwarded port 1420 in GitHub Codespaces. Choose **Try a sample scene** to explore three related notes. Select a related note or use the arrows to change focus. At small window sizes, use the arrows to read one note at a time.
+
+Type a local note and press Enter to place it on the field. Shift+Enter adds a line break. Preview notes and focus changes live only in memory and disappear on reload. They never invoke an agent or write to the saved scene.
+
+Click a paragraph, select text within one paragraph, or focus an article and press Enter to reference it. The composer shows the excerpt. Submit a local note to keep the reference with your reply, or use the clear-reference button to remove it. For a saved scene, the desktop host checks the target against the settled frame and its content version.
+
+Try changing focus twice in quick succession or resizing the window while a note moves. The viewer keeps the previous frame visible while the worker solves the layout. Navigation stays available during motion. Turn on reduced motion in the operating system for short fades and near-instant focus changes.
+
+## Live explanations in 0.2.9
+
+Use **Ctrl+K → Follow a live payment** to see how requests and confirmations travel. **Watch a solar eclipse** instead uses a continuous illustration, moving foreground and close-up. Both examples work offline and are temporary. Close the sample to return to the chat.
+
+For a connected chat, try “Give me a live free-form explanation of how a library routes an interlibrary loan. Show the route, then zoom into the handoff.” Another prompt to try is “Animate a cross-section of a volcano with original artwork. Move in on the vent, then pull back.” Request Mermaid explicitly for formal syntax. The model chooses its output and may need a correction.
+
+- **Pause**, **Play**, the arrows and the segmented timeline control the explanation. With keyboard focus inside the visual, Left and Right step through cues. Space toggles play when the canvas has focus. Reduced motion starts paused and shows the completed geometry.
+- Pick an object in a generated timeline with the pointer or Tab and Enter. The player stops and the composer references that object at that cue. Ask a follow-up like “Why is this part needed?” Clear the reference with the × button when you change subject.
+- **Voice on** reads captions through a local system voice during playback. Captions remain visible without a voice. A paused cue resumes its motion and restarts its sentence.
+- A generated timeline is one committed object. Its internal cues have separate selection targets. History shows a still of the earlier version. Returning to a saved version on this device restores the cue, without auto-playing it. Large compositions may scroll.
+
+## Technical diagrams in 0.2.8
+
+Press **Ctrl+K → Create a Mermaid diagram**. Pick an ER, architecture, workflow or sequence example. Paste plain Mermaid source to replace it. **Add to scene** becomes available when the local renderer verifies a preview. Select a diagram and use **Ctrl+K → Edit this diagram** to revise the same object. Both operations work offline. A local diagram save leaves your composer draft alone.
+
+For a connected chat, try “Show a bookstore ER diagram with keys and cardinalities beside a separate sequence diagram of checkout. Use two Mermaid components.” Select an entity and ask “Add shipping to this diagram and keep the other view.” The **Source** view lets you select an exact line when a label occurs more than once. Use the zoom buttons and scroll for large diagrams. **Fit** returns to the full extent.
+
+The application bundles Mermaid 12.4.1. It supports a bounded set of [Mermaid diagram types](https://mermaid.js.org/intro/) including labeled flowcharts, subgraphs, ER models, sequence, class, state, mind maps, timelines and [architecture diagrams](https://mermaid.js.org/syntax/architecture.html). Use plain source without Markdown fences, scripts, comments, custom styles, links, remote images or initialization directives. Each diagram is limited to 120 lines and 8,192 UTF-16 units. Use a second diagram for dense subsystems. Support for Mermaid syntax does not imply compatibility with proprietary Eraser or Lucid files.
+
+## Original animated drawings in 0.2.7
+
+Open **Ctrl+K → Explore light through a prism** to try three independent drawings offline. Select the prism or tab to it and press Enter. Its neighbors stay visible when space permits. Close the temporary example to return to your chat.
+
+In a connected new chat, try “Show a seed germinating in three separate animated drawings. Draw the root growing down and the shoot reaching up.” Select one drawing and ask “Keep the shape but add fine root hairs.” A tool-capable model can draw original curves and animate their layers. It may still choose an existing diagram or text. Drawing quality depends on the model.
+
+The selection covers one drawing, including its title and caption. The drawing language is deliberately limited to paths, circles, colors and transforms. DyUI controls the desktop layout, timing and input. It never executes model-supplied HTML or JavaScript. See [architecture](ARCHITECTURE.md) for limits.
+
+## Compact illustrated explanations
+
+Press **Ctrl+K → Explore animated diagrams** to try a water cycle, a build failure and an energy comparison offline. Navigate with the arrows. Select an illustration or focus a stage and press Enter. The sample is temporary. Close it before asking a live question.
+
+In a connected chat, try “Show an illustrated four-stage water cycle in one beat.” Click the cloud and ask “Why does that stage happen? Update the same illustration.” Try “Compare solar panels and wind turbines” in a new chat. Sequences reveal stages in order. Cycles close the loop. Comparisons present both alternatives together. System reduced motion skips the stage animation.
+
+The Groq model shortcuts in **Settings → Models** fill the model ID. Choose **Save settings** to apply it. The [visual evaluation](docs/living-scene-alignment.md) explains why GPT-OSS 120B is a good starting point for these prompts.
 
 ## Run the Windows desktop shell
+
+Press **Ctrl+, → Models** and choose the service hosting the ID. For example, select **Groq**, enter `openai/gpt-oss-120b` and a Groq key, and choose **Save settings**. A namespace identifies the model. The selected provider and key determine where the request goes. Verify availability and [tool support](https://console.groq.com/docs/tool-use/overview) with your provider. Custom connections take a complete Chat Completions or Anthropic Messages endpoint. Changing endpoints requires a new key. Settings saves locally without testing access.
+
+Use **Send** for a short greeting or a visual prompt. A greeting can complete in the transcript without adding an object. For a visual test, try “Show evaporation and condensation as a two-step flow.” The composer reports agent startup, provider contact and response processing separately. An explanation can require multiple provider requests. Return to the window within 45 seconds if a visual update is waiting for focus.
+
+Visual turns require a chat model with function calling. Whisper, Orpheus and Prompt Guard are specialized models. Their IDs can be saved but they cannot direct a scene. Requests may send prompts, recent conversation, scene excerpts and selected evidence to the configured endpoint and incur charges. Local editing and history work offline. [Configuration and offline checks](services/agent-runtime/README.md) · [Launch variables](.env.example)
 
 Install the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisites/) including Rust with the MSVC toolchain, Microsoft C++ Build Tools with the Windows SDK, and the WebView2 runtime. After `npm ci`, run one of the following from the repository root.
 
@@ -23,11 +89,36 @@ Install the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisit
 | `npm run desktop:dev` | Start the native window and its own Vite dev server. Stop any running browser preview first to free port 1420. |
 | `npm run desktop:build` | Compile the release shell and build the Windows NSIS installer. |
 | `npm run check` | Type-check the workspace, check module boundaries and build the web shell. |
+| `npm run test:scene-ui` | After building, run the browser checks in installed Edge. Set `DYUI_BROWSER=chrome` to use Chrome or `DYUI_SCREENSHOTS=1` to capture previews in `target/scene-preview`. |
+| `node tests/installed-windows.mjs` | Close DyUI first. Requires the matching 0.2.8 debug build in the default per-user folder. Exercises WebView2, offline saves, Settings, restart, disconnection, step selection, mixed scene history and draft retention using an isolated profile and a disposable key. |
+| `node tests/installed-windows.mjs --greeting` | Send a greeting through the installed SDK with an offline provider and verify transcript recovery on restart. |
+| `node tests/installed-windows.mjs --redirect` | Interrupt a two-beat explanation by selecting a stage. Ask a follow-up, restart, recover that stage and resume the original explanation. Uses the packaged SDK with an offline provider fixture. |
+| `cargo test --locked -p dyui-desktop` | Exercise the packaged controller, catalog and profile recovery on Windows x64 with disposable databases. |
 
-Cargo resolves native dependencies on the first Windows build. Commit the generated root `Cargo.lock` before distributing a reproducible native build. The JavaScript workspace includes its npm lockfile.
+The Windows x64 build includes its own pinned Node runtime. Keep npm optional dependencies enabled. The desktop profile lives under the Tauri local app-data directory for `dev.dyui.desktop`. Browser preview does not open this profile.
+
+### Installed app closes at startup
+
+An earlier Step 12 installer could open a window and exit before displaying the composer. The packaged Node controller reported `ERR_ACCESS_DENIED` for its own `controller.mjs` when Tauri supplied an extended Windows path. Install the corrected build over the existing DyUI installation and start DyUI from the Start menu. Keep the existing app data. The startup repair uses the same profile and database schema.
+
+### A note was saved but is missing from the view
+
+If the composer displays **Scene saved**, choose **Show saved item** to load the committed scene. If verification fails, choose **Retry saved view**. Both actions read saved data without another Claude request. If you choose **Continue with local notes**, copy out any preview text you want to keep, then remove the local notes or close the sample. Choose **Return to saved scene** from the empty workspace. You can also use this button if the initial read fails. [Controller recovery](services/scene-controller/README.md)
+
+## Browse saved versions on Windows
+
+With at least two completed saves, open the saved scene and choose **History** or press **Ctrl+Shift+H**. DyUI opens the most recent past save. With multiple past saves, drag the slider or use **Earlier** and **Later**. When the slider has focus, the arrow keys move one save at a time. Home jumps to the oldest save and End jumps to the newest past save.
+
+The timeline counts past saves only. A save may contain several events, so revision numbers can skip. DyUI fits each version to the current window. A historical view is read-only and cannot supply a reference to Claude.
+
+Choose **Back to latest** or press Escape to return to the saved scene with your draft intact. The app clears the old selection and verifies the latest view before you can reference it again. History excludes unsaved local notes and sample scenes.
+
+## Check recovery and playback
+
+Run `cargo test --locked -p dyui-scene-store` to exercise the native [SQLite writer and recovery tests](crates/scene-store/migrations/README.md) without launching the desktop shell. After `npm ci`, run `cargo test --locked -p dyui-scene-store -- --include-ignored` to also send a background beat from the TypeScript controller through SQLite and replay it in Node. The repository tracks both Cargo and npm lockfiles.
 
 ## Find your module
 
 Read the [architecture and directory map](docs/architecture.md) first. The [design index](docs/design/README.md) connects it to the canonical research record and all three Eraser LLDs. Each reserved package has an entry point and a README describing its owner. The initial shell requires no API keys.
 
-If you downloaded the ZIP, `dyui/` is the ready-to-open source tree. To get a working Git checkout with the original initial commit, run `git clone dyui.bundle dyui-work` from the directory containing the extracted bundle.
+The original skeleton ZIP and `dyui.bundle` contain the initial scaffold. The 0.2.4 development build adds measured data, model routes, spatial recovery, projects, background questions and simulated job replay. See [engineering report](docs/engineering-report-0.2.4.md), [implementation status](IMPLEMENTATION_PLAN.md), [runtime architecture](ARCHITECTURE.md), [component registration](tools/component-author/README.md) and [testing and deployment](docs/testing-and-deployment.md). See the [Living Scene alignment review](docs/living-scene-alignment.md) for coverage and remaining work.

@@ -1,0 +1,196 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { spawn } from "node:child_process";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { createInterface } from "node:readline";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { runWindowsTurn } from "../services/scene-controller/windows-turn.mjs";
+
+const profile = process.env.DYUI_TEST_RELEASE === "1" ? "release" : "debug";
+// Bridge mode never opens the desktop profile. The runner gets only fixture
+// credentials, even when testing the files installed by the release setup.
+const base = process.env.DYUI_TEST_INSTALLED === "1"
+  ? join(process.env.LOCALAPPDATA, "DyUI")
+  : fileURLToPath(new URL("../target/" + profile + "/", import.meta.url));
+const executable = join(base, "dyui-desktop.exe");
+const resources = join(base, "controller");
+const model = "claude-sonnet-4-6";
+const handoff = { type: "open", version: 1, revision: 7, turn: "01J00000000000000000000001",
+  nodes: [{ id: "note", kind: "prose", excerpt: "Apples ripen in September." }], scope: null, tools: [] };
+const options = { executable, resources, model, handoff, utterance: "When do the apples ripen?" };
+
+async function packagedQuestion(t, question, onBeat, endpoint, expectedCode = 0, phases = []) {
+  const env = { DYUI_AGENT_MODEL: model, DYUI_ANTHROPIC_API_KEY: "fixture-only" };
+  if(process.env.DYUI_TEST_TRACE)env.NODE_DEBUG="dyui-turn";
+  for (const key of ["SystemRoot", "LOCALAPPDATA", "APPDATA", "USERPROFILE", "TEMP", "TMP"]) {
+    if (process.env[key]) env[key] = process.env[key];
+  }
+  const preload = new URL("./agent-provider-fixture.mjs", import.meta.url).href;
+  const flags = endpoint ? [] : ["--import", preload];
+  if (endpoint) Object.assign(env, {
+    DYUI_PROVIDER_PROTOCOL: "openai", DYUI_PROVIDER_ENDPOINT: endpoint, DYUI_AGENT_MODEL: "openai/gpt-oss-120b",
+  });
+  const child = spawn(join(resources, "node.exe"), [...flags, join(resources, "provider-runner.mjs"), executable, resources],
+    { env, windowsHide: true, timeout: 190_000, stdio: ["pipe", "pipe", process.env.DYUI_TEST_TRACE?"inherit":"ignore"] });
+  t.after(() => child.kill());
+  const exited = once(child, "close");
+  const chunks = [];
+  if(onBeat){
+    const lines=createInterface({input:child.stdout,crlfDelay:Infinity});
+    lines.on("line",line=>{
+      const frame=JSON.parse(line);
+      if(frame.kind==="progress") phases.push(frame.phase);
+      else if(frame.kind==="beat"){
+        if(process.env.DYUI_TEST_TRACE)console.log("Fixture received beat",frame.beat.beatNo);
+        child.stdin.write(JSON.stringify({kind:"receipt",receipt:onBeat(frame.beat)})+"\n");
+      }else if(frame.kind==="answer"){chunks.push(Buffer.from(JSON.stringify(frame.answer)));}
+    });
+  }else child.stdout.on("data", chunk => chunks.push(chunk));
+  child.stdin.write(JSON.stringify(question) + "\n");
+  const [code] = await exited;
+  assert.equal(code, expectedCode);
+  return JSON.parse(Buffer.concat(chunks));
+}
+
+test("Send hi reaches Chat Completions with the DyUI prompt and completes without a beat", async t => {
+  const requests = [], phases = [];
+  const server = createServer(async (req,res) => {
+    const chunks = [];
+    for await(const chunk of req) chunks.push(chunk);
+    requests.push(JSON.parse(Buffer.concat(chunks)));
+    res.writeHead(200, {"Content-Type":"application/json"});
+    res.end(JSON.stringify({choices:[{finish_reason:"stop",message:{role:"assistant",content:"Hello!"}}]}));
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+  const answer = await packagedQuestion(t, {
+    handoff:{...handoff,revision:0,nodes:[]}, utterance:"hi", sceneTurn:true, createNote:true, reportProgress:true
+  }, () => assert.fail("Unexpected beat"), "http://127.0.0.1:" + server.address().port + "/openai/v1/chat/completions", 0, phases);
+  assert.equal(requests.length, 1);
+  assert.deepEqual(phases, ["request", "response"]);
+  const {messages,model} = requests[0];
+  assert.equal(model, "openai/gpt-oss-120b");
+  const prompt = messages.find(m=>m.role==="system").content;
+  assert.match(prompt, /You are DyUI/);
+  assert.match(prompt, /spawn_story/);
+  assert.match(prompt, /spawn_visual/);
+  assert.match(prompt, /spawn_diagram/);
+  assert.match(prompt, /spawn_stage/);
+  assert.match(prompt, /shot:/);
+  assert.match(prompt, /mcp__scene__submit_beat/);
+  assert.doesNotMatch(prompt, /mcp__scene__read_selection/);
+  assert.ok(messages.some(m=>m.role==="user" && m.content.includes('"message":"hi"')));
+  assert.equal(answer.text, "Hello!");
+  assert.equal(answer.revision, 0);
+});
+
+test("the runner returns a safe error category for a refused provider credential", async t => {
+  let attempts = 0;
+  const server = createServer((req,res) => {
+    attempts++;
+    req.resume();
+    res.writeHead(401);
+    res.end("private upstream explanation");
+  });
+  server.listen(0,"127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+  const frame = await packagedQuestion(t, {handoff, utterance:options.utterance}, undefined,
+    "http://127.0.0.1:" + server.address().port + "/v1/chat/completions", 1);
+  assert.deepEqual(frame, {kind:"turn_error",code:"authorization"});
+  assert.equal(attempts,1);
+});
+
+test("the packaged runner delivers a named model and a verified tool receipt to Chat Completions", async t => {
+  const requests = [];
+  const name = "mcp__scene__submit_beat";
+  const input = { version: 1, beatNo: 1, baseRev: 7,
+    ops: [{ type: "create", alias: "fruit", content: { type: "spawn_visual", title: "Harvest",
+      layers: [{circle:[50,50,28],fill:"#ce3826",frames:[[0,-12,0,85,0]]},
+        {path:"M50 26Q50 9 73 12Q70 29 50 26Z",fill:"#116658",delay:25}] } },
+      {type:"create",alias:"process",content:{type:"spawn_diagram",title:"From orchard to shop",code:"flowchart LR\n A[Orchard] --> B[Shop]"}}] };
+  const server = createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const body = JSON.parse(Buffer.concat(chunks));
+    requests.push({ body, url: req.url, auth: req.headers.authorization });
+    const call = { id: "call_1", type: "function", function: { name, arguments: JSON.stringify(input) } };
+    const first = requests.length === 1;
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ choices: [{ finish_reason: first ? "tool_calls" : "stop",
+      message: first ? { role: "assistant", content: null, tool_calls: [call] }
+        : { role: "assistant", content: "September harvest." } }] }));
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+  const beats = [];
+  const answer = await packagedQuestion(t, { handoff, utterance: "Show the harvest", sceneTurn: true, createNote: true },
+    beat => { beats.push(beat); return { revision: 9, beatNo: 1, refMap: {} }; },
+    "http://127.0.0.1:" + server.address().port + "/v1/chat/completions");
+  assert.equal(answer.text, "September harvest.");
+  assert.deepEqual(beats, [input]);
+  assert.equal(requests.length, 2);
+  for (const { url, auth, body } of requests) {
+    assert.equal(url, "/v1/chat/completions");
+    assert.equal(auth, "Bearer fixture-only");
+    assert.equal(body.model, "openai/gpt-oss-120b");
+    assert.deepEqual(body.tools.map(t => t.function.name), [name]);
+  }
+  const result = requests[1].body.messages.at(-1);
+  assert.equal(result.role, "tool");
+  assert.equal(result.tool_call_id, "call_1");
+  assert.equal(JSON.parse(result.content).revision, 9);
+});
+
+test("the packaged provider runner answers while its native cancellation pipe stays open", async t => {
+  const reply = await packagedQuestion(t, { handoff, utterance: options.utterance });
+  assert.deepEqual(reply, { turn: handoff.turn, revision: 7, text: "In September." });
+});
+
+test("the packaged SDK receives native receipts between two visual beats",async t=>{
+  const beats=[];
+  const answer=await packagedQuestion(t,{handoff,utterance:"Animate an eclipse",sceneTurn:true,createNote:true},beat=>{
+    beats.push(beat);
+    return {revision:7+beats.length,beatNo:beats.length,refMap:{}};
+  });
+  assert.deepEqual(beats.map(b=>[b.beatNo,b.baseRev,b.ops[0].type]),[[1,7,"create"],[2,8,"update"]]);
+  assert.equal(answer.text,"The Moon crosses the Sun.");
+});
+
+test("a scoped SDK turn reads the witnessed selection through the broker", async t => {
+  const excerpt = "A".repeat(160);
+  const scope = { nodeId: "note", revision: 7, contentVersion: "fixture-version", excerpt };
+  const evidence = { text: excerpt + "Orchard number seven.", truncated: false };
+  const answer = await packagedQuestion(t, { handoff: { ...handoff, scope }, evidence, utterance: "Read the selection" });
+  assert.deepEqual(answer, { turn: handoff.turn, revision: 7, text: "Orchard number seven." });
+});
+
+test("an explicit creation turn returns a prose proposal through the pinned SDK", async t => {
+  const reply = await packagedQuestion(t, { handoff, createNote: true, utterance: "Draft a harvest note" });
+  assert.equal(reply.turn, handoff.turn);
+  assert.equal(reply.revision, 7);
+  assert.deepEqual(JSON.parse(reply.text), { type: "spawn_prose", text: "Local harvest" });
+});
+
+test("the packaged SDK can propose a flow without geometry or code", async t => {
+  const reply = await packagedQuestion(t, { handoff, createNote: true, utterance: "Show the harvest process" });
+  assert.deepEqual(JSON.parse(reply.text), { type: "spawn_flow", steps: ["Pick", "Sort", "Pack"] });
+});
+
+test("cancelling during provider I/O closes the Windows turn", async () => {
+  const controller = new AbortController();
+  let reached = false;
+  const pending = runWindowsTurn({ ...options, signal: controller.signal, send: (_, signal) => {
+    reached = true;
+    return new Promise((_, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      setImmediate(() => controller.abort(new Error("Turn cancelled")));
+    });
+  } });
+  await assert.rejects(pending, /Turn cancelled/);
+  assert.equal(reached, true);
+});

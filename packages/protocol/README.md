@@ -1,5 +1,5 @@
 # Wire contracts
 
-Shared DTOs for process and worker messages. Validate unknown bytes at each receiver before turning them into domain values. The initial types capture the agent beat identity and committed receipt from LLD-A §3.3.
+Shared wire types for agent beat identity, background submissions, normalized events and durable receipts. Validate unknown bytes at each receiver before turning them into domain values. Runtime scene validators live in `@ls/core`.
 
 Design reference: LLD-A §3; LLD-B §2; LLD-C §1.

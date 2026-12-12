@@ -1,12 +1,795 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
+import { createCatalog } from "@ls/catalog";
+import { createSolver } from "@ls/layout-worker";
+import { eclipseSample } from "./eclipseSample";
+import { paymentSample } from "./paymentSample";
+import { prismSample } from "./prism";
+import { illustratedSample, layoutNodes, restore, sample } from "@ls/presentation";
+import type { SceneItem, Projection, ExplanationPlayback } from "@ls/presentation";
+import type { RegionContext, SolveRequest, SolveResult } from "@ls/protocol";
+import {DiagramEditor} from "./Diagram";
+import {renderDiagram} from "./diagramEngine";
+import { SceneField } from "./SceneField";
+import { narrate } from "./narration";
+import { HistoryBar } from "./HistoryBar";
+import type { ObjectControls } from "./SceneObjects";
+import { ChatControls, type Mode } from "./ChatControls";
+import { ClaudeSettings, specialistModel, type ProviderStatus } from "./ClaudeSettings";
+import type { Release, Target } from "./SceneField";
 import "./style.css";
 
-const root = document.getElementById("root");
-if (!root) throw new Error("Missing desktop mount point");
+declare const PROSE_DIGEST: string;
+declare const CSV_DIGEST: string;
+declare const STAGE_DIGEST: string;
+declare const MERMAID_DIGEST: string;
+declare const PORTAL_DIGEST: string;
+declare const STORY_DIGEST: string;
+declare const FLOW_DIGEST: string;
+type Catalog = Awaited<ReturnType<typeof createCatalog>>;
+type SceneReceipt = { revision: number; nodeId: string; answer?:string };
+const root = createRoot(document.getElementById("root")!);
 
-createRoot(root).render(
-  <section>
-    <h1>DyUI</h1>
-    <p>Desktop shell ready.</p>
-  </section>,
-);
+function Mark() {
+  return <svg aria-hidden="true" viewBox="-28 -28 56 56" width="46" height="46" fill="none">
+    {Array.from({length: 12}, (_,i) => <ellipse key={i} rx="8.5" ry="17" cy="-8"
+      transform={`rotate(${i*30})`} stroke="currentColor" strokeWidth="1.35"/>)}
+  </svg>;
+}
+
+function Artwork() {
+  return <svg aria-hidden="true" viewBox="0 0 76 46" width="76" height="46">
+    <defs><linearGradient id="dusk" x2="0" y2="1">
+      <stop stopColor="#193776"/><stop offset=".6" stopColor="#8da4dc"/><stop offset="1" stopColor="#ffc7a0"/>
+    </linearGradient></defs>
+    <rect width="76" height="46" fill="url(#dusk)"/>
+    <circle cx="54" cy="14" r="6" fill="#fff4cf"/>
+    <path fill="#465a92" d="M0 28 19 19 37 31 65 23 76 26V46H0Z"/>
+    <path fill="#233760" d="M0 26 23 32 44 37 76 27V46H0Z"/>
+    <path fill="#122948" d="M0 39 25 35 44 39 76 36V46H0Z"/>
+    <path stroke="#ffd590" strokeWidth="1.6" strokeDasharray="1 4 2 3" d="M31 39h21"/>
+    <path stroke="white" strokeLinecap="round" d="M20 9h.4M35 16h.3M10 17h.2M65 6h.2"/>
+  </svg>;
+}
+
+function Arrow({ direction = "up" }: { direction?: "left" | "right" | "up" }) {
+  return <svg aria-hidden="true" width="19" height="19" viewBox="0 0 20 20" fill="none"
+    stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+    <path transform={`rotate(${direction === "up" ? 0 : direction === "left" ? -90 : 90} 10 10)`}
+      d="M10 17V3m-6 6 6-6 6 6"/>
+  </svg>;
+}
+
+function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; initial: Projection; warning: string; onSwitch:(p:Projection)=>void }) {
+  const [epoch] = useState(()=>initial.viewId ?? crypto.randomUUID());
+  const [items, setItems] = useState(() => restore(initial, catalog));
+  const [restoring, setRestoring] = useState(() => isTauri() && initial.nodes.length > 0);
+  const [index, setIndex] = useState(()=>Math.max(0,initial.nodes.findIndex(n=>n.id===(initial.playback?.focus ?? initial.focusId))));
+  const [revision, setRevision] = useState(initial.rev);
+  const [saveCount, setSaveCount] = useState(initial.saveCount);
+  const [historyPosition, setHistoryPosition] = useState<number>();
+  const [historyRevision, setHistoryRevision] = useState<number | null>();
+  const [player,setPlayer]=useState(initial.playback);
+  const [watching,setWatching]=useState(Boolean(initial.playback?.held));
+  const [playing,setPlaying]=useState(false);
+  const [narration, setNarration] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [voiceError, setVoiceError] = useState("");
+  const [playerBusy,setPlayerBusy]=useState(false);
+  const [resumeAfterRestore,setResumeAfterRestore]=useState<string>();
+  const playerLock=useRef(false);
+  const held=player?.beats.find(beat=>beat.ordinal===player.held);
+  const frozenBeat=watching && held && held.revision<revision ? held.save : undefined;
+  const displayedPosition=historyPosition ?? frozenBeat;
+  const [resumeSaved, setResumeSaved] = useState(Boolean(warning));
+  const [loadError, setLoadError] = useState(warning);
+  const [release, setRelease] = useState<Release>();
+  const [context, setContext] = useState<RegionContext>();
+  const [selectionGeneration,setSelectionGeneration]=useState(0);
+  const [editingDiagram,setEditingDiagram]=useState<false|"new"|"edit">(false);
+  const [draft, setDraft] = useState(initial.draft ?? "");
+  const [mode,setMode] = useState<Mode>(initial.mode ?? (initial.viewId ? "prompt" : "text"));
+  const flow=mode==="flow";
+  const setFlow=(enabled:boolean)=>setMode(enabled?"flow":"text");
+  const draftQueue=useRef(Promise.resolve());
+  const written=useRef({text:initial.draft ?? "",mode:initial.mode ?? "prompt"});
+  function flushDraft() {
+    if (!initial.viewId) return Promise.resolve();
+    const next={text:draft,mode};
+    const write=draftQueue.current.then(async()=>{
+      if (written.current.text===next.text && written.current.mode===next.mode) return;
+      await invoke("scene_chat",{view:initial.viewId,action:{type:"draft",...next}});
+      written.current=next;
+    });
+    draftQueue.current=write.catch(()=>{});
+    return write;
+  }
+  useEffect(()=>{void flushDraft().catch(()=>setLoadError("Could not save your draft."));},[draft,mode]);
+  const steps = draft.trim().split(/->|→|\r?\n/).map(s => s.trim());
+  const invalidFlow = flow && !!draft.trim() && !catalog.accepts(catalog.refFor("diagram"), { steps });
+  const [provider, setProvider] = useState<ProviderStatus>({ source: "offline", model: null });
+  const agentAvailable = provider.source !== "offline" && !specialistModel(provider.model);
+  const agentName=provider.route?"model":"Claude";
+  const [saving, setSaving] = useState(false);
+  const savePending = useRef(false);
+  const [total, setTotal] = useState(initial.total);
+  const [asking, setAsking] = useState(false);
+  const [progress, setProgress] = useState("");
+  const [answer, setAnswer] = useState("");
+  const [undisplayed, setUndisplayed] = useState<SceneReceipt>();
+  const viewIntent = useRef(0);
+  const questionPending = useRef<{ turn?: string; revision: number; cancelled: boolean } | undefined>(undefined);
+  useEffect(()=>{
+    if(!initial.viewId)return;
+    let current=true;
+    void invoke<ExplanationPlayback|null>("scene_chat",{view:initial.viewId,action:{type:"playback"}})
+      .then(next=>{if(current && !playerLock.current)setPlayer(next);}).catch(()=>{});
+    return ()=>{current=false;};
+  },[revision,initial.viewId]);
+  const shownRevision = useRef(initial.rev);
+  useEffect(() => {
+    if (isTauri()) void invoke<ProviderStatus>("scene_agent_status").then(setProvider).catch(() => {});
+  }, []);
+  const [layout, setLayout] = useState<SolveResult>();
+  const [expected, setExpected] = useState(0);
+  const [layoutFailed, setLayoutFailed] = useState(false);
+  const [size, setSize] = useState({ w: 0, h: 0, bottom: 0, boxW: 0, boxH: 0, generation: 0 });
+  const readyDisplay = useRef<{display:NonNullable<Target["restoreDisplay"]>;revision:number}|undefined>(undefined);
+  const composer = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const client = useRef<ReturnType<typeof createSolver> | null>(null);
+  const generation = useRef(0);
+  const selected = items[index];
+  const active = !!selected;
+  const savedView = isTauri() && active && items.every(note => note.source === "Saved");
+  const persistent = isTauri() && !resumeSaved && (!active || savedView);
+
+  function cancelPending() {
+    viewIntent.current++;
+    const request = questionPending.current;
+    if (!request || request.cancelled) return;
+    request.cancelled = true;
+    if (request.turn) void invoke("scene_cancel_question", { turn: request.turn, revision: request.revision }).catch(() => {});
+  }
+
+  async function showSavedNote(receipt?: SceneReceipt) {
+    const intent = ++viewIntent.current;
+    try {
+      const projection = await invoke<Projection>("scene_projection");
+      if (intent !== viewIntent.current) return;
+      if (projection.rev < (receipt?.revision ?? shownRevision.current)) throw new Error("Stale projection");
+      if (!receipt || shownRevision.current < projection.rev) {
+        const cards = restore(projection, catalog);
+        if (!cards.length && projection.rev) throw new Error("Missing committed items");
+        shownRevision.current = projection.rev;
+        setRevision(projection.rev);
+        setSaveCount(projection.saveCount);
+        setTotal(projection.total);
+        setRelease(undefined);
+        setContext(undefined);
+        setItems(cards);
+        setIndex(Math.max(0, cards.findIndex(card => card.id === (projection.focusId ?? receipt?.nodeId))));
+        setRestoring(cards.length > 0);
+      }
+      setUndisplayed(undefined);
+      setResumeSaved(false);
+      setLoadError("");
+    } catch {
+      if (intent === viewIntent.current) setLoadError("Could not load the saved scene. Try again.");
+    }
+  }
+
+  async function save(content: {type:"spawn_diagram";title:string;code:string} | { type: "spawn_flow"; steps: string[] } | { type: "spawn_prose"; text: string }, edit?:string) {
+    if (savePending.current || undisplayed || asking || historyPosition !== undefined) return;
+    savePending.current = true;
+    setSaving(true);
+    const submitted = draft;
+    setLoadError("");
+    try {
+      const receipt = await invoke<SceneReceipt>("scene_save_content", {
+        revision, content, edit, reference: !edit && context?.scope === "committed" ? context : null,
+        display: { ...size, epoch, reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches },
+      });
+      if(content.type==="spawn_diagram")setEditingDiagram(false);
+      else setDraft(current => current === submitted ? "" : current);
+      if (content.type === "spawn_flow") setFlow(false);
+      setContext(undefined);
+      setUndisplayed(receipt);
+      await showSavedNote(receipt);
+    } catch (error) {
+      setLoadError(typeof error === "string" ? error : "Could not save. Your draft is still here.");
+    } finally {
+      savePending.current = false;
+      setSaving(false);
+    }
+  }
+
+  async function ask(createItem = false,resume?:string) {
+    if (questionPending.current || (!resume && !draft.trim())) return;
+    viewIntent.current++;
+    const request = { revision, cancelled: false, turn: "" };
+    questionPending.current = request;
+    setAnswer("");
+    setProgress("Starting the agent…");
+    setAsking(true);
+    const started = new Channel<string>();
+    started.onmessage = turn => {
+      if (turn === "provider_request" || turn === "provider_response") {
+        if (questionPending.current === request && !request.cancelled) {
+          setProgress(turn === "provider_request" ? "Contacting the provider…" : "Provider responded. Preparing your answer…");
+        }
+        return;
+      }
+      request.turn = turn;
+      if (request.cancelled) void invoke("scene_cancel_question", { turn, revision }).catch(() => {});
+    };
+    try {
+      // Focusing a field drawing and removing the previous answer can each
+      // resize the display. Wait for the host's acknowledgement of the latest
+      // frame before opening the turn. Never resubmit a provider request.
+      let display = { ...size, epoch };
+      if (savedView && revision>0) {
+        const deadline=performance.now()+12000;
+        let prior:typeof readyDisplay.current;
+        for (;;) {
+          await new Promise(resolve=>window.setTimeout(resolve,32));
+          if (request.cancelled) return;
+          const ready=readyDisplay.current;
+          if (shownRevision.current!==revision || document.hidden || !composer.current || performance.now()>deadline)
+            throw "The scene isn't ready. Return to the current scene and send your draft again.";
+          if (ready && ready===prior && ready.revision===revision && ready.display.epoch===epoch &&
+              ready.display.boxW===composer.current.offsetWidth && ready.display.boxH===composer.current.offsetHeight &&
+              ready.display.w===document.documentElement.clientWidth && ready.display.h===document.documentElement.clientHeight) {
+            display=ready.display;
+            break;
+          }
+          prior=ready;
+        }
+      }
+      const args = { utterance: resume?"Continue the interrupted explanation.":draft, started,
+        reference: !resume && context?.scope === "committed" ? context : null, display: { ...display,
+          reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches } };
+      if (!createItem) {
+        const text = await invoke<string>("scene_ask", args);
+        if (!request.cancelled) setAnswer(text);
+        return;
+      }
+      const beats=new Channel<SceneReceipt | {check:string;codes:string[]}>(receipt=>{
+        if("check" in receipt){
+          void (async()=>{
+            let error:string|null=null;
+            try {
+              if(request.cancelled) throw Error("Cancelled");
+              for(const code of receipt.codes) await renderDiagram(code);
+            } catch(e) {error=e instanceof Error ? e.message : "Check diagram syntax.";}
+            await invoke("scene_diagram_check",{token:receipt.check,error});
+          })().catch(()=>setLoadError("The diagram check could not reach the desktop host."));
+          return;
+        }
+        if (request.cancelled || receipt.revision<=shownRevision.current) return;
+        // The plan and its durable receipt arrive over different channels.
+        // Let the witnessed live delivery win before requesting a restore.
+        requestAnimationFrame(()=>requestAnimationFrame(()=>{
+          if(request.cancelled || receipt.revision<=shownRevision.current)return;
+          setUndisplayed(receipt);
+          void showSavedNote(receipt);
+        }));
+      });
+      const receipt = await invoke<SceneReceipt | {conversational:true; revision:number; answer:string}>(
+        "scene_create_content", {...args,beats,resume:resume ?? null});
+      // A commit can win the race with Cancel. Keep its recovery control
+      // even if we have stopped displaying the answer for this request.
+      if (!("conversational" in receipt) && shownRevision.current < receipt.revision) {
+        setUndisplayed(receipt);
+      }
+      if (request.cancelled) return;
+      if(!resume)setDraft(current => current === draft ? "" : current);
+      setAnswer(receipt.answer ?? "");
+      if ("conversational" in receipt) return;
+      setContext(undefined);
+      if(initial.viewId){
+        const next=await invoke<ExplanationPlayback|null>("scene_chat",{view:initial.viewId,
+          action:{type:resume?"leave_playback":"playback"}});
+        setPlayer(next);
+      }
+      // The first commit has no subscribed view. A lost live delivery uses the
+      // same verified restore as a reopened scene, starting at the durable head.
+      if (shownRevision.current < receipt.revision) {
+        await showSavedNote(receipt);
+      }
+    } catch (error) {
+      if (!request.cancelled) setAnswer(typeof error === "string" ? error : "The model could not finish this request.");
+    } finally {
+      questionPending.current = undefined;
+      setAsking(false);
+    }
+  }
+
+  useLayoutEffect(() => {
+    const box = composer.current!;
+    const measure = () => {
+      const w = document.documentElement.clientWidth, h = document.documentElement.clientHeight;
+      const bottom = parseFloat(getComputedStyle(box).getPropertyValue("--bottom"));
+      const boxW = box.offsetWidth, boxH = box.offsetHeight;
+      setSize(old => old.w === w && old.h === h && old.boxW === boxW && old.boxH === boxH && old.bottom === bottom
+        ? old : { w, h, bottom, boxW, boxH, generation: old.generation + 1 });
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    observer.observe(document.documentElement);
+    measure();
+    return () => observer.disconnect();
+  }, [active, historyPosition !== undefined]);
+
+  useLayoutEffect(() => {
+    const fail = () => setLayoutFailed(true);
+    try {
+      client.current = createSolver(setLayout, fail);
+    } catch { fail(); }
+    return () => client.current?.dispose();
+  }, []);
+
+  useLayoutEffect(() => {
+    if (savedView) return;
+    const solveId = ++generation.current;
+    setExpected(solveId);
+    if (!selected || !size.w || !size.h) return;
+    const { w, h, boxW, boxH, bottom } = size;
+    const request: SolveRequest = {
+      stamp: { version: 1, sessionId: "view", viewEpoch: epoch, candidateId: selected.id,
+        baseRev: revision, displayGeneration: size.generation, layoutGeneration: solveId },
+      solveId, safe: { x: 18, y: 18, w: w-36, h: h-36 },
+      exclusions: [{ x: Math.floor((w-boxW)/2), y: h-bottom-boxH, w: boxW, h: boxH }],
+      activeMs: initial.activeMs, nodes: layoutNodes(items, catalog),
+      focus: [{ id: selected.id, omegaQ: 1000 }],
+      links: items.flatMap(n => n.causeOf ? [[n.causeOf, n.id] as [string,string]] : []),
+    };
+    client.current?.submit(request);
+  }, [selected, size, initial, revision, items, catalog, savedView]);
+
+  function accept(release: Release) {
+    if (release.revision <= shownRevision.current) return;
+    shownRevision.current = release.revision;
+    setUndisplayed(old => old && old.revision > release.revision ? old : undefined);
+    setContext(undefined);
+    const cards = release.plan.tracks.filter(t => t.verb !== "contract").map(t => t.item);
+    setItems(cards);
+    setIndex(cards.findIndex(c => c.band === "focus"));
+    setRevision(release.revision);
+    setSaveCount(count => count + 1);
+    setTotal(cards.length);
+    setResumeSaved(false);
+    setLoadError("");
+    setRelease(release);
+  }
+  const canBrowse = savedView && saveCount > 1 && !asking && !undisplayed && !restoring && !saving;
+  function browse(position?: number) {
+    cancelPending();
+    setRelease(undefined);
+    setContext(undefined);
+    setHistoryRevision(undefined);
+    setRestoring(position === undefined);
+    setHistoryPosition(position);
+  }
+
+  async function seekBeat(ordinal:number, playNext=false, inspect=false) {
+    if(!player || playerLock.current || !initial.viewId)return;
+    const destination=player.beats.find(beat=>beat.ordinal===ordinal);
+    if(!destination)return;
+    playerLock.current=true;setPlayerBusy(true);
+    try{
+      const next=await invoke<ExplanationPlayback>("scene_chat",{view:initial.viewId,action:{
+        type:"hold",turn:player.turn,ordinal,focus:inspect ? selected?.id ?? null : null,
+      }});
+      cancelPending();setRelease(undefined);setContext(undefined);
+      setPlayer(next);setPlaying(playNext);setWatching(!inspect);setHistoryRevision(undefined);
+    }catch{setLoadError("Could not open that explanation beat.");}
+    finally{playerLock.current=false;setPlayerBusy(false);}
+  }
+  async function leavePlayer(){
+    if(playerLock.current || !initial.viewId)return;
+    playerLock.current=true;setPlayerBusy(true);setPlaying(false);
+    try{
+      const next=await invoke<ExplanationPlayback|null>("scene_chat",{view:initial.viewId,action:{type:"leave_playback"}});
+      setPlayer(next);setWatching(false);setRelease(undefined);
+    }catch{setLoadError("Could not return to the current scene.");}
+    finally{playerLock.current=false;setPlayerBusy(false);}
+  }
+  function togglePlayback(){
+    if(!player?.beats.length)return;
+    if(asking){
+      const beat=player.beats.filter(beat=>beat.revision<=shownRevision.current).at(-1);
+      if(beat)void seekBeat(beat.ordinal);
+      return;
+    }
+    if(watching && held && !player.finished && agentAvailable){
+      setPlaying(false);setWatching(false);setRelease(undefined);setRestoring(true);
+      setResumeAfterRestore(player.turn);
+      return;
+    }
+    if(watching){setPlaying(value=>!value);return;}
+    if(player.held && !player.finished && agentAvailable){
+      void ask(true,player.turn);
+      return;
+    }
+    void seekBeat(player.held ?? player.beats[0].ordinal,true);
+  }
+  useEffect(()=>{
+    if(resumeAfterRestore && !watching && !restoring && !asking){
+      setResumeAfterRestore(undefined);
+      void ask(true,resumeAfterRestore);
+    }
+  },[resumeAfterRestore,watching,restoring,asking]);
+  useEffect(()=>{
+    if(!watching || !playing || !held || !player || playerBusy)return;
+    if(held.revision<revision && historyRevision!==held.revision)return;
+    let elapsed = false;
+    let spoken = !narration;
+    const advance = () => {
+      if (!elapsed || !spoken) return;
+      if(document.hidden){setPlaying(false);return;}
+      const next=player.beats.find(beat=>beat.ordinal===held.ordinal+1);
+      if(next)void seekBeat(next.ordinal,true);
+      else setPlaying(false);
+    };
+    const timer = window.setTimeout(() => { elapsed = true; advance(); }, 1800);
+    const pause = () => setPlaying(false);
+    window.addEventListener("blur", pause);
+    const frame = field.current;
+    const start = performance.now();
+    let stop: (() => void) | undefined;
+    function read() {
+      if (!narration || stop) return;
+      const article = frame?.querySelector("article");
+      const text = [...(article?.querySelectorAll<HTMLElement>("[data-region]") ?? [])]
+        .map(region => region.innerText).join(". ");
+      stop = narrate(text, () => {
+        performance.measure("dyui.narration.start", { start });
+        setSpeaking(true);
+      }, ok => {
+        setSpeaking(false);
+        if (!ok) setVoiceError("Local narration unavailable. Check your Windows speech voices.");
+        spoken = true;
+        advance();
+      });
+    }
+    function presented(event: Event) {
+      if ((event as CustomEvent).detail.phase === "settled") read();
+    }
+    if (frame?.querySelector('.motion-layer[data-phase="settled"]')) read();
+    else frame?.addEventListener("dyui:presentation", presented);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("blur", pause);
+      frame?.removeEventListener("dyui:presentation", presented);
+      stop?.();
+      setSpeaking(false);
+    };
+  },[watching,playing,held,player,playerBusy,historyRevision,revision,narration]);
+  useEffect(() => {
+    const navigate = (event: KeyboardEvent) => {
+      if (event.isComposing || event.defaultPrevented || event.repeat) return;
+      if (historyPosition !== undefined) {
+        if (event.key === "Escape") browse();
+      } else if (canBrowse && event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey &&
+          event.key.toLowerCase() === "h") {
+        event.preventDefault();
+        browse(saveCount - 1);
+      }
+    };
+    window.addEventListener("keydown", navigate);
+    return () => window.removeEventListener("keydown", navigate);
+  }, [historyPosition, canBrowse, saveCount]);
+  function cycle(step: number) {
+    if (restoring || saving) return;
+    cancelPending();
+    setContext(undefined);
+    setRelease(undefined);
+    setIndex(i => (i + items.length + step) % items.length);
+  }
+  function add() {
+    const text = draft.trim();
+    if (restoring || saving || asking || !text || items.length >= 64 || invalidFlow) return;
+    if (agentAvailable && mode==="prompt" && persistent) {
+      if (text.length>4096) {setLoadError("Use up to 4096 characters for a prompt.");return;}
+      void ask(true);
+      return;
+    }
+    const content = flow ? catalog.resolve(catalog.refFor("diagram"), { steps }) : catalog.resolve(catalog.ref, { text });
+    if (!content) return;
+    if (persistent) {
+      void save(flow ? { type: "spawn_flow", steps } : { type: "spawn_prose", text });
+      return;
+    }
+    cancelPending();
+    const next: SceneItem = { id: crypto.randomUUID(), ...content, source: "Preview", causeOf: context?.nodeId ?? selected?.id,
+      ...(context && { reference: context }),
+      intentQ: 600, intentAtMs: initial.activeMs };
+    setRelease(undefined);
+    setItems([...items, next]);
+    setIndex(items.length);
+    setDraft("");
+    setContext(undefined);
+    input.current?.focus();
+  }
+  function dismiss() {
+    if (selected.source === "Saved") return;
+    if (selected.source==="Sample" && initial.viewId) {
+      void showSavedNote();
+      return;
+    }
+    setContext(undefined);
+    const remaining = items.filter(n => selected.source === "Sample" ? n.source !== "Sample" : n.id !== selected.id);
+    setIndex(Math.max(0, Math.min(index, remaining.length-1)));
+    setItems(remaining);
+    input.current?.focus();
+  }
+  const live = useMemo<Target | undefined>(() => {
+    if (!release || release.plan.stamp.displayGeneration !== size.generation) return;
+    return { stamp: release.plan.stamp, next: release.plan.tracks.map(t => t.item), viewport: size,
+      live: release, restoreDisplay: { ...size, epoch }, focusId: selected?.id };
+  }, [release, size, selected]);
+  const target = useMemo<Target | undefined>(() => {
+    if (!size.w || !size.h) return;
+    const stamp: SolveRequest["stamp"] = { version: 1, sessionId: "view", viewEpoch: epoch,
+      baseRev: revision, candidateId: selected?.id ?? "", layoutGeneration: expected,
+      displayGeneration: size.generation };
+    if (!selected) return { stamp, viewport: size, next: [] };
+    if (savedView) return { stamp, viewport: size, next: [], restoreDisplay: { ...size, epoch }, focusId: selected.id, historyPosition:displayedPosition };
+    if (!layoutFailed && (layout?.solveId !== expected || layout.stamp.displayGeneration !== size.generation ||
+      layout.stamp.candidateId !== selected.id)) return;
+    if (!layout || layoutFailed || layout.status === "infeasible") {
+      const rect = { x: 12, y: 12, w: Math.max(1, size.w-24), h: Math.max(1, size.h-size.boxH-size.bottom-36) };
+      return { stamp, viewport: size, next: [{ ...selected, rect, band: "focus", compact: true }] };
+    }
+    return { stamp: layout.stamp, viewport: size, next: layout.layout.map(({id,rect,band}) =>
+      ({ ...items.find(n => n.id === id)!, band, rect })) };
+  }, [size, expected, items, selected, revision, savedView, layout, layoutFailed, displayedPosition,watching,selectionGeneration]);
+  const full = items.length >= 64;
+  const csvPicker=useRef<HTMLInputElement>(null);
+  const requestedCsv=useRef<{node?:string;revision:number;workflow:boolean}|undefined>(undefined);
+  const pickCsv=(node?:string, workflow=false)=>{
+    requestedCsv.current={node,revision,workflow};
+    if(csvPicker.current)csvPicker.current.accept = workflow ? ".json,application/json" : ".csv,text/csv";
+    csvPicker.current?.click();
+  };
+  async function importCsv(file:File){
+    const request=requestedCsv.current;
+    requestedCsv.current=undefined;
+    if (!request || request.revision !== revision || savePending.current || !canImport || !initial.viewId) return;
+    savePending.current = true;
+    setSaving(true);
+    setLoadError("");
+    try {
+      if(file.size>(request.workflow ? 1048576 : 131072))throw new Error("Choose a CSV file of 128 KiB or less.");
+      const text=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(await file.arrayBuffer());
+      const receipt=await invoke<SceneReceipt>("scene_chat",{view:initial.viewId,action:{type:request.workflow ? "import_workflow" : "import_csv",
+        ...(!request.workflow && {node:request.node ?? null}),name:file.name,text,revision,display:{...size,epoch,reducedMotion:matchMedia("(prefers-reduced-motion: reduce)").matches}}});
+      setUndisplayed(receipt);
+      setContext(undefined);
+      await showSavedNote(receipt);
+    } catch (error) {
+      setLoadError(request.workflow ? "Choose a GitHub Actions job or jobs export up to 1 MiB with ordered steps and commit IDs." :
+        file.size > 131072 ? "Choose a CSV file of 128 KiB or less." :
+        error instanceof TypeError ? "Save this CSV as UTF-8 and retry." :
+        "Could not import this CSV. Check the headers, row lengths and limits of 2,000 rows and 64 columns.");
+    } finally {
+      savePending.current = false;
+      setSaving(false);
+    }
+  }
+  const canImport=!undisplayed && !watching && historyPosition===undefined && !asking && !saving && !restoring && !resumeSaved;
+  const objects: ObjectControls | undefined = savedView && !watching && !asking && !resumeSaved && historyPosition === undefined ? {
+    revision,
+    async arrange(node, action, degrees) {
+      if (savePending.current || !initial.viewId) throw new Error("Busy");
+      savePending.current = true;
+      setSaving(true);
+      const started = performance.now();
+      try {
+        const receipt = await invoke<SceneReceipt>("scene_chat", {
+          view: initial.viewId,
+          action: { type: "arrange", node, action, degrees, revision,
+            display: { ...size, epoch, reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches } }
+        });
+        setUndisplayed(receipt);
+        if (action === "recover") recoveryStart.current = started;
+        await showSavedNote(receipt);
+      } finally {
+        savePending.current = false;
+        setSaving(false);
+      }
+    }
+  } : undefined;
+  const recoveryStart = useRef<number | undefined>(undefined);
+  const commands=initial.viewId && <ChatControls objects={objects}
+    editDiagram={canImport && savedView && selected?.kind==="diagram" && selected.mermaid ? ()=>{setLoadError("");setEditingDiagram("edit");}:undefined}
+    diagram={canImport && persistent ? ()=>{setLoadError("");setEditingDiagram("new");} : undefined}
+    background={agentAvailable && canImport ? prompt => invoke<void>("scene_background_question", {
+      view: initial.viewId, prompt,
+      display: { ...size, epoch, reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches }
+    }) : undefined} view={initial.viewId} onSwitch={onSwitch} flush={flushDraft}
+    importWorkflow={canImport ? () => pickCsv(undefined, true) : undefined}
+    importCsv={canImport?()=>pickCsv():undefined} refreshCsv={canImport && selected?.kind==="chart" && !selected.name.startsWith("Simulated · ")?()=>pickCsv(selected.id):undefined}
+    choose={next=>{
+      setWatching(false);setPlaying(false);setHistoryPosition(undefined);setMode(next);
+      requestAnimationFrame(()=>input.current?.focus());
+    }} eclipse={()=>playExample("eclipse")} liveExample={()=>playExample("live")} drawings={()=>playExample("prism")} illustrations={()=>playExample(true)} example={()=>playExample()} settings={()=>document.querySelector<HTMLButtonElement>("button.provider")?.click()} disabled={saving}/>;
+  function playExample(illustrated:boolean|"prism"|"live"|"eclipse"=false){
+    setWatching(false);setPlaying(false);setHistoryPosition(undefined);
+    cancelPending();setResumeSaved(isTauri());setItems(illustrated==="eclipse" ? eclipseSample(catalog) : illustrated==="live" ? paymentSample(catalog) : illustrated==="prism" ? prismSample(catalog) : illustrated ? illustratedSample(catalog) : sample(catalog));setRestoring(false);
+    setRelease(undefined);setContext(undefined);setIndex(0);field.current?.focus();
+  }
+  return <section className={active ? "workspace open" : "workspace"} aria-label="DyUI workspace"
+    onKeyDown={event => {
+      if (historyPosition !== undefined) return;
+      if (!(event.target instanceof Element) || !field.current?.contains(event.target) ||
+          event.target.closest("select,input,textarea") || !active || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        event.preventDefault();
+        const step=event.key==="ArrowLeft"?-1:1;
+        const beat = held ?? player?.beats.filter(b => b.revision <= shownRevision.current).at(-1);
+        if (beat && savedView) void seekBeat(beat.ordinal + step);
+        else cycle(step);
+        field.current?.focus();
+      }else if(event.key===" " && player && !(event.target as Element).closest("button,[role=button]")){
+        event.preventDefault();togglePlayback();
+      }
+    }}>
+    {editingDiagram && <DiagramEditor saving={saving} error={loadError} initial={editingDiagram==="edit" && selected?.kind==="diagram"?selected.mermaid:undefined} close={()=>setEditingDiagram(false)} save={diagram=>{
+      if(persistent) {void save({type:"spawn_diagram",...diagram},editingDiagram==="edit"?selected.id:undefined);return;}
+      setEditingDiagram(false);
+      const content=catalog.mermaidRef && catalog.resolve(catalog.mermaidRef,diagram);
+      if(!content){setLoadError("Invalid diagram.");return;}
+      setItems([...items,{...content,id:crypto.randomUUID(),source:"Preview",intentQ:800,intentAtMs:0}]);
+      setIndex(items.length);setContext(undefined);
+    }}/>}
+    <input ref={csvPicker} hidden type="file" aria-label="CSV file" accept=".csv,text/csv" onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(file)void importCsv(file);}}/>
+    <section className="field" ref={field} tabIndex={0} aria-label="Scene" inert={saving}>
+      {asking && !active && <div className="pending-scene" role="status" aria-label="Preparing the first scene">
+        <i/><i/><i/>
+      </div>}
+      <SceneField onReady={(display,rev)=>{
+        readyDisplay.current=display && rev!==undefined ? {display,revision:rev} : undefined;
+      }} onArrange={objects && canImport ? (node, action, degrees) => {
+        void objects.arrange(node, action, degrees).catch(error =>
+          setLoadError(typeof error === "string" ? error : "Could not rearrange the scene."));
+      } : undefined} selection={watching ? player?.selection : context} onGround={next => { cancelPending(); setContext(next);
+        if(next && initial.viewId)void invoke<ExplanationPlayback|null>("scene_chat",{view:initial.viewId,action:{type:"playback"}})
+          .then(setPlayer).catch(()=>{});
+      }} target={live ?? target} onCommit={accept} onRestored={() => {
+        setRestoring(false);
+        if (recoveryStart.current !== undefined) {
+          performance.measure("dyui.object.recovery", {start: recoveryStart.current});
+          recoveryStart.current = undefined;
+        }
+      }}
+        onHistory={setHistoryRevision}
+        onPreview={() => {
+          cancelPending();
+          setResumeSaved(true);
+          setItems([]); setIndex(0); setRelease(undefined); setContext(undefined);
+          setRestoring(false); input.current?.focus();
+        }} onSelect={id => {
+        setRelease(undefined);
+        const next = items.findIndex(n => n.id === id);
+        if (next >= 0) setIndex(next);
+        setSelectionGeneration(value=>value+1);
+        field.current?.focus();
+      }}/>
+    </section>
+    <div ref={composer} className="composer">
+      {(watching || historyPosition!==undefined) && commands}
+      {watching && player && held ? <nav aria-label="Explanation playback">
+        <strong aria-live="polite">Beat {held.ordinal} of {player.beats.length}</strong>
+        {player.selection?.excerpt && <span aria-label="Held selection">Selected · {player.selection.excerpt}</span>}
+        <button aria-pressed={narration} onClick={() => {
+          window.speechSynthesis?.getVoices();
+          setVoiceError("");
+          setNarration(value => !value);
+        }}>Narration {narration ? "on" : "off"}</button>
+        {speaking && <span role="status">Speaking</span>}
+        {voiceError && <span role="alert">{voiceError}</span>}
+        <button disabled={playerBusy || held.ordinal===1} onClick={()=>void seekBeat(held.ordinal-1)}>Previous beat</button>
+        <button disabled={playerBusy} onClick={()=>{
+          if(player.finished && !playing && held.ordinal===player.beats.at(-1)?.ordinal)void seekBeat(player.beats[0].ordinal,true);
+          else togglePlayback();
+        }}>{playing?"Pause":player.finished && held.ordinal===player.beats.at(-1)?.ordinal?"Replay from start":"Resume"}</button>
+        <button disabled={playerBusy || held.ordinal===player.beats.length} onClick={()=>void seekBeat(held.ordinal+1)}>Next beat</button>
+        <button disabled={playerBusy} onClick={()=>{setPlaying(false);setWatching(false);}}>Inspect scene</button>
+        <button disabled={playerBusy} onClick={()=>void leavePlayer()}>Back to current scene</button>
+      </nav> : historyPosition !== undefined ? <HistoryBar position={historyPosition} last={saveCount - 1}
+        revision={historyRevision} onSeek={browse}/> : <>
+      {!active && <div className="brand"><Mark/><h1>DyUI</h1>
+        {persistent && <p>{agentAvailable?"What would you like to understand?":"Try the guided scene or write an idea. Connect a chat model in Settings to ask for a visual explanation."}</p>}
+      </div>}
+      {loadError && <div className="notice" role="alert">{loadError}</div>}
+      {resumeSaved && !active && !undisplayed && <button type="button" className="resume" onClick={() => void showSavedNote()}>
+        Return to saved scene
+      </button>}
+      {layoutFailed && <div className="notice" role="alert">Layout unavailable. Showing one item at a time.</div>}
+      {total > items.length && savedView && <div className="notice">
+        Showing {items.length} of {total} saved items
+      </div>}
+      {active && <nav aria-label="Scene navigation" inert={restoring || saving}>
+        {player && (asking || !player.finished || player.beats.length>1 || !(selected?.kind==="diagram" && selected.stage)) && <button disabled={playerBusy} onClick={togglePlayback}>{asking?"Pause explanation":held?"Resume explanation":"Replay explanation"}</button>}
+        {savedView && <button disabled={!canBrowse} aria-keyshortcuts="Control+Shift+H"
+          title={saveCount < 2 ? "Save one more item to open history" : "History (Ctrl+Shift+H)"}
+          onClick={() => browse(saveCount - 1)}>History</button>}
+        {items.length > 1 && <button aria-label="Previous item" onClick={() => cycle(-1)}><Arrow direction="left"/></button>}
+        <span aria-live="polite">{index + 1} / {items.length}</span>
+        {items.length > 1 && <button aria-label="Next item" onClick={() => cycle(1)}><Arrow direction="right"/></button>}
+        {selected.source !== "Saved" && <button className="dismiss" onClick={dismiss}>
+          {selected.source === "Sample" ? "Close sample" : "Remove item"}
+        </button>}
+      </nav>}
+      <form data-activity={asking || saving ? "working" : "ready"} onSubmit={e => { e.preventDefault(); add(); }}>
+        {(asking || saving) && <span role="status" className="activity-state">{asking?progress:"Saving on this device…"}</span>}
+        {undisplayed && <div className="notice" role="status">Scene saved.
+          {(!active || savedView) && <button type="button" disabled={asking || restoring || saving}
+            onClick={() => void showSavedNote(undisplayed)}>Show saved item</button>}
+        </div>}
+        {answer && <div className="agent-answer" role="status" aria-label={agentName+" response"}>{answer}
+          <button type="button" onClick={() => setAnswer("")}>Dismiss</button></div>}
+        {selected?.reference && <small className="reference" title={selected.reference.excerpt}>In reply to “{selected.reference.excerpt}”</small>}
+        <textarea rows={2} aria-label="Scene input" ref={input} maxLength={8192}
+          value={draft} onChange={e => setDraft(e.target.value)}
+          placeholder={flow ? "Build → Test → Deploy" : agentAvailable ? "Write an idea or ask the "+(provider.route?"model…":"assistant…") : "What’s on your mind?"}
+          aria-invalid={invalidFlow} aria-describedby={invalidFlow ? "flow-error" : undefined}
+          onKeyDown={e => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); add(); }
+          }}/>
+        {invalidFlow && <small id="flow-error" role="alert">Enter 2–8 steps separated by →, {"->"} or new lines. Use up to 96 characters per step.</small>}
+        <footer>
+          {commands}
+          {!initial.viewId && !full && <button type="button" onClick={()=>{setLoadError("");setEditingDiagram("new");}}>Diagram</button>}
+          {!initial.viewId && <select className="format" value={flow ? "flow" : "text"} aria-label="Local format" disabled={saving || asking}
+            onChange={e => { setFlow(e.target.value === "flow"); input.current?.focus(); }}>
+            <option value="text">Text</option><option value="flow">Flow</option>
+          </select>}
+          {context ? <button type="button" className="context" aria-label={"Clear reference: " + context.excerpt}
+            title={"Clear reference: " + context.excerpt} onClick={() => { cancelPending(); setContext(undefined); }}>↳ {context.excerpt} ×</button> :
+          <span className="hint">{flow ? "Separate steps with → or ->" : persistent && agentAvailable && mode==="prompt" ? "Enter to ask "+agentName : persistent ? (saveCount === 1 ? "Saved · One more save unlocks history" :
+            saveCount ? "Saved on this device" : "Enter to save · Shift+Enter for a new line") :
+            full ? "Remove an item to add more" : "Local preview · Unsaved"}</span>}
+          {agentAvailable && !flow && (asking || (!resumeSaved && !undisplayed && (!active || savedView))) &&
+            <><button type="button" className="agent-action" disabled={!asking && (saving || restoring || !draft.trim() || draft.length > 4096)}
+              onClick={() => { if (asking) cancelPending(); else void ask(); }}>{asking ? "Cancel request" : "Ask "+agentName}</button>
+              {(!initial.viewId || mode==="text") && <button type="button" disabled={asking || saving || restoring || !draft.trim() || draft.length > 4096}
+                onClick={() => void ask(true)}>Create with {agentName}</button>}</>}
+          {persistent ? <button type="submit" className="submit save" disabled={saving || asking || restoring || !!undisplayed || invalidFlow || !draft.trim()}>
+            {saving ? "Saving…" : flow ? "Save flow" : agentAvailable && mode==="prompt" ? "Send" : "Save note"}</button> :
+            <button type="submit" className="submit" aria-label="Add to preview" disabled={restoring || invalidFlow || !draft.trim() || full}><Arrow/></button>}
+        </footer>
+      </form>
+      {!active && !initial.viewId && <button type="button" className="sky-preview" onClick={()=>playExample("eclipse")}>Watch a solar eclipse</button>}
+      {!active && !initial.viewId && <button type="button" className="live-preview" onClick={()=>playExample("live")}>Follow a live payment</button>}
+      {!active && !initial.viewId && <button type="button" className="freeform-preview" onClick={()=>playExample("prism")}>Explore light through a prism</button>}
+      {!active && !initial.viewId && <button type="button" className="story-preview" onClick={()=>playExample(true)}>Explore animated diagrams</button>}
+      {!active && <button className="sample" disabled={saving} onClick={()=>playExample()}>
+        <Artwork/><span><small>Try a sample scene</small>The blue hour</span><Arrow direction="right"/>
+      </button>}
+      </>}
+    </div>
+    {isTauri() && <ClaudeSettings status={provider} onChange={setProvider} disabled={saving}/>}
+  </section>;
+}
+
+async function start() {
+  const catalog = await createCatalog(PROSE_DIGEST, FLOW_DIGEST, CSV_DIGEST, STORY_DIGEST, PORTAL_DIGEST, MERMAID_DIGEST, STAGE_DIGEST);
+  const { color } = catalog.manifest().theme;
+  for (const [key,token] of Object.entries(color)) document.documentElement.style.setProperty("--"+key.replace(".", "-"),token);
+  let projection: Projection = { rev: 0, saveCount: 0, activeMs: 0, nodes: [], total: 0 };
+  let warning = "";
+  if (isTauri()) {
+    try { projection = await invoke<Projection>("scene_projection"); }
+    catch { warning = "Saved scene unavailable. Your local preview is still usable."; }
+  }
+  function display(next:Projection){
+    root.render(<Scene key={next.viewId ?? "preview"} catalog={catalog} initial={next} warning={warning} onSwitch={display}/>);
+  }
+  display(projection);
+}
+start().catch(() => root.render(<p role="alert">The component catalog could not load. Restart DyUI to try again.</p>));

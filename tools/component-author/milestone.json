@@ -1,0 +1,24 @@
+{
+  "componentId": "milestone",
+  "version": 1,
+  "props": [
+    "title",
+    "body"
+  ],
+  "focus": {
+    "minWidth": 280,
+    "minHeight": 160,
+    "regions": [
+      "title",
+      "body"
+    ]
+  },
+  "field": {
+    "minWidth": 180,
+    "minHeight": 80,
+    "regions": [
+      "title"
+    ]
+  },
+  "source": "({props, band}) => [{id:'title', role:'heading', text:props.title}, ...(band === 'focus' ? [{id:'body', role:'paragraph', text:props.body}] : [])]"
+}

@@ -1,0 +1,177 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import childProcess from "node:child_process";
+import { EventEmitter } from "node:events";
+import { syncBuiltinESMExports } from "node:module";
+import { PassThrough } from "node:stream";
+import { runWindowsTurn } from "../services/scene-controller/windows-turn.mjs";
+import { scenePrompt } from "../services/agent-runtime/src/prompt.ts";
+import { acknowledgeHandoff } from "../services/agent-runtime/src/index.ts";
+import { anthropicMessages, boundedMessages } from "../services/scene-controller/provider-gateway.mjs";
+import { openTurnGateway } from "../services/agent-runtime/ingress.mjs";
+
+import { chatCompletions } from "../services/scene-controller/chat-completions.mjs";
+
+test("the DyUI system prompt describes only the current turn's tools", () => {
+  const visual = scenePrompt(true, false, true);
+  assert.match(visual, /mcp__scene__submit_beat/);
+  assert.match(visual, /greeting/);
+  assert.match(visual, /spawn_stage/);
+  assert.match(visual, /never Mermaid/);
+  assert.doesNotMatch(scenePrompt(false,true,false),/spawn_stage/);
+  assert.match(visual, /spawn_story/);
+  assert.match(visual, /spawn_visual/);
+  assert.match(visual, /spawn_diagram/);
+  assert.match(visual, /erDiagram/);
+  assert.doesNotMatch(scenePrompt(false,true,false),/spawn_diagram/);
+  assert.match(visual, /frames/);
+  assert.doesNotMatch(scenePrompt(false,true,false), /spawn_visual/);
+  assert.match(visual, /cycle/);
+  assert.doesNotMatch(scenePrompt(false,true,false), /spawn_story/);
+  assert.match(visual, /nextOrdinal/);
+  assert.doesNotMatch(visual, /read_selection/);
+  const scoped = scenePrompt(false, true, false);
+  assert.match(scoped, /mcp__scene__read_selection/);
+  assert.doesNotMatch(scoped, /submit_beat/);
+  assert.doesNotMatch(scenePrompt(false, false, false), /mcp__/);
+});
+
+test("visual output allowance follows the admitted beat tool",()=>{
+  const request={model:"m",messages:[{role:"user",content:"Explain"}],max_tokens:8192,tools:[{name:"mcp__scene__submit_beat"}]};
+  assert.equal(boundedMessages(request,"m"),null);
+  assert.equal(boundedMessages(request,"m",false,undefined,[]).max_tokens,4096);
+  assert.equal(boundedMessages({...request,max_tokens:512},"m",false,undefined,[]).max_tokens,512);
+});
+
+test("chat adapter rejects incomplete, unexpected, concurrent and oversized responses", async () => {
+  const call = { id:"call_1", function:{ name:"submit", arguments:"{}" } };
+  const choice = (tool_calls, finish_reason = "tool_calls") =>
+    Response.json({choices:[{finish_reason,message:{tool_calls}}]});
+  for (const response of [choice([call,call]), choice([call],"length"), choice([],"stop"),
+    choice([{...call,id:undefined}]), choice([{...call,function:{name:"other",arguments:"{}"}}]),
+    choice([{...call,function:{name:"submit",arguments:"null"}}]), new Response("x".repeat(1024*1024+1))]) {
+    const send = chatCompletions("https://example.org","fixture","alias",async (_, options) => {
+      assert.equal(options.redirect,"error");
+      return response;
+    });
+    await assert.rejects(send({messages:[],tools:[{name:"submit"}]}), /tool|provider|response/i);
+  }
+});
+
+const turn = "01J00000000000000000000001";
+const node = { id: "note", kind: "prose", excerpt: "早上好" };
+const handoff = { version: 1, type: "open", turn, revision: 2, nodes: [node],
+  scope: { nodeId: "note", revision: 2, contentVersion: "v1", excerpt: "好" }, tools: [] };
+
+test("P3 acknowledges the current turn and grounded reference without echoing content", () => {
+  assert.deepEqual(acknowledgeHandoff(handoff),
+    { version: 1, type: "received", turn, revision: 2, nodeCount: 1, scopedNode: "note" });
+  assert.equal(acknowledgeHandoff({ ...handoff, nodes: [], scope: null }).scopedNode, null);
+});
+
+test("the trusted gateway accepts text only for its assigned model", () => {
+  const body = { model: "fixture", messages: [{ role: "user", content: "Hello" }], max_tokens: 99999 };
+  assert.equal(boundedMessages(body, "fixture").max_tokens, 2048);
+  for (const edit of [{ model: "other" }, { tools: [{ name: "tool" }] }, { container: "other" },
+    { messages: [{ role: "user", content: [{ type: "image", source: { type: "url" } }] }] }]) {
+    assert.equal(boundedMessages({ ...body, ...edit }, "fixture"), null);
+  }
+});
+
+test("the gateway binds tool history to one granted selection and its released text", () => {
+  const name = "mcp__scene__read_selection";
+  const evidence = JSON.stringify({ text: "Witnessed text", truncated: false });
+  const use = { type: "tool_use", id: "toolu_1", name, input: {} };
+  const result = { type: "tool_result", tool_use_id: use.id, content: [{ type: "text", text: evidence }] };
+  const text = { role: "user", content: "read the selection" };
+  const request = (call, reply) => ({ model: "fixture", tools: [{ name }], messages: [text,
+    { role: "assistant", content: [call] }, { role: "user", content: [reply] }] });
+  const body = request(use, result);
+  assert.equal(boundedMessages(body, "fixture"), null);
+  assert.equal(boundedMessages(body, "fixture", true), null);
+  const valid = boundedMessages(body, "fixture", true, evidence);
+  assert.equal(valid.messages[2].content[0].content, evidence);
+  const decorated = { ...result, content: [
+    { type: "text", text: evidence + "\n" }, { type: "text", text: "CLI accounting" },
+  ] };
+  assert.deepEqual(boundedMessages(request(use, decorated), "fixture", true, evidence), valid);
+  assert.equal(valid.tools[0].input_schema.additionalProperties, false);
+  for (const invalid of [request({ ...use, name: "other" }, result), request({ ...use, input: { node: "other" } }, result),
+    request(use, { ...result, content: "forged" }), request(use, { ...result, tool_use_id: "other" }),
+    { ...body, tools: [{ name, type: "server" }] }, { ...body, messages: body.messages.slice(0, 2) },
+    { ...body, messages: [...body.messages, ...body.messages.slice(1)] }]) {
+    assert.equal(boundedMessages(invalid, "fixture", true, evidence), null);
+  }
+});
+
+test("the provider runner authenticates only the fixed HTTPS Messages request", async t => {
+  const send = anthropicMessages("fixture-credential");
+  const signal = new AbortController().signal;
+  const post = t.mock.method(globalThis, "fetch", async () => Response.json({}));
+  const body = { model: "fixture", messages: [{ role: "user", content: "Hello" }] };
+  await send(body, signal);
+  const [url, request] = post.mock.calls[0].arguments;
+  assert.equal(url, "https://api.anthropic.com/v1/messages");
+  assert.equal(request.method, "POST");
+  assert.equal(request.headers["x-api-key"], "fixture-credential");
+  assert.equal(request.redirect, "error");
+  assert.equal(request.signal, signal);
+  assert.deepEqual(JSON.parse(request.body), body);
+});
+
+test("a selection grant must match the admitted scope before starting the worker", async () => {
+  const options = { handoff, signal: new AbortController().signal, evidence: { text: "好", truncated: false } };
+  for (const edit of [{ handoff: { ...handoff, scope: null } },
+    { handoff: { ...handoff, revision: handoff.revision + 1 } },
+    { evidence: { text: "different", truncated: false } },
+    { evidence: { text: "好".repeat(4097), truncated: true } }]) {
+    await assert.rejects(runWindowsTurn({ ...options, ...edit }), /Invalid selection evidence/);
+  }
+});
+
+test("package-local ingress rejects a missing ticket, wrong model and unrelated route", async () => {
+  const controller = new AbortController();
+  let forwarded = 0;
+  const gateway = await openTurnGateway({ model: "fixture", signal: controller.signal, send: async () => {
+    forwarded++;
+    return Response.json({ ok: true });
+  } });
+  const post = (path, token, model) => fetch(gateway.url + path, { method: "POST",
+    headers: { authorization: "Bearer " + token }, body: JSON.stringify({ model }) });
+  try {
+    assert.equal((await post("/v1/messages", "wrong", "fixture")).status, 401);
+    assert.equal((await post("/admin", gateway.ticket, "fixture")).status, 404);
+    assert.equal((await post("/v1/messages", gateway.ticket, "other")).status, 403);
+    assert.equal((await post("/v1/messages", gateway.ticket, "fixture")).status, 200);
+    assert.equal(forwarded, 1);
+  } finally { controller.abort(); gateway.close(); }
+});
+
+test("P3 rejects stale context, oversized projections and tool grants", () => {
+  for (const edit of [{ revision: 3 }, { scope: {} }, { turn: "" }, { tools: ["submit"] },
+    { nodes: Array(25).fill(node) }, { nodes: [{ ...node, excerpt: "😀".repeat(161) }] }]) {
+    assert.throws(() => acknowledgeHandoff({ ...handoff, ...edit }));
+  }
+});
+
+test("cancellation reaps a silent bridge that ignores EOF", async t => {
+  const bridge = Object.assign(new EventEmitter(), {
+    stdin: new PassThrough(), stdout: new PassThrough(),
+    kill: t.mock.fn(() => { bridge.stdout.end(); bridge.emit("close", null); }),
+  });
+  const spawn = t.mock.method(childProcess, "spawn", () => bridge);
+  syncBuiltinESMExports();
+  try {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const controller = new AbortController();
+    const pending = runWindowsTurn({ executable: "fixture", signal: controller.signal });
+    controller.abort(new Error("Cancelled before ready"));
+    assert.equal(bridge.stdin.writableEnded, true);
+    t.mock.timers.tick(15_000);
+    assert.equal(bridge.kill.mock.callCount(), 1);
+    await assert.rejects(pending, /Cancelled before ready/);
+  } finally {
+    spawn.mock.restore();
+    syncBuiltinESMExports();
+  }
+});

@@ -1,0 +1,95 @@
+# Testing and deploying the Windows app
+
+## Testing live explanations
+
+Run `npm run check` then `npm run test:live` in a Windows checkout with Edge. The browser tests exercise a moving payment route, actor selection, pause, stepping, replay, reduced motion, narrow layouts and a panoramic eclipse. Preview screenshots go to `target/scene-preview`. The ordinary catalog suite checks malformed data and compatibility with prior identities.
+
+With the matching **debug** installation closed, use `node tests/installed-windows.mjs --living`. Keep the app focused. The test uses a disposable profile and a synthetic upstream, submits an illustrated garden through the SDK, selects Roots by keyboard, updates the same object, inspects history, restarts, checks the restored cue and opens both temporary examples. It does not measure provider creativity. For a separate authorized model evaluation, use previously unseen subjects, check identity and route accuracy, then request the same topic as Mermaid and a free-form drawing.
+
+## Testing Mermaid diagrams
+
+Run `npm run check`, then `npm run test:diagrams` with Edge installed. The test exercises local previews, malformed and disallowed input, animation, keyboard-accessible controls, source and label grounding, and side-by-side and narrow layouts. Screenshots are written under `target/scene-preview`.
+
+For the installed debug executable use `node tests/installed-windows.mjs --diagrams` on Windows with the normal app closed. The test uses a disposable profile and a synthetic SDK provider, submits a flowchart and ER model in one turn, selects a label, requests a scoped update, inspects history, restarts, edits the source locally, adds an architecture diagram and checks persistence. No provider key is required.
+
+## Testing original animated drawings
+
+With the matching debug installation closed, run `node tests/installed-windows.mjs --freeform` from Windows. The test uses the real SDK and controller with a synthetic provider in a disposable profile. Keep the test window in front. The harness activates its own Windows process before attaching to WebView2 because tab activation by itself can leave the native host unfocused. The host blocks visual commits while out of focus.
+
+The first response creates three independent drawings in one beat. The test immediately sends a follow-up on the selected blue star, verifies a golden replacement and inspects the original through History. After reopening, the held beat still shows the selected blue star. **Back to current scene** must recover the gold version and both links. Run `--stories` separately for the compact cycle and its stage-level selection.
+
+The release SDK loopback checks exercise the packaged provider bridge with fixture credentials. They do not measure live model quality or exercise WebView2. For a live review, use a new chat with an authorized model and a subject outside the illustrated vocabulary. Check factual accuracy and watch for missing labels, illegible colors, unnecessary repetition and excessive motion.
+
+## Reproduce the checks
+
+Use Windows x64 with Node 24, npm, stable Rust MSVC, the Windows SDK, Visual C++ Build Tools, WebView2 and Edge. The installed upgrade test additionally needs Python with SQLite. Run from the repository root. The native build embeds controller resources and verifies the optional pinned Windows runtime. Keep optional dependencies enabled.
+
+```powershell
+npm ci
+npm run check
+npm run test:scene-ui
+cargo fmt --all -- --check
+cargo test --locked -p dyui-desktop -p dyui-scene-store -- --include-ignored
+cargo build --locked -p dyui-desktop
+node --test tests/agent-windows.test.mjs
+```
+
+The workspace suite covers contracts, deterministic replay, layouts, motion, data, gateway validation, speech event handling and isolated component descriptions. The speech harness controls browser events, so it cannot confirm audible playback. The native tests use temporary databases, Credential Manager entries, resource integrity checks and restricted workers. The SDK suite runs the packaged CLI with offline responses and a loopback test service. Do not use production keys in these tests. See [component registration](../tools/component-author/README.md) for a manual CLI check.
+
+After a release build, repeat the packaged SDK checks against the optimized binary. This starts the executable in bridge mode without loading the desktop profile.
+
+```powershell
+$env:DYUI_TEST_RELEASE = '1'
+node --test tests/agent-windows.test.mjs
+Remove-Item Env:DYUI_TEST_RELEASE
+```
+
+After installing the release, verify the same bridge in its per-user installation directory. This check uses the installed executable, Node runtime and controller files. It sends the fixture requests to the loopback test server and does not open the normal desktop profile.
+
+```powershell
+$env:DYUI_TEST_INSTALLED = '1'
+try {
+  node --test --test-name-pattern="Send hi|named model" tests/agent-windows.test.mjs
+} finally {
+  Remove-Item Env:DYUI_TEST_INSTALLED
+}
+```
+
+## Installed smoke tests
+
+Build with `npm run desktop:build -- --debug`. Close DyUI after saving any preview text. Run the generated NSIS setup in `target/debug/bundle/nsis`, using the default per-user location. Run scenarios one at a time. Running SDK tests during packaging can lock files on Windows.
+
+```powershell
+node tests/installed-windows.mjs
+node tests/installed-windows.mjs --csv
+node tests/installed-windows.mjs --csv-evidence
+node tests/installed-windows.mjs --provider-settings
+node tests/installed-windows.mjs --greeting
+node tests/installed-windows.mjs --stories
+node tests/installed-windows.mjs --freeform
+node tests/installed-windows.mjs --objects
+node tests/installed-windows.mjs --scene-turns
+node tests/installed-windows.mjs --redirect
+node tests/installed-windows.mjs --keyboard-redirect
+node tests/installed-windows.mjs --project-replay
+node tests/installed-windows.mjs --tasks
+node tests/installed-windows.mjs --rapid-commands
+```
+
+The illustrated example check exercises a cycle through the packaged SDK, selects a stage by keyboard, restarts and selects another by pointer. The browser suite covers all three relations. Set `DYUI_SCREENSHOTS=1` for captures in `target/scene-preview`.
+
+The greeting check sends `hi` in prompt mode, verifies the cleared draft and absence of scene objects, and checks both transcript entries after restart. The packaged loopback check verifies the outbound model, system prompt, message, and request/response phases. Neither test needs a live connection. For a separate authorized live check, start an empty chat with no private context. A greeting can finish in one exchange. Requesting one two-step flow normally requires another exchange after the tool receipt. Check the provider's usage independently.
+
+For an intermittent offline SDK problem, set `$env:DYUI_TEST_TRACE='1'` before running the installed fixture. Clear it with `Remove-Item Env:DYUI_TEST_TRACE` afterward. The diagnostic stream reports worker lifecycle, elapsed time and stale-turn status. It is restricted to offline test profiles. The test harness itself prints fixture text, so use synthetic inputs.
+
+Only debug builds support the disposable profile flag. The harness launches the installed executable, waits for a new isolated database, then drives WebView2 with Playwright. It cannot validate a native file dialog with physical input, screen reader behavior, audio quality or real billing. Screenshots are written to `target/installed-test`. Disposable databases and WebView folders remain in the profile's test-profiles directory. Never point the harness at a real profile.
+
+For an upgrade test, first run `node tests/installed-windows.mjs --seed-upgrade` on the previous debug installation. Keep the generated fixture manifest and its database. Upgrade to the new debug build and run `node tests/installed-windows.mjs --check-upgrade`. It uses the SQLite backup API and compares every source event hash after reading both revisions. Keep both installers for investigation.
+
+## Distribution and rollback
+
+1. Freeze the source revision and lockfiles. Build on Windows x64 with `npm ci` and the checks above. Close every SDK test and installed app before packaging. Avoid simultaneous debug and release builds because the controller staging directory is shared.
+2. Run `npm run desktop:build`. Inspect `target/release/bundle/nsis`. Use `Get-FileHash -Algorithm SHA256` and `Get-AuthenticodeSignature` on the installer. Sign with the publisher's approved certificate before public distribution. Never distribute a debug build as a production release.
+3. Before upgrading, close the application and preserve the entire `%LOCALAPPDATA%\dev.dyui.desktop` directory including any SQLite WAL and SHM files. Store that copy privately. Credentials are separate in Windows Credential Manager. Do not export them into a database backup.
+4. Test the release in an isolated Windows account. Check startup, offline saves, restart and history. With explicit authorization, use a dedicated provider key and synthetic data to check a pipeline, an eclipse and an ambiguous follow-up. Verify the correct region and data revision. Cancel, switch chats and check late responses. Review high contrast, screen reader labels, local speech, multiple displays and reduced motion.
+5. On failure, stop the app and retain the new profile for diagnosis. An older binary may reject the newer schema. Restore a matching backup and installer together in a separate recovery location. Never downgrade by editing user_version or deleting events. Do not discard newer work.

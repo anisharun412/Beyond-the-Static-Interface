@@ -1,0 +1,56 @@
+.diagram-engine {position:fixed;top:0;left:-2400px;width:1600px;height:1000px;border:0;visibility:hidden;pointer-events:none}
+.moving > :is(.node,.ghost):has(.technical) {
+  border:0;background:transparent;border-radius:0;padding:5px;overflow:hidden;color:#163831
+}
+.technical,.tech-viewport,.diagram-editor[open] {display:flex;flex-direction:column}
+.technical {height:100%;gap:12px;white-space:normal}
+.tech-header,.diagram-editor header,.diagram-editor footer {
+  display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap
+}
+.tech-header strong {font:500 clamp(18px,2vw,28px)/1.16 Georgia,serif}
+.summary .tech-header strong {font-size:18px}
+.summary:has(.technical):hover strong {text-decoration:underline}
+.tech-tools,.tech-examples {display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.tech-tools button,.diagram-editor button {
+  padding:6px 10px;border-radius:12px;background:#e6f0ec;color:#17473d;font-size:14px
+}
+.tech-tools button:hover,.diagram-editor button:hover {background:#cde5de}
+.tech-viewport {overflow:auto;flex:1;min-height:0;scrollbar-width:thin}
+.tech-viewport[data-fit] {overflow:clip}
+.tech-viewport > * {margin:auto;flex-shrink:0}
+.tech-image {display:block;position:relative}
+.diagram-base {clip-path:inset(0 calc((1 - var(--diagram-reveal,1))*100%) 0 0)}
+.tech-image:has(.diagram-actor) .diagram-base {
+  clip-path:none;opacity:clamp(0,calc((var(--diagram-reveal,1) - .72)*4),1)
+}
+.diagram-actor {
+  position:absolute;pointer-events:none;background-repeat:no-repeat;
+  --phase:clamp(0,calc((var(--diagram-reveal,1) - var(--arrival))*3.6),1);
+  opacity:min(var(--phase),calc((1 - var(--diagram-reveal,1))*10));
+  transform:translateY(calc((1 - var(--phase))*14px)) scale(calc(.94 + var(--phase)*.06))
+}
+.tech-image[data-arriving] .diagram-hit {visibility:hidden}
+.tech-image img {display:block;width:100%;height:100%;pointer-events:none}
+.diagram-hit {position:absolute;display:block;min-width:0;min-height:0;padding:0;border:0;background:none;border-radius:2px}
+.diagram-hit:hover,.diagram-hit:focus-visible {outline:2px solid #197369;outline-offset:1px;background:#16675810}
+.tech-code {width:100%;font:14px/1.55 Consolas,monospace;white-space:pre-wrap}
+.tech-code span {display:block;padding:3px 6px;text-align:left}
+.tech-code [role=button]:hover {background:#dbeee6;cursor:pointer}
+.diagram-editor {width:min(1120px,94vw);height:min(760px,92vh);padding:24px;gap:16px;border:1px solid #ccdcd6;
+  background:#fafbf8;border-radius:20px;color:#143f37;box-shadow:0 20px 70px #132c2c22;overflow:auto}
+.diagram-editor::backdrop {background:#1a343455}
+.diagram-editor h2 {font:500 27px Georgia,serif;margin:0}
+.diagram-editor label {font-size:14px;display:flex;flex-direction:column;gap:4px}
+.diagram-editor input,.diagram-editor textarea {font:15px/1.5 Consolas,monospace;padding:10px 12px;
+  color:#1b3940;background:white;border:1px solid #cedbd6;border-radius:10px;width:100%;resize:none}
+.diagram-editor input {font-family:inherit}
+.diagram-draft {display:grid;grid-template-columns: minmax(0,2fr) minmax(0,3fr);grid-template-rows:100%;gap:16px;flex:1;min-height:200px}
+.diagram-draft textarea {height:100%}
+.diagram-draft img {width:100%;height:100%;object-fit:contain;min-height:0}
+.diagram-draft [role=alert] {color:#913826}
+.diagram-editor footer button {background:#146457;color:white;padding:10px 20px}
+.diagram-editor footer button:hover {background:#113f37}
+@media(max-width:720px) {
+  .diagram-draft {grid-template-columns:100%;grid-template-rows:1fr 1fr;min-height:360px}
+  .diagram-editor {padding:14px;gap:10px}
+}

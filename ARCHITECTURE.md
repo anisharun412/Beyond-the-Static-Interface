@@ -1,0 +1,61 @@
+# Living Scene runtime
+
+The [package map](docs/architecture.md) describes the monorepo. The [design record](docs/design/LIVING-SCENE-RECORD.md) defines the intended system. This document describes the implemented Windows application in 0.2.9. See [release gates](IMPLEMENTATION_PLAN.md) for incomplete capabilities.
+
+## Live composition and playback
+
+A visual turn may combine multiple scene operations. The [direction module](services/agent-runtime/src/visual-direction.ts) separates original drawings, live timelines, formal Mermaid source and small illustrated strips. The gateway caps output at 4,096 tokens when the authorized beat tool is advertised, otherwise 2,048, subject to lower upstream limits.
+
+`spawn_stage` carries a title, optional background, 1–32 actors and 1–24 cues. Rust supplies the registered component identity. The [catalog](packages/catalog/src/index.ts) and [stage validator](packages/catalog/src/stage.ts) check schema, 24 KiB total payload, paint, paths, unique identities, visible route endpoints and camera targets. Layer sets reuse the existing drawing validator. The content hash and cue-specific actor region travel with a selection. The selected stage is projected back to the agent for complete identity-preserving updates. Old component digests stay separate.
+
+[Layout](apps/desktop/src/stageLayout.ts) converts relative groups to local positions and routes. The [player](apps/desktop/src/LiveStage.tsx) keeps labels at reading size, samples keyframes and animates transfers in causal order. A wide shot frames one layered actor in a local 160 × 100 coordinate system. Shot changes animate the SVG view box. The model supplies data only. No generated code, external art service, video file or additional network capability is required.
+
+One native commit saves the complete timeline in the existing event log. The active cue number is a device-local playback preference in WebView storage keyed by object and content version. Scrubbing the timeline makes no SQLite commits. History is read-only and never overwrites that preference. Native beat replay and cue playback have separate clocks. The local voice can hold the cue boundary until speech completes.
+
+## Trust and lifecycle
+
+1. Tauri starts the Windows host and a packaged Node controller over private pipes. Rust validates resource hashes, owns the SQLite writer and selects the active chat. Only the main WebView may issue desktop commands. A fresh view epoch invalidates the previous display on a switch. Browser preview has no native store.
+2. React renders a bounded projection and reports displayed frames. A pointer or keyboard reference includes a node, frame, component, content revision and region. Rust checks these against the released plan. Historical views are read-only. The model cannot operate Settings, change projects or issue user arrangement events.
+3. A foreground prompt captures its provider, project permission, turn, base revision and permitted context at admission. P3 runs the Claude Agent SDK with an isolated transport. The privileged runner owns authentication. It reconstructs permitted messages and sequential tool exchanges, including the exact evidence or receipt returned by the broker. The remote model never selects its route. The SDK receives a [capability-specific system prompt](services/agent-runtime/src/prompt.ts). A text-only response to Send creates a transcript entry without advancing the scene revision. A focus change invalidates frame evidence and suspends visual writes until the window regains focus. Explicit cancellation, view replacement and chat changes still revoke the request. See [provider setup](services/agent-runtime/README.md).
+4. A semantic beat references registered objects by identity. The controller validates operations, solves layout, compiles motion and binds a proof to the resulting plan and source view. Rust checks the binding before SQLite commits events and a receipt together. A retry returns that receipt. Release follows the commit. A subsequent beat waits for a witnessed frame. Committed beats survive cancellation.
+5. Read-only background questions capture a snapshot and detach from the foreground display clock. Each result is conditional on a running task ID and its originating session. A late answer cannot overwrite cancellation. Switching chats leaves the task running. Exiting leaves unfinished questions marked interrupted at the next launch.
+
+## Illustrated component
+
+The SDK gets [visual direction](services/agent-runtime/src/visual-direction.ts) only for turns with the submit tool. The agent supplies a relation, title, labels, symbol names and optional short details through `spawn_story`. Rust checks sizes and counts. The catalog checks the exact component hash, approved vocabulary and semantic shape. The original flow identity remains available for old scenes. The protocol carries no model-supplied rendering code.
+
+The solver can allocate additional space within the available budget. The choreography compiler schedules stage reveals as part of the parent track. The same playback owner drives illustration transforms and connector progress and waits for the last cue before acknowledging a settled frame. The WebView presents a title in Field and illustrated stages in Focus. Stage regions address UTF-16 ranges of the label and detail. A new agent request gets the current illustration content with its object ID so an update can keep other stages intact.
+
+## Data and playback
+
+| Entry point | Contract and invariant |
+| --- | --- |
+| `scene_chat` | A tagged action plus the current view. Chat search, membership, permissions, task inspection and object controls run in the native host. Import and arrangement additionally require a current revision and usable display. |
+| `import_csv`, `csv_page` | CSV bytes come from a user-selected file. The controller parses bounded UTF-8. The writer associates the event, locator, hash, timestamp and source. Page reads check session, reference and revision before returning twelve rows, numeric column indices and full-series bounds. Refresh retains the object and changes the immutable snapshot. |
+| `scene_ground` | Resolve cell or bar coordinates by position in that version. A duplicate label never identifies a row. Selected evidence is separate from a model's own explanation. |
+| `import_workflow` | The host validates exported workflow job JSON, preserves ordered step numbers, outcome, commit, job and run IDs, and writes a normalized table. The input is user-supplied evidence. It does not authenticate ownership of a run or imply dependencies across parallel jobs. The replay has no write adapter. |
+| `scene_background_question` | Up to 4,096 UTF-16 units per prompt, one running question per chat and three per process. The read-only path has no scene commit capability. The task list displays the latest 32 entries in that chat. |
+
+Focus, comparison, pinning, bearing and dismissal persist as user events. The solver retains control of geometry. The working projection is capped at 24 cards. Recovery queries the larger session state. A compact layout can show only the primary item on a very small display.
+
+The host snapshots up to 128 recent motion patterns before compilation. Signatures hash sorted kind and verb paths to causal parents. Only a settled, focused live delivery can increment a signature. A transaction deduplicates session and revision. Exposure decays with a provisional 30-day time constant, with four exposures per unit of compiler compression. Local replay narration waits for both the dwell timer and speech. It requests a local voice only. Neither the timing constants nor speech quality have been calibrated.
+
+## Persistence and recovery
+
+[Schema migrations](crates/scene-store/migrations/README.md) are forward-only. Events and receipts retain their original hashes. Credentials are separate from the SQLite profile. Treat local snapshots, project names, prompts, results and test screenshots as private. Never use a database rollback to resolve an unsupported schema. See [backup and deployment](docs/testing-and-deployment.md).
+
+## Technical diagrams
+
+The tool operation `spawn_diagram` carries a title and plain Mermaid source. The registered `mermaid` component has its own digest, distinct from flow and story. The host sends a bounded candidate through the turn channel to obtain a syntax and render check, without holding the scene lock. Only the matching pending token can resolve the check. The regular controller, admission and persistence checks still run before the beat can commit. Local edits require the current revision and a focused Mermaid target. The same narrow update permission is applied during event replay.
+
+The browser uses an opaque sandbox frame for the bundled renderer with strict Mermaid settings and a separate content policy. Connections are disabled in the frame. The host page keeps its own restrictive style policy. The isolated engine returns an SVG image and measured label rectangles over a one-use channel. React uses the image as an image resource and creates input targets from the measured rectangles. It never inserts the returned SVG into the host DOM. Only unambiguous label mappings are actionable on the drawing. Each non-empty source line also has a stable region within its content version. Selected diagrams provide their source to the model for subsequent edits.
+
+The layout solver reserves a primary diagram surface above the composer and packs additional panels beside or below it. This arrangement supports up to six unpinned panels without user bearings, subject to minimum sizes. Other cases use standard placement and capacity checks. For diagrams with measured node groups the renderer reveals those groups progressively, then displays the complete graph. Other diagrams use a progressive reveal. Motion follows the scene clock and reduced-motion preference. Saved history contains source and versioned identity, with layout computed again at display time.
+
+## Original vector visuals
+
+A create or update in a brokered beat may use `spawn_visual`. The host checks the envelope and the controller resolves the exact portal component version and module digest. The catalog validates a closed drawing language before commit. SQLite stores the original program as node props and the semantic content hash covers the entire drawing. Existing entries retain their own hashes. The browser paints approved primitives with explicit React attributes. It never inserts source markup.
+
+Each drawing has a title (44 UTF-16 units), optional caption (96), and 1–32 layers, bounded to 8,192 serialized UTF-16 units. Each layer uses exactly one circle or path in a local 100 × 100 view, hex paint and optional stroke drawing. Frames encode local translation, rotation in degrees, scale percent and opacity percent. The final pose is always identity. A layer may wait up to 75 percent of its track. Selection returns the entire drawing and supplies its layers to the next scoped turn.
+
+For up to six unpinned drawings without user bearings, layout compares candidate row counts above the composer, orders objects by relationships and gives focused drawings more space. Transparent drawings use their own minimum hit surfaces and the safe-area budget. Pins, bearings and mixed scenes use the standard solver. The choreography compiler schedules causal starts and budgets the internal animation on the same clock as layout transitions. Playback samples that clock for each layer and connection. Reduced motion omits the internal animation. Selection on a moving object uses the existing witnessed-frame path.

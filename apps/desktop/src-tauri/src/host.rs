@@ -1,0 +1,2219 @@
+//! Private broker API. Only the host may open or revoke a turn.
+//! A mutable borrow under the managed mutex spans preparation and commit.
+use crate::presentation::{Binding, Presentations, Verified};
+use crate::transport::Controller;
+use dyui_scene_store::{
+    AdmissionFence, Author, Candidate, Event, Presentation, Profile, SceneStore, SubmitBatch,
+};
+use serde_json::{json, Value};
+use std::{
+    path::Path,
+    sync::{Arc, Mutex, RwLock},
+    time::{Instant, SystemTime, UNIX_EPOCH},
+};
+use ulid::Ulid;
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+    #[error(transparent)]
+    Store(#[from] dyui_scene_store::Error),
+    #[error(transparent)]
+    Json(#[from] serde_json::Error),
+    #[error("trusted controller unavailable or invalid response")]
+    Protocol,
+    #[error("scene controller disconnected")]
+    Disconnected,
+    #[error("provider request failed")]
+    Provider(&'static str),
+    #[error("scene admission denied")]
+    Denied,
+    #[error("scene validation rejected the batch: {0}")]
+    Rejected(String),
+}
+pub type Result<T> = std::result::Result<T, Error>;
+
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct StoryStage {
+    label: String,
+    symbol: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    detail: Option<String>,
+}
+
+fn story_line(text: &str, max: usize) -> bool {
+    !text.trim().is_empty() && text.encode_utf16().count() <= max && !text.contains(['\n', '\r'])
+}
+
+// Both the renderer and the SDK may propose content only. Neither can pick a
+// component version, hash, operation, geometry or executable implementation.
+#[derive(serde::Deserialize)]
+#[serde(tag = "type", deny_unknown_fields)]
+pub enum SceneContent {
+    #[serde(rename = "spawn_prose")]
+    Prose { text: String },
+    #[serde(rename = "spawn_flow")]
+    Flow { steps: Vec<String> },
+    #[serde(rename = "spawn_stage")]
+    Stage {
+        title: String,
+        background: Option<String>,
+        actors: Vec<Value>,
+        cues: Vec<Value>,
+    },
+    #[serde(rename = "spawn_diagram")]
+    Diagram { title: String, code: String },
+    #[serde(rename = "spawn_visual")]
+    Visual {
+        title: String,
+        caption: Option<String>,
+        layers: Vec<Value>,
+    },
+    #[serde(rename = "spawn_story")]
+    Story {
+        title: String,
+        relation: String,
+        stages: Vec<StoryStage>,
+    },
+}
+
+impl SceneContent {
+    fn into_props(self) -> Result<(&'static str, Value)> {
+        match self {
+            Self::Prose { text }
+                if !text.trim().is_empty() && text.encode_utf16().count() <= 8192 =>
+            {
+                Ok(("prose", json!({"text":text})))
+            }
+            Self::Stage {
+                title,
+                background,
+                actors,
+                cues,
+            } if story_line(&title, 80)
+                && (1..=32).contains(&actors.len())
+                && (1..=24).contains(&cues.len()) =>
+            {
+                let mut props = json!({"title":title,"actors":actors,"cues":cues});
+                if let Some(color) = background {
+                    props["background"] = json!(color);
+                }
+                Ok(("stage", props))
+            }
+            Self::Diagram { title, code }
+                if story_line(&title, 80)
+                    && !code.trim().is_empty()
+                    && code.encode_utf16().count() <= 8192 =>
+            {
+                Ok(("mermaid", json!({"title":title,"code":code})))
+            }
+            Self::Visual {
+                title,
+                caption,
+                layers,
+            } => {
+                if !(1..=32).contains(&layers.len())
+                    || !story_line(&title, 44)
+                    || caption.as_ref().is_some_and(|s| !story_line(s, 96))
+                {
+                    return Err(Error::Rejected(
+                        "Check drawing title, caption and layer count".into(),
+                    ));
+                }
+                let mut props = json!({"title":title,"layers":layers});
+                if let Some(text) = caption {
+                    props["caption"] = json!(text);
+                }
+                Ok(("portal", props))
+            }
+            Self::Story {
+                title,
+                relation,
+                stages,
+            } => {
+                let count = match relation.as_str() {
+                    "cycle" => 3..=4,
+                    "sequence" => 2..=4,
+                    "compare" => 2..=2,
+                    _ => return Err(Error::Rejected("Unknown story relation".into())),
+                };
+                if !count.contains(&stages.len())
+                    || !story_line(&title, 64)
+                    || !stages.iter().all(|s| {
+                        story_line(&s.label, 36)
+                            && story_line(&s.symbol, 16)
+                            && s.detail.as_ref().is_none_or(|text| story_line(text, 72))
+                    })
+                {
+                    return Err(Error::Rejected(
+                        "Check story stage count and label lengths".into(),
+                    ));
+                }
+                // The catalog verifies each symbol against the registered vocabulary.
+                Ok((
+                    "story",
+                    json!({"title":title,"relation":relation,"stages":stages}),
+                ))
+            }
+            Self::Flow { steps }
+                if (2..=8).contains(&steps.len())
+                    && steps.iter().all(|s| {
+                        !s.trim().is_empty()
+                            && s.encode_utf16().count() <= 96
+                            && !s.contains(['\n', '\r'])
+                    }) =>
+            {
+                Ok(("flow", json!({"steps":steps})))
+            }
+            _ => Err(Error::Denied),
+        }
+    }
+}
+
+fn id() -> String {
+    Ulid::generate().to_string()
+}
+fn wall() -> Result<i64> {
+    Ok(SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| Error::Protocol)?
+        .as_millis() as i64)
+}
+
+// Window callbacks signal invalidation before waiting for the host mutex.
+// This also fences a slow sidecar response inside the native writer transaction.
+#[derive(Clone, Default)]
+pub struct ViewClock(Arc<RwLock<u64>>);
+impl ViewClock {
+    pub fn invalidate(&self) -> u64 {
+        let mut epoch = self.0.write().expect("window generation lock");
+        *epoch += 1;
+        *epoch
+    }
+    pub(crate) fn read(&self) -> u64 {
+        *self.0.read().expect("window generation lock")
+    }
+}
+
+struct Fence<'a> {
+    clock: &'a ViewClock,
+    admitted_at: u64,
+    request: &'a SubmitBatch,
+    turn: &'a str,
+    generation: u64,
+    stamp: &'a Value,
+    prepared_events: &'a Value,
+    plan: Candidate,
+}
+
+impl AdmissionFence for Fence<'_> {
+    fn matches_event(&self, ordinal: usize, hash: &str) -> bool {
+        self.prepared_events[ordinal]["hash"] == hash
+    }
+
+    fn commit_if_current(
+        &self,
+        _request: &SubmitBatch,
+        commit: impl FnOnce() -> std::result::Result<(), dyui_scene_store::Error>,
+    ) -> std::result::Result<(), dyui_scene_store::Error> {
+        let generation = self
+            .clock
+            .0
+            .read()
+            .map_err(|_| dyui_scene_store::Error::NotAdmitted)?;
+        if *generation != self.admitted_at {
+            return Err(dyui_scene_store::Error::NotAdmitted);
+        }
+        commit()
+    }
+
+    fn verified_candidate(&self, request: &SubmitBatch) -> Option<&Candidate> {
+        (self.clock.read() == self.admitted_at
+            && std::ptr::eq(request, self.request)
+            && self.turn == request.agent_beat.turn_id
+            && self.stamp["generation"] == self.generation
+            && self.stamp["candidateId"] == self.plan.id)
+            .then_some(&self.plan)
+    }
+}
+
+pub struct SceneHost {
+    importing_csv: Option<dyui_scene_store::CsvSnapshot>,
+    last_selection: Option<(Value, String)>,
+    cancel_token: Option<String>,
+    stream: Option<SceneStream>,
+    view_id: String,
+    #[cfg(windows)]
+    agent: Option<crate::agent_process::Runtime>,
+    resources: std::path::PathBuf,
+    pending_scope: Option<Value>,
+    admitted_handoff: Option<Value>,
+    background: std::collections::HashMap<String, (String, Arc<std::sync::atomic::AtomicBool>)>,
+    question_cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
+    clock: ViewClock,
+    admitted_at: u64,
+    store: SceneStore,
+    profile: Profile,
+    controller: Option<Controller>,
+    // One entry per complete, verified receipt. No event payloads are cached here.
+    save_ends: Vec<i64>,
+    frozen: Option<(i64, Controller)>,
+    turn: Option<String>,
+    generation: u64,
+    components: std::collections::BTreeMap<String, Value>,
+    theme: Value,
+    catalog_digest: String,
+    foreground: Option<Value>,
+    presentations: Presentations,
+    delivery: Option<tauri::ipc::Channel<Value>>,
+    focused_since: Option<Instant>,
+    usable_view: bool,
+}
+
+impl SceneHost {
+    pub fn open(dir: &Path, resources: &Path) -> Result<Self> {
+        let mut controller = Controller::start(resources)?;
+        let reply = controller.call(json!({"type":"init"}))?;
+        if reply["type"] != "catalog" {
+            return Err(Error::Protocol);
+        }
+        let seed = &reply["seed"];
+        let mut components = std::collections::BTreeMap::new();
+        for def in seed["components"].as_array().ok_or(Error::Protocol)? {
+            let name = def["componentId"].as_str().ok_or(Error::Protocol)?;
+            let identity = json!({"kind":def["kind"],"componentId":name,"version":def["version"],"hash":def["hash"]});
+            if components.insert(name.to_owned(), identity).is_some() {
+                return Err(Error::Protocol);
+            }
+        }
+        std::fs::create_dir_all(dir)?;
+        let mut store = SceneStore::open(dir.join("scene.sqlite3"))?;
+        store.interrupt_unfinished_questions()?;
+        let profile = store.bootstrap(seed, &controller.module_digests, &id(), wall()?)?;
+        let save_ends = Self::replay_session(
+            &mut controller,
+            &profile.session_id,
+            profile.head,
+            |first| Ok(store.next_range(&profile.session_id, first)?),
+        )?;
+        Ok(Self {
+            importing_csv: None,
+            last_selection: None,
+            cancel_token: None,
+            stream: None,
+            view_id: id(),
+            #[cfg(windows)]
+            agent: None,
+            resources: resources.to_owned(),
+            pending_scope: None,
+            admitted_handoff: None,
+            background: Default::default(),
+            question_cancel: None,
+            store,
+            clock: ViewClock::default(),
+            admitted_at: 0,
+            profile,
+            controller: Some(controller),
+            save_ends,
+            frozen: None,
+            turn: None,
+            generation: 0,
+            components,
+            theme: seed["theme"]["hash"].clone(),
+            catalog_digest: dyui_scene_store::canonical_hash(seed)?,
+            foreground: None,
+            presentations: Presentations::default(),
+            delivery: None,
+            focused_since: None,
+            usable_view: false,
+        })
+    }
+
+    fn replay_session(
+        channel: &mut Controller,
+        session: &str,
+        head: i64,
+        mut next: impl FnMut(i64) -> Result<Value>,
+    ) -> Result<Vec<i64>> {
+        if channel.call(json!({"type":"open","sessionId":session}))?["type"] != "opened" {
+            return Err(Error::Protocol);
+        }
+        let mut ends = Vec::new();
+        let mut seq = 0;
+        while seq < head {
+            let range = next(seq + 1)?;
+            let last = range["last"]
+                .as_i64()
+                .filter(|n| *n > seq && *n <= head)
+                .ok_or(Error::Protocol)?;
+            let ack = channel.call(json!({"type":"restore","range":range}))?;
+            if ack["type"] != "restored" || ack["rev"] != last {
+                return Err(Error::Protocol);
+            }
+            ends.push(last);
+            seq = last;
+        }
+        let ack = channel.call(json!({"type":"ready","head":head}))?;
+        if ack["type"] != "ready" || ack["rev"] != head {
+            return Err(Error::Protocol);
+        }
+        Ok(ends)
+    }
+
+    fn new_controller(resources: &Path, catalog_digest: &str) -> Result<Controller> {
+        let mut controller = Controller::start(resources)?;
+        let init = controller.call(json!({"type":"init"}))?;
+        if init["type"] != "catalog"
+            || dyui_scene_store::canonical_hash(&init["seed"])? != catalog_digest
+        {
+            return Err(Error::Protocol);
+        }
+        Ok(controller)
+    }
+
+    fn recover_controller(&self) -> Result<Controller> {
+        let mut controller = Self::new_controller(&self.resources, &self.catalog_digest)?;
+        let ends = Self::replay_session(
+            &mut controller,
+            self.session_id(),
+            self.profile.head,
+            |first| Ok(self.store.next_range(self.session_id(), first)?),
+        )?;
+        if ends != self.save_ends {
+            return Err(Error::Protocol);
+        }
+        Ok(controller)
+    }
+
+    fn record_commit(&mut self, revision: i64) {
+        // Lost acknowledgement recovery may see this same receipt a second time.
+        if revision > self.profile.head {
+            self.last_selection = None;
+            self.save_ends.push(revision);
+            self.profile.head = revision;
+            self.frozen = None;
+        }
+    }
+
+    fn discard_controller(&mut self) {
+        self.controller.take();
+        self.close_turn();
+        self.presentations = Presentations::default();
+        self.delivery = None;
+    }
+
+    #[cfg(test)]
+    pub(super) fn frozen_process(&self) -> Option<u32> {
+        self.frozen.as_ref().map(|(_, reader)| reader.process_id())
+    }
+
+    #[cfg(test)]
+    pub(super) fn stop_controller_on(&mut self, command: &'static str) {
+        self.controller.as_mut().unwrap().stop_on = Some(command);
+    }
+
+    // Only read operations may run again. All retries build their witnesses anew.
+    fn read_replica(&mut self, read: impl Fn(&mut Self) -> Result<Value>) -> Result<Value> {
+        let had_controller = self.controller.is_some();
+        if !had_controller {
+            self.controller = Some(self.recover_controller()?);
+        }
+        let mut result = read(self);
+        if had_controller && matches!(result, Err(Error::Disconnected)) {
+            self.discard_controller();
+            self.controller = Some(self.recover_controller()?);
+            result = read(self);
+        }
+        if matches!(result, Err(Error::Protocol | Error::Disconnected)) {
+            self.discard_controller();
+        }
+        result
+    }
+
+    pub fn view_clock(&self) -> ViewClock {
+        self.clock.clone()
+    }
+
+    pub fn observe_window_change(&mut self, generation: u64) {
+        self.last_selection = None;
+        self.presentations.current = None;
+        self.close_turn();
+        self.admitted_at = generation;
+    }
+
+    pub fn session_id(&self) -> &str {
+        &self.profile.session_id
+    }
+
+    pub fn provider_allowed(&self) -> Result<bool> {
+        Ok(self.store.provider_allowed(self.session_id())?)
+    }
+
+    pub fn check_view(&self, view: &str) -> Result<()> {
+        if view == self.view_id {
+            Ok(())
+        } else {
+            Err(Error::Denied)
+        }
+    }
+
+    #[cfg(windows)]
+    pub fn background_question(
+        &mut self,
+        view: &str,
+        prompt: &str,
+        display: &Value,
+    ) -> Result<(String, crate::agent_question::Question)> {
+        self.check_view(view)?;
+        if self.background.len() >= 3
+            || self.turn.is_some()
+            || self.frozen.is_some()
+            || display["epoch"] != view
+            || (!crate::provider_config::offline_fixture()
+                && crate::provider_config::load().is_none())
+        {
+            return Err(Error::Denied);
+        }
+        let question = self.begin_request(display, None, false, None)?;
+        self.question_cancel = None;
+        self.close_turn();
+        // An admitted read-only task owns its snapshot and no presentation channel.
+        let session = self.session_id().to_owned();
+        let task = &question.cancel_token;
+        self.store
+            .start_question(&session, task, prompt, self.profile.head, wall()?)?;
+        self.background
+            .insert(task.clone(), (session.clone(), question.cancelled.clone()));
+        Ok((session, question))
+    }
+
+    pub fn complete_background(
+        &mut self,
+        session: &str,
+        task: &str,
+        result: Option<&str>,
+    ) -> Result<()> {
+        self.background.remove(task);
+        self.store.finish_question(
+            task,
+            session,
+            if result.is_some() {
+                "completed"
+            } else {
+                "failed"
+            },
+            result,
+        )?;
+        Ok(())
+    }
+
+    pub fn chat_command(&mut self, view: &str, action: ChatAction) -> Result<Value> {
+        self.check_view(view)?;
+        match action {
+            ChatAction::Questions => return Ok(self.store.questions(self.session_id())?),
+            ChatAction::CancelTask { task } => {
+                let (session, flag) = self.background.get(&task).ok_or(Error::Denied)?;
+                if session != self.session_id()
+                    || !self
+                        .store
+                        .finish_question(&task, session, "cancelled", None)?
+                {
+                    return Err(Error::Denied);
+                }
+                flag.store(true, std::sync::atomic::Ordering::Release);
+            }
+            ChatAction::Projects => return Ok(self.store.projects(self.session_id())?),
+            ChatAction::CreateProject { .. }
+            | ChatAction::MoveChat { .. }
+            | ChatAction::AllowProvider { .. }
+                if !self.background.is_empty() =>
+            {
+                return Err(Error::Rejected("TASK_ACTIVE".into()))
+            }
+            ChatAction::CreateProject { name } => {
+                if self.turn.is_some() {
+                    return Err(Error::Denied);
+                }
+                self.store
+                    .create_project(&self.profile.session_id, &id(), &name)?;
+            }
+            ChatAction::MoveChat { project } => {
+                if self.turn.is_some() {
+                    return Err(Error::Denied);
+                }
+                self.store
+                    .move_chat(self.session_id(), project.as_deref())?;
+            }
+            ChatAction::AllowProvider { project, allowed } => {
+                if self.turn.is_some() {
+                    return Err(Error::Denied);
+                }
+                self.store
+                    .allow_provider(self.session_id(), &project, allowed)?;
+            }
+            ChatAction::Objects {
+                revision,
+                query,
+                offset,
+            } => {
+                if revision != self.profile.head || query.len() > 512 || self.frozen.is_some() {
+                    return Err(Error::Denied);
+                }
+                let tracks = self
+                    .presentations
+                    .current
+                    .as_ref()
+                    .ok_or(Error::Denied)?
+                    .plan["tracks"]
+                    .as_array()
+                    .ok_or(Error::Protocol)?;
+                let visible: Vec<_> = tracks
+                    .iter()
+                    .filter(|t| t["verb"] != "contract")
+                    .map(|t| t["item"]["id"].clone())
+                    .collect();
+                let response = self.read_replica(|host| {
+                    host.controller.as_mut().ok_or(Error::Disconnected)?.call(
+                        json!({"type":"objects","visible":visible,"query":query,"offset":offset}),
+                    )
+                })?;
+                if response["type"] != "objects" || response["rev"] != revision {
+                    return Err(Error::Protocol);
+                }
+                return Ok(response);
+            }
+            ChatAction::Arrange {
+                revision,
+                node,
+                action,
+                degrees,
+                display,
+            } => {
+                self.check_view(display["epoch"].as_str().unwrap_or(""))?;
+                if revision != self.profile.head
+                    || self.turn.is_some()
+                    || self.frozen.is_some()
+                    || !self.usable_view
+                    || self.focused_since.is_none()
+                    || self.clock.read() != self.admitted_at
+                    || !valid_display(&display)
+                    || node.len() != 64
+                {
+                    return Err(Error::Denied);
+                }
+                let source = self.presentations.source(&display, revision)?;
+                let mut op = json!({"type":"arrange","id":node,"action":action});
+                if let Some(value) = degrees {
+                    op["degrees"] = json!(value);
+                }
+                return self.commit_direct(revision, source, op, None, Author::User);
+            }
+            ChatAction::ImportWorkflow {
+                revision,
+                name,
+                text,
+                display,
+            } => {
+                let table = crate::workflow::normalize(&text).ok_or(Error::Denied)?;
+                let source = format!("Simulated · {name}");
+                return self.import_csv(revision, source, table, None, &display);
+            }
+            ChatAction::ImportCsv {
+                revision,
+                name,
+                text,
+                node,
+                display,
+            } => return self.import_csv(revision, name, text, node, &display),
+            ChatAction::CsvPage {
+                revision,
+                reference,
+                offset,
+                column,
+            } => return self.csv_page(revision, &reference, offset, column),
+            ChatAction::Playback => return Ok(self.store.playback(self.session_id())?),
+            ChatAction::Hold {
+                turn,
+                ordinal,
+                focus,
+            } => {
+                self.store
+                    .hold_beat(self.session_id(), &turn, ordinal, focus.as_deref())?;
+                return Ok(self.store.playback(self.session_id())?);
+            }
+            ChatAction::LeavePlayback => {
+                self.store.leave_playback(self.session_id())?;
+                return Ok(self.store.playback(self.session_id())?);
+            }
+            ChatAction::List { query, offset } => {
+                return Ok(json!(self.store.chats(&query, offset)?))
+            }
+            ChatAction::Messages { before } => {
+                return Ok(json!(self
+                    .store
+                    .recent_messages(self.session_id(), before)?))
+            }
+            ChatAction::Draft { text, mode } => {
+                self.store.save_draft(self.session_id(), &text, &mode)?
+            }
+            ChatAction::Rename { id, title } => self.store.rename_chat(&id, &title)?,
+            ChatAction::Restore { id } => self.store.set_archived(&id, false)?,
+            ChatAction::Archive { id } if id != self.session_id() => {
+                self.store.set_archived(&id, true)?
+            }
+            ChatAction::Archive { .. } => {
+                return self.switch_chat(self.store.latest_history()?, true)
+            }
+            ChatAction::New => return self.switch_chat(None, false),
+            ChatAction::Open { id } if id != self.session_id() => {
+                return self.switch_chat(Some(id), false)
+            }
+            ChatAction::Open { .. } => (),
+        }
+        Ok(Value::Null)
+    }
+
+    fn switch_chat(&mut self, target: Option<String>, archive: bool) -> Result<Value> {
+        let fresh = target.is_none();
+        let profile = match target {
+            Some(target) => self.store.session_profile(&target)?,
+            None => Profile {
+                session_id: id(),
+                head: 0,
+                active_ms: 0,
+            },
+        };
+        let mut controller = Self::new_controller(&self.resources, &self.catalog_digest)?;
+        let ends = Self::replay_session(
+            &mut controller,
+            &profile.session_id,
+            profile.head,
+            |first| Ok(self.store.next_range(&profile.session_id, first)?),
+        )?;
+        self.store
+            .switch_chat(&self.profile.session_id, &profile, fresh, archive, wall()?)?;
+        self.close_turn();
+        self.frozen = None;
+        self.presentations = Presentations::default();
+        self.delivery = None;
+        self.controller = Some(controller);
+        self.profile = profile;
+        self.last_selection = None;
+        self.save_ends = ends;
+        self.view_id = id();
+        if self.focused_since.is_some() {
+            self.focused_since = Some(Instant::now())
+        }
+        self.projection()
+    }
+
+    pub fn message(&mut self, turn: &str, role: &str, text: &str) -> Result<()> {
+        Ok(self.store.record_message(
+            &self.profile.session_id,
+            turn,
+            role,
+            text,
+            self.profile.head,
+        )?)
+    }
+
+    /// Only expose the active session's bounded read model. The caller cannot
+    /// choose a session, pass a database path or send controller instructions.
+    pub fn projection(&mut self) -> Result<Value> {
+        let mut projection = self.read_replica(Self::read_projection)?;
+        projection["saveCount"] = json!(self.save_ends.len());
+        projection["viewId"] = json!(self.view_id);
+        projection["playback"] = self.store.playback(self.session_id())?;
+        projection["sessionId"] = json!(self.session_id());
+        let (draft, mode) = self.store.draft(self.session_id())?;
+        projection["draft"] = json!(draft);
+        projection["mode"] = json!(mode);
+        Ok(projection)
+    }
+
+    fn parse_csv(
+        &mut self,
+        reference: &dyui_scene_store::CsvDataRef,
+        name: &str,
+        text: &str,
+        imported: i64,
+        offset: usize,
+        column: Option<usize>,
+    ) -> Result<Value> {
+        if self.controller.is_none() {
+            self.controller = Some(self.recover_controller()?);
+        }
+        let reply=self.controller.as_mut().ok_or(Error::Disconnected)?.call(json!({
+            "type":"csvPage","origin":{"locator":reference.locator,"name":name,"importedAt":imported},"text":text,"offset":offset,"column":column
+        }))?;
+        if reply["type"] == "rejected" {
+            return Err(Error::Rejected("Invalid CSV data or column".into()));
+        }
+        if reply["type"] != "csvPage" || reply["page"]["ref"] != json!(reference) {
+            return Err(Error::Protocol);
+        }
+        Ok(reply["page"].clone())
+    }
+
+    fn csv_page(
+        &mut self,
+        revision: i64,
+        reference: &dyui_scene_store::CsvDataRef,
+        offset: usize,
+        column: Option<usize>,
+    ) -> Result<Value> {
+        let data = self
+            .store
+            .resolve_csv(self.session_id(), revision, reference)?
+            .ok_or(Error::Denied)?;
+        let text = std::str::from_utf8(&data.bytes).map_err(|_| Error::Protocol)?;
+        self.parse_csv(
+            reference,
+            &data.name,
+            text,
+            data.imported_wall,
+            offset,
+            column,
+        )
+    }
+
+    fn import_csv(
+        &mut self,
+        revision: i64,
+        name: String,
+        text: String,
+        node: Option<String>,
+        display: &Value,
+    ) -> Result<Value> {
+        self.check_view(display["epoch"].as_str().unwrap_or(""))?;
+        if revision != self.profile.head
+            || self.turn.is_some()
+            || !self.usable_view
+            || self.focused_since.is_none()
+            || self.clock.read() != self.admitted_at
+            || !valid_display(display)
+            || text.len() > 131072
+        {
+            return Err(Error::Denied);
+        }
+        let source = self.presentations.source(display, revision)?;
+        let locator = if let Some(id) = &node {
+            let scene = self.read_replica(Self::read_projection)?;
+            let previous = scene["nodes"]
+                .as_array()
+                .and_then(|nodes| {
+                    nodes
+                        .iter()
+                        .find(|n| n["id"] == *id && n["component"]["componentId"] == "csv")
+                })
+                .ok_or(Error::Denied)?;
+            previous["props"]["dataRef"]["locator"]
+                .as_str()
+                .ok_or(Error::Protocol)?
+                .to_owned()
+        } else {
+            format!("attachment:{:032x}", u128::from(Ulid::generate()))
+        };
+        let snapshot =
+            dyui_scene_store::CsvSnapshot::from_bytes(&locator, &name, text.as_bytes().to_vec())?;
+        self.parse_csv(snapshot.reference(), &name, &text, wall()?, 0, None)?;
+        let props = json!({"name":name,"dataRef":snapshot.reference()});
+        let op = match &node {
+            Some(id) => json!({"type":"update","id":id,"props":props}),
+            None => {
+                json!({"type":"spawn","ref":"item","component":self.components.get("csv").ok_or(Error::Protocol)?,"props":props})
+            }
+        };
+        self.commit_direct(revision, source, op, Some(snapshot), Author::System)
+    }
+
+    fn commit_direct(
+        &mut self,
+        revision: i64,
+        source: Value,
+        op: Value,
+        snapshot: Option<dyui_scene_store::CsvSnapshot>,
+        author: Author,
+    ) -> Result<Value> {
+        let node = op.get("id").cloned();
+        self.close_turn();
+        let prefix = if author == Author::User {
+            "gesture"
+        } else {
+            "local"
+        };
+        let turn = format!("{prefix}-{}", id());
+        self.turn = Some(turn.clone());
+        self.foreground = Some(source);
+        self.importing_csv = snapshot;
+        let result = self.submit_as(
+            &SubmitBatch {
+                session_id: self.session_id().into(),
+                correlation: turn.clone(),
+                alias_scope: Some(turn.clone()),
+                base_rev: revision,
+                agent_beat: dyui_scene_store::AgentBeat {
+                    version: 1,
+                    turn_id: turn,
+                    batch_id: "item".into(),
+                    beat_no: 1,
+                },
+                ops: vec![op],
+            },
+            author,
+        );
+        self.importing_csv = None;
+        self.close_turn();
+        let receipt = result?;
+        Ok(
+            json!({"revision":receipt["rev"],"nodeId":node.unwrap_or_else(||receipt["refMap"]["item"].clone())}),
+        )
+    }
+
+    fn read_projection(&mut self) -> Result<Value> {
+        let channel = self.controller.as_mut().ok_or(Error::Denied)?;
+        let data = channel.call(json!({"type":"projection"}))?;
+        if data["type"] != "projection"
+            || data["rev"] != self.profile.head
+            || !data["nodes"]
+                .as_array()
+                .is_some_and(|nodes| nodes.len() <= 24)
+        {
+            return Err(Error::Protocol);
+        }
+        Ok(data)
+    }
+    #[cfg(test)]
+    pub fn component(&self) -> &Value {
+        &self.components["prose"]
+    }
+
+    pub fn viewport(&mut self, usable: bool) {
+        self.usable_view = usable;
+        if !usable || self.foreground.is_some() || self.presentations.current.is_some() {
+            self.presentations.current = None;
+            self.close_turn();
+        }
+    }
+
+    pub fn observe_focus_change(&mut self, generation: u64, focused: bool) {
+        self.admitted_at = generation;
+        self.focus(focused);
+    }
+
+    pub fn focus(&mut self, focused: bool) {
+        if focused != self.focused_since.is_some() {
+            self.last_selection = None;
+            // Focus changes revoke frame witnesses, not an admitted question.
+            // An empty scene has no measured objects to restore.
+            if self.question_cancel.is_none() || self.profile.head > 0 {
+                self.invalidate_presentation();
+            }
+            self.presentations.current = None;
+        }
+        if focused {
+            self.focused_since.get_or_insert_with(Instant::now);
+        } else if let Some(start) = self.focused_since.take() {
+            self.profile.active_ms += start.elapsed().as_millis() as i64;
+        }
+    }
+
+    /// Called by the trusted scheduler after the first usable viewport measurement.
+    pub fn open_background_turn(&mut self) -> Result<String> {
+        if self.clock.read() != self.admitted_at
+            || !self.usable_view
+            || self.focused_since.is_some()
+        {
+            return Err(Error::Denied);
+        }
+        self.close_turn();
+        self.admit_agent(None, None)
+    }
+
+    /// Private scheduler API. Telemetry cannot issue a turn or submit operations.
+    pub fn open_foreground_turn(&mut self, display: &Value) -> Result<String> {
+        self.foreground_with_continuation(display, None)
+    }
+
+    fn foreground_with_continuation(
+        &mut self,
+        display: &Value,
+        continuation: Option<(&str, Value)>,
+    ) -> Result<String> {
+        if self.clock.read() != self.admitted_at
+            || !valid_display(display)
+            || !self.usable_view
+            || self.focused_since.is_none()
+        {
+            return Err(Error::Denied);
+        }
+        let source = self.presentations.source(display, self.profile.head)?;
+        let scope = self.pending_scope.take();
+        self.close_turn();
+        let turn = self.admit_agent(scope, continuation)?;
+        self.foreground = Some(source);
+        Ok(turn)
+    }
+
+    fn admit_agent(
+        &mut self,
+        scope: Option<Value>,
+        continuation: Option<(&str, Value)>,
+    ) -> Result<String> {
+        let generation = self.generation;
+        let snapshot = self.read_replica(Self::read_projection)?;
+        if self.generation != generation {
+            return Err(Error::Denied);
+        }
+        let turn = continuation
+            .as_ref()
+            .map(|(root, _)| (*root).to_owned())
+            .unwrap_or_else(id);
+        let nodes: Vec<_> = snapshot["nodes"]
+            .as_array()
+            .ok_or(Error::Protocol)?
+            .iter()
+            .map(|node| {
+                let props = &node["props"];
+                let text = match props["steps"].as_array() {
+                    Some(steps) => steps
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .collect::<Vec<_>>()
+                        .join(" → "),
+                    None => props["title"]
+                        .as_str()
+                        .or_else(|| props["text"].as_str())
+                        .or_else(|| props["name"].as_str())
+                        .unwrap_or_default()
+                        .to_owned(),
+                };
+                let mut item = json!({"id":node["id"], "kind":node["component"]["kind"],
+                    "excerpt":text.chars().take(160).collect::<String>()});
+                if node["component"]["componentId"] == "story" {
+                    item["story"] = props.clone();
+                } else if node["component"]["componentId"] == "portal"
+                    && scope.as_ref().is_some_and(|s| s["nodeId"] == node["id"])
+                {
+                    item["visual"] = props.clone();
+                } else if node["component"]["componentId"] == "stage" {
+                    item["format"] = json!("stage");
+                    if scope.as_ref().is_some_and(|s| s["nodeId"] == node["id"]) {
+                        item["stage"] = props.clone();
+                    }
+                } else if node["component"]["componentId"] == "mermaid" {
+                    item["format"] = json!("mermaid");
+                    if scope.as_ref().is_some_and(|s| s["nodeId"] == node["id"]) {
+                        item["mermaid"] = props.clone();
+                    }
+                }
+                item
+            })
+            .collect();
+        let messages = self.store.recent_messages(self.session_id(), None)?;
+        let conversation:Vec<_>=messages.iter().skip(messages.len().saturating_sub(8)).map(|message|{
+            json!({"role":message["role"],"revision":message["revision"],
+                "excerpt":message["body"].as_str().unwrap_or_default().chars().take(320).collect::<String>()})
+        }).collect();
+        let mut handoff = json!({"type":"open","version":1,"turn":turn,"revision":self.profile.head,
+            "conversation":conversation,"nodes":nodes,"scope":scope,"tools":[]});
+        if let Some((_, resume)) = continuation {
+            handoff["continuation"] = resume;
+        }
+        let received = self.exchange_agent(&handoff)?;
+        if received
+            != json!({"type":"received","version":1,"turn":turn,"revision":self.profile.head,
+            "nodeCount":nodes.len(),"scopedNode":handoff["scope"]["nodeId"]})
+        {
+            return Err(Error::Protocol);
+        }
+        if self.clock.read() != self.admitted_at {
+            return Err(Error::Denied);
+        }
+        self.admitted_handoff = Some(handoff);
+        self.turn = Some(turn.clone());
+        Ok(turn)
+    }
+
+    #[cfg(windows)]
+    fn exchange_agent(&mut self, handoff: &Value) -> Result<Value> {
+        if self.agent.is_none() {
+            self.agent = Some(crate::agent_process::Runtime::stage(&self.resources)?);
+        }
+        self.agent.as_ref().ok_or(Error::Denied)?.exchange(handoff)
+    }
+
+    #[cfg(not(windows))]
+    fn exchange_agent(&mut self, _: &Value) -> Result<Value> {
+        Err(Error::Denied)
+    }
+
+    pub fn release(&self, display: &Value, revision: i64, source_frame: u64) -> Result<Value> {
+        let run = self.presentations.current.as_ref().ok_or(Error::Denied)?;
+        if self.clock.read() != self.admitted_at
+            || revision != self.profile.head
+            || run.revision != revision
+            || run.display != *display
+            || run.plan["sourceFrame"] != source_frame
+            || !self.usable_view
+        {
+            return Err(Error::Denied);
+        }
+        Ok(run.plan.clone())
+    }
+
+    pub fn subscribe(&mut self, channel: tauri::ipc::Channel<Value>) {
+        self.delivery = Some(channel);
+    }
+
+    pub fn ground(&mut self, hit: &Value) -> Option<Value> {
+        if self.focused_since.is_none()
+            || !self.usable_view
+            || self.clock.read() != self.admitted_at
+        {
+            return None;
+        }
+        let (context, text) = if let Some(region) = hit["regionId"]
+            .as_str()
+            .filter(|r| r.starts_with("cell-") || r.starts_with("bar-"))
+        {
+            let mut parts = region.split('-');
+            let kind = parts.next()?;
+            let row: usize = parts.next()?.parse().ok()?;
+            let col: usize = parts.next()?.parse().ok()?;
+            if parts.next().is_some() || hit["modality"] == "text" {
+                return None;
+            }
+            let mut header_hit = hit.clone();
+            header_hit["regionId"] = json!("dataset");
+            let (mut context, _) = self
+                .presentations
+                .grounded_text(&header_hit, self.profile.head)?;
+            let item = &self.presentations.current.as_ref()?.plan["tracks"]
+                .as_array()?
+                .iter()
+                .find(|t| t["item"]["id"] == hit["nodeId"])?["item"];
+            if item["kind"] != "chart" || item["band"] != "focus" {
+                return None;
+            }
+            let reference = serde_json::from_value(item["dataRef"].clone()).ok()?;
+            let page = self
+                .csv_page(
+                    self.profile.head,
+                    &reference,
+                    row,
+                    if kind == "bar" { Some(col) } else { None },
+                )
+                .ok()?;
+            let raw = page["rows"][0].get(col)?.as_str()?;
+            let header = page["headers"].get(col)?.as_str()?;
+            let label = page["rows"][0][0].as_str()?;
+            let evidence = if page["name"]
+                .as_str()
+                .is_some_and(|name| name.starts_with("Simulated · "))
+                && page["headers"] == json!(crate::workflow::HEADERS.split(',').collect::<Vec<_>>())
+            {
+                let cells = page["rows"][0].as_array()?;
+                format!(
+                    "Simulated · {} · {} = {} · job {} · step {} · commit {} · run {} · job ID {}",
+                    label,
+                    header,
+                    raw,
+                    cells[2].as_str()?,
+                    cells[6].as_str()?,
+                    cells[3].as_str()?,
+                    cells[4].as_str()?,
+                    cells[5].as_str()?
+                )
+            } else {
+                format!("Row {} · {} · {} = {}", row + 1, label, header, raw)
+            };
+            context["excerpt"] = json!(evidence.chars().take(160).collect::<String>());
+            context["regionId"] = json!(region);
+            context["dataCell"] = json!({"ref":reference,"row":row,"column":col,"header":header.chars().take(160).collect::<String>(),"label":label.chars().take(160).collect::<String>()});
+            (context, evidence)
+        } else {
+            self.presentations.grounded_text(hit, self.profile.head)?
+        };
+        self.store
+            .remember_selection(
+                self.session_id(),
+                self.profile.head,
+                context["nodeId"].as_str()?,
+                &Self::agent_scope(&context),
+            )
+            .ok()?;
+        // An explicit user target supersedes the open scheduler turn.
+        self.close_turn();
+        // Presentation stamps and native witnesses stay with their verifier.
+        self.pending_scope = Some(Self::agent_scope(&context));
+        self.last_selection = Some((context.clone(), text));
+        Some(context)
+    }
+
+    fn selected_text(&self, hit: &Value, revision: i64) -> Option<(Value, String)> {
+        self.presentations.grounded_text(hit, revision).or_else(|| {
+            self.last_selection
+                .as_ref()
+                .filter(|(context, _)| {
+                    context == hit
+                        && context["revision"] == revision
+                        && revision == self.profile.head
+                })
+                .cloned()
+        })
+    }
+
+    fn agent_scope(context: &Value) -> Value {
+        json!({
+            "nodeId":context["nodeId"], "revision":context["revision"],
+            "regionId":context["regionId"], "contentVersion":context["contentVersion"],
+            "excerpt":context["excerpt"], "selection":context["selection"],
+            "dataCell":context["dataCell"],"modality":context["modality"],"component":context["component"],"frameId":context["frameId"]
+        })
+    }
+
+    pub fn acknowledge(&mut self, ack: &Value) -> bool {
+        if self.clock.read() != self.admitted_at || !self.presentations.ack(ack, self.profile.head)
+        {
+            return false;
+        }
+        if ack["phase"] == "settled" && self.focused_since.is_some() && self.usable_view {
+            if let Some(plan) = self.presentations.current.as_ref().map(|run| &run.plan) {
+                if let (Some("live"), Some(signature)) =
+                    (plan["mode"].as_str(), plan["pattern"].as_str())
+                {
+                    let delivery = format!("{}:{}", self.session_id(), self.profile.head);
+                    // A pacing failure must never cause a durable beat to be reissued.
+                    if wall()
+                        .and_then(|now| {
+                            Ok(self.store.record_exposure(&delivery, signature, now)?)
+                        })
+                        .is_err()
+                    {
+                        eprintln!(r#"{{"event":"exposure_store_failed"}}"#);
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    pub fn interrupt(&mut self, stamp: &Value) {
+        if self
+            .presentations
+            .current
+            .as_ref()
+            .is_some_and(|p| p.plan["stamp"] == *stamp)
+        {
+            self.presentations.current = None;
+            self.invalidate_presentation();
+        }
+    }
+
+    /// Replan the committed head on focus, resize, resume or initial restore.
+    pub fn restore_plan(
+        &mut self,
+        display: &Value,
+        revision: i64,
+        focus: Option<&str>,
+        witness: Option<&Value>,
+    ) -> Result<Value> {
+        self.frozen = None;
+        self.read_replica(|host| host.restore_current(display, revision, focus, witness))
+    }
+
+    fn restore_current(
+        &mut self,
+        display: &Value,
+        revision: i64,
+        focus: Option<&str>,
+        witness: Option<&Value>,
+    ) -> Result<Value> {
+        if self.clock.read() != self.admitted_at
+            || !self.usable_view
+            || focus.is_some_and(|id| id.is_empty() || id.len() > 128)
+            || (self.turn.is_some() && self.foreground.is_none())
+            || revision == 0
+            || revision != self.profile.head
+            || !valid_display(display)
+        {
+            return Err(Error::Denied);
+        }
+        self.invalidate_presentation();
+        self.presentations.current = None;
+        let candidate = json!(id());
+        let mut view = self
+            .presentations
+            .restore_source(display, revision, witness);
+        if let Some(id) = focus {
+            view["focusId"] = json!(id);
+        }
+        let response = self.controller.as_mut().ok_or(Error::Denied)?.call(json!({
+            "type":"restorePlan","view":view,"candidateId":candidate,"generation":self.generation
+        }))?;
+        self.presentations.current =
+            Some(self.verify_restore(&response, &candidate, &view, revision)?);
+        self.release(
+            display,
+            revision,
+            view["sourceFrame"].as_u64().ok_or(Error::Protocol)?,
+        )
+    }
+
+    /// Positions are one-based save numbers, never arbitrary event offsets.
+    /// Window callbacks can invalidate a read while Node is starting or replaying.
+    #[cfg(test)]
+    pub fn history_plan(
+        state: &Mutex<Self>,
+        display: &Value,
+        head: i64,
+        position: usize,
+    ) -> Result<Value> {
+        Self::scoped_history_plan(state, display, head, position, None)
+    }
+    pub fn scoped_history_plan(
+        state: &Mutex<Self>,
+        display: &Value,
+        head: i64,
+        position: usize,
+        expected_view: Option<&str>,
+    ) -> Result<Value> {
+        let lock = || state.lock().map_err(|_| Error::Denied);
+        let (revision, generation, session, resources, digest, cached) = {
+            let mut host = lock()?;
+            if let Some(view) = expected_view {
+                host.check_view(view)?;
+            }
+            if head != host.profile.head
+                || position == 0
+                || position >= host.save_ends.len()
+                || host.turn.is_some()
+                || !host.usable_view
+                || !valid_display(display)
+                || host.clock.read() != host.admitted_at
+            {
+                return Err(Error::Denied);
+            }
+            let revision = host.save_ends[position - 1];
+            host.presentations = Presentations::default();
+            host.delivery = None;
+            host.close_turn();
+            (
+                revision,
+                host.generation,
+                host.session_id().to_owned(),
+                host.resources.clone(),
+                host.catalog_digest.clone(),
+                host.frozen.take(),
+            )
+        };
+        let current = || {
+            let host = lock()?;
+            if host.generation != generation
+                || host.profile.head != head
+                || host.clock.read() != host.admitted_at
+                || !host.usable_view
+                || host.turn.is_some()
+            {
+                return Err(Error::Denied);
+            }
+            Ok(host)
+        };
+        // Keep one isolated fold for re-layout. Always obtain a fresh plan and proof.
+        let mut reader = if let Some((_, reader)) = cached.filter(|(rev, _)| *rev == revision) {
+            reader
+        } else {
+            let mut reader = Self::new_controller(&resources, &digest)?;
+            let ends = Self::replay_session(&mut reader, &session, revision, |first| {
+                Ok(current()?.store.next_range(&session, first)?)
+            })?;
+            if ends != current()?.save_ends[..position] {
+                return Err(Error::Protocol);
+            }
+            reader
+        };
+        let candidate = json!(id());
+        let view = json!({"display":display,"sourceFrame":0,"rendered":[]});
+        let response = reader.call(json!({"type":"restorePlan","view":view,
+            "candidateId":candidate,"generation":generation}))?;
+        let mut host = current()?;
+        let verified = host.verify_restore(&response, &candidate, &view, revision)?;
+        if host.clock.read() != host.admitted_at {
+            return Err(Error::Denied);
+        }
+        host.frozen = Some((revision, reader));
+        Ok(json!({"plan":verified.plan,"position":position,"revision":revision,"head":head}))
+    }
+
+    fn verify_restore(
+        &self,
+        response: &Value,
+        candidate: &Value,
+        view: &Value,
+        revision: i64,
+    ) -> Result<Verified> {
+        if response["type"] == "rejected" {
+            return Err(Error::Denied);
+        }
+        if response["type"] != "restoration" {
+            return Err(Error::Protocol);
+        }
+        let binding = Binding {
+            session: self.session_id(),
+            candidate,
+            generation: self.generation,
+            base: revision,
+            ops: &[],
+            view,
+            catalog_hash: &self.catalog_digest,
+            theme: &self.theme,
+        };
+        binding.verify(&response["gate"])
+    }
+
+    pub fn close_turn(&mut self) {
+        self.cancel_token = None;
+        self.stream = None;
+        if let Some(flag) = self.question_cancel.take() {
+            flag.store(true, std::sync::atomic::Ordering::Release);
+        }
+        self.end_beat();
+    }
+
+    fn end_beat(&mut self) {
+        self.admitted_handoff = None;
+        self.pending_scope = None;
+        self.foreground = None;
+        self.generation += 1;
+        self.turn = None;
+    }
+
+    // Replacing a measured frame invalidates its geometry. The logical SDK
+    // turn can continue once a fresh frame has settled. Read-only questions
+    // already own their quoted snapshot and need no presentation to answer.
+    fn invalidate_presentation(&mut self) {
+        if self.stream.is_some() {
+            self.end_beat()
+        } else if self.question_cancel.is_none() {
+            self.close_turn()
+        }
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn start_scene_stream(&mut self, q: &crate::agent_question::Question) -> Result<()> {
+        let turn = q.handoff["turn"].as_str().ok_or(Error::Denied)?;
+        if self.turn.as_deref() != Some(turn) {
+            return Err(Error::Denied);
+        }
+        self.stream = Some(SceneStream {
+            turn: turn.into(),
+            initial_revision: self.profile.head,
+            last: Value::Null,
+        });
+        Ok(())
+    }
+
+    #[cfg(all(windows, test))]
+    pub(crate) fn begin_question(
+        &mut self,
+        display: &Value,
+        reference: Option<&Value>,
+        create_note: bool,
+    ) -> Result<crate::agent_question::Question> {
+        self.begin_request(display, reference, create_note, None)
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn begin_request(
+        &mut self,
+        display: &Value,
+        reference: Option<&Value>,
+        create_note: bool,
+        resume: Option<&str>,
+    ) -> Result<crate::agent_question::Question> {
+        if !self.provider_allowed()? {
+            return Err(Error::Denied);
+        }
+        let continuation = match resume {
+            Some(turn) if create_note && reference.is_none() => {
+                Some((turn, self.store.continuation(self.session_id(), turn)?))
+            }
+            Some(_) => return Err(Error::Denied),
+            None => None,
+        };
+        // A follow-up can reuse a selection while its original frame is current.
+        // Re-derive the excerpt from the native presentation for every question.
+        let (scope, evidence) = match reference {
+            Some(hit) => {
+                let (context, text) = self
+                    .selected_text(hit, self.profile.head)
+                    .ok_or(Error::Denied)?;
+                if &context != hit {
+                    return Err(Error::Denied);
+                }
+                let mut chars = text.chars();
+                let excerpt: String = chars.by_ref().take(4096).collect();
+                let evidence = json!({"text":excerpt, "truncated":chars.next().is_some()});
+                (Some(Self::agent_scope(&context)), Some(evidence))
+            }
+            None => (None, None),
+        };
+        self.pending_scope = scope;
+        self.foreground_with_continuation(display, continuation)?;
+        let handoff = self.admitted_handoff.take().ok_or(Error::Denied)?;
+        let cancelled = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.question_cancel = Some(cancelled.clone());
+        let cancel_token = id();
+        self.cancel_token = Some(cancel_token.clone());
+        Ok(crate::agent_question::Question {
+            provider: crate::provider_config::load(),
+            cancel_token,
+            create_note,
+            reference: reference.cloned(),
+            handoff,
+            evidence,
+            cancelled,
+            resources: self.resources.clone(),
+        })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn finish_question(&mut self, turn: &str, revision: i64) -> bool {
+        let streaming = self
+            .stream
+            .as_ref()
+            .is_some_and(|s| s.turn == turn && s.initial_revision == revision);
+        if self.question_cancel.is_none()
+            || (!streaming && (self.turn.as_deref() != Some(turn) || self.profile.head != revision))
+        {
+            return false;
+        }
+        let current = self.clock.read() == self.admitted_at;
+        self.close_turn();
+        current
+    }
+
+    pub(crate) fn finish_request(&mut self, token: &str) -> bool {
+        if self.cancel_token.as_deref() != Some(token) {
+            return false;
+        }
+        self.close_turn();
+        true
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn complete_agent_turn(
+        &mut self,
+        question: &crate::agent_question::Question,
+        reply: &Value,
+    ) -> Result<Value> {
+        if self.cancel_token.as_deref() != Some(&question.cancel_token) {
+            return Err(Error::Denied);
+        }
+        let turn = question.handoff["turn"].as_str().ok_or(Error::Protocol)?;
+        let revision = question.handoff["revision"]
+            .as_i64()
+            .ok_or(Error::Protocol)?;
+        if let Some(stream) = self.stream.as_ref() {
+            if stream.turn != turn
+                || reply["turn"] != turn
+                || reply["revision"] != revision
+                || stream.initial_revision != revision
+                || self.clock.read() != self.admitted_at
+            {
+                return Err(Error::Denied);
+            }
+            if stream.last.is_null() {
+                if self.profile.head != revision
+                    || !reply["text"]
+                        .as_str()
+                        .is_some_and(|s| !s.trim().is_empty() && s.encode_utf16().count() <= 8192)
+                {
+                    return Err(Error::Denied);
+                }
+                return Ok(
+                    json!({"conversational":true,"revision":revision,"answer":reply["text"]}),
+                );
+            }
+            let mut result = stream.last.clone();
+            result["answer"] = reply["text"].clone();
+            return Ok(result);
+        }
+        if self.turn.as_deref() != Some(turn)
+            || self.foreground.is_none()
+            || self.question_cancel.is_none()
+            || self.clock.read() != self.admitted_at
+            || self.profile.head != revision
+            || reply["turn"] != turn
+            || reply["revision"] != revision
+        {
+            return Err(Error::Denied);
+        }
+        let text = reply["text"].as_str().ok_or(Error::Protocol)?;
+        if !question.create_note {
+            return Ok(json!(text));
+        }
+        let proposal: Value = serde_json::from_str(text)?;
+        if proposal.get("version").is_some() {
+            let beat: SemanticBeat = serde_json::from_value(proposal)?;
+            return self.submit_semantic(turn, beat, question.reference.as_ref());
+        }
+        self.commit_content(
+            turn,
+            revision,
+            serde_json::from_str(text)?,
+            question.reference.as_ref(),
+            Author::Agent,
+            None,
+        )
+    }
+
+    /// A direct save is a single broker-built system operation. No agent turn,
+    /// provider handoff, arbitrary operation or renderer-supplied identity.
+    #[cfg(test)]
+    pub fn save_content(
+        &mut self,
+        display: &Value,
+        revision: i64,
+        content: SceneContent,
+        reference: Option<&Value>,
+    ) -> Result<Value> {
+        self.save_local(display, revision, content, reference, None)
+    }
+    pub fn save_local(
+        &mut self,
+        display: &Value,
+        revision: i64,
+        content: SceneContent,
+        reference: Option<&Value>,
+        edit: Option<&str>,
+    ) -> Result<Value> {
+        if revision != self.profile.head
+            || self.turn.is_some()
+            || !self.usable_view
+            || self.focused_since.is_none()
+            || self.clock.read() != self.admitted_at
+            || !valid_display(display)
+        {
+            return Err(Error::Denied);
+        }
+        let source = self.presentations.source(display, revision)?;
+        if let Some(target) = edit {
+            if reference.is_some()
+                || !matches!(content, SceneContent::Diagram { .. })
+                || !source["rendered"].as_array().is_some_and(|items| {
+                    items.iter().any(|entry| {
+                        let item = &entry["item"];
+                        item["id"] == target
+                            && item["band"] == "focus"
+                            && item["component"]["componentId"] == "mermaid"
+                    })
+                })
+            {
+                return Err(Error::Denied);
+            }
+        }
+        let cause = match reference {
+            Some(hit) => {
+                let (context, _) = self.selected_text(hit, revision).ok_or(Error::Denied)?;
+                if &context != hit {
+                    return Err(Error::Denied);
+                }
+                Some(hit)
+            }
+            None => None,
+        };
+        if self.controller.is_none() {
+            self.controller = Some(self.recover_controller()?);
+        }
+        self.close_turn();
+        let turn = format!("local-{}", id());
+        self.turn = Some(turn.clone());
+        self.foreground = Some(source);
+        let result = self.commit_content(&turn, revision, content, cause, Author::System, edit);
+        if self.turn.is_some() {
+            self.close_turn();
+        }
+        result
+    }
+
+    fn commit_content(
+        &mut self,
+        turn: &str,
+        revision: i64,
+        content: SceneContent,
+        reference: Option<&Value>,
+        author: Author,
+        edit: Option<&str>,
+    ) -> Result<Value> {
+        let (name, props) = content.into_props()?;
+        let component = self.components.get(name).ok_or(Error::Denied)?;
+        let mut op = match edit {
+            Some(id) => json!({"type":"update","id":id,"props":props}),
+            None => json!({"type":"spawn","ref":"item","component":component,"props":props}),
+        };
+        if let Some(hit) = reference {
+            op["cause"] = hit["nodeId"].clone();
+            op["witness"] = hit.clone();
+        }
+        let receipt = self.submit_as(
+            &SubmitBatch {
+                session_id: self.session_id().into(),
+                correlation: turn.into(),
+                alias_scope: Some(turn.into()),
+                base_rev: revision,
+                agent_beat: dyui_scene_store::AgentBeat {
+                    version: 1,
+                    turn_id: turn.into(),
+                    batch_id: "item".into(),
+                    beat_no: 1,
+                },
+                ops: vec![op],
+            },
+            author,
+        )?;
+        Ok(
+            json!({"revision":receipt["rev"],"nodeId":edit.map(Value::from).unwrap_or_else(||receipt["refMap"]["item"].clone())}),
+        )
+    }
+
+    fn submit_semantic(
+        &mut self,
+        turn: &str,
+        beat: SemanticBeat,
+        reference: Option<&Value>,
+    ) -> Result<Value> {
+        if beat.version != 1
+            || !(1..=16).contains(&beat.beat_no)
+            || !(1..=12).contains(&beat.ops.len())
+        {
+            return Err(Error::Denied);
+        }
+        let mut operations = Vec::with_capacity(beat.ops.len());
+        for proposal in beat.ops {
+            let operation = match proposal {
+                SemanticOp::Create {
+                    alias,
+                    content,
+                    cause,
+                } => {
+                    let (kind, props) = content.into_props()?;
+                    let component = self.components.get(kind).ok_or(Error::Denied)?;
+                    let mut op =
+                        json!({"type":"spawn","component":component,"ref":alias,"props":props});
+                    if let Some(source) = cause {
+                        op["cause"] = target(&source)?;
+                    } else if let Some(hit) = reference {
+                        op["cause"] = hit["nodeId"].clone();
+                    }
+                    if let Some(hit) = reference.filter(|hit| op["cause"] == hit["nodeId"]) {
+                        op["witness"] = hit.clone();
+                    }
+                    op
+                }
+                SemanticOp::Update { id, content } => {
+                    let (_, props) = content.into_props()?;
+                    json!({"type":"update","id":target(&id)?,"props":props})
+                }
+                SemanticOp::Focus { id } => {
+                    json!({"type":"promote","id":target(&id)?,"deltaQ":1000})
+                }
+                SemanticOp::Demote { id } => {
+                    json!({"type":"demote","id":target(&id)?,"deltaQ":1000})
+                }
+                SemanticOp::Relate { id, source } => {
+                    json!({"type":"relate","id":target(&id)?,"source":target(&source)?})
+                }
+                SemanticOp::Trace { id, source } => {
+                    json!({"type":"trace","id":target(&id)?,"source":target(&source)?})
+                }
+            };
+            operations.push(operation);
+        }
+        let receipt = self.submit(&SubmitBatch {
+            session_id: self.session_id().into(),
+            correlation: turn.into(),
+            alias_scope: Some(turn.into()),
+            base_rev: beat.base_rev,
+            agent_beat: dyui_scene_store::AgentBeat {
+                version: 1,
+                turn_id: turn.into(),
+                batch_id: format!("beat-{}", beat.beat_no),
+                beat_no: beat.beat_no,
+            },
+            ops: operations,
+        })?;
+        // Derive the result entirely from the committed receipt so an identical
+        // retry returns the same bytes even after the display has moved on.
+        Ok(
+            json!({"revision":receipt["rev"],"beatNo":beat.beat_no,"refMap":receipt["refMap"],
+            "nodeId":receipt["refMap"].as_object().and_then(|refs|refs.values().next()),"receipt":receipt}),
+        )
+    }
+
+    /// A subsequent beat must start at a settled, witnessed frame of the
+    /// previous commit. The caller releases the mutex while waiting for it.
+    #[cfg(windows)]
+    pub(crate) fn stream_beat(
+        &mut self,
+        q: &crate::agent_question::Question,
+        input: &Value,
+    ) -> Result<Option<Value>> {
+        let turn = q.handoff["turn"].as_str().ok_or(Error::Protocol)?;
+        let revision = q.handoff["revision"].as_i64().ok_or(Error::Protocol)?;
+        if q.cancelled.load(std::sync::atomic::Ordering::Acquire)
+            || !self
+                .question_cancel
+                .as_ref()
+                .is_some_and(|flag| Arc::ptr_eq(flag, &q.cancelled))
+        {
+            return Err(Error::Denied);
+        }
+        if self.clock.read() != self.admitted_at
+            || self.focused_since.is_none()
+            || !self.usable_view
+        {
+            return Ok(None);
+        }
+        let beat: SemanticBeat = serde_json::from_value(input.clone())?;
+        if let Some(stream) = &self.stream {
+            if stream.turn != turn {
+                return Err(Error::Denied);
+            }
+        } else if self.turn.as_deref() == Some(turn) && self.profile.head == revision {
+            self.stream = Some(SceneStream {
+                turn: turn.into(),
+                initial_revision: revision,
+                last: Value::Null,
+            });
+        } else {
+            return Err(Error::Denied);
+        }
+        if beat.base_rev == self.profile.head && self.foreground.is_none() {
+            let Some(display) = self
+                .presentations
+                .current
+                .as_ref()
+                .map(|p| p.display.clone())
+            else {
+                return Ok(None);
+            };
+            let Ok(source) = self.presentations.source(&display, self.profile.head) else {
+                return Ok(None);
+            };
+            self.turn = Some(turn.into());
+            self.foreground = Some(source);
+        }
+        let before = self.profile.head;
+        let receipt = self.submit_semantic(turn, beat, q.reference.as_ref())?;
+        if self.profile.head > before {
+            self.stream.as_mut().ok_or(Error::Denied)?.last = receipt.clone();
+        }
+        Ok(Some(receipt))
+    }
+
+    pub fn submit(&mut self, request: &SubmitBatch) -> Result<Value> {
+        self.submit_as(request, Author::Agent)
+    }
+
+    fn submit_as(&mut self, request: &SubmitBatch, author: Author) -> Result<Value> {
+        if request.session_id != self.profile.session_id {
+            return Err(Error::Denied);
+        }
+        if let Some(receipt) = self.store.lookup(request)? {
+            return Ok(receipt);
+        }
+        if self.turn.as_deref() != Some(&request.agent_beat.turn_id)
+            || request.ops.is_empty()
+            || request.ops.len() > 64
+            || request.base_rev != self.profile.head
+        {
+            return Err(Error::Denied);
+        }
+        let mut channel = self.controller.take().ok_or(Error::Denied)?;
+        let result = self.send(&mut channel, request, author);
+        // A broken protocol cannot reuse the old turn or a partially advanced replica.
+        if matches!(
+            result,
+            Ok(_) | Err(Error::Rejected(_)) | Err(Error::Store(_))
+        ) {
+            self.controller = Some(channel);
+        } else {
+            drop(channel);
+            self.discard_controller();
+            // A dead pipe after COMMIT cannot turn a durable success into a rejected
+            // proposal. The stored request hash binds this receipt to the exact beat.
+            if let Some(receipt) = self.store.lookup(request)? {
+                self.record_commit(receipt["durableRev"].as_i64().ok_or(Error::Protocol)?);
+                return Ok(receipt);
+            }
+        }
+        result
+    }
+
+    fn send(
+        &mut self,
+        channel: &mut Controller,
+        request: &SubmitBatch,
+        author: Author,
+    ) -> Result<Value> {
+        let mut stamp = json!({"author":author.name(),"generation":self.generation,"candidateId":id(),"txn":id(),
+            "eventIds":request.ops.iter().map(|_|id()).collect::<Vec<_>>(),
+            "activeMs":self.profile.active_ms,"wallMs":wall()?});
+        if let Some(view) = &self.foreground {
+            stamp["view"] = view.clone();
+            stamp["view"]["exposures"] = json!(self.store.exposure_snapshot(wall()?)?);
+            let start = self.focused_since.ok_or(Error::Denied)?;
+            stamp["activeMs"] = json!(self.profile.active_ms + start.elapsed().as_millis() as i64);
+        }
+        let response = channel.call(json!({"type":"submit","batch":request,"admission":stamp}))?;
+        if response["type"] == "rejected" {
+            return Err(Error::Rejected(
+                response["code"].as_str().ok_or(Error::Protocol)?.to_owned(),
+            ));
+        }
+        let plan = decode_plan(&response, request, &stamp, &self.components, author)?;
+        let verified = if self.foreground.is_some() {
+            let view = &stamp["view"];
+            let binding = Binding {
+                session: self.session_id(),
+                candidate: &stamp["candidateId"],
+                generation: self.generation,
+                base: request.base_rev,
+                ops: &plan.accepted_ops,
+                view,
+                catalog_hash: &self.catalog_digest,
+                theme: &self.theme,
+            };
+            Some(binding.verify(&response["gate"])?)
+        } else {
+            None
+        };
+        let guard = Fence {
+            clock: &self.clock,
+            admitted_at: self.admitted_at,
+            request,
+            turn: self.turn.as_deref().ok_or(Error::Denied)?,
+            generation: self.generation,
+            stamp: &stamp,
+            prepared_events: &response["events"],
+            plan,
+        };
+        let committed = match &self.importing_csv {
+            Some(csv) => self.store.commit_csv(request, &guard, csv),
+            None => self.store.commit_agent(request, &guard),
+        };
+        let bytes = match committed {
+            Ok(bytes) => bytes,
+            Err(err) => {
+                let ack = channel.call(json!({"type":"rollback"}))?;
+                if ack["type"] != "rejected" || ack["code"] != "ROLLED_BACK" {
+                    return Err(Error::Protocol);
+                }
+                return Err(err.into());
+            }
+        };
+        let receipt: Value = serde_json::from_slice(&bytes)?;
+        self.record_commit(receipt["rev"].as_i64().ok_or(Error::Protocol)?);
+        let ack = channel.call(json!({"type":"committed","receipt":receipt}))?;
+        if ack["type"] != "accepted" || ack["receipt"] != receipt {
+            return Err(Error::Protocol);
+        }
+        self.presentations.current = verified;
+        // Direct saves re-read the bounded projection so that even in compact
+        // mode the user can navigate to the other notes.
+        if author != Author::Agent {
+            self.delivery = None;
+        }
+        if let Some(view) = &self.foreground {
+            if let Some(sink) = &self.delivery {
+                if let Ok(plan) = self.release(
+                    &view["display"],
+                    self.profile.head,
+                    view["sourceFrame"].as_u64().unwrap_or(0),
+                ) {
+                    // Delivery failure cannot undo or retry the durable write.
+                    let _ = sink.send(json!({"plan":plan,"revision":self.profile.head}));
+                }
+            }
+            if self.stream.is_some() {
+                self.end_beat()
+            } else {
+                self.close_turn()
+            }
+        }
+        Ok(receipt)
+    }
+}
+
+struct SceneStream {
+    turn: String,
+    initial_revision: i64,
+    last: Value,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ChatAction {
+    Questions,
+    CancelTask {
+        task: String,
+    },
+    ImportWorkflow {
+        revision: i64,
+        name: String,
+        text: String,
+        display: Value,
+    },
+    Projects,
+    CreateProject {
+        name: String,
+    },
+    MoveChat {
+        project: Option<String>,
+    },
+    AllowProvider {
+        project: String,
+        allowed: bool,
+    },
+    Objects {
+        revision: i64,
+        query: String,
+        offset: u32,
+    },
+    Arrange {
+        revision: i64,
+        node: String,
+        action: String,
+        degrees: Option<u16>,
+        display: Value,
+    },
+    ImportCsv {
+        revision: i64,
+        name: String,
+        text: String,
+        node: Option<String>,
+        display: Value,
+    },
+    CsvPage {
+        revision: i64,
+        reference: dyui_scene_store::CsvDataRef,
+        offset: usize,
+        column: Option<usize>,
+    },
+    Playback,
+    Hold {
+        turn: String,
+        ordinal: i64,
+        focus: Option<String>,
+    },
+    LeavePlayback,
+    List {
+        query: String,
+        offset: u32,
+    },
+    Messages {
+        before: Option<i64>,
+    },
+    Draft {
+        text: String,
+        mode: String,
+    },
+    Rename {
+        id: String,
+        title: String,
+    },
+    Archive {
+        id: String,
+    },
+    Restore {
+        id: String,
+    },
+    New,
+    Open {
+        id: String,
+    },
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SemanticBeat {
+    version: u8,
+    beat_no: i64,
+    base_rev: i64,
+    ops: Vec<SemanticOp>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+enum SemanticOp {
+    Create {
+        alias: String,
+        content: SceneContent,
+        cause: Option<String>,
+    },
+    Update {
+        id: String,
+        content: SceneContent,
+    },
+    Focus {
+        id: String,
+    },
+    Demote {
+        id: String,
+    },
+    Relate {
+        id: String,
+        source: String,
+    },
+    Trace {
+        id: String,
+        source: String,
+    },
+}
+
+fn target(name: &str) -> Result<Value> {
+    if let Some(alias) = name.strip_prefix('@') {
+        if !alias.is_empty()
+            && alias.len() <= 64
+            && alias
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        {
+            return Ok(json!({"ref":alias}));
+        }
+    } else if name.len() == 64 && name.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Ok(json!(name));
+    }
+    Err(Error::Denied)
+}
+
+fn decode_plan(
+    response: &Value,
+    request: &SubmitBatch,
+    stamp: &Value,
+    registry: &std::collections::BTreeMap<String, Value>,
+    author: Author,
+) -> Result<Candidate> {
+    let original = serde_json::to_value(request)?;
+    if response["type"] != "prepared"
+        || response["presentation"]
+            != if stamp.get("view").is_some() {
+                "pending"
+            } else {
+                "background"
+            }
+        || response["batch"] != original
+        || response["admission"] != *stamp
+        || response["requestHash"] != dyui_scene_store::canonical_hash(&original)?
+    {
+        return Err(Error::Protocol);
+    }
+    let source = response["events"]
+        .as_array()
+        .filter(|a| a.len() == request.ops.len())
+        .ok_or(Error::Protocol)?;
+    let mut events = Vec::new();
+    let mut bindings = std::collections::BTreeMap::new();
+    for (i, e) in source.iter().enumerate() {
+        let op = &e["payload"];
+        let raw = &request.ops[i];
+        if e["sessionId"] != request.session_id
+            || e["txn"] != stamp["txn"]
+            || e["seq"] != request.base_rev + i as i64 + 1
+            || e["correlation"] != request.correlation
+            || e["author"] != author.name()
+            || e["schemaVersion"] != 1
+            || e["eventId"] != stamp["eventIds"][i]
+            || e["activeMs"] != stamp["activeMs"]
+            || e["wallMs"] != stamp["wallMs"]
+            || e["type"] != op["type"]
+            || op["type"] != raw["type"]
+        {
+            return Err(Error::Protocol);
+        }
+        let mut components = std::collections::BTreeSet::new();
+        let kind = op["type"].as_str().ok_or(Error::Protocol)?;
+        for target in ["id", "cause", "source"] {
+            if raw[target].is_string() && raw[target] != op[target] {
+                return Err(Error::Protocol);
+            }
+        }
+        match kind {
+            "spawn"
+                if registry.get(
+                    op["component"]["componentId"]
+                        .as_str()
+                        .ok_or(Error::Protocol)?,
+                ) == Some(&op["component"])
+                    && op["component"] == raw["component"]
+                    && op["props"] == raw["props"]
+                    && op["witness"] == raw["witness"]
+                    && op["turnId"] == request.agent_beat.turn_id
+                    && op["ref"] == raw["ref"] =>
+            {
+                components.insert(
+                    op["component"]["hash"]
+                        .as_str()
+                        .ok_or(Error::Protocol)?
+                        .to_owned(),
+                );
+                bindings.insert(
+                    op["ref"].as_str().ok_or(Error::Protocol)?.to_owned(),
+                    op["id"].as_str().ok_or(Error::Protocol)?.to_owned(),
+                );
+            }
+            "arrange" if author == Author::User && op == raw => {}
+            "promote" | "demote" if op["deltaQ"] == raw["deltaQ"] => {}
+            "update" if op["props"] == raw["props"] => {}
+            "relate" | "trace" if op["source"].is_string() => {}
+            _ => return Err(Error::Protocol),
+        }
+        events.push(Event {
+            id: e["eventId"].as_str().ok_or(Error::Protocol)?.into(),
+            kind: kind.into(),
+            schema_version: 1,
+            causation: None,
+            payload: op.clone(),
+            components,
+            themes: Default::default(),
+            snapshots: op["props"]["dataRef"]["snapshotId"]
+                .as_str()
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
+            active_ms: e["activeMs"].as_i64().ok_or(Error::Protocol)?,
+            wall_ms: e["wallMs"].as_i64().ok_or(Error::Protocol)?,
+        });
+    }
+    if json!(bindings) != response["refMap"] {
+        return Err(Error::Protocol);
+    }
+    Ok(Candidate {
+        author,
+        id: stamp["candidateId"].as_str().ok_or(Error::Protocol)?.into(),
+        txn: stamp["txn"].as_str().ok_or(Error::Protocol)?.into(),
+        presentation: if stamp.get("view").is_some() {
+            Presentation::Pending
+        } else {
+            Presentation::Background
+        },
+        ref_map: bindings,
+        accepted_ops: events.iter().map(|e| e.payload.clone()).collect(),
+        events,
+    })
+}
+
+fn valid_display(display: &Value) -> bool {
+    display.as_object().is_some_and(|m| m.len() == 8)
+        && display["epoch"]
+            .as_str()
+            .is_some_and(|s| !s.is_empty() && s.len() <= 128)
+        && display["reducedMotion"].is_boolean()
+        && ["w", "h", "boxW", "boxH", "bottom", "generation"]
+            .iter()
+            .all(|key| display[*key].as_u64().is_some_and(|n| n <= 1_000_000))
+}

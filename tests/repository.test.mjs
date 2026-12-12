@@ -23,7 +23,7 @@ const allowed = {
   "scene-controller": ["core", "protocol", "catalog", "layout", "choreography", "data-plane"],
   "agent-runtime": ["protocol"],
   actuator: ["protocol"],
-  "component-author": ["catalog", "protocol"],
+  "component-author": ["catalog", "protocol", "component-guest"],
 };
 
 function workspacePaths() {

@@ -1,0 +1,83 @@
+import { createInterface } from "node:readline";
+import { runWindowsTurn } from "./windows-turn.mjs";
+import { chatCompletions } from "./chat-completions.mjs";
+import { anthropicMessages } from "./provider-gateway.mjs";
+import { offlineProvider } from "../../tests/desktop-provider.mjs";
+
+// Native stdin stays open for the lifetime of the admitted turn. Closing it
+// cancels provider I/O and closes the bridge, including both Windows jobs.
+const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
+const lines = input[Symbol.asyncIterator]();
+const first = await lines.next();
+if (first.done) process.exit(1);
+const controller = new AbortController();
+let pending;
+let failure = "startup";
+function submitBeat(beat){
+  if(pending)throw new Error("Unexpected concurrent beat");
+  pending=Promise.withResolvers();
+  process.stdout.write(JSON.stringify({kind:"beat",beat})+"\n");
+  return pending.promise;
+}
+void (async()=>{
+  for await(const line of { [Symbol.asyncIterator]:()=>lines }){
+    const reply=JSON.parse(line);
+    if(!pending || reply.kind!=="receipt")throw new Error("Unexpected host reply");
+    const waiting=pending;pending=undefined;waiting.resolve(reply.receipt);
+  }
+})().catch(()=>{}).finally(()=>{
+  controller.abort();pending?.reject(new Error("Turn closed"));
+});
+try {
+  const { handoff, utterance, evidence, createNote,sceneTurn,reportProgress } = JSON.parse(first.value);
+  const protocol=process.env.DYUI_PROVIDER_PROTOCOL, endpoint=process.env.DYUI_PROVIDER_ENDPOINT;
+  const model=process.env.DYUI_AGENT_MODEL, key=process.env.DYUI_ANTHROPIC_API_KEY;
+  const upstream=DYUI_DEBUG_BUILD && process.env.DYUI_OFFLINE_SCENE_SMOKE==="1"
+    ? offlineProvider(handoff,utterance) : protocol==="openai" ? chatCompletions(endpoint,key,model) : anthropicMessages(key,endpoint,model);
+  // Expose only a local, bounded error class. An upstream body may contain private data.
+  function progress(phase) {
+    if (reportProgress) process.stdout.write(JSON.stringify({kind:"progress",phase})+"\n");
+  }
+  async function send(message, signal) {
+    failure = "worker";
+    progress("request");
+    let response;
+    try {
+      response = await upstream(message, signal);
+    } catch (error) {
+      failure = error instanceof TypeError ? "connection" : "response";
+      throw error;
+    }
+    if (!response.ok) {
+      failure = [401, 403].includes(response.status) ? "authorization"
+        : response.status === 429 ? "rate_limit"
+        : response.status >= 500 ? "unavailable"
+        : "request";
+      // This route uses a user-supplied static key. A CLI login retry
+      // cannot refresh it, and could duplicate a billable operation.
+      await response.body?.cancel();
+      throw new Error("Provider refused request");
+    }
+    progress("response");
+    return response;
+  }
+  const answer = await runWindowsTurn({ executable: process.argv[2], resources: process.argv[3],
+    model:protocol ? "claude-sonnet-4-6" : model, send,
+    signal: controller.signal, handoff, utterance, evidence, createNote,submitBeat:sceneTurn?submitBeat:undefined });
+  process.stdout.write(JSON.stringify(sceneTurn?{kind:"answer",answer}:answer)+"\n");
+} catch (error) {
+  if (DYUI_DEBUG_BUILD && process.env.DYUI_OFFLINE_SCENE_SMOKE === "1") {
+    const known = ["Unauthorized provider request", "Agent turn did not complete", "Agent bridge exited without a result",
+      "Invalid selection evidence", "Invalid worker frame", "Agent bridge closed", "Provider response too large"];
+    console.error(JSON.stringify({ event: "fixture_turn_failed", cause:
+      known.includes(error?.message) ? error.message : "worker or transport failure" }));
+  }
+  if (!controller.signal.aborted) {
+    if (error?.name === "TimeoutError") failure = "timeout";
+    process.stdout.write(JSON.stringify({kind:"turn_error", code:failure}) + "\n");
+  }
+  process.exitCode = 1;
+} finally {
+  input.close();
+  process.stdin.destroy();
+}

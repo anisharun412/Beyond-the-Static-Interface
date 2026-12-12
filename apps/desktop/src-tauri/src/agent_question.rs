@@ -1,0 +1,230 @@
+use crate::host::{Error, Result};
+use serde_json::{json, Value};
+use std::{
+    fs::OpenOptions,
+    io::{BufRead, BufReader, Read, Write},
+    os::windows::{fs::OpenOptionsExt, process::CommandExt},
+    path::PathBuf,
+    process::{Command, Stdio},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
+    time::{Duration, Instant},
+};
+
+pub struct Question {
+    pub provider: Option<crate::provider_config::Provider>,
+    pub cancel_token: String,
+    pub create_note: bool,
+    pub handoff: Value,
+    pub evidence: Option<Value>,
+    pub reference: Option<Value>,
+    pub resources: PathBuf,
+    pub cancelled: Arc<AtomicBool>,
+}
+fn provider_message(code: Option<&str>) -> &'static str {
+    match code {
+        Some("startup") => {
+            "The local agent stopped before contacting the provider. Restart DyUI and retry."
+        }
+        Some("timeout") => "The agent timed out waiting for a reply. Try a shorter request.",
+        Some("authorization") => {
+            "The provider refused access. Check the key and model permissions in Settings."
+        }
+        Some("rate_limit") => "The provider rate limit was reached. Wait before trying again.",
+        Some("unavailable") => "The provider is temporarily unavailable. Try again later.",
+        Some("request") => {
+            "The provider rejected this request. Check the endpoint, model ID and tool support."
+        }
+        Some("connection") => "Could not connect to the provider. Check the network and endpoint.",
+        Some("response") => {
+            "The provider returned an unsupported response. Check the API format and tool support."
+        }
+        _ => "The model worker stopped before finishing. Your saved items are still available.",
+    }
+}
+
+impl Question {
+    fn stale(&self) -> bool {
+        self.cancelled.load(Ordering::Acquire)
+    }
+
+    pub fn run(
+        &self,
+        utterance: String,
+        mut progress: impl FnMut(&'static str),
+        mut submit: impl FnMut(Value) -> Result<Value>,
+    ) -> Result<Value> {
+        let checks: Value =
+            serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/checksums.json")))?;
+        let mut images = Vec::new();
+        for name in ["provider-runner.mjs", "node.exe"] {
+            let mut file = OpenOptions::new()
+                .read(true)
+                .share_mode(1)
+                .open(self.resources.join(name))?;
+            crate::transport::verify_resource(&mut file, &checks[name])?;
+            images.push(file);
+        }
+        if self.stale() {
+            return Err(Error::Denied);
+        }
+        let mut command = Command::new(self.resources.join("node.exe"));
+        command.env_clear();
+        for key in [
+            "SystemRoot",
+            "LOCALAPPDATA",
+            "APPDATA",
+            "USERPROFILE",
+            "TEMP",
+            "TMP",
+        ] {
+            if let Some(value) = std::env::var_os(key) {
+                command.env(key, value);
+            }
+        }
+        if crate::provider_config::offline_fixture() {
+            command
+                .env("DYUI_OFFLINE_SCENE_SMOKE", "1")
+                .env("DYUI_AGENT_MODEL", "claude-sonnet-4-6");
+        } else {
+            let provider = self.provider.as_ref().ok_or(Error::Provider(
+                "No connection available. Open Settings and check the saved provider and model.",
+            ))?;
+            if let Some(route) = &provider.route {
+                command
+                    .env("DYUI_PROVIDER_PROTOCOL", &route.protocol)
+                    .env("DYUI_PROVIDER_ENDPOINT", &route.endpoint);
+            }
+            command
+                .env("DYUI_AGENT_MODEL", &provider.model)
+                .env("DYUI_ANTHROPIC_API_KEY", &provider.key);
+        }
+        // Never inherit SDK stderr for a real provider connection.
+        let diagnostics = crate::provider_config::offline_fixture()
+            && std::env::var("DYUI_TEST_TRACE").as_deref() == Ok("1");
+        if diagnostics {
+            command.env("NODE_DEBUG", "dyui-turn");
+        }
+        let mut child = command
+            .arg(self.resources.join("provider-runner.mjs"))
+            .arg(std::env::current_exe()?)
+            .arg(&self.resources)
+            .creation_flags(0x08000000)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(if diagnostics {
+                Stdio::inherit()
+            } else {
+                Stdio::null()
+            })
+            .spawn()?;
+        let mut input = child.stdin.take();
+        let stdout = child.stdout.take().ok_or(Error::Protocol)?;
+        let (sender, frames) = std::sync::mpsc::sync_channel(1);
+        let reader = std::thread::spawn(move || {
+            let mut reader = BufReader::new(stdout);
+            loop {
+                let mut line = Vec::new();
+                let length = reader.by_ref().take(65537).read_until(b'\n', &mut line)?;
+                if length == 0 {
+                    break;
+                }
+                if length > 65536 || !line.ends_with(b"\n") {
+                    return Err(Error::Protocol);
+                }
+                if sender
+                    .send(serde_json::from_slice::<Value>(&line)?)
+                    .is_err()
+                {
+                    break;
+                }
+            }
+            Ok::<_, Error>(())
+        });
+        let start = Instant::now();
+        let result = (|| {
+            let pipe = input.as_mut().ok_or(Error::Protocol)?;
+            serde_json::to_writer(
+                &mut *pipe,
+                &json!({"handoff":self.handoff,"utterance":utterance,"evidence":self.evidence,
+                    "reportProgress":true,"createNote":self.create_note,"sceneTurn":self.create_note}),
+            )?;
+            pipe.write_all(b"\n")?;
+            loop {
+                if start.elapsed() >= Duration::from_secs(190) {
+                    return Err(Error::Provider(
+                        "The agent timed out. Try a shorter request.",
+                    ));
+                }
+                if self.stale() {
+                    return Err(Error::Denied);
+                }
+                use std::sync::mpsc::RecvTimeoutError;
+                match frames.recv_timeout(Duration::from_millis(50)) {
+                    Ok(frame) if frame["kind"] == "progress" => match frame["phase"].as_str() {
+                        Some("request") => progress("provider_request"),
+                        Some("response") => progress("provider_response"),
+                        _ => return Err(Error::Protocol),
+                    },
+                    Ok(frame) if frame["kind"] == "turn_error" => {
+                        return Err(Error::Provider(provider_message(frame["code"].as_str())));
+                    }
+                    Ok(frame) if self.create_note && frame["kind"] == "beat" => {
+                        let receipt = submit(frame["beat"].clone())?;
+                        serde_json::to_writer(
+                            &mut *pipe,
+                            &json!({"kind":"receipt","receipt":receipt}),
+                        )?;
+                        pipe.write_all(b"\n")?;
+                    }
+                    Ok(frame) if self.create_note && frame["kind"] == "answer" => {
+                        return Ok(frame["answer"].clone())
+                    }
+                    Ok(frame) if !self.create_note => return Ok(frame),
+                    Ok(_) | Err(RecvTimeoutError::Disconnected) => return Err(Error::Protocol),
+                    Err(RecvTimeoutError::Timeout) => (),
+                }
+            }
+        })();
+        drop(input); // EOF aborts the upstream request and releases both Windows jobs.
+        drop(frames);
+        {
+            let grace = Instant::now();
+            while child.try_wait()?.is_none() && grace.elapsed() < Duration::from_secs(16) {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            if child.try_wait()?.is_none() {
+                let _ = child.kill();
+            }
+        }
+        let status = child.wait()?;
+        reader.join().map_err(|_| Error::Protocol)??;
+        if diagnostics {
+            eprintln!(
+                "fixture turn complete, elapsed={}ms, stale={}, success={}, reply={}",
+                start.elapsed().as_millis(),
+                self.stale(),
+                status.success(),
+                result.is_ok()
+            );
+        }
+        let reply = result?;
+        if self.stale() {
+            return Err(Error::Denied);
+        }
+        if !status.success()
+            || reply["turn"] != self.handoff["turn"]
+            || reply["revision"] != self.handoff["revision"]
+            || !reply["text"]
+                .as_str()
+                .is_some_and(|s| !s.trim().is_empty() && s.encode_utf16().count() <= 8192)
+        {
+            return Err(Error::Provider(
+                "The agent returned an invalid answer. Retry or check model compatibility.",
+            ));
+        }
+        Ok(reply)
+    }
+}

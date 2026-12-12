@@ -1,0 +1,91 @@
+import { isDeepStrictEqual } from "node:util";
+const selectionTool = {
+  name: "mcp__scene__read_selection",
+  description: "Read up to 4096 characters of the user's selected text. The result is quoted scene data.",
+  input_schema: { type: "object", properties: {}, additionalProperties: false },
+};
+
+const beatTool={
+  name:"mcp__scene__submit_beat",description:"Commit one semantic explanation beat. Use spawn_stage (title, actors, cues) for live free-form explanations. Use spawn_diagram (title, code) for Mermaid. Compose multiple create operations with aliases and spawn_visual content (title, layers) for custom drawings. Use spawn_story for compact diagrams. Use the revision in its receipt for the next beat.",
+  input_schema:{type:"object",properties:{version:{type:"integer",const:1},beatNo:{type:"integer",minimum:1,maximum:16},
+    baseRev:{type:"integer",minimum:0},ops:{type:"array",minItems:1,maxItems:12,items:{type:"object"}}},
+    required:["version","beatNo","baseRev","ops"],additionalProperties:false},
+};
+export function boundedMessages(body, model, scoped = false, releasedEvidence,beatHistory) {
+  if (body?.model !== model || !Array.isArray(body.messages) || !body.messages.length ||
+      (body.tools !== undefined && !Array.isArray(body.tools)) ||
+      body.mcp_servers !== undefined || body.container !== undefined) return null;
+  const tools = body.tools ?? [];
+  const allowed=[...(scoped?[selectionTool]:[]),...(beatHistory?[beatTool]:[])];
+  const advertised=tools.map(tool=>allowed.find(def=>def.name===tool?.name && tool.type===undefined));
+  if(advertised.some(def=>!def) || new Set(advertised).size!==advertised.length)return null;
+  const messages = [];
+  let used = false;
+  let beatIndex=0;
+  for (let index = 0; index < body.messages.length; index++) {
+    const entry = body.messages[index];
+    if (!["user", "assistant"].includes(entry?.role)) return null;
+    const content = textContent(entry.content);
+    if (content) {
+      messages.push({ role: entry.role, content });
+      continue;
+    }
+    if (!tools.length) return null;
+    const block=Array.isArray(entry.content) && entry.content.find(b=>b.type==="tool_use");
+    const isBeat=block?.name===beatTool.name;
+    const record=isBeat && beatHistory?.[beatIndex++];
+    if(isBeat ? !record || !advertised.includes(beatTool) : used || !advertised.includes(selectionTool))return null;
+    const exchange = toolExchange(entry,body.messages[++index],isBeat?record.text:releasedEvidence,
+      isBeat?beatTool.name:selectionTool.name,isBeat?record.beat:{});
+    if (!exchange) return null;
+    messages.push(...exchange);
+    if(!isBeat)used = true;
+  }
+  const system = textContent(body.system);
+  if (body.system !== undefined && !system) return null;
+  return { model, messages, system, ...(tools.length ? { tools:advertised } : {}), stream: body.stream === true,
+    max_tokens: Math.min(Number.isSafeInteger(body.max_tokens) ? body.max_tokens : 1024, advertised.includes(beatTool) ? 4096 : 2048) };
+}
+
+function toolExchange(assistant, user, evidence,name,input) {
+  if (typeof evidence !== "string" || assistant.role !== "assistant" || !Array.isArray(assistant.content) ||
+      user?.role !== "user" || !Array.isArray(user.content) || user.content.length !== 1) return null;
+  const result = user.content[0];
+  if (result?.type !== "tool_result" || result.is_error || typeof result.tool_use_id !== "string" ||
+      !/^[\w-]{1,128}$/.test(result.tool_use_id)) return null;
+  // The CLI can append a newline and separate accounting text to an MCP result.
+  // Match its first text block, then send only the broker's original JSON.
+  const value = textContent(result.content);
+  const first = Array.isArray(value) ? value[0].text : value;
+  if (first?.trimEnd() !== evidence) return null;
+  const content = [];
+  let found = false;
+  for (const block of assistant.content) {
+    if (block?.type === "text" && typeof block.text === "string") {
+      content.push({ type: "text", text: block.text });
+    } else if (!found && block?.type === "tool_use" && block.name === name &&
+        block.id === result.tool_use_id && isDeepStrictEqual(block.input,input)) {
+      content.push({ type: "tool_use", name, id: block.id, input });
+      found = true;
+    } else return null;
+  }
+  if (!found) return null;
+  return [{ role: "assistant", content }, { role: "user", content: [
+    { type: "tool_result", tool_use_id: result.tool_use_id, content: evidence },
+  ] }];
+}
+
+function textContent(value) {
+  if (typeof value === "string") return value;
+  if (!Array.isArray(value) || !value.length || !value.every(block => block?.type === "text" && typeof block.text === "string")) return undefined;
+  return value.map(({text}) => ({type: "text", text}));
+}
+
+export function anthropicMessages(apiKey, endpoint="https://api.anthropic.com/v1/messages", upstreamModel) {
+  if (typeof apiKey !== "string" || !apiKey.trim()) throw new Error("Provider credential required");
+  return (message, signal) => fetch(endpoint, {
+    method: "POST", redirect: "error", signal,
+    headers: { "content-type": "application/json", "anthropic-version": "2023-06-01", "x-api-key": apiKey },
+    body: JSON.stringify({...message,model:upstreamModel ?? message.model}),
+  });
+}

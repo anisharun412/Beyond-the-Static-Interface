@@ -1,7 +1,623 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(windows)]
+mod agent_bridge;
+#[cfg(windows)]
+mod agent_process;
+#[cfg(windows)]
+mod agent_question;
+mod diagram_check;
+pub mod host;
+mod presentation;
+#[cfg(windows)]
+mod provider_config;
+#[cfg(test)]
+mod tests;
+mod transport;
+mod workflow;
+use tauri::Manager;
+
+#[tauri::command]
+fn scene_displays(window: tauri::WebviewWindow) -> Result<serde_json::Value, &'static str> {
+    if window.label() != "main" {
+        return Err("Unavailable");
+    }
+    let current = window
+        .current_monitor()
+        .map_err(|_| "Display unavailable")?;
+    let monitors = window
+        .available_monitors()
+        .map_err(|_| "Display unavailable")?;
+    Ok(serde_json::json!(monitors
+        .iter()
+        .map(|m| {
+            let p = m.position();
+            serde_json::json!({"id":format!("{},{}",p.x,p.y),"label":m.name(),
+            "width":m.size().width,"height":m.size().height,
+            "selected":current.as_ref().is_some_and(|c|c.position()==p)})
+        })
+        .collect::<Vec<_>>()))
+}
+
+#[tauri::command]
+fn scene_select_display(window: tauri::WebviewWindow, id: String) -> Result<(), &'static str> {
+    if window.label() != "main" {
+        return Err("Unavailable");
+    }
+    let monitors = window
+        .available_monitors()
+        .map_err(|_| "Display unavailable")?;
+    let monitor = monitors
+        .iter()
+        .find(|m| format!("{},{}", m.position().x, m.position().y) == id)
+        .ok_or("Display disconnected")?;
+    window
+        .set_fullscreen(false)
+        .map_err(|_| "Display unavailable")?;
+    window
+        .set_position(*monitor.position())
+        .map_err(|_| "Could not move the window")?;
+    window
+        .set_fullscreen(true)
+        .map_err(|_| "Could not enter full screen")
+}
+
+#[tauri::command]
+fn scene_toggle_fullscreen(window: tauri::WebviewWindow) -> Result<(), &'static str> {
+    if window.label() != "main" {
+        return Err("Unavailable");
+    }
+    let current = window.is_fullscreen().map_err(|_| "Display unavailable")?;
+    window
+        .set_fullscreen(!current)
+        .map_err(|_| "Display unavailable")
+}
+
+#[tauri::command]
+async fn scene_chat(
+    window: tauri::WebviewWindow,
+    view: String,
+    action: host::ChatAction,
+) -> Result<serde_json::Value, &'static str> {
+    if window.label() != "main" {
+        return Err("Unavailable");
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = window.state::<std::sync::Mutex<host::SceneHost>>();
+        let mut host = state.lock().map_err(|_| "Chat unavailable")?;
+        host.chat_command(&view, action)
+            .map_err(|error| match error {
+                host::Error::Rejected(code) if code == "TASK_ACTIVE" => {
+                    "Finish or cancel active questions before changing project permissions."
+                }
+                host::Error::Rejected(code) if code == "CAPACITY" => {
+                    "The display is full. Release a pin or end the comparison."
+                }
+                host::Error::Rejected(code) if code == "LAST_NODE" => {
+                    "Keep one object on the display. Start a new chat for an empty scene."
+                }
+                host::Error::Rejected(code) if code == "PINNED" => {
+                    "Unpin this object before dismissing it."
+                }
+                _ => "Chat changed or could not be saved. Reopen Chats and try again.",
+            })
+    })
+    .await
+    .map_err(|_| "Chat unavailable")?
+}
+
+#[tauri::command]
+fn scene_projection(
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, std::sync::Mutex<host::SceneHost>>,
+) -> Result<serde_json::Value, &'static str> {
+    if window.label() != "main" {
+        return Err("Unavailable");
+    }
+    state
+        .lock()
+        .map_err(|_| "Unavailable")?
+        .projection()
+        .map_err(|_| "Scene unavailable")
+}
+
+#[tauri::command]
+fn scene_restore_plan(
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, std::sync::Mutex<host::SceneHost>>,
+    display: serde_json::Value,
+    revision: i64,
+    focus_id: Option<String>,
+    witness: Option<serde_json::Value>,
+    delivery: tauri::ipc::Channel<serde_json::Value>,
+) -> Result<serde_json::Value, &'static str> {
+    if window.label() != "main" {
+        return Err("Unavailable");
+    }
+    let mut host = state.lock().map_err(|_| "Unavailable")?;
+    host.check_view(display["epoch"].as_str().unwrap_or(""))
+        .map_err(|_| "View changed")?;
+    let plan = host
+        .restore_plan(&display, revision, focus_id.as_deref(), witness.as_ref())
+        .map_err(|_| "Plan unavailable")?;
+    host.subscribe(delivery);
+    Ok(plan)
+}
+
+#[tauri::command]
+async fn scene_history_plan(
+    window: tauri::WebviewWindow,
+    display: serde_json::Value,
+    head: i64,
+    position: usize,
+) -> Result<serde_json::Value, &'static str> {
+    if window.label() != "main" {
+        return Err("Unavailable");
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        // Bound native work even if a client bypasses the renderer's seek queue.
+        static SEEK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _seek = SEEK.try_lock().map_err(|_| "History busy")?;
+        let state = window.state::<std::sync::Mutex<host::SceneHost>>();
+        host::SceneHost::scoped_history_plan(
+            &state,
+            &display,
+            head,
+            position,
+            display["epoch"].as_str(),
+        )
+        .map_err(|_| "History unavailable")
+    })
+    .await
+    .map_err(|_| "Scene unavailable")?
+}
+
+#[tauri::command]
+fn scene_ground(
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, std::sync::Mutex<host::SceneHost>>,
+    hit: serde_json::Value,
+) -> Option<serde_json::Value> {
+    if window.label() != "main" {
+        return None;
+    }
+    state.lock().ok()?.ground(&hit)
+}
+
+#[tauri::command]
+fn scene_presentation(
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, std::sync::Mutex<host::SceneHost>>,
+    ack: serde_json::Value,
+) -> bool {
+    if window.label() != "main" {
+        return false;
+    }
+    let Ok(mut host) = state.lock() else {
+        return false;
+    };
+    if ack["phase"] == "interrupted" {
+        host.interrupt(&ack["stamp"]);
+        return true;
+    }
+    host.acknowledge(&ack)
+}
+
+#[tauri::command]
+async fn scene_save_content(
+    window: tauri::WebviewWindow,
+    display: serde_json::Value,
+    revision: i64,
+    content: host::SceneContent,
+    edit: Option<String>,
+    reference: Option<serde_json::Value>,
+) -> Result<serde_json::Value, &'static str> {
+    if window.label() != "main" {
+        return Err("Unavailable");
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = window.state::<std::sync::Mutex<host::SceneHost>>();
+        let mut host = state.lock().map_err(|_| "Scene unavailable")?;
+        host.check_view(display["epoch"].as_str().unwrap_or(""))
+            .map_err(|_| "View changed")?;
+        host.save_local(
+            &display,
+            revision,
+            content,
+            reference.as_ref(),
+            edit.as_deref(),
+        )
+        .map_err(|_| "Could not save this item. Keep your draft and retry after the scene settles.")
+    })
+    .await
+    .map_err(|_| "Scene unavailable")?
+}
+
+#[tauri::command]
+fn scene_agent_status(window: tauri::WebviewWindow) -> Result<serde_json::Value, &'static str> {
+    if window.label() != "main" {
+        return Err("Unavailable");
+    }
+    #[cfg(windows)]
+    return Ok(serde_json::json!(provider_config::status()?));
+    #[cfg(not(windows))]
+    Ok(serde_json::json!({"source":"offline","model":null}))
+}
+
+#[tauri::command]
+fn scene_save_provider(
+    window: tauri::WebviewWindow,
+    model: String,
+    key: Option<String>,
+    route: Option<serde_json::Value>,
+) -> Result<serde_json::Value, &'static str> {
+    if window.label() != "main" {
+        return Err("Unavailable");
+    }
+    #[cfg(windows)]
+    return Ok(serde_json::json!(provider_config::save(
+        &model,
+        key.as_deref(),
+        route
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|_| "Invalid provider endpoint")?
+    )?));
+    #[cfg(not(windows))]
+    Err("Unavailable")
+}
+
+#[tauri::command]
+fn scene_remove_provider(window: tauri::WebviewWindow) -> Result<serde_json::Value, &'static str> {
+    if window.label() != "main" {
+        return Err("Unavailable");
+    }
+    #[cfg(windows)]
+    return Ok(serde_json::json!(provider_config::remove()?));
+    #[cfg(not(windows))]
+    Err("Unavailable")
+}
+
+#[tauri::command]
+async fn scene_ask(
+    window: tauri::WebviewWindow,
+    display: serde_json::Value,
+    utterance: String,
+    reference: Option<serde_json::Value>,
+    started: tauri::ipc::Channel<String>,
+) -> Result<serde_json::Value, &'static str> {
+    run_agent(
+        window, display, utterance, reference, started, false, None, None,
+    )
+    .await
+}
+
+#[tauri::command]
+async fn scene_create_content(
+    window: tauri::WebviewWindow,
+    display: serde_json::Value,
+    utterance: String,
+    reference: Option<serde_json::Value>,
+    started: tauri::ipc::Channel<String>,
+    beats: tauri::ipc::Channel<serde_json::Value>,
+    resume: Option<String>,
+) -> Result<serde_json::Value, &'static str> {
+    run_agent(
+        window,
+        display,
+        utterance,
+        reference,
+        started,
+        true,
+        Some(beats),
+        resume,
+    )
+    .await
+}
+
+#[cfg(windows)]
+fn submit_visual_beat(
+    state: &std::sync::Mutex<host::SceneHost>,
+    question: &agent_question::Question,
+    beat: &serde_json::Value,
+    beats: Option<&tauri::ipc::Channel<serde_json::Value>>,
+) -> host::Result<serde_json::Value> {
+    use host::Error;
+    use serde_json::json;
+    use std::time::{Duration, Instant};
+
+    if let Some(problem) = diagram_check::preflight(beat, beats)? {
+        return Ok(json!({"error":problem}));
+    }
+    let until = Instant::now() + Duration::from_secs(45);
+    loop {
+        // The window needs the host lock to regain focus and settle a new frame.
+        let result = state
+            .lock()
+            .map_err(|_| Error::Denied)?
+            .stream_beat(question, beat);
+        match result {
+            Ok(Some(receipt)) => {
+                beats
+                    .ok_or(Error::Denied)?
+                    .send(receipt.clone())
+                    .map_err(|_| Error::Denied)?;
+                return Ok(receipt);
+            }
+            Ok(None) if Instant::now() < until => std::thread::sleep(Duration::from_millis(32)),
+            Ok(None) => {
+                return Err(Error::Provider(
+                    "Visual update paused too long. Return to the scene and retry.",
+                ))
+            }
+            Err(Error::Rejected(code)) => return Ok(json!({"error":code})),
+            Err(Error::Store(dyui_scene_store::Error::Ordinal(expected))) => {
+                return Ok(json!({"error":"Unexpected ordinal","expected":expected}))
+            }
+            Err(Error::Json(_)) => {
+                return Ok(
+                    json!({"error":"Invalid beat structure. Check operation fields and types."}),
+                )
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+async fn run_agent(
+    window: tauri::WebviewWindow,
+    display: serde_json::Value,
+    utterance: String,
+    reference: Option<serde_json::Value>,
+    started: tauri::ipc::Channel<String>,
+    create_note: bool,
+    beats: Option<tauri::ipc::Channel<serde_json::Value>>,
+    resume: Option<String>,
+) -> Result<serde_json::Value, &'static str> {
+    if window.label() != "main"
+        || utterance.trim().is_empty()
+        || utterance.encode_utf16().count() > 4096
+    {
+        return Err("The model is unavailable for this question");
+    }
+    #[cfg(windows)]
+    return tauri::async_runtime::spawn_blocking(move || {
+        if !provider_config::offline_fixture() && provider_config::load().is_none() {
+            return Err("No connection available. Open Settings and check the saved provider and model.");
+        }
+        let state = window.state::<std::sync::Mutex<host::SceneHost>>();
+        let question = {
+            let mut host = state.lock().map_err(|_| "Scene unavailable")?;
+            host.check_view(display["epoch"].as_str().unwrap_or(""))
+                .map_err(|_| "View changed")?;
+            if !host.provider_allowed().map_err(|_| "Could not read project permissions")? {
+                return Err("This project is offline. Allow model requests in Chat history to continue.");
+            }
+            let question = host
+                .begin_request(&display, reference.as_ref(), create_note,resume.as_deref())
+                .map_err(|_| {
+                    "The scene changed. Select the reference again or clear it before retrying."
+                })?;
+            if resume.is_none() && host
+                .message(
+                    question.handoff["turn"]
+                        .as_str()
+                        .ok_or("Turn unavailable")?,
+                    "user",
+                    &utterance,
+                )
+                .is_err()
+            {
+                host.close_turn();
+                return Err("Could not save this message");
+            }
+            if create_note {
+                host.start_scene_stream(&question).map_err(|_|"Scene changed")?;
+            }
+            question
+        };
+        let turn = question.handoff["turn"]
+            .as_str()
+            .ok_or("Scene unavailable")?;
+        let result = started
+            .send(question.cancel_token.clone())
+            .map_err(|_| "Question cancelled")
+            .and_then(|_| {
+                question
+                    .run(
+                        utterance,
+                        |phase| { let _ = started.send(phase.into()); },
+                        |beat| submit_visual_beat(&state, &question, &beat, beats.as_ref()),
+                    )
+                    .map_err(|error| match error {
+                        host::Error::Provider(message) => message,
+                        host::Error::Denied => "The active scene changed during the request. Return to the scene and try again.",
+                        _ => "The local model process could not finish. Please retry or restart DyUI.",
+                    })
+            });
+        let mut host = state.lock().map_err(|_| "Scene unavailable")?;
+        let completed = result.and_then(|reply| {
+            let result = host.complete_agent_turn(&question, &reply).map_err(|_| {
+                if create_note {
+                    "The scene item could not be accepted for this view."
+                } else {
+                    "Question cancelled"
+                }
+            })?;
+            if let Some(text)=result.as_str().or_else(||result["answer"].as_str()) {
+                host.message(turn, "assistant",text)
+                    .map_err(|_| "Could not save the answer")?;
+            }
+            Ok(result)
+        });
+        host.finish_request(&question.cancel_token);
+        completed
+    })
+    .await
+    .map_err(|_| "Scene unavailable")?;
+    #[cfg(not(windows))]
+    Err("Windows agent unavailable")
+}
+
+#[tauri::command]
+async fn scene_background_question(
+    window: tauri::WebviewWindow,
+    view: String,
+    prompt: String,
+    display: serde_json::Value,
+) -> Result<(), &'static str> {
+    if window.label() != "main" || prompt.trim().is_empty() || prompt.encode_utf16().count() > 4096
+    {
+        return Err("Enter a question of up to 4,096 characters.");
+    }
+    #[cfg(windows)]
+    return tauri::async_runtime::spawn_blocking(move || {
+        let state = window.state::<std::sync::Mutex<host::SceneHost>>();
+        let (session, question) = state
+            .lock()
+            .map_err(|_| "Chat unavailable")?
+            .background_question(&view, &prompt, &display)
+            .map_err(|_| {
+                "Could not start. Check the project permission, model and active tasks."
+            })?;
+        tauri::async_runtime::spawn_blocking(move || {
+            let answer = question.run(prompt, |_| {}, |_| Err(host::Error::Denied));
+            let text = answer
+                .as_ref()
+                .ok()
+                .and_then(|value| value["text"].as_str());
+            let state = window.state::<std::sync::Mutex<host::SceneHost>>();
+            let saved = state.lock().ok().and_then(|mut host| {
+                host.complete_background(&session, &question.cancel_token, text)
+                    .ok()
+            });
+            if saved.is_none() {
+                eprintln!(r#"{{"event":"background_result_store_failed"}}"#);
+            }
+        });
+        Ok(())
+    })
+    .await
+    .map_err(|_| "Chat unavailable")?;
+    #[cfg(not(windows))]
+    Err("Windows agent unavailable")
+}
+
+#[tauri::command]
+fn scene_cancel_question(
+    window: tauri::WebviewWindow,
+    turn: String,
+    revision: i64,
+    state: tauri::State<'_, std::sync::Mutex<host::SceneHost>>,
+) {
+    if window.label() == "main" {
+        if let Ok(mut host) = state.lock() {
+            let _ = revision;
+            host.finish_request(&turn);
+        }
+    }
+}
+
 fn main() {
+    #[cfg(windows)]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--agent-bridge")) {
+        let resources = std::env::args_os()
+            .nth(2)
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| {
+                std::env::current_exe()
+                    .unwrap()
+                    .with_file_name("controller")
+            });
+        if let Err(error) = agent_bridge::serve(&resources) {
+            eprintln!("Agent bridge failed: {error}");
+            std::process::exit(1);
+        }
+        return;
+    }
     tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![
+            scene_chat,
+            scene_background_question,
+            scene_toggle_fullscreen,
+            scene_displays,
+            scene_select_display,
+            scene_projection,
+            scene_restore_plan,
+            scene_history_plan,
+            scene_presentation,
+            diagram_check::scene_diagram_check,
+            scene_ground,
+            scene_agent_status,
+            scene_save_provider,
+            scene_remove_provider,
+            scene_ask,
+            scene_create_content,
+            scene_save_content,
+            scene_cancel_question
+        ])
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
+        .setup(|app| {
+            let profile = app.path().app_local_data_dir()?;
+            // Debug smoke tests run the installed binary against a separate, named
+            // profile. The caller cannot supply a path or override the real profile.
+            #[cfg(debug_assertions)]
+            let profile = match std::env::var("DYUI_TEST_PROFILE") {
+                Ok(name) if name.len() == 32 && name.bytes().all(|b| b.is_ascii_hexdigit()) => {
+                    profile.join("test-profiles").join(name)
+                }
+                Ok(_) => return Err("Invalid test profile".into()),
+                Err(_) => profile,
+            };
+            let mut host =
+                host::SceneHost::open(&profile, &app.path().resource_dir()?.join("controller"))?;
+            if let Some(window) = app.get_webview_window("main") {
+                let size = window.inner_size()?;
+                host.viewport(size.width > 0 && size.height > 0);
+                host.focus(window.is_focused()?);
+            }
+            app.manage(host.view_clock());
+            app.manage(std::sync::Mutex::new(host));
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if window.label() != "main" {
+                return;
+            }
+            let Some(state) = window.try_state::<std::sync::Mutex<host::SceneHost>>() else {
+                return;
+            };
+            if !matches!(
+                event,
+                tauri::WindowEvent::Resized(_)
+                    | tauri::WindowEvent::Focused(_)
+                    | tauri::WindowEvent::Destroyed
+            ) {
+                return;
+            }
+            let Some(clock) = window.try_state::<host::ViewClock>() else {
+                return;
+            };
+            let generation = clock.invalidate();
+            let Ok(mut host) = state.lock() else { return };
+            if let tauri::WindowEvent::Focused(focused) = event {
+                host.observe_focus_change(generation, *focused);
+                return;
+            }
+            host.observe_window_change(generation);
+            match event {
+                tauri::WindowEvent::Resized(size) => {
+                    host.viewport(size.width > 0 && size.height > 0)
+                }
+                tauri::WindowEvent::Destroyed => host.viewport(false),
+                _ => {}
+            }
+        })
         .run(tauri::generate_context!())
         .expect("failed to start the DyUI desktop shell");
 }

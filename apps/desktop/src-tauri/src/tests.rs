@@ -1,0 +1,1137 @@
+use crate::host::{Error, SceneContent, SceneHost};
+use dyui_scene_store::{AgentBeat, SubmitBatch};
+use serde_json::json;
+use std::path::PathBuf;
+
+fn resources() -> PathBuf {
+    // build.rs generates the Tauri bundle inputs here. Cargo's test binary
+    // may run from either deps/ or a nested build output directory.
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("gen/controller")
+}
+
+#[test]
+fn local_diagram_edits_require_the_focused_diagram_and_replay_by_identity() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let view = display();
+    host.viewport(true);
+    host.focus(true);
+    let drawing = |title: &str| SceneContent::Diagram {
+        title: title.into(),
+        code: "flowchart LR\nA --> B".into(),
+    };
+    let first = host
+        .save_local(&view, 0, drawing("Original"), None, None)
+        .unwrap();
+    let id = first["nodeId"].as_str().unwrap();
+    let plan = host.restore_plan(&view, 1, None, None).unwrap();
+    for (phase, frame) in [("started", 1), ("settled", 2)] {
+        assert!(host.acknowledge(
+            &json!({"stamp":plan["stamp"],"phase":phase,"frameId":frame,"revision":1})
+        ));
+    }
+    assert!(host
+        .save_local(&view, 1, drawing("Unknown"), None, Some("wrong-id"))
+        .is_err());
+    assert!(host
+        .save_local(
+            &view,
+            1,
+            SceneContent::Prose {
+                text: "Other".into()
+            },
+            None,
+            Some(id)
+        )
+        .is_err());
+    let updated = host
+        .save_local(&view, 1, drawing("Edited"), None, Some(id))
+        .unwrap();
+    assert_eq!(updated["nodeId"], id);
+    drop(host);
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let p = host.projection().unwrap();
+    assert_eq!(p["nodes"][0]["props"]["title"], "Edited");
+    assert_eq!(p["nodes"][0]["id"], id);
+    assert_eq!(p["total"], 1);
+    assert_eq!(p["rev"], 2);
+}
+
+#[cfg(windows)]
+#[test]
+fn custom_drawings_are_atomic_and_recover_their_selection() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let view = display();
+    let q = host.begin_question(&view, None, true).unwrap();
+    host.start_scene_stream(&q).unwrap();
+    let mut beat = json!({"version":1,"beatNo":1,"baseRev":0,"ops":[
+        {"type":"create","alias":"start","content":{"type":"spawn_visual","title":"Drop","layers":[{"circle":[50,40,12],"fill":"#238"}]}},
+        {"type":"create","alias":"wave","cause":"@start","content":{"type":"spawn_visual","title":"Wave","caption":"Spreading outward","layers":[{"path":"M5 50Q30 20 50 50T95 50","stroke":"url(unsafe)","draw":true}]}}
+    ]});
+    assert!(host.stream_beat(&q, &beat).is_err());
+    assert_eq!(host.projection().unwrap()["rev"], 0);
+    beat["ops"][1]["content"]["layers"][0]["stroke"] = json!("#257693");
+    let receipt = host.stream_beat(&q, &beat).unwrap().unwrap();
+    let id = &receipt["refMap"]["wave"];
+    let revision = receipt["revision"].as_i64().unwrap();
+    drop(host);
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let plan = host.restore_plan(&view, revision, None, None).unwrap();
+    assert_eq!(plan["tracks"].as_array().unwrap().len(), 2);
+    for (phase, frame) in [("started", 1), ("settled", 2)] {
+        assert!(host.acknowledge(
+            &json!({"stamp":plan["stamp"],"revision":revision,"phase":phase,"frameId":frame})
+        ));
+    }
+    let hit = json!({"nodeId":id,"stamp":plan["stamp"],"frameId":2,"revision":revision,"modality":"keyboard","regionId":"visual"});
+    let reference = host.ground(&hit).unwrap();
+    assert_eq!(reference["excerpt"], "Wave\nSpreading outward");
+    let next = host.begin_question(&view, Some(&reference), true).unwrap();
+    let selected = next.handoff["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["id"] == *id)
+        .unwrap();
+    assert_eq!(selected["visual"]["layers"][0]["stroke"], "#257693");
+}
+
+#[cfg(windows)]
+#[test]
+fn illustrated_story_recovers_stage_and_updates_by_identity() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let view = display();
+    let q = host.begin_question(&view, None, true).unwrap();
+    host.start_scene_stream(&q).unwrap();
+    let content = json!({"type":"spawn_story","title":"Two sources","relation":"compare","stages":[
+        {"symbol":"solar","label":"Solar","detail":"Sunlight becomes current."},
+        {"symbol":"turbine","label":"Wind","detail":"Wind turns the blades."}
+    ]});
+    let mut beat = json!({"version":1,"beatNo":1,"baseRev":0,"ops":[{"type":"create","alias":"power","content":content}]});
+    beat["ops"][0]["content"]["stages"][1]["symbol"] = json!("unknown_token");
+    assert!(host.stream_beat(&q, &beat).is_err());
+    assert_eq!(host.projection().unwrap()["rev"], 0);
+    beat["ops"][0]["content"] = content.clone();
+    let receipt = host.stream_beat(&q, &beat).unwrap().unwrap();
+    let id = &receipt["refMap"]["power"];
+    drop(host);
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let plan = host.restore_plan(&view, 1, None, None).unwrap();
+    assert_eq!(plan["tracks"][0]["item"]["story"]["relation"], "compare");
+    for (phase, frame) in [("started", 1), ("settled", 2)] {
+        assert!(host.acknowledge(
+            &json!({"stamp":plan["stamp"],"revision":1,"phase":phase,"frameId":frame})
+        ));
+    }
+    let hit = json!({"nodeId":id,"stamp":plan["stamp"],"frameId":2,
+        "revision":1,"modality":"keyboard","regionId":"step-1"});
+    let reference = host.ground(&hit).unwrap();
+    assert_eq!(reference["excerpt"], "Wind\nWind turns the blades.");
+    let next = host.begin_question(&view, Some(&reference), true).unwrap();
+    assert_eq!(
+        next.handoff["nodes"][0]["story"]["stages"][1]["symbol"],
+        "turbine"
+    );
+    host.start_scene_stream(&next).unwrap();
+    let mut update = json!({"version":1,"beatNo":1,"baseRev":1,"ops":[{"type":"update","id":id,"content":content}]});
+    update["ops"][0]["content"]["stages"][1]["detail"] = json!("The shaft drives a generator.");
+    assert_eq!(
+        host.stream_beat(&next, &update).unwrap().unwrap()["revision"],
+        2
+    );
+    let current = host.projection().unwrap();
+    assert_eq!(current["total"], 1);
+    assert_eq!(current["nodes"][0]["id"], *id);
+    assert_eq!(
+        current["nodes"][0]["props"]["stages"][1]["detail"],
+        "The shaft drives a generator."
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn foreground_question_survives_focus_changes_but_never_writes_while_blurred() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let q = host.begin_question(&display(), None, true).unwrap();
+    host.start_scene_stream(&q).unwrap();
+    let clock = host.view_clock();
+    host.observe_focus_change(clock.invalidate(), false);
+    let beat = json!({"version":1,"baseRev":0,"beatNo":1,"ops":[{"type":"create","alias":"a",
+        "content":{"type":"spawn_flow","steps":["One","Two"]}}]});
+    assert!(host.stream_beat(&q, &beat).unwrap().is_none());
+    let reply = json!({"turn":q.handoff["turn"],"revision":0,"text":"Hello!"});
+    let answer = host.complete_agent_turn(&q, &reply).unwrap();
+    assert_eq!(
+        answer,
+        json!({"conversational":true,"revision":0,"answer":"Hello!"})
+    );
+    assert_eq!(host.projection().unwrap()["rev"], 0);
+    host.observe_focus_change(clock.invalidate(), true);
+    assert_eq!(host.stream_beat(&q, &beat).unwrap().unwrap()["revision"], 1);
+    host.observe_window_change(clock.invalidate());
+    assert!(host.stream_beat(&q, &beat).is_err());
+    assert!(host.complete_agent_turn(&q, &reply).is_err());
+}
+
+#[test]
+fn chat_switch_invalidates_old_view_and_restores_messages_and_draft() {
+    use crate::host::ChatAction;
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let first = host.projection().unwrap();
+    let view = first["viewId"].as_str().unwrap();
+    host.chat_command(
+        view,
+        ChatAction::Draft {
+            text: "resume here".into(),
+            mode: "flow".into(),
+        },
+    )
+    .unwrap();
+    host.message("turn", "user", "Where is the test?").unwrap();
+    let second = host.chat_command(view, ChatAction::New).unwrap();
+    assert!(host.chat_command(view, ChatAction::New).is_err());
+    assert_eq!(second["draft"], "");
+    let other_view = second["viewId"].as_str().unwrap();
+    assert_eq!(
+        host.chat_command(other_view, ChatAction::Messages { before: None })
+            .unwrap(),
+        json!([])
+    );
+    let back = host
+        .chat_command(
+            other_view,
+            ChatAction::Archive {
+                id: second["sessionId"].as_str().unwrap().into(),
+            },
+        )
+        .unwrap();
+    assert_eq!(first["sessionId"], back["sessionId"]);
+    assert_ne!(first["viewId"], back["viewId"]);
+    drop(host);
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let reopened = host.projection().unwrap();
+    assert_eq!(reopened["sessionId"], first["sessionId"]);
+    assert_eq!(reopened["draft"], "resume here");
+    assert_eq!(reopened["mode"], "flow");
+    let messages = host
+        .chat_command(
+            reopened["viewId"].as_str().unwrap(),
+            ChatAction::Messages { before: None },
+        )
+        .unwrap();
+    assert_eq!(messages[0]["body"], "Where is the test?");
+}
+
+#[cfg(windows)]
+#[test]
+fn installed_controller_opens_from_a_verbatim_resource_path() {
+    let resources = std::fs::canonicalize(resources()).unwrap();
+    assert!(
+        matches!(resources.components().next(), Some(std::path::Component::Prefix(p))
+        if matches!(p.kind(), std::path::Prefix::VerbatimDisk(_)))
+    );
+    let profile = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(profile.path(), &resources).unwrap();
+    assert_eq!(host.projection().unwrap()["rev"], 0);
+}
+
+fn request(host: &mut SceneHost) -> SubmitBatch {
+    host.viewport(true);
+    let turn = host.open_background_turn().unwrap();
+    SubmitBatch {
+        session_id: host.session_id().into(),
+        correlation: "correlation".into(),
+        agent_beat: AgentBeat {
+            version: 1,
+            turn_id: turn.clone(),
+            batch_id: "first".into(),
+            beat_no: 1,
+        },
+        alias_scope: Some(turn),
+        base_rev: 0,
+        ops: vec![
+            json!({"type":"spawn","ref":"a","component":host.component(),"props":{"text":"Hello 图"}}),
+            json!({"type":"promote","id":{"ref":"a"},"deltaQ":700}),
+        ],
+    }
+}
+
+#[test]
+fn packaged_controller_commits_and_recovers() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let mut batch = request(&mut host);
+    assert_eq!(host.projection().unwrap()["nodes"], json!([]));
+    let original = host.submit(&batch).unwrap();
+    assert_eq!(original["durableRev"], 2);
+    host.close_turn();
+    assert_eq!(host.submit(&batch).unwrap(), original);
+    drop(host);
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let restored = host.projection().unwrap();
+    assert_eq!(restored["nodes"][0]["id"], original["refMap"]["a"]);
+    assert_eq!(restored["nodes"][0]["intentQ"], 700);
+    assert_eq!(restored["sessionId"], host.session_id());
+    assert_eq!(host.submit(&batch).unwrap(), original);
+    batch.ops[0]["props"]["text"] = json!("changed");
+    assert!(matches!(
+        host.submit(&batch),
+        Err(Error::Store(dyui_scene_store::Error::KeyConflict))
+    ));
+    let mut next = request(&mut host);
+    next.base_rev = 2;
+    next.ops[0]["cause"] = original["refMap"]["a"].clone();
+    assert_eq!(host.submit(&next).unwrap()["rev"], 4);
+}
+
+#[test]
+fn invalid_op_and_rollback_leave_the_channel_usable() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let mut batch = request(&mut host);
+    batch.ops[0]["props"]["style"] = json!("bad");
+    assert!(matches!(host.submit(&batch), Err(Error::Rejected(_))));
+    batch.ops[0]["props"] = json!({"text":"hello"});
+    batch.agent_beat.beat_no = 2;
+    assert!(matches!(
+        host.submit(&batch),
+        Err(Error::Store(dyui_scene_store::Error::Ordinal(1)))
+    ));
+    batch.agent_beat.beat_no = 1;
+    assert_eq!(host.submit(&batch).unwrap()["rev"], 2);
+    let stale = request(&mut host);
+    host.close_turn();
+    assert!(matches!(host.submit(&stale), Err(Error::Denied)));
+}
+
+#[test]
+fn background_turns_require_a_measured_unfocused_view() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    assert!(matches!(host.open_background_turn(), Err(Error::Denied)));
+    let batch = request(&mut host);
+    host.focus(true);
+    assert!(matches!(host.open_background_turn(), Err(Error::Denied)));
+    host.focus(false);
+    assert!(matches!(host.submit(&batch), Err(Error::Denied)));
+    let batch = request(&mut host);
+    host.viewport(false);
+    assert!(matches!(host.submit(&batch), Err(Error::Denied)));
+}
+
+#[test]
+fn tampered_resources_fail_before_opening_a_profile() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("node.exe"), b"invalid").unwrap();
+    assert!(matches!(
+        SceneHost::open(dir.path(), dir.path()),
+        Err(Error::Protocol)
+    ));
+    assert!(!dir.path().join("scene.sqlite3").exists());
+}
+
+fn display() -> serde_json::Value {
+    json!({"w":1440,"h":900,"boxW":560,"boxH":150,"bottom":32,
+        "generation":1,"epoch":"view-1","reducedMotion":false})
+}
+
+fn foreground(host: &mut SceneHost, view: &serde_json::Value) -> SubmitBatch {
+    let mut batch = request(host);
+    host.focus(true);
+    let turn = host.open_foreground_turn(view).unwrap();
+    batch.agent_beat.turn_id = turn.clone();
+    batch.alias_scope = Some(turn);
+    batch
+}
+
+#[test]
+fn foreground_blocker_leaves_no_events_or_release() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let mut small = display();
+    small["w"] = json!(600);
+    small["h"] = json!(300);
+    let batch = foreground(&mut host, &small);
+    assert!(matches!(host.submit(&batch),Err(Error::Rejected(code)) if code == "UNSAFE_LAYOUT"));
+    assert_eq!(host.projection().unwrap()["rev"], 0);
+    assert!(host.release(&small, 2, 0).is_err());
+    host.viewport(true);
+    assert!(matches!(host.submit(&batch), Err(Error::Denied)));
+    drop(host);
+    let mut reopened = SceneHost::open(dir.path(), &resources()).unwrap();
+    assert_eq!(reopened.projection().unwrap()["rev"], 0);
+}
+
+#[test]
+fn explicit_note_turn_commits_one_valid_proposal_and_recovers_it_on_reopen() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(directory.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let display = display();
+    let response = |q: &crate::agent_question::Question, text: &str| {
+        json!({
+            "turn":q.handoff["turn"],"revision":q.handoff["revision"],"text":text
+        })
+    };
+    let proposal = r#"{"type":"spawn_prose","text":"Local harvest"}"#;
+    let read = host.begin_question(&display, None, false).unwrap();
+    assert!(!host.finish_question(read.handoff["turn"].as_str().unwrap(), 99));
+    assert_eq!(
+        host.complete_agent_turn(&read, &response(&read, proposal))
+            .unwrap(),
+        proposal
+    );
+    assert_eq!(host.projection().unwrap()["rev"], 0);
+
+    let cancelled = host.begin_question(&display, None, true).unwrap();
+    host.finish_question(cancelled.handoff["turn"].as_str().unwrap(), 0);
+    assert!(host
+        .complete_agent_turn(&cancelled, &response(&cancelled, proposal))
+        .is_err());
+
+    let write = host.begin_question(&display, None, true).unwrap();
+    for invalid in [
+        "null",
+        "An ordinary answer",
+        r#"{"type":"delete","text":"X"}"#,
+        r#"{"type":"spawn_prose","text":"X","component":"other"}"#,
+        r#"{"type":"spawn_prose","text":" "}"#,
+    ] {
+        assert!(host
+            .complete_agent_turn(&write, &response(&write, invalid))
+            .is_err());
+    }
+    assert_eq!(host.projection().unwrap()["rev"], 0);
+    let receipt = host
+        .complete_agent_turn(&write, &response(&write, proposal))
+        .unwrap();
+    assert_eq!(receipt["revision"], 1);
+    assert!(host
+        .complete_agent_turn(&write, &response(&write, proposal))
+        .is_err());
+    drop(host);
+    let mut reopened = SceneHost::open(directory.path(), &resources()).unwrap();
+    let saved = reopened.projection().unwrap();
+    assert_eq!(saved["rev"], 1);
+    assert_eq!(saved["nodes"][0]["id"], receipt["nodeId"]);
+    assert_eq!(saved["nodes"][0]["props"]["text"], "Local harvest");
+    reopened.viewport(true);
+    reopened.focus(true);
+    let plan = reopened
+        .restore_plan(&display, 1, receipt["nodeId"].as_str(), None)
+        .unwrap();
+    for (phase, frame) in [("started", 1), ("settled", 2)] {
+        assert!(
+            reopened.acknowledge(&json!({"stamp":plan["stamp"], "revision":1,
+            "phase":phase,"frameId":frame}))
+        );
+    }
+    let reference = reopened
+        .ground(&json!({"nodeId":receipt["nodeId"],"stamp":plan["stamp"],
+        "frameId":2,"revision":1,"modality":"pointer","regionId":"paragraph-0"}))
+        .unwrap();
+    let follow_up = reopened
+        .begin_question(&display, Some(&reference), true)
+        .unwrap();
+    let second = reopened
+        .complete_agent_turn(&follow_up, &response(&follow_up, proposal))
+        .unwrap();
+    assert_eq!(second["revision"], 2);
+    let projection = reopened.projection().unwrap();
+    let added = projection["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|node| node["id"] == second["nodeId"])
+        .unwrap();
+    assert_eq!(added["causeOf"], receipt["nodeId"]);
+}
+
+#[test]
+fn successive_sdk_beats_wait_for_the_display_and_cancel_on_switch() {
+    use crate::host::ChatAction;
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let display = display();
+    let q = host.begin_question(&display, None, true).unwrap();
+    let first = json!({"version":1,"baseRev":0,"beatNo":1,"ops":[{"type":"create","alias":"pipeline",
+        "content":{"type":"spawn_flow","steps":["Commit","Test"]}}]});
+    let receipt = host.stream_beat(&q, &first).unwrap().unwrap();
+    let id = receipt["refMap"]["pipeline"].as_str().unwrap();
+    assert_eq!(receipt["revision"], 1);
+    let second = json!({"version":1,"baseRev":1,"beatNo":2,"ops":[{"type":"update","id":"@pipeline",
+        "content":{"type":"spawn_flow","steps":["Commit","Test failed"]}}]});
+    assert!(host.stream_beat(&q, &second).unwrap().is_none());
+    let plan = host.restore_plan(&display, 1, Some(id), None).unwrap();
+    for (phase, frame) in [("started", 1), ("settled", 2)] {
+        assert!(host.acknowledge(
+            &json!({"stamp":plan["stamp"],"revision":1,"phase":phase,"frameId":frame})
+        ));
+    }
+    // Even after a settled frame, changing window focus requires a new witness
+    // before the next mutation. The same agent still owns the logical turn.
+    let clock = host.view_clock();
+    host.observe_focus_change(clock.invalidate(), false);
+    assert!(host.stream_beat(&q, &second).unwrap().is_none());
+    host.observe_focus_change(clock.invalidate(), true);
+    assert!(host.stream_beat(&q, &second).unwrap().is_none());
+    let fresh = host.restore_plan(&display, 1, Some(id), None).unwrap();
+    for (phase, frame) in [("started", 3), ("settled", 4)] {
+        assert!(host.acknowledge(
+            &json!({"stamp":fresh["stamp"],"revision":1,"phase":phase,"frameId":frame})
+        ));
+    }
+    let updated = host.stream_beat(&q, &second).unwrap().unwrap();
+    assert_eq!(updated["revision"], 2);
+    let projection = host.projection().unwrap();
+    assert_eq!(projection["total"], 1);
+    assert_eq!(projection["nodes"][0]["id"], id);
+    assert_eq!(projection["nodes"][0]["props"]["steps"][1], "Test failed");
+    assert_eq!(host.stream_beat(&q, &second).unwrap().unwrap(), updated);
+    host.chat_command(projection["viewId"].as_str().unwrap(), ChatAction::New)
+        .unwrap();
+    assert!(host.stream_beat(&q, &second).is_err());
+    assert_eq!(host.projection().unwrap()["total"], 0);
+}
+
+#[test]
+fn a_moving_selection_resumes_its_turn_after_restart() {
+    use crate::host::ChatAction;
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let display = display();
+    let q = host.begin_question(&display, None, true).unwrap();
+    let root = q.handoff["turn"].as_str().unwrap();
+    host.message(root, "user", "Explain a pipeline").unwrap();
+    let first = json!({"version":1,"baseRev":0,"beatNo":1,"ops":[{"type":"create","alias":"pipeline",
+        "content":{"type":"spawn_flow","steps":["Commit","Test"]}}]});
+    let receipt = host.stream_beat(&q, &first).unwrap().unwrap();
+    let id = receipt["refMap"]["pipeline"].as_str().unwrap();
+    let plan = host.restore_plan(&display, 1, Some(id), None).unwrap();
+    let stamp = &plan["stamp"];
+    assert!(host.acknowledge(&json!({"phase":"started","revision":1,"frameId":1,"stamp":stamp})));
+    let hit = json!({"nodeId":id,"stamp":stamp,"frameId":3,"revision":1,"modality":"pointer","regionId":"step-1"});
+    assert!(host.ground(&hit).is_none());
+    assert!(host.acknowledge(
+        &json!({"phase":"hit_frame","nodeId":id,"band":"focus","revision":1,
+        "contentVersion":plan["tracks"][0]["item"]["contentVersion"],"frameId":3,"stamp":stamp})
+    ));
+    assert_eq!(host.ground(&hit).unwrap()["excerpt"], "Test");
+    assert!(q.cancelled.load(std::sync::atomic::Ordering::Acquire));
+    drop(host);
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let state = host.projection().unwrap();
+    assert_eq!(state["playback"]["held"], 1);
+    assert_eq!(state["playback"]["focus"], id);
+    assert_eq!(state["playback"]["selection"]["regionId"], "step-1");
+    assert_eq!(state["playback"]["selection"]["excerpt"], "Test");
+    let mut display = display;
+    display["reducedMotion"] = json!(true);
+    let plan = host.restore_plan(&display, 1, Some(id), None).unwrap();
+    for (phase, frame) in [("started", 1), ("settled", 2)] {
+        assert!(host.acknowledge(
+            &json!({"phase":phase,"revision":1,"frameId":frame,"stamp":plan["stamp"]})
+        ));
+    }
+    let next = host
+        .begin_request(&display, None, true, Some(root))
+        .unwrap();
+    assert_ne!(next.cancel_token, q.cancel_token);
+    assert!(!host.finish_request(&q.cancel_token));
+    assert_eq!(next.handoff["continuation"]["nextOrdinal"], 2);
+    assert_eq!(next.handoff["continuation"]["aliases"]["pipeline"], id);
+    let second = json!({"version":1,"baseRev":1,"beatNo":2,"ops":[{"type":"create","alias":"detail","cause":"@pipeline",
+        "content":{"type":"spawn_prose","text":"Run tests"}}]});
+    assert_eq!(
+        host.stream_beat(&next, &second).unwrap().unwrap()["revision"],
+        2
+    );
+    let state = host
+        .chat_command(state["viewId"].as_str().unwrap(), ChatAction::Playback)
+        .unwrap();
+    assert_eq!(state["beats"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn offline_notes_survive_restart_without_an_agent_or_a_duplicate_commit() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let view = display();
+    host.viewport(true);
+    host.focus(true);
+    assert!(host
+        .save_content(&view, 0, SceneContent::Prose { text: "  ".into() }, None)
+        .is_err());
+    assert!(host
+        .save_content(
+            &view,
+            0,
+            SceneContent::Prose {
+                text: "invalid".into()
+            },
+            Some(&json!({}))
+        )
+        .is_err());
+    host.stop_controller_on("committed");
+    let first = host
+        .save_content(
+            &view,
+            0,
+            SceneContent::Prose {
+                text: "Local α".into(),
+            },
+            None,
+        )
+        .unwrap();
+    assert_eq!(first["revision"], 1);
+    assert!(host
+        .save_content(
+            &view,
+            0,
+            SceneContent::Prose {
+                text: "Local α".into()
+            },
+            None
+        )
+        .is_err());
+    let plan = host.restore_plan(&view, 1, None, None).unwrap();
+    assert!(host
+        .save_content(
+            &view,
+            1,
+            SceneContent::Prose {
+                text: "Too early".into()
+            },
+            None
+        )
+        .is_err());
+    for (phase, frame) in [("started", 1), ("settled", 2)] {
+        assert!(host.acknowledge(
+            &json!({"stamp":plan["stamp"],"revision":1,"phase":phase,"frameId":frame})
+        ));
+    }
+    let second = host
+        .save_content(
+            &view,
+            1,
+            SceneContent::Prose {
+                text: "Line one\n\nLine two".into(),
+            },
+            None,
+        )
+        .unwrap();
+    assert_eq!(second["revision"], 2);
+    drop(host);
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let live = host.projection().unwrap();
+    assert_eq!(live["saveCount"], 2);
+    assert_eq!(live["nodes"][0]["props"]["text"], "Line one\n\nLine two");
+    host.viewport(true);
+    host.focus(true);
+    let state = std::sync::Mutex::new(host);
+    let past = SceneHost::history_plan(&state, &view, 2, 1).unwrap();
+    assert_eq!(past["plan"]["tracks"][0]["item"]["text"], "Local α");
+    assert!(state
+        .lock()
+        .unwrap()
+        .save_content(
+            &view,
+            2,
+            SceneContent::Prose {
+                text: "Frozen".into()
+            },
+            None
+        )
+        .is_err());
+    let store = dyui_scene_store::SceneStore::open(dir.path().join("scene.sqlite3")).unwrap();
+    let range = store
+        .next_range(state.lock().unwrap().session_id(), 1)
+        .unwrap();
+    assert_eq!(range["events"][0]["author"], "system");
+}
+
+#[test]
+fn diagrams_survive_replay_and_ground_the_selected_step_in_a_mixed_scene() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let view = display();
+    host.viewport(true);
+    host.focus(true);
+    for bad in [
+        json!({"type":"spawn_flow","steps":["A","B"],"x":5}),
+        json!({"type":"spawn_flow","steps":["A","B"],"component":"other"}),
+        json!({"type":"spawn_flow","steps":["only"]}),
+        json!({"type":"spawn_flow","steps":["A"," "]}),
+    ] {
+        if let Ok(proposal) = serde_json::from_value(bad) {
+            assert!(host.save_content(&view, 0, proposal, None).is_err());
+        }
+    }
+    assert_eq!(host.projection().unwrap()["rev"], 0);
+    let flow = SceneContent::Flow {
+        steps: vec!["Build".into(), "Test 🧪".into(), "Deploy".into()],
+    };
+    let first = host.save_content(&view, 0, flow, None).unwrap();
+    drop(host);
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let plan = host.restore_plan(&view, 1, None, None).unwrap();
+    let item = &plan["tracks"][0]["item"];
+    assert_eq!(item["kind"], "diagram");
+    assert_eq!(item["steps"][1], "Test 🧪");
+    for (phase, frame) in [("started", 1), ("settled", 2)] {
+        assert!(host.acknowledge(
+            &json!({"stamp":plan["stamp"],"revision":1,"phase":phase,"frameId":frame})
+        ));
+    }
+    let mut hit = json!({"nodeId":first["nodeId"],"stamp":plan["stamp"],"frameId":2,
+        "revision":1,"modality":"keyboard","regionId":"paragraph-1"});
+    assert!(host.ground(&hit).is_none());
+    hit["regionId"] = json!("step-1");
+    let reference = host.ground(&hit).unwrap();
+    assert_eq!(reference["excerpt"], "Test 🧪");
+    let response = host.begin_question(&view, Some(&reference), true).unwrap();
+    let reply = json!({"turn":response.handoff["turn"],"revision":1,
+        "text":r#"{"type":"spawn_flow","steps":["Unit","Integration"]}"#});
+    host.complete_agent_turn(&response, &reply).unwrap();
+    let projection = host.projection().unwrap();
+    assert_eq!(projection["nodes"][0]["component"]["kind"], "diagram");
+    assert_eq!(projection["nodes"][0]["causeOf"], first["nodeId"]);
+    drop(host);
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let restored = host.restore_plan(&view, 2, None, None).unwrap();
+    for (phase, frame) in [("started", 1), ("settled", 2)] {
+        assert!(host.acknowledge(
+            &json!({"stamp":restored["stamp"],"revision":2,"phase":phase,"frameId":frame})
+        ));
+    }
+    host.save_content(
+        &view,
+        2,
+        SceneContent::Prose {
+            text: "Release notes".into(),
+        },
+        None,
+    )
+    .unwrap();
+    let state = std::sync::Mutex::new(host);
+    let past = SceneHost::history_plan(&state, &view, 3, 1).unwrap();
+    assert_eq!(past["plan"]["tracks"][0]["item"]["steps"][1], "Test 🧪");
+}
+
+#[test]
+fn history_reads_complete_beats_without_replacing_the_live_scene() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let first = request(&mut host);
+    let original = host.submit(&first).unwrap();
+    assert_eq!(original["rev"], 2);
+    assert_eq!(host.projection().unwrap()["saveCount"], 1);
+    let mut next = request(&mut host);
+    next.base_rev = 2;
+    next.ops[0]["props"]["text"] = json!("Newer text");
+    host.submit(&next).unwrap();
+    host.focus(true);
+    let view = display();
+    let live = host.projection().unwrap();
+    assert_eq!(live["saveCount"], 2);
+    let current = host.restore_plan(&view, 4, None, None).unwrap();
+    for (phase, frame) in [("started", 1), ("settled", 2)] {
+        assert!(host.acknowledge(
+            &json!({"stamp":current["stamp"],"revision":4,"phase":phase,"frameId":frame})
+        ));
+    }
+    let state = std::sync::Mutex::new(host);
+    for invalid in [0, 2, 3, usize::MAX] {
+        assert!(SceneHost::history_plan(&state, &view, 4, invalid).is_err());
+    }
+    assert!(SceneHost::history_plan(&state, &view, 5, 1).is_err());
+    let past = SceneHost::history_plan(&state, &view, 4, 1).unwrap();
+    assert_eq!(past["position"], 1);
+    assert_eq!(past["revision"], 2);
+    assert_eq!(past["head"], 4);
+    let plan = &past["plan"];
+    assert_eq!(plan["stamp"]["baseRev"], 2);
+    assert_eq!(plan["tracks"].as_array().unwrap().len(), 1);
+    assert_eq!(plan["tracks"][0]["item"]["id"], original["refMap"]["a"]);
+    assert_eq!(plan["tracks"][0]["item"]["text"], "Hello 图");
+    let pid = state.lock().unwrap().frozen_process().unwrap();
+    let mut resized = view.clone();
+    resized["generation"] = json!(7);
+    resized["w"] = json!(980);
+    let adjusted = SceneHost::history_plan(&state, &resized, 4, 1).unwrap();
+    assert_ne!(plan["stamp"], adjusted["plan"]["stamp"]);
+    assert_eq!(adjusted["plan"]["stamp"]["displayGeneration"], 7);
+    let mut host = state.into_inner().unwrap();
+    assert_eq!(host.frozen_process(), Some(pid));
+    assert!(!host
+        .acknowledge(&json!({"stamp":plan["stamp"],"phase":"started","revision":2,"frameId":3})));
+    assert!(host.open_foreground_turn(&view).is_err());
+    assert_eq!(host.projection().unwrap(), live);
+    let latest = host.restore_plan(&view, 4, None, None).unwrap();
+    assert_eq!(host.frozen_process(), None);
+    assert_eq!(latest["sourceFrame"], 0);
+    assert_eq!(latest["tracks"].as_array().unwrap().len(), 2);
+    assert_eq!(host.submit(&first).unwrap(), original);
+    assert_eq!(host.projection().unwrap()["saveCount"], 2);
+    drop(host);
+    let mut reopened = SceneHost::open(dir.path(), &resources()).unwrap();
+    let restored_projection = reopened.projection().unwrap();
+    assert_ne!(live["viewId"], restored_projection["viewId"]);
+    let mut expected = live.clone();
+    expected["viewId"] = restored_projection["viewId"].clone();
+    assert_eq!(restored_projection, expected);
+    reopened.viewport(true);
+    let state = std::sync::Mutex::new(reopened);
+    let restored = SceneHost::history_plan(&state, &view, 4, 1).unwrap();
+    assert_eq!(restored["revision"], 2);
+}
+
+#[test]
+fn timeline_seeks_by_save_and_rejects_stale_windows_and_active_turns() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    // Three saves end at revisions 1, 3 and 5. Revision 2 is never selectable.
+    for base in [0, 1, 3] {
+        let mut batch = request(&mut host);
+        batch.base_rev = base;
+        if base == 0 {
+            batch.ops.truncate(1);
+        }
+        host.submit(&batch).unwrap();
+        host.close_turn();
+    }
+    let view = display();
+    host.open_background_turn().unwrap();
+    let state = std::sync::Mutex::new(host);
+    assert!(matches!(
+        SceneHost::history_plan(&state, &view, 5, 2),
+        Err(Error::Denied)
+    ));
+    let clock = {
+        let mut host = state.lock().unwrap();
+        host.focus(true);
+        host.view_clock()
+    };
+    let generation = clock.invalidate();
+    assert!(matches!(
+        SceneHost::history_plan(&state, &view, 5, 2),
+        Err(Error::Denied)
+    ));
+    state.lock().unwrap().observe_window_change(generation);
+    for (position, revision) in [(2, 3), (1, 1)] {
+        let past = SceneHost::history_plan(&state, &view, 5, position).unwrap();
+        assert_eq!(past["revision"], revision);
+        assert_eq!(past["plan"]["stamp"]["baseRev"], revision);
+    }
+    assert_eq!(state.lock().unwrap().projection().unwrap()["rev"], 5);
+}
+
+#[test]
+fn controller_loss_before_commit_revokes_the_turn_without_writing() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let batch = foreground(&mut host, &display());
+    host.stop_controller_on("submit");
+    assert!(matches!(host.submit(&batch), Err(Error::Disconnected)));
+    assert_eq!(host.projection().unwrap()["rev"], 0);
+    assert!(host.submit(&batch).is_err());
+    assert!(host.open_foreground_turn(&display()).is_ok());
+}
+
+#[test]
+fn lost_commit_ack_recovers_the_receipt_and_restores_a_fresh_presentation() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let view = display();
+    let batch = foreground(&mut host, &view);
+    host.stop_controller_on("committed");
+    let receipt = host.submit(&batch).unwrap();
+    assert_eq!(receipt["rev"], 2);
+    assert!(host.release(&view, 2, 0).is_err());
+    assert_eq!(host.submit(&batch).unwrap(), receipt);
+    let snapshot = host.projection().unwrap();
+    assert_eq!(snapshot["rev"], 2);
+    assert_eq!(snapshot["saveCount"], 1);
+    assert_eq!(snapshot["nodes"].as_array().unwrap().len(), 1);
+    assert_eq!(snapshot["nodes"][0]["id"], receipt["refMap"]["a"]);
+    let plan = host.restore_plan(&view, 2, None, None).unwrap();
+    for (phase, frame) in [("started", 1), ("settled", 2)] {
+        assert!(host.acknowledge(
+            &json!({"stamp":plan["stamp"],"revision":2,"phase":phase,"frameId":frame})
+        ));
+    }
+    let witness = json!({"stamp":plan["stamp"],"frameId":2});
+    host.stop_controller_on("restorePlan");
+    let restored = host.restore_plan(&view, 2, None, Some(&witness)).unwrap();
+    assert_ne!(restored["stamp"], plan["stamp"]);
+    assert_eq!(restored["sourceFrame"], 0);
+    assert!(host.open_foreground_turn(&view).is_err());
+    for (phase, frame) in [("started", 3), ("settled", 4)] {
+        assert!(host.acknowledge(
+            &json!({"stamp":restored["stamp"],"revision":2,"phase":phase,"frameId":frame})
+        ));
+    }
+    host.stop_controller_on("projection");
+    // Admission began against the previous frame, so a read retry may not grant it.
+    assert!(host.open_foreground_turn(&view).is_err());
+    assert_eq!(host.projection().unwrap(), snapshot);
+}
+
+#[test]
+fn foreground_receipt_precedes_release_and_acks_are_ordered() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let view = display();
+    let mut batch = foreground(&mut host, &view);
+    let (tx, rx) = std::sync::mpsc::channel();
+    host.subscribe(tauri::ipc::Channel::new(move |body| {
+        if let tauri::ipc::InvokeResponseBody::Json(data) = body {
+            tx.send(serde_json::from_str::<serde_json::Value>(&data).unwrap())
+                .unwrap();
+        }
+        Ok(())
+    }));
+    assert!(host.release(&view, 2, 0).is_err());
+    // The resize callback has signalled a change but is waiting on the broker mutex.
+    let changed = host.view_clock().invalidate();
+    assert!(host.open_foreground_turn(&view).is_err());
+    assert!(matches!(
+        host.submit(&batch),
+        Err(Error::Store(dyui_scene_store::Error::NotAdmitted))
+    ));
+    assert_eq!(host.projection().unwrap()["rev"], 0);
+    host.observe_window_change(changed);
+    host.viewport(true);
+    let fresh = host.open_foreground_turn(&view).unwrap();
+    batch.agent_beat.turn_id = fresh.clone();
+    batch.alias_scope = Some(fresh);
+    batch.agent_beat.beat_no = 2;
+    assert!(matches!(
+        host.submit(&batch),
+        Err(Error::Store(dyui_scene_store::Error::Ordinal(1)))
+    ));
+    assert!(host.release(&view, 2, 0).is_err());
+    batch.agent_beat.beat_no = 1;
+    assert!(rx.try_recv().is_err());
+    let receipt = host.submit(&batch).unwrap();
+    assert_eq!(receipt["presentation"], "pending");
+    assert_eq!(host.submit(&batch).unwrap(), receipt);
+    let plan = host.release(&view, 2, 0).unwrap();
+    assert_eq!(rx.try_recv().unwrap(), json!({"plan":plan,"revision":2}));
+    assert!(rx.try_recv().is_err());
+    assert_eq!(plan["stamp"]["candidateId"], receipt["candidateId"]);
+    assert_eq!(plan["tracks"][0]["item"]["id"], receipt["refMap"]["a"]);
+    assert!(host.release(&view, 2, 1).is_err());
+    assert!(host.open_foreground_turn(&view).is_err());
+    let mut ack = json!({"phase":"settled","stamp":plan["stamp"],"revision":2,"frameId":3});
+    assert!(!host.acknowledge(&ack));
+    ack["phase"] = json!("started");
+    assert!(host.acknowledge(&ack));
+    assert!(!host.acknowledge(&ack));
+    ack["phase"] = json!("settled");
+    assert!(!host.acknowledge(&ack));
+    let pacing = dyui_scene_store::SceneStore::open(dir.path().join("scene.sqlite3")).unwrap();
+    assert!(pacing.exposure_snapshot(0).unwrap().is_empty());
+    ack["frameId"] = json!(4);
+    assert!(host.acknowledge(&ack));
+    assert!(!host.acknowledge(&ack));
+    assert_eq!(
+        pacing.exposure_snapshot(0).unwrap()[plan["pattern"].as_str().unwrap()],
+        1000
+    );
+    let turn = host.open_foreground_turn(&view).unwrap();
+    let mut next = SubmitBatch {
+        session_id: host.session_id().into(),
+        correlation: "next".into(),
+        agent_beat: AgentBeat {
+            version: 1,
+            turn_id: turn.clone(),
+            batch_id: "second".into(),
+            beat_no: 1,
+        },
+        alias_scope: Some(turn),
+        base_rev: 2,
+        ops: vec![
+            json!({"type":"spawn","ref":"b","component":host.component(),
+            "props":{"text":"More prose"},"cause":receipt["refMap"]["a"]}),
+        ],
+    };
+    assert_eq!(host.submit(&next).unwrap()["rev"], 3);
+    assert!(!host.acknowledge(&ack));
+    let second = host.release(&view, 3, 4).unwrap();
+    assert_eq!(second["tracks"].as_array().unwrap().len(), 2);
+    host.interrupt(&second["stamp"]);
+    assert!(host.release(&view, 3, 4).is_err());
+    drop(host);
+    let mut reopened = SceneHost::open(dir.path(), &resources()).unwrap();
+    reopened.viewport(true);
+    let restored = reopened.restore_plan(&view, 3, None, None).unwrap();
+    assert_eq!(restored["mode"], "restore");
+    assert_eq!(restored["sourceFrame"], 0);
+    assert_ne!(
+        restored["stamp"]["candidateId"],
+        second["stamp"]["candidateId"]
+    );
+    assert_eq!(reopened.submit(&batch).unwrap(), receipt);
+    next.ops.clear();
+    assert!(reopened.submit(&next).is_err());
+}
+
+#[test]
+fn interaction_uses_only_the_witnessed_prose_range() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let view = display();
+    let mut batch = foreground(&mut host, &view);
+    let selected_paragraph = format!("A😀Z{}", "x".repeat(4094));
+    batch.ops[0]["props"]["text"] = json!(format!("Heading\n\n{selected_paragraph}"));
+    let receipt = host.submit(&batch).unwrap();
+    let plan = host.release(&view, 2, 0).unwrap();
+    let ack = |phase: &str, frame| json!({"stamp":plan["stamp"],"revision":2,"phase":phase,"frameId":frame});
+    let mut hit = json!({"nodeId":receipt["refMap"]["a"],"stamp":plan["stamp"],"revision":2,"frameId":2,
+        "modality":"text","regionId":"paragraph-1","selection":{"start":1,"end":3},"excerpt":"forged"});
+    assert!(host.ground(&hit).is_none());
+    assert!(host.acknowledge(&ack("started", 1)));
+    assert!(host.acknowledge(&ack("settled", 2)));
+    let ctx = host.ground(&hit).unwrap();
+    assert_eq!(ctx["excerpt"], "😀");
+    assert_eq!(
+        ctx["contentVersion"],
+        plan["tracks"][0]["item"]["contentVersion"]
+    );
+    assert_eq!(ctx["scope"], "committed");
+    let question = host.begin_question(&view, Some(&ctx), false).unwrap();
+    assert_eq!(question.handoff["scope"]["excerpt"], "😀");
+    assert_eq!(
+        question.evidence,
+        Some(json!({"text":"😀","truncated":false}))
+    );
+    assert_eq!(question.handoff["revision"], 2);
+    assert!(host.finish_question(question.handoff["turn"].as_str().unwrap(), 2));
+    assert!(question
+        .cancelled
+        .load(std::sync::atomic::Ordering::Acquire));
+    let mut stale = ctx.clone();
+    stale["frameId"] = json!(0);
+    assert!(host.begin_question(&view, Some(&stale), false).is_err());
+    let follow_up = host.begin_question(&view, Some(&ctx), false).unwrap();
+    assert_eq!(follow_up.handoff["scope"], question.handoff["scope"]);
+    assert_eq!(host.projection().unwrap()["rev"], 2);
+    for (field, invalid) in [
+        ("regionId", json!("paragraph-9")),
+        ("revision", json!(1)),
+        ("nodeId", json!("other")),
+        ("stamp", json!({})),
+        ("frameId", json!(1)),
+        ("selection", json!({"start":2,"end":3})),
+    ] {
+        let mut stale = hit.clone();
+        stale[field] = invalid;
+        assert!(host.ground(&stale).is_none());
+    }
+    hit["modality"] = json!("keyboard");
+    hit.as_object_mut().unwrap().remove("selection");
+    let paragraph = host.ground(&hit).unwrap();
+    assert_eq!(
+        paragraph["excerpt"],
+        selected_paragraph.chars().take(160).collect::<String>()
+    );
+    let referenced = host.begin_question(&view, Some(&paragraph), false).unwrap();
+    assert_eq!(
+        referenced.evidence,
+        Some(
+            json!({"text":selected_paragraph.chars().take(4096).collect::<String>(),"truncated":true})
+        )
+    );
+    let plain = host.begin_question(&view, None, false).unwrap();
+    assert!(plain.evidence.is_none());
+    assert!(plain.handoff["scope"].is_null());
+    host.interrupt(&plan["stamp"]);
+    assert!(host.ground(&hit).is_none());
+}
+
+#[test]
+fn saved_focus_and_resize_issue_fresh_groundable_plans() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let mut view = display();
+    let mut batch = foreground(&mut host, &view);
+    batch.ops.push(
+        json!({"type":"spawn","ref":"b","component":host.component(),"props":{"text":"Second"}}),
+    );
+    let receipt = host.submit(&batch).unwrap();
+    let first = host.release(&view, 3, 0).unwrap();
+    let a = receipt["refMap"]["a"].as_str().unwrap();
+    let acknowledge = |host: &mut SceneHost, plan: &serde_json::Value, frame: u64| {
+        for (phase, id) in [("started", frame - 1), ("settled", frame)] {
+            assert!(host.acknowledge(
+                &json!({"stamp":plan["stamp"],"revision":3,"frameId":id,"phase":phase})
+            ));
+        }
+    };
+    acknowledge(&mut host, &first, 2);
+    let witness = json!({"stamp":first["stamp"],"frameId":2});
+    host.interrupt(&first["stamp"]);
+    let next = host
+        .restore_plan(&view, 3, Some(a), Some(&witness))
+        .unwrap();
+    assert_eq!(next["sourceFrame"], 2);
+    let track = next["tracks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["item"]["id"] == a)
+        .unwrap();
+    assert_eq!(track["verb"], "advance");
+    acknowledge(&mut host, &next, 4);
+    let hit =
+        json!({"stamp":next["stamp"],"revision":3,"frameId":4,"nodeId":a,"modality":"keyboard"});
+    assert_eq!(host.ground(&hit).unwrap()["scope"], "committed");
+    let witness = json!({"stamp":next["stamp"],"frameId":4});
+    host.viewport(true);
+    view["generation"] = json!(2);
+    view["w"] = json!(390);
+    view["h"] = json!(560);
+    view["boxW"] = json!(360);
+    let compact = host
+        .restore_plan(&view, 3, Some(a), Some(&witness))
+        .unwrap();
+    assert_eq!(compact["sourceFrame"], 4);
+    assert!(host.ground(&hit).is_none());
+    acknowledge(&mut host, &compact, 6);
+    let departed = compact["tracks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["verb"] == "contract")
+        .unwrap();
+    let invisible = json!({"stamp":compact["stamp"],"revision":3,"frameId":6,"nodeId":departed["item"]["id"],"modality":"keyboard"});
+    assert!(host.ground(&invisible).is_none());
+    assert!(host.restore_plan(&view, 3, Some("missing"), None).is_err());
+    assert_eq!(host.projection().unwrap()["rev"], 3);
+}

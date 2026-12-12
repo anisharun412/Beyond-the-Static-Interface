@@ -1,0 +1,115 @@
+# Living Scene alignment
+
+## 0.2.9 · A live explanation inside a committed scene
+
+The agent can choose a cast, original vector art, a visual hierarchy, the order of exchanges, captions and close-ups. The renderer owns geometry and timing, including a paused state when the user points at an actor. Formal Mermaid and the older drawings remain separate choices. Each actor is addressable within its cue. Pinning, history and independent scene layout still apply to the whole timeline object. The app saves the cue index locally, without frame-exact synchronization across devices.
+
+The installed debug workflow exercised a six-actor garden and a follow-up scoped to Roots. The installed app also opened the payment exchange and the eclipse close-up. Browser tests exercised moving transfers, cue navigation, replay, reduced motion, camera interpolation and a 390-pixel viewport. These fixtures establish rendering and transport behavior. They cannot establish that any particular live model will compose a good visual for an unfamiliar request. Dense diagrams may require scrolling or splitting the scene. A route label that cannot fit between actors is available in the active transfer caption during playback.
+
+## 0.2.8 · Labeled technical diagrams
+
+The agent can choose Mermaid for relational data and technical structures while retaining free-form artwork, prose and structured data as separate objects. The geometry inside a diagram is computed by the local engine. The scene solver controls how much display space each component gets. The motion compiler coordinates reveals and view changes. A unique diagram label or source line is a selectable region tied to the displayed content version. The agent can revise a selected diagram by identity. Local edits also use the event log.
+
+Verified in the installed Windows debug app with a synthetic SDK provider. Two diagrams arrived together. Selecting CUSTOMER supplied the original ER code to a follow-up. The update added a shipping relationship. History showed the previous version, and the scene survived reopening. A local edit and a third architecture diagram persisted across another launch. Chromium additionally exercised class, state, timeline, sequence and mind map syntax. This does not evaluate live model accuracy, layout quality for arbitrary schemas, or every Mermaid extension.
+
+## 0.2.7 · Drawing across the display
+
+The fixed stage vocabulary in 0.2.6 could only illustrate a process inside one component. Following the L2 portal boundary and the L4–L6 ownership in the architecture diagram, the agent can now create original vector drawings as individual objects. A single beat can stage several together. Each has a container-level selection, a content version and an independent update target.
+
+Verification on Windows covered the local prism at desktop and narrow widths, keyboard focus changes, stroke motion, reduced motion, invalid drawings, controller replay and a two-turn installed debug session. The session demonstrated a history distinction. Reopening returned to the selected object in the held beat. Returning to the present revealed its newer version. Follow-up submission now waits for the current measured display to be acknowledged after a focus or composer change.
+
+The built-in prism is an offline interaction example. The installed test uses a different scene supplied through the SDK test provider. Neither establishes the quality or reliability of live Groq output. Cross-object movement is host-directed. A drawing cannot create a native control, choose global coordinates or access external resources. General generated components and executable sandboxes remain separate work.
+
+## 0.2.6 illustrated explanation review
+
+The user selected animated stages, cycles and comparisons. This extends the agent's choices within the record's component and motion rules (§§5.2a, 5.15, 12.7). The model chooses the meaning of each stage. DyUI draws a registered illustration, verifies the scene and controls timing. A diagram supports 2–4 sequence stages, 3–4 cycle stages or two alternatives. Arbitrary generated visuals remain a separate milestone.
+
+### Matched Groq check · 12 December 2026
+
+Two models received the same new tool vocabulary and prompts through the native SDK bridge in empty temporary sessions. Each turn was capped at two upstream requests. This was a qualitative check with one run per case. The review considered correct relation, visible stages, factual fit and preservation of the illustration in focus.
+
+| Prompt | Qwen 3.8 27B | GPT-OSS 120B |
+| --- | --- | --- |
+| Show the water cycle with four illustrated stages. Use exactly one visual beat, then a brief summary. | Completed with two operations. The foreground object was a prose summary. The first object's content was not captured. | A four-stage cycle showed evaporation, condensation, precipitation and collection. Each stage had an appropriate illustration. |
+| Visually compare solar energy and wind power by how they generate electricity. Use exactly one visual beat, then a brief summary. | Provider rejected the request. The exact cause is unknown because the runner discards provider error bodies. | A two-part comparison explained how each generated current. A cloud represented wind because a turbine was missing from the vocabulary. |
+
+The check used seven request attempts, including one rejection. GPT-OSS 120B was more reliable on these prompts. This sample cannot establish general model superiority or latency. After review, the catalog gained dedicated solar and turbine illustrations and the instructions now keep summaries in the chat. The revised instructions have not had another live comparison. This is human-guided prompt refinement. It does not train weights or implement RLHF.
+
+For future comparisons, start fresh chats and use the same prompts, model settings and disclosure limits. Record whether the main idea is clear before reading the answer, whether the motion expresses the relation, and whether selecting a stage leads to a correctly scoped edit. Keep failed requests in the results. Never benchmark with private chats.
+
+## 0.2.4 development review
+
+The first release gate remains ask, watch, point, redirect, resume and return. The desktop integrates the data and spatial milestones. Later milestones have partial implementations. See [the implementation checklist](../IMPLEMENTATION_PLAN.md) for open release gates and [test commands](testing-and-deployment.md) for reproducible evidence.
+
+- **Step 24** includes offline [component registration](../tools/component-author/README.md), declarative descriptions from bounded QuickJS guests, opt-in local replay speech and exposure-adjusted pacing for witnessed live beats. Desktop guest admission, isolated portals, phrase alignment and participant studies remain open.
+- **Step 23** normalizes exported Actions job evidence for a labelled simulation. The local file is an assertion about a run. Only listed steps and outcomes are shown. No actuator, repository access or remote action is enabled.
+- **Step 22** adds project membership, offline defaults for new projects, opt-in provider access and read-only background questions bound to the original session. One model connection is shared. Per-connection grants remain open.
+- **Step 21** adds comparison, pinning, drag bearing, transient relationship display, dismissal and searchable recovery. An object outside the working projection remains available from Commands.
+- **Provider routing** accepts namespaced model IDs on alternate services. A local test service verified a Chat Completions function call and receipt through the packaged SDK. It supplies no evidence about live model quality.
+
+## Step 20 · Immutable CSV evidence
+
+The data plane resolves an individual table cell and its bar-chart mark by attachment, snapshot, row and column. A new version retains its own source bytes. The native storage tests exercise transaction rollback, retry, chat isolation and reopening an earlier version. The parser tests cover repeated labels, quoted line breaks, exact numeric text and rejection of unsupported values. For FR-02, FR-03, FR-33 and FR-55, the installed test selects a CSV through the WebView file input, verifies cell and bar selection, changes the measure, refreshes by identity and checks both revisions after restart. A malformed file produces no partial event. The test supplies files to the chooser programmatically. A second installed test invokes the packaged SDK selection tool against two versions and compares the returned snapshot identities with both stored event payloads. See the [engineering report](engineering-report-0.2.4.md) for intermittent test failures and live integration limits.
+
+## Step 19 · Playback and interruption
+
+DyUI records a held explanation by chat, logical turn, beat ordinal and selected region. Reopening the explanation restores its beat and labels the selected stage. The renderer highlights the region when its object and content version match the saved selection. The playback controls visit complete receipts from that explanation. An intervening follow-up has its own receipts. The separate History control continues to inspect all committed saves in the chat. Leaving the playback surface to inspect the scene preserves the held beat.
+
+**Pause explanation** interrupts generation after a displayed beat. Resuming an unfinished explanation opens a fresh SDK request with the original prompt, committed object aliases, next ordinal and current scene revision. A fresh cancellation token belongs to each request. Reopening a chat restores its held beat. Completed explanations support local replay without calling Claude.
+
+During motion, the renderer checks the displayed face and samples the frame at input. The host checks the presentation stamp, frame, object ID, band and content version before deriving the selected region. A native regression selects a moving step, restarts, and commits the next beat under the original turn ID. The installed fixture exercises the UI and bundled SDK separately. Playback dwell is provisional. Speech, perceptual testing and hardware latency measurements remain open.
+
+The Windows scenarios cover the visual portions of SRS AT-07 and AT-08 (FR-29–30 and FR-32). In the installed pipeline fixture, a pointer selects **Run tests** during motion. A follow-up edits the diagram. After restart the held beat displays the original stage, and Resume appends beat two to the original turn. A second fixture uses Enter with reduced motion and the arrow keys to revisit both beats. The browser regression holds the native acknowledgement after a frame settles and checks that restore-dependent controls wait for it. The installed fixtures use a deterministic provider. Open-ended generation with a live provider, Windows screen-reader use and physical monitor/DPI transitions have separate verification gates.
+
+## Step 18 · Agent-directed scenes
+
+The composer supplies the selected region, a bounded scene projection and recent chat excerpts to the Windows agent. Each accepted beat can create prose or a flow, revise props by identity, link objects, trace a dependency, or change emphasis. A visual turn receives its committed revision and created IDs before proposing the next beat. The controller and layout solver verify content, placement and causal order before the host releases a frame.
+
+The [semantic replay checks](../tests/scene.test.mjs) cover object identity and links across edits. The [native test](../apps/desktop/src-tauri/src/tests.rs) checks the settled-frame requirement between beats, duplicate submissions and cancellation after chat switching. The [SDK fixture](../tests/agent-windows.test.mjs) checks an actual two-call tool exchange. The debug-only installed test uses a fixed upstream response and an isolated local profile. Live provider quality and user interruption during motion have separate release gates.
+
+## Step 17 · Desktop and sessions
+
+The 0.2.1 desktop opens on a full-screen field. Enter uses Claude for scene creation when configured and saves text locally when offline. The command menu exposes explicit local editing and the blue-hour walkthrough. Chats and Settings overlay the field. The left edge opens chats after 350 ms, and the top edge reveals Settings. Keyboard equivalents include Ctrl+K, Ctrl+N, Ctrl+, and F11.
+
+For FR-37–44, each chat owns its scene, messages, draft, composer mode, title and archive status. The host replays the destination before switching the active SQLite row and discards the old display subscription and turn. Each activation gets a new view identity, including a return to the same chat. The time scrubber still reads committed states within one chat. Chats created before transcript storage retain their visual history.
+
+The [installed upgrade and session checks](../tests/installed-windows.mjs) exercise the two-chat scenario and compare pre-upgrade event hashes on a copied test profile. The [native regression tests](../apps/desktop/src-tauri/src/tests.rs) cover stale views and durable drafts. Connected-display selection and Windows assistive technology need hardware evaluation.
+
+## Step 16 · Registered components
+
+The desktop should turn a question or data into an explanation a person can inspect, interrupt and revisit. A useful test is to follow one thing across a change. Can the user still find it, select a meaningful part, ask about that part and recover the prior state?
+
+This review uses the supplied **LIVING-SCENE-SRS.md** v0.1 §§4–8 and **LIVING-SCENE-RECORD.md** v3.4 §§1, 3, 5, 6 and 12. The repository also contains [v3.5](design/LIVING-SCENE-RECORD.md), which adds §§5.13–5.15 on admission, desktop boundaries and agent ownership. Step 16 retains those implementation constraints. The SRS distinguishes settled requirements from provisional targets and open decisions. The implementation below covers a subset. No performance or research outcome is inferred from passing functional tests.
+
+## What changed
+
+The previous build registered prose alone. Validation, the native proposal parser, layout minima, proof and renderer all assumed that one component. Adding a renderer alone would have left the other checks unable to admit, place or recover a diagram.
+
+Version 0.2.0 registers a second independently hashed component. Try **Flow**, enter `Build → Test → Deploy`, then save. Select **Test**, add a related explanation, reopen the app and visit **History**. The diagram is illustrative. There is no trace ingestion, workflow execution or external action. A selected step scopes the next question. A saved follow-up currently records a link to the parent node, without persisting the selected step as an edge.
+
+## Historical Step 16 requirements review
+
+| SRS | Step 16 baseline | Gaps identified at Step 16 |
+| --- | --- | --- |
+| FR-01–04 · Data | Direct input and agent proposals carry inline props. | Introduce controlled DataRef bindings, origin, version, confidence and trace extraction before claiming measured data. |
+| FR-05–08 · Lifecycle | [Core](../packages/core/src/index.ts) and [SQLite](../crates/scene-store/src) preserve IDs and event history. Past saves are read-only. | Complete dormant transitions, reactivation and frozen data snapshots. The latest 24 live items are a projection limit. |
+| FR-09–14 · Components | [Catalog](../packages/catalog/src/index.ts) checks identity, strict props and Focus/Field detail. Host-approved text and flow interiors have named regions. | Generated component registration, portals, isolated evaluation, controlled data bindings and broader component coverage remain open. |
+| FR-15–23 · Layout | [Solver](../packages/layout/README.md) supports weighted focus inputs, intent decay, exclusions and component-specific minima. The desktop selects one focus. | Wire multi-focus, attention history, drag bearings, pins, capacity handling and display selection into the desktop. |
+| FR-24–31 · Motion | [Compiler](../packages/choreography/src/compile.ts) plans one beat with causal order, retargeting, motion budgets and detail blending. | Multi-beat pacing, familiarity, pause, step and full in-flight interaction are incomplete. |
+| FR-32–36 · Interaction | [Renderer](../apps/desktop/src/SceneField.tsx) and [native checks](../apps/desktop/src-tauri/src/presentation.rs) bind visible text ranges and steps to settled frames and content hashes. | Add spatial/marquee resolution, richer scoped evidence, neighbor highlights and durable sub-region relationships. |
+| FR-37–44 · Desktop | Centered composer, saved scene restoration, Settings and historical save navigation work. | Minimize persistent controls, implement activity rim, skeletons, summoned panels, search, archive, dormant recovery and continuous rewind. |
+| FR-45–49 · Workflows | A flow diagram describes an order. No actuator is exposed. | Reconstruct and label simulated traces. Keep real actions separate and subject to explicit authorization. |
+| FR-50–54 · Clarification and voice | Typed input and request cancellation exist. | Clarification choices, consent accessibility, speech grounding and synchronized narration remain open. |
+| FR-55–58 · Quality | [Gate](../services/scene-controller/src/gate.ts) checks identity, content, layout, coverage, contrast and timing. Failed commits preserve drafts. | Verify data claims, implement repair and streamed loading, and test perceptual checks. |
+| FR-59–61 · Background | Controller distinguishes background commits and foreground presentations. The renderer holds hidden views. | Complete presence reconciliation, progress indicators and background inspection. |
+| FR-62–64 · Access | Reduced motion, keyboard controls and labelled steps are covered in part. | Run a native screen-reader review, high-contrast checks and keyboard recovery across the full scene. |
+
+## Regression checks and next work
+
+The [catalog tests](../tests/catalog.test.mjs) cover mismatched hashes, invalid props, repeated labels and distinct layout contracts. [Scene tests](../tests/scene.test.mjs) cover legacy local events and proof binding. [Native tests](../apps/desktop/src-tauri/src/tests.rs) exercise admission, recovery, grounded selection and history. [Browser checks](../tests/scene-ui.mjs) cover reflow and keyboard use. The [installed Windows test](../tests/installed-windows.mjs) uses a disposable profile to exercise three launches without contacting Claude.
+
+These cover parts of AT-02, AT-04, AT-07, AT-13, AT-14 and AT-16. The broader scenarios remain open. NFR-01–14 require separate measurements and acceptance evidence, particularly for latency, stability, hardware scaling, data provenance and accessibility. Record workloads and percentiles before claiming timing targets.
+
+For the next component, start with a concrete input and expected interaction. Identify the SRS requirements, define the content contract and provenance, then exercise mixed content across Focus, Field, selection, history and restart. Retain previous component identities. Keep geometry and motion in the host and compiler. Update this table with evidence and gaps at each step.
+
+The installed offline scenarios now exercise two unrelated prompts, a grounded interruption, restart and the shared CSV table and chart. Live generation and physical-device evaluation remain separate release checks.

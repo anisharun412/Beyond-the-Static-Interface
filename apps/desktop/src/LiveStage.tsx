@@ -1,0 +1,221 @@
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties } from "react";
+import { sampleLayer, type Stage } from "@ls/catalog";
+import { narrate } from "./narration";
+import { clamp, compose, ease, foreground, transfers } from "./stageLayout";
+import "./stage.css";
+
+type Actor=Stage["actors"][number];
+const palette=["#41cfc2","#ff9b63","#82abff","#ca96ff","#f8ce53","#7be097"];
+
+const Art=memo(function Art({actor,time,viewBox="0 0 100 100"}:{actor:Actor;time:number;viewBox?:string}) {
+  if(!actor.layers) return <span aria-hidden="true">{actor.glyph ?? actor.label.slice(0,1)}</span>;
+  return <svg viewBox={viewBox} aria-hidden="true" strokeLinecap="round" strokeLinejoin="round">
+    {actor.layers.map((l,i)=>{
+      const delay=(l.delay??0)/100;
+      const t=clamp((time-delay)/(1-delay));
+      const [x,y,angle,scale,opacity]=sampleLayer(l.frames??[],t);
+      return <g key={i} transform={`translate(${50+x} ${50+y}) rotate(${angle}) scale(${scale/100}) translate(-50 -50)`}
+        opacity={opacity/100} fill={l.fill??"none"} stroke={l.stroke} strokeWidth={l.width??1.5}
+        strokeDasharray={l.draw?"1 1":undefined} strokeDashoffset={l.draw?1-t:undefined}>
+        {l.circle ? <circle cx={l.circle[0]} cy={l.circle[1]} r={l.circle[2]} pathLength="1"/> : <path d={l.path} pathLength="1"/>}
+      </g>;
+    })}
+  </svg>;
+});
+
+function recalled(key:string|undefined,total:number) {
+  if(key) try {
+    const raw=localStorage.getItem(key);
+    const n=Number(raw);
+    if(raw!==null && Number.isInteger(n) && n>=0 && n<total) return n;
+  } catch { /* Storage is optional in preview and private windows. */ }
+}
+
+export function LiveStage({stage,interactive,selected,storageKey}:{
+  stage:Stage;interactive:boolean;selected?:string;storageKey?:string;
+}) {
+  const area=useRef<HTMLDivElement>(null);
+  const [box,setBox]=useState({width:0,height:0});
+  const [reduced,setReduced]=useState(()=>matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [saved]=useState(()=>interactive?recalled(storageKey,stage.cues.length):undefined);
+  const [index,setIndex]=useState(saved??0);
+  const [running,setRunning]=useState(interactive && saved===undefined && !reduced);
+  const [progress,setProgress]=useState(running?0:1);
+  const [voice,setVoice]=useState(false);
+  const [error,setError]=useState("");
+  const [spoken,setSpoken]=useState(false);
+  const cue=stage.cues[index];
+  const last=index===stage.cues.length-1;
+  const background=stage.background??"#fbfaf4";
+  const ink=foreground(background);
+  const layout=useMemo(()=>compose(cue,box.width,box.height),[cue,box]);
+  const previous=useMemo(()=>compose(stage.cues[Math.max(index-1,0)],box.width,box.height),[stage,index,box]);
+  const routes=useMemo(()=>transfers(cue,layout),[cue,layout]);
+  const seconds=cue.seconds??Math.max(4,1.5+cue.caption.length/14,2+routes.length*1.45);
+  const elapsed=useRef(progress);
+  const pause=()=>setRunning(false);
+  const finished=last && progress===1 && !running;
+  const [positioned,setPositioned]=useState(!running && !last);
+
+  function seek(n:number,play=false) {
+    setPositioned(!play && n!==stage.cues.length-1);
+    elapsed.current=play?0:1;
+    setProgress(elapsed.current);
+    setSpoken(false);
+    setIndex(n);
+    setRunning(play);
+  }
+  function toggle() {
+    if(running) pause();
+    else if(progress===1) seek(last?0:positioned?index:index+1,true);
+    else setRunning(true);
+  }
+
+  useLayoutEffect(()=>{
+    const observer=new ResizeObserver(([{contentRect:{width,height}}])=>setBox({width,height}));
+    observer.observe(area.current!);
+    const media=matchMedia("(prefers-reduced-motion: reduce)");
+    const change=()=>{
+      setReduced(media.matches);
+      if(media.matches) {pause(); elapsed.current=1;setProgress(1);setPositioned(true);}
+    };
+    const hide=()=>{if(document.hidden) pause();};
+    media.addEventListener("change",change);
+    document.addEventListener("visibilitychange",hide);
+    return ()=>{
+      observer.disconnect();
+      media.removeEventListener("change",change);
+      document.removeEventListener("visibilitychange",hide);
+    };
+  },[]);
+  useEffect(()=>{
+    if(!interactive) {pause();return;}
+    if(!storageKey) return;
+    try { localStorage.setItem(storageKey,String(index)); }
+    catch { setError("Playback position could not be saved."); }
+  },[index,interactive,storageKey]);
+  useEffect(()=>{
+    if(!running || !interactive || !voice) return;
+    setSpoken(false);
+    return narrate(cue.caption,()=>{},ok=>{
+      if(!ok) {setError("No local voice available. Captions remain on."); setVoice(false);}
+      setSpoken(true);
+    });
+  },[running,interactive,index,voice,cue.caption]);
+  useEffect(()=>{
+    if(!running || !interactive || !box.width) return;
+    let frame:number;
+    let then=performance.now();
+    function tick(now:number) {
+      if(now-then>=1000/36){
+        elapsed.current=clamp(elapsed.current+Math.min(140,now-then)/(seconds*1000));
+        then=now;
+        setProgress(elapsed.current);
+      }
+      if(elapsed.current<1) frame=requestAnimationFrame(tick);
+    }
+    frame=requestAnimationFrame(tick);
+    return ()=>cancelAnimationFrame(frame);
+  },[running,interactive,index,seconds,!!box.width]);
+  useEffect(()=>{
+    if(running && progress===1 && (!voice || spoken)) {
+      if(last) pause();
+      else seek(index+1,true);
+    }
+  },[progress,voice,spoken,running,index,last]);
+
+  const time=reduced?1:progress;
+  const solo=cue.shot && stage.actors.find(a=>layout.points.has(a.id));
+  const prior=stage.cues[index-1];
+  const continuing=solo && prior?.shot && previous.points.has(solo.id);
+  const frame=cue.shot?.map((v,i)=>v+((continuing ? prior.shot![i] : v)-v)*(1-ease(time*seconds/1.7)));
+  let panorama;
+  if(solo && frame) {
+    const [x,y,k]=frame;
+    const width=160/k,height=100/k;
+    const viewBox=[Math.max(0,Math.min(160-width,x-width/2)),Math.max(0,Math.min(100-height,y-height/2)),width,height].join(" ");
+    const region="cue-"+index+"-"+solo.id;
+    panorama=<button className="panorama" type="button" disabled={!interactive} aria-label={solo.label}
+      data-region={region} aria-current={selected===region || undefined} onPointerDown={pause} onClick={pause}>
+      <Art actor={solo} viewBox={viewBox} time={continuing?1:ease(time*1.25)}/>
+      <span>{solo.label}</span>
+    </button>;
+  }
+  const move=ease(time*seconds/0.85);
+  const pulse=clamp((time*seconds-.85)/(seconds-1.15))*routes.length;
+  const current=routes[Math.min(routes.length-1,Math.floor(pulse))];
+  const accent=stage.actors.find(a=>a.id===cue.focus)?.color??(ink==="#ffffff"?"#70eed5":"#107269");
+  const style={backgroundColor:background,color:ink,"--paper":background,"--ink":ink,"--accent":accent} as CSSProperties;
+  return <div className="live-stage" style={style} data-cue={index} data-running={running}
+    onKeyDown={event=>{
+      if(!interactive || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      if(event.key==="ArrowLeft" || event.key==="ArrowRight"){
+        event.preventDefault();
+        seek(Math.max(0,Math.min(stage.cues.length-1,index+(event.key==="ArrowLeft"?-1:1))));
+      } else if(event.key===" " && !(event.target as HTMLElement).closest("button")) {
+        event.preventDefault();toggle();
+      }
+      event.stopPropagation();
+    }}>
+    <div className="stage-title"><strong data-region="title">{stage.title}</strong>
+      <span>{String(index+1).padStart(2,"0")} / {String(stage.cues.length).padStart(2,"0")}</span></div>
+    <div className="stage-area" ref={area} tabIndex={interactive?0:undefined} role="group" aria-label="Live explanation">
+      {panorama ?? <div className="stage-board" style={{width:layout.w,height:layout.h}}>
+        <svg width={layout.w} height={layout.h} aria-hidden="true">
+          {routes.map(({index:i,d,at,end,angle,color},j)=>{
+            const t=ease(pulse-i);
+            const point=at(t);
+            return <g key={j} opacity={move} color={color??accent}>
+              <path d={d} fill="none" stroke={ink} strokeOpacity=".28" strokeDasharray="3 6"/>
+              <path d={d} fill="none" pathLength="1" strokeDasharray="1" strokeDashoffset={1-t}
+                stroke="currentColor" strokeWidth="2.3" opacity={current?.index===i?1:.55}/>
+              <path d="M-9 -5L1 0L-9 5Z" transform={`translate(${end.x} ${end.y}) rotate(${angle})`} fill={t>0?"currentColor":ink} opacity={t>0?1:.3}/>
+              {t>0 && t<1 && <g className="courier" transform={`translate(${point.x} ${point.y})`}>
+                <circle r="14" fill="currentColor" opacity=".2"/><circle r="5.5" fill="currentColor" stroke={background} strokeWidth="2"/>
+              </g>}
+            </g>;
+          })}
+        </svg>
+        {routes.map(({label,tag,index:i})=>label && tag &&
+          <span key={i} className="route-label" style={{left:tag.x,top:tag.y,width:tag.width,opacity:move*(pulse>=i?1:.5)}}>{label}</span>)}
+        {stage.actors.map((actor,i)=>{
+          const point=layout.points.get(actor.id);
+          if(!point) return null;
+          const old=index>0?previous.points.get(actor.id):undefined;
+          const x=point.x+(1-move)*((old?.x??point.x)-point.x);
+          const y=point.y+(1-move)*((old?.y??point.y)-point.y);
+          const size=layout.size+(1-move)*((old?previous.size:layout.size*.65)-layout.size);
+          const region="cue-"+index+"-"+actor.id;
+          const color=actor.color??palette[i%palette.length];
+          const lit=actor.id===cue.focus || current?.to===actor.id || current?.from===actor.id;
+          const shape=actor.shape??(actor.layers?"plain":"orb");
+          const paint={left:x,top:y,width:size,height:size,opacity:old?1:move,"--tone":color,"--text":foreground(color),
+            "--cell":(layout.cell-8)+"px","--label-size":actor.label.length>19?"13px":undefined,
+            fontSize:Math.min(56,size*1.35/Math.max(3,actor.glyph?.length??1))} as CSSProperties;
+          return <button type="button" key={actor.id} style={paint} aria-label={actor.label} className="stage-actor" data-region={region}
+            data-lit={lit} aria-current={selected===region || undefined} disabled={!interactive}
+            onPointerDown={pause} onClick={pause}>
+            <span className="actor-art" data-shape={shape}>
+              <Art actor={actor} time={old && actor.id!==cue.focus ? 1 : clamp(time*seconds/1.6)}/>
+            </span>
+            <span className="actor-name">{actor.label}</span>
+          </button>;
+        })}
+      </div>}
+    </div>
+    <div className="stage-description" aria-live={interactive?"polite":"off"}>
+      {current && <small>{[current.from,current.to].map(id=>stage.actors.find(a=>a.id===id)?.label).join(" → ")}{current.label && " · "+current.label}</small>}
+      <div data-region={"cue-"+index} onClick={pause}>{cue.caption}</div>
+    </div>
+    {interactive && <div className="stage-controls" onClick={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()}>
+      <button aria-label="Previous cue" disabled={!index} onClick={()=>seek(index-1)}>‹</button>
+      <button className="stage-play" onClick={toggle}>{running?"Pause":finished?"Replay":"Play"}</button>
+      <button aria-label="Next cue" disabled={last} onClick={()=>seek(index+1)}>›</button>
+      <div className="cue-list">{stage.cues.map((c,i)=><button key={i} title={c.caption} aria-label={"Cue "+(i+1)}
+        aria-current={i===index || undefined} onClick={()=>seek(i)}><i style={{width:(i===index?progress:i<index?1:0)*100+"%"}}/></button>)}</div>
+      <button aria-pressed={voice} onClick={()=>{setError("");if(!voice && !running && !last) setPositioned(true);setVoice(!voice);}}>Voice {voice?"on":"off"}</button>
+    </div>}
+    {error && <div role="status">{error}</div>}
+  </div>;
+}
