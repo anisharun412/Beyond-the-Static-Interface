@@ -25,6 +25,8 @@ pub enum Error {
     Protocol,
     #[error("scene controller disconnected")]
     Disconnected,
+    #[error("provider request failed")]
+    Provider(&'static str),
     #[error("scene admission denied")]
     Denied,
     #[error("scene validation rejected the batch: {0}")]
@@ -1282,7 +1284,7 @@ impl SceneHost {
         Ok(())
     }
 
-    #[cfg(windows)]
+    #[cfg(all(windows, test))]
     pub(crate) fn begin_question(
         &mut self,
         display: &Value,
@@ -1348,6 +1350,7 @@ impl SceneHost {
         })
     }
 
+    #[cfg(test)]
     pub(crate) fn finish_question(&mut self, turn: &str, revision: i64) -> bool {
         let streaming = self
             .stream

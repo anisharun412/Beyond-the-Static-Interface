@@ -25,6 +25,24 @@ pub struct Question {
     pub clock: ViewClock,
     pub epoch: u64,
 }
+fn provider_message(code: Option<&str>) -> &'static str {
+    match code {
+        Some("authorization") => {
+            "The provider refused access. Check the key and model permissions in Settings."
+        }
+        Some("rate_limit") => "The provider rate limit was reached. Wait before trying again.",
+        Some("unavailable") => "The provider is temporarily unavailable. Try again later.",
+        Some("request") => {
+            "The provider rejected this request. Check the endpoint, model ID and tool support."
+        }
+        Some("connection") => "Could not connect to the provider. Check the network and endpoint.",
+        Some("response") => {
+            "The provider returned an unsupported response. Check the API format and tool support."
+        }
+        _ => "The model worker stopped before finishing. Your saved items are still available.",
+    }
+}
+
 impl Question {
     fn stale(&self) -> bool {
         self.cancelled.load(Ordering::Acquire) || self.clock.read() != self.epoch
@@ -78,6 +96,12 @@ impl Question {
                 .env("DYUI_AGENT_MODEL", &provider.model)
                 .env("DYUI_ANTHROPIC_API_KEY", &provider.key);
         }
+        // Never inherit SDK stderr for a real provider connection.
+        let diagnostics = crate::provider_config::offline_fixture()
+            && std::env::var("DYUI_TEST_TRACE").as_deref() == Ok("1");
+        if diagnostics {
+            command.env("NODE_DEBUG", "dyui-turn");
+        }
         let mut child = command
             .arg(self.resources.join("provider-runner.mjs"))
             .arg(std::env::current_exe()?)
@@ -85,7 +109,11 @@ impl Question {
             .creation_flags(0x08000000)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(if diagnostics {
+                Stdio::inherit()
+            } else {
+                Stdio::null()
+            })
             .spawn()?;
         let mut input = child.stdin.take();
         let stdout = child.stdout.take().ok_or(Error::Protocol)?;
@@ -125,6 +153,9 @@ impl Question {
                 }
                 use std::sync::mpsc::RecvTimeoutError;
                 match frames.recv_timeout(Duration::from_millis(50)) {
+                    Ok(frame) if frame["kind"] == "turn_error" => {
+                        return Err(Error::Provider(provider_message(frame["code"].as_str())));
+                    }
                     Ok(frame) if self.create_note && frame["kind"] == "beat" => {
                         let receipt = submit(frame["beat"].clone())?;
                         serde_json::to_writer(
@@ -155,6 +186,15 @@ impl Question {
         }
         let status = child.wait()?;
         reader.join().map_err(|_| Error::Protocol)??;
+        if diagnostics {
+            eprintln!(
+                "fixture turn complete, elapsed={}ms, stale={}, success={}, reply={}",
+                start.elapsed().as_millis(),
+                self.stale(),
+                status.success(),
+                result.is_ok()
+            );
+        }
         let reply = result?;
         if self.stale()
             || !status.success()

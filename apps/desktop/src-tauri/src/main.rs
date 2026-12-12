@@ -386,7 +386,11 @@ async fn run_agent(
                             }
                         }
                     })
-                    .map_err(|_| "The model could not finish this question. Check the endpoint, key and model capabilities.")
+                    .map_err(|error| match error {
+                        host::Error::Provider(message) => message,
+                        host::Error::Denied => "This question was interrupted or timed out. Return to the current scene and try again.",
+                        _ => "The local model process could not finish. Please retry or restart DyUI.",
+                    })
             });
         let mut host = state.lock().map_err(|_| "Scene unavailable")?;
         let completed = result.and_then(|reply| {

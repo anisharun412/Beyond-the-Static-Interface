@@ -29,10 +29,11 @@ async function launch(run) {
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=" + port };
   delete env.DYUI_AGENT_MODEL;
   delete env.DYUI_ANTHROPIC_API_KEY;
-  if (["--tasks", "--scene-turns", "--interrupt", "--redirect", "--keyboard-redirect"].some(flag => process.argv.includes(flag))) {
+  if (["--csv-evidence", "--tasks", "--scene-turns", "--interrupt", "--redirect", "--keyboard-redirect"].some(flag => process.argv.includes(flag))) {
     env.DYUI_OFFLINE_SCENE_SMOKE = "1";
   }
-  const child = spawn(exe, [], { env, windowsHide: false, stdio: "ignore" });
+  const trace = env.DYUI_OFFLINE_SCENE_SMOKE === "1" && env.DYUI_TEST_TRACE === "1";
+  const child = spawn(exe, [], { env, windowsHide: false, stdio: trace ? ["ignore","ignore","inherit"] : "ignore" });
   let browser, page;
   try {
     const endpoint = "http://127.0.0.1:" + port;
@@ -56,7 +57,15 @@ async function launch(run) {
     const input = page.getByRole("textbox", { name: "Scene input" });
     const button = name => page.getByRole("button", { name, exact: true });
     const settled = async text => {
-      await page.locator("article").getByText(text, { exact: true }).waitFor();
+      const expected = page.locator("article").getByText(text, {exact:true});
+      if (env.DYUI_OFFLINE_SCENE_SMOKE === "1") {
+        const failure = page.locator(".agent-answer").filter({
+          hasText: /could not finish|worker stopped|was interrupted|provider rejected|could not be accepted|unavailable for this question|scene changed/i,
+        });
+        await expected.or(failure).first().waitFor();
+        if (await failure.isVisible()) throw new Error("Offline scene fixture failed: " + await failure.innerText());
+      }
+      await expected.waitFor();
       await page.locator('.motion-layer[data-phase="settled"]').waitFor({state:"attached"});
     };
     await input.or(page.getByRole("navigation",{name:"Explanation playback"})).first().waitFor();
@@ -257,6 +266,41 @@ if (process.argv.includes("--objects")) {
   console.log("Verified comparison, pin persistence, dismissal, search, recovery, and historical visibility.");
   process.exit(0);
 }
+if (process.argv.includes("--csv-evidence")) {
+  await launch(async ({page, input, button}) => {
+    page.setDefaultTimeout(100000);
+    const versions = [];
+    for (const [command, amount] of [["Import CSV","-2.75"],["Refresh CSV","9.00"]]) {
+      await page.keyboard.press("Control+k");
+      const picker = page.waitForEvent("filechooser");
+      await button(command).click();
+      await (await picker).setFiles({name:"sales.csv",mimeType:"text/csv",
+        buffer:Buffer.from("Region,Net\nWest,3\nWest,"+amount+"\n")});
+      await button("West · Net · "+amount).click();
+      const value = "Row 2 · West · Net = "+amount;
+      await button("Clear reference: "+value).waitFor();
+      await input.fill("Which observation did I select?");
+      await button("Ask Claude").click();
+      const response = page.locator(".agent-answer");
+      await response.waitFor();
+      assert.ok((await response.innerText()).includes(value+" · snapshot "), await response.innerText());
+      const version = (await response.innerText()).match(/snapshot ([a-f0-9]{64})/);
+      assert.ok(version);
+      versions.push(version[1]);
+      await button("Dismiss").click();
+    }
+    assert.notEqual(versions[0],versions[1]);
+    const stored = JSON.parse(execFileSync("python",["-c",
+      "import sqlite3,sys,json,pathlib; db=sqlite3.connect(pathlib.Path(sys.argv[1]).as_uri()+'?mode=ro',uri=True); print(json.dumps([json.loads(r[0])['props']['dataRef']['snapshotId'] for r in db.execute('SELECT payload FROM event ORDER BY seq')]))",
+      db],{encoding:"utf8"}));
+    assert.deepEqual(versions,stored);
+    await button("History").click();
+    await page.getByRole("table").getByText("-2.75",{exact:true}).waitFor();
+    if (await button("Ask Claude").count()) assert.ok(await button("Ask Claude").isDisabled());
+  });
+  console.log("The packaged selection tool returned the exact duplicate-label row and a distinct snapshot after refresh.");
+  process.exit(0);
+}
 if (process.argv.includes("--csv")) {
   const table = page => page.getByRole("table",{name:"CSV table"});
   const upload = async (page,button,command,text) => {
@@ -438,7 +482,16 @@ if(process.argv.includes("--scene-turns")){
       observer.observe(document.body,{subtree:true,childList:true,characterData:true});
     });
     page.on("console",message=>{if(message.text().startsWith("Scene fixture"))console.log(message.text());});
-    const prompt=async text=>{console.log("Submitting fixture prompt",text);await input.fill(text);await input.press("Enter");};
+    const prompt = async text => {
+      // Native admission requires the selected window and a measured display.
+      await page.bringToFront();
+      await input.fill(text);
+      await page.waitForFunction(() => document.hasFocus() && !document.hidden &&
+        document.activeElement?.getAttribute("aria-label") === "Scene input" &&
+        document.querySelector("form .submit:enabled"));
+      console.log("Submitting fixture prompt",text);
+      await input.press("Enter");
+    };
     await button("Send").waitFor();
     await prompt("Show what happens between pushing a commit and seeing a failed test.");
     await settled("A failed assertion stops the test job.");

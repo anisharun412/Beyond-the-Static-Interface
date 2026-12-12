@@ -17,7 +17,14 @@ export function offlineProvider(handoff,utterance){
     const op=follow?{type:"update",id:source,content:{type:"spawn_flow",steps:["Push commit","Inspect assertion","Publish report"]}}:
       create?{type:"create",alias:"sequence",content:{type:"spawn_flow",steps}}:
       {type:"create",alias:"detail",cause:"@sequence",content:{type:"spawn_prose",text:detail}};
-    const block=!body.tools?.length || number>(follow?1:2)?{type:"text",text:follow?"Updated the existing stage.":detail}:
+    const cell = handoff.scope?.dataCell;
+    if (cell && !JSON.stringify(body.messages).includes(cell.ref.snapshotId)) {
+      throw new Error("The selected snapshot did not reach the provider");
+    }
+    const block=cell ? results.length
+      ? {type:"text",text:JSON.parse(results[0].content).text+" · snapshot "+cell.ref.snapshotId}
+      : {type:"tool_use",name:"mcp__scene__read_selection",id:"toolu_cell_1",input:{}}
+      : !body.tools?.length || number>(follow?1:2)?{type:"text",text:follow?"Updated the existing stage.":detail}:
       {type:"tool_use",name:"mcp__scene__submit_beat",id:"toolu_beat_"+number,input:{version:1,beatNo:number,baseRev:revision,ops:[op]}};
     const stop_reason=block.type==="text"?"end_turn":"tool_use";
     const message={id:"msg_desktop_"+number,type:"message",role:"assistant",model:body.model,

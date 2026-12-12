@@ -12,6 +12,7 @@ const first = await lines.next();
 if (first.done) process.exit(1);
 const controller = new AbortController();
 let pending;
+let failure = "worker";
 function submitBeat(beat){
   if(pending)throw new Error("Unexpected concurrent beat");
   pending=Promise.withResolvers();
@@ -31,13 +32,43 @@ try {
   const { handoff, utterance, evidence, createNote,sceneTurn } = JSON.parse(first.value);
   const protocol=process.env.DYUI_PROVIDER_PROTOCOL, endpoint=process.env.DYUI_PROVIDER_ENDPOINT;
   const model=process.env.DYUI_AGENT_MODEL, key=process.env.DYUI_ANTHROPIC_API_KEY;
-  const send=DYUI_DEBUG_BUILD && process.env.DYUI_OFFLINE_SCENE_SMOKE==="1"
+  const upstream=DYUI_DEBUG_BUILD && process.env.DYUI_OFFLINE_SCENE_SMOKE==="1"
     ? offlineProvider(handoff,utterance) : protocol==="openai" ? chatCompletions(endpoint,key,model) : anthropicMessages(key,endpoint,model);
+  // Expose only a local, bounded error class. An upstream body may contain private data.
+  async function send(message, signal) {
+    let response;
+    try {
+      response = await upstream(message, signal);
+    } catch (error) {
+      failure = error instanceof TypeError ? "connection" : "response";
+      throw error;
+    }
+    if (!response.ok) {
+      failure = [401, 403].includes(response.status) ? "authorization"
+        : response.status === 429 ? "rate_limit"
+        : response.status >= 500 ? "unavailable"
+        : "request";
+      // This route uses a user-supplied static key. A CLI login retry
+      // cannot refresh it, and could duplicate a billable operation.
+      await response.body?.cancel();
+      throw new Error("Provider refused request");
+    }
+    return response;
+  }
   const answer = await runWindowsTurn({ executable: process.argv[2], resources: process.argv[3],
     model:protocol ? "claude-sonnet-4-6" : model, send,
     signal: controller.signal, handoff, utterance, evidence, createNote,submitBeat:sceneTurn?submitBeat:undefined });
   process.stdout.write(JSON.stringify(sceneTurn?{kind:"answer",answer}:answer)+"\n");
-} catch {
+} catch (error) {
+  if (DYUI_DEBUG_BUILD && process.env.DYUI_OFFLINE_SCENE_SMOKE === "1") {
+    const known = ["Unauthorized provider request", "Agent turn did not complete", "Agent bridge exited without a result",
+      "Invalid selection evidence", "Invalid worker frame", "Agent bridge closed", "Provider response too large"];
+    console.error(JSON.stringify({ event: "fixture_turn_failed", cause:
+      known.includes(error?.message) ? error.message : "worker or transport failure" }));
+  }
+  if (!controller.signal.aborted) {
+    process.stdout.write(JSON.stringify({kind:"turn_error", code:failure}) + "\n");
+  }
   process.exitCode = 1;
 } finally {
   input.close();

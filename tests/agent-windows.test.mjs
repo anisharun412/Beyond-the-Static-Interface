@@ -17,7 +17,7 @@ const handoff = { type: "open", version: 1, revision: 7, turn: "01J0000000000000
   nodes: [{ id: "note", kind: "prose", excerpt: "Apples ripen in September." }], scope: null, tools: [] };
 const options = { executable, resources, model, handoff, utterance: "When do the apples ripen?" };
 
-async function packagedQuestion(t, question, onBeat, endpoint) {
+async function packagedQuestion(t, question, onBeat, endpoint, expectedCode = 0) {
   const env = { DYUI_AGENT_MODEL: model, DYUI_ANTHROPIC_API_KEY: "fixture-only" };
   if(process.env.DYUI_TEST_TRACE)env.NODE_DEBUG="dyui-turn";
   for (const key of ["SystemRoot", "LOCALAPPDATA", "APPDATA", "USERPROFILE", "TEMP", "TMP"]) {
@@ -45,9 +45,26 @@ async function packagedQuestion(t, question, onBeat, endpoint) {
   }else child.stdout.on("data", chunk => chunks.push(chunk));
   child.stdin.write(JSON.stringify(question) + "\n");
   const [code] = await exited;
-  assert.equal(code, 0);
+  assert.equal(code, expectedCode);
   return JSON.parse(Buffer.concat(chunks));
 }
+
+test("the runner returns a safe error category for a refused provider credential", async t => {
+  let attempts = 0;
+  const server = createServer((req,res) => {
+    attempts++;
+    req.resume();
+    res.writeHead(401);
+    res.end("private upstream explanation");
+  });
+  server.listen(0,"127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+  const frame = await packagedQuestion(t, {handoff, utterance:options.utterance}, undefined,
+    "http://127.0.0.1:" + server.address().port + "/v1/chat/completions", 1);
+  assert.deepEqual(frame, {kind:"turn_error",code:"authorization"});
+  assert.equal(attempts,1);
+});
 
 test("the packaged runner delivers a named model and a verified tool receipt to Chat Completions", async t => {
   const requests = [];
