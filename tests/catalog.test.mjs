@@ -6,6 +6,26 @@ import { BackgroundController } from "@ls/scene-controller";
 import { emptyScene } from "@ls/core";
 import { fixture, batch, spawn } from "./scene-fixture.mjs";
 
+test("Mermaid has separate identity, stable line regions and bounded plain source",async()=>{
+  const args=["a","b","c","d","e","f"].map(c=>c.repeat(64));
+  const catalog=await createCatalog(...args);
+  const old=await createCatalog(...args.slice(0,-1));
+  for(const kind of ["diagram","prose","portal","chart"])assert.deepEqual(catalog.refFor(kind),old.refFor(kind));
+  const ref=catalog.mermaidRef;
+  const source={title:"Queues",code:"flowchart LR\n  A --> B\n\n  A --> B"};
+  const content=catalog.resolve(ref,source);
+  assert.equal(content.mermaid.code,source.code);
+  const ranges=regionRanges(content,"focus");
+  assert.equal(ranges.at(-1).id,"source-3");
+  assert.equal(ranges.at(-1).end,content.text.length);
+  assert.equal(old.accepts(ref,source),false);
+  assert.equal(catalog.accepts(catalog.refFor("diagram"),source),false);
+  for(const code of ["foo","flowchart LR\nclick A callback","graph TD\nA[<img>]","%%{init:{}}%%\nflowchart TD",
+    "graph LR\nA@{img: 'test'}","flowchart LR\nA-->B;click B callback","flowchart LR\n"+"a".repeat(513),
+    "sequenceDiagram"+"\nA->>B: Hi".repeat(121)])assert.equal(catalog.accepts(ref,{...source,code}),false,code);
+  assert.equal(catalog.accepts(ref,{...source,script:"console.log(1)"}),false);
+});
+
 test("original drawings are bounded, selectable and reject executable or malformed layers", async ()=>{
   const args=["a","b","c","d","e"].map(c=>c.repeat(64));
   const catalog=await createCatalog(...args);

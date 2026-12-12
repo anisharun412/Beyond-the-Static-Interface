@@ -1,6 +1,6 @@
 # Living Scene runtime
 
-The [package map](docs/architecture.md) describes the monorepo. The [design record](docs/design/LIVING-SCENE-RECORD.md) defines the intended system. This document describes the implemented Windows application in 0.2.7. See [release gates](IMPLEMENTATION_PLAN.md) for incomplete capabilities.
+The [package map](docs/architecture.md) describes the monorepo. The [design record](docs/design/LIVING-SCENE-RECORD.md) defines the intended system. This document describes the implemented Windows application in 0.2.8. See [release gates](IMPLEMENTATION_PLAN.md) for incomplete capabilities.
 
 ## Trust and lifecycle
 
@@ -33,6 +33,14 @@ The host snapshots up to 128 recent motion patterns before compilation. Signatur
 ## Persistence and recovery
 
 [Schema migrations](crates/scene-store/migrations/README.md) are forward-only. Events and receipts retain their original hashes. Credentials are separate from the SQLite profile. Treat local snapshots, project names, prompts, results and test screenshots as private. Never use a database rollback to resolve an unsupported schema. See [backup and deployment](docs/testing-and-deployment.md).
+
+## Technical diagrams
+
+The tool operation `spawn_diagram` carries a title and plain Mermaid source. The registered `mermaid` component has its own digest, distinct from flow and story. The host sends a bounded candidate through the turn channel to obtain a syntax and render check, without holding the scene lock. Only the matching pending token can resolve the check. The regular controller, admission and persistence checks still run before the beat can commit. Local edits require the current revision and a focused Mermaid target. The same narrow update permission is applied during event replay.
+
+The browser uses an opaque sandbox frame for the bundled renderer with strict Mermaid settings and a separate content policy. Connections are disabled in the frame. The host page keeps its own restrictive style policy. The isolated engine returns an SVG image and measured label rectangles over a one-use channel. React uses the image as an image resource and creates input targets from the measured rectangles. It never inserts the returned SVG into the host DOM. Only unambiguous label mappings are actionable on the drawing. Each non-empty source line also has a stable region within its content version. Selected diagrams provide their source to the model for subsequent edits.
+
+The layout solver reserves a primary diagram surface above the composer and packs additional panels beside or below it. This arrangement supports up to six unpinned panels without user bearings, subject to minimum sizes. Other cases use standard placement and capacity checks. For diagrams with measured node groups the renderer reveals those groups progressively, then displays the complete graph. Other diagrams use a progressive reveal. Motion follows the scene clock and reduced-motion preference. Saved history contains source and versioned identity, with layout computed again at display time.
 
 ## Original vector visuals
 

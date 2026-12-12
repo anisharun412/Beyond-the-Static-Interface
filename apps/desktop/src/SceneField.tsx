@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { compile } from "@ls/choreography";
 import type { Request, Sample } from "@ls/choreography";
+import { TechnicalDiagram } from "./Diagram";
 import { Drawing } from "./Drawing";
 import { StoryVisual } from "./StoryVisual";
 import { CsvVisual } from "./CsvVisual";
@@ -25,6 +26,8 @@ function body(card: Card, interactive = false, selectedRegion?: string, display?
   if(card.kind==="portal") return <Drawing visual={card.visual} selected={selectedRegion==="visual"}/>;
   if(card.kind==="chart")return <><span className="heading" data-region="dataset">{card.name}</span>{card.band==="focus" && display && <CsvVisual key={card.dataRef.snapshotId} reference={card.dataRef} selected={selectedRegion} interactive={interactive} {...display}/>}</>;
   if (card.kind === "diagram") {
+    if (card.mermaid) return <TechnicalDiagram key={card.mermaid.code} diagram={card.mermaid}
+      focus={card.band==="focus"} interactive={interactive} selected={selectedRegion}/>;
     if (card.story) return <StoryVisual story={card.story} focus={card.band==="focus"} selected={selectedRegion} interactive={interactive}/>;
     const focus = card.band === "focus";
     return <>

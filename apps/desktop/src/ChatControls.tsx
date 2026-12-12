@@ -11,12 +11,12 @@ type Chat = { project?: string; id: string; title: string; status: "active" | "h
 type Message = { id: number; role: string; body: string; revision: number };
 export type Mode = "prompt" | "text" | "flow";
 
-export function ChatControls({ view, flush, onSwitch, choose, example, illustrations, drawings, settings, objects, background, importWorkflow, importCsv, refreshCsv, disabled }: {
+export function ChatControls({ view, flush, onSwitch, choose, example, illustrations, drawings, diagram, editDiagram, settings, objects, background, importWorkflow, importCsv, refreshCsv, disabled }: {
   background?: (prompt:string) => Promise<void>;
   objects?: ObjectControls;
   importWorkflow?: () => void;
   view: string; flush: () => Promise<void>; onSwitch: (p: Projection) => void;
-  choose: (mode: Mode) => void; example: () => void; illustrations: () => void; drawings: () => void; settings: () => void; importCsv?:()=>void; refreshCsv?:()=>void; disabled: boolean;
+  choose: (mode: Mode) => void; example: () => void; illustrations: () => void; drawings: () => void; diagram?:()=>void; editDiagram?:()=>void; settings: () => void; importCsv?:()=>void; refreshCsv?:()=>void; disabled: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const dwell = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -113,6 +113,8 @@ export function ChatControls({ view, flush, onSwitch, choose, example, illustrat
           <button type="button" onClick={()=>setPanel("chats")}>Chat history</button>
           <button type="button" onClick={()=>select(()=>choose("prompt"))}>Ask about the scene</button>
           <button type="button" onClick={()=>select(()=>choose("text"))}>Write a local note</button>
+          {editDiagram && <button type="button" onClick={()=>select(editDiagram)}>Edit this diagram</button>}
+          {diagram && <button type="button" onClick={()=>select(diagram)}>Create a Mermaid diagram</button>}
           <button type="button" onClick={()=>select(()=>choose("flow"))}>Create a local flow</button>
           {importWorkflow && <button type="button" onClick={() => select(importWorkflow)}>Replay GitHub Actions JSON</button>}
           {importCsv && <button type="button" onClick={()=>select(importCsv)}>Import CSV</button>}

@@ -77,6 +77,7 @@ test("Send hi reaches Chat Completions with the DyUI prompt and completes withou
   assert.match(prompt, /You are DyUI/);
   assert.match(prompt, /spawn_story/);
   assert.match(prompt, /spawn_visual/);
+  assert.match(prompt, /spawn_diagram/);
   assert.match(prompt, /mcp__scene__submit_beat/);
   assert.doesNotMatch(prompt, /mcp__scene__read_selection/);
   assert.ok(messages.some(m=>m.role==="user" && m.content.includes('"message":"hi"')));
@@ -107,7 +108,8 @@ test("the packaged runner delivers a named model and a verified tool receipt to 
   const input = { version: 1, beatNo: 1, baseRev: 7,
     ops: [{ type: "create", alias: "fruit", content: { type: "spawn_visual", title: "Harvest",
       layers: [{circle:[50,50,28],fill:"#ce3826",frames:[[0,-12,0,85,0]]},
-        {path:"M50 26Q50 9 73 12Q70 29 50 26Z",fill:"#116658",delay:25}] } }] };
+        {path:"M50 26Q50 9 73 12Q70 29 50 26Z",fill:"#116658",delay:25}] } },
+      {type:"create",alias:"process",content:{type:"spawn_diagram",title:"From orchard to shop",code:"flowchart LR\n A[Orchard] --> B[Shop]"}}] };
   const server = createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
@@ -125,7 +127,7 @@ test("the packaged runner delivers a named model and a verified tool receipt to 
   t.after(() => server.close());
   const beats = [];
   const answer = await packagedQuestion(t, { handoff, utterance: "Show the harvest", sceneTurn: true, createNote: true },
-    beat => { beats.push(beat); return { revision: 8, beatNo: 1, refMap: {} }; },
+    beat => { beats.push(beat); return { revision: 9, beatNo: 1, refMap: {} }; },
     "http://127.0.0.1:" + server.address().port + "/v1/chat/completions");
   assert.equal(answer.text, "September harvest.");
   assert.deepEqual(beats, [input]);
@@ -139,7 +141,7 @@ test("the packaged runner delivers a named model and a verified tool receipt to 
   const result = requests[1].body.messages.at(-1);
   assert.equal(result.role, "tool");
   assert.equal(result.tool_call_id, "call_1");
-  assert.equal(JSON.parse(result.content).revision, 8);
+  assert.equal(JSON.parse(result.content).revision, 9);
 });
 
 test("the packaged provider runner answers while its native cancellation pipe stays open", async t => {

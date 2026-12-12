@@ -1,5 +1,11 @@
 # Living Scene alignment
 
+## 0.2.8 · Labeled technical diagrams
+
+The agent can choose Mermaid for relational data and technical structures while retaining free-form artwork, prose and structured data as separate objects. The geometry inside a diagram is computed by the local engine. The scene solver controls how much display space each component gets. The motion compiler coordinates reveals and view changes. A unique diagram label or source line is a selectable region tied to the displayed content version. The agent can revise a selected diagram by identity. Local edits also use the event log.
+
+Verified in the installed Windows debug app with a synthetic SDK provider. Two diagrams arrived together. Selecting CUSTOMER supplied the original ER code to a follow-up. The update added a shipping relationship. History showed the previous version, and the scene survived reopening. A local edit and a third architecture diagram persisted across another launch. Chromium additionally exercised class, state, timeline, sequence and mind map syntax. This does not evaluate live model accuracy, layout quality for arbitrary schemas, or every Mermaid extension.
+
 ## 0.2.7 · Drawing across the display
 
 The fixed stage vocabulary in 0.2.6 could only illustrate a process inside one component. Following the L2 portal boundary and the L4–L6 ownership in the architecture diagram, the agent can now create original vector drawings as individual objects. A single beat can stage several together. Each has a container-level selection, a content version and an independent update target.

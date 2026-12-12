@@ -150,7 +150,7 @@ export async function prepare(state: SceneState, batch: SubmitBatch, stamps: Sta
   if (stamps.author === "user" ? !gesture || !turnId.startsWith("gesture-") || turnId !== batch.correlation
     : batch.ops.some(op => op.type === "arrange")) throw new SceneError("NOT_ADMITTED");
   if (stamps.author === "system" && (batch.ops.length !== 1 || !(batch.ops[0].type === "spawn" && batch.ops[0].ref === "item" ||
-       batch.ops[0].type === "update" && typeof batch.ops[0].id === "string" && state.nodes.get(batch.ops[0].id)?.component.componentId === "csv") || !turnId.startsWith("local-"))) throw new SceneError("NOT_ADMITTED");
+       batch.ops[0].type === "update" && typeof batch.ops[0].id === "string" && ["csv","mermaid"].includes(state.nodes.get(batch.ops[0].id)?.component.componentId ?? "")) || !turnId.startsWith("local-"))) throw new SceneError("NOT_ADMITTED");
   if (batch.aliasScope !== undefined && batch.aliasScope !== turnId) throw new SceneError("E2001", "aliasScope");
   if (stamps.activeMs < state.activeMs || stamps.eventIds.length !== batch.ops.length ||
       new Set(stamps.eventIds).size !== stamps.eventIds.length) throw new SceneError("E4001");
@@ -238,7 +238,7 @@ export async function replay(state: SceneState, ranges: readonly CommittedRange[
       if (body.author === "system") {
         const localSpawn = op.type === "spawn" && op.turnId.startsWith("local-") &&
           (op.ref === "item" || (op.ref === "note" && op.component.kind === "prose"));
-        const refresh = op.type === "update" && body.correlation.startsWith("local-") && state.nodes.get(op.id)?.component.componentId === "csv";
+        const refresh = op.type === "update" && body.correlation.startsWith("local-") && ["csv","mermaid"].includes(state.nodes.get(op.id)?.component.componentId ?? "");
         if (range.events.length !== 1 || (!localSpawn && !refresh)) throw new SceneError("E7002");
       }
       if (op.type === "spawn" && (op.semanticContentHash !== await sha256({ component: op.component, props: op.props }) ||

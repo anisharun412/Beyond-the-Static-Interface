@@ -6,6 +6,7 @@ mod agent_bridge;
 mod agent_process;
 #[cfg(windows)]
 mod agent_question;
+mod diagram_check;
 pub mod host;
 mod presentation;
 #[cfg(windows)]
@@ -208,6 +209,7 @@ async fn scene_save_content(
     display: serde_json::Value,
     revision: i64,
     content: host::SceneContent,
+    edit: Option<String>,
     reference: Option<serde_json::Value>,
 ) -> Result<serde_json::Value, &'static str> {
     if window.label() != "main" {
@@ -218,10 +220,14 @@ async fn scene_save_content(
         let mut host = state.lock().map_err(|_| "Scene unavailable")?;
         host.check_view(display["epoch"].as_str().unwrap_or(""))
             .map_err(|_| "View changed")?;
-        host.save_content(&display, revision, content, reference.as_ref())
-            .map_err(|_| {
-                "Could not save this item. Keep your draft and retry after the scene settles."
-            })
+        host.save_local(
+            &display,
+            revision,
+            content,
+            reference.as_ref(),
+            edit.as_deref(),
+        )
+        .map_err(|_| "Could not save this item. Keep your draft and retry after the scene settles.")
     })
     .await
     .map_err(|_| "Scene unavailable")?
@@ -320,6 +326,9 @@ fn submit_visual_beat(
     use serde_json::json;
     use std::time::{Duration, Instant};
 
+    if let Some(problem) = diagram_check::preflight(beat, beats)? {
+        return Ok(json!({"error":problem}));
+    }
     let until = Instant::now() + Duration::from_secs(45);
     loop {
         // The window needs the host lock to regain focus and settle a new frame.
@@ -537,6 +546,7 @@ fn main() {
             scene_restore_plan,
             scene_history_plan,
             scene_presentation,
+            diagram_check::scene_diagram_check,
             scene_ground,
             scene_agent_status,
             scene_save_provider,

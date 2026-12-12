@@ -9,6 +9,54 @@ fn resources() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("gen/controller")
 }
 
+#[test]
+fn local_diagram_edits_require_the_focused_diagram_and_replay_by_identity() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let view = display();
+    host.viewport(true);
+    host.focus(true);
+    let drawing = |title: &str| SceneContent::Diagram {
+        title: title.into(),
+        code: "flowchart LR\nA --> B".into(),
+    };
+    let first = host
+        .save_local(&view, 0, drawing("Original"), None, None)
+        .unwrap();
+    let id = first["nodeId"].as_str().unwrap();
+    let plan = host.restore_plan(&view, 1, None, None).unwrap();
+    for (phase, frame) in [("started", 1), ("settled", 2)] {
+        assert!(host.acknowledge(
+            &json!({"stamp":plan["stamp"],"phase":phase,"frameId":frame,"revision":1})
+        ));
+    }
+    assert!(host
+        .save_local(&view, 1, drawing("Unknown"), None, Some("wrong-id"))
+        .is_err());
+    assert!(host
+        .save_local(
+            &view,
+            1,
+            SceneContent::Prose {
+                text: "Other".into()
+            },
+            None,
+            Some(id)
+        )
+        .is_err());
+    let updated = host
+        .save_local(&view, 1, drawing("Edited"), None, Some(id))
+        .unwrap();
+    assert_eq!(updated["nodeId"], id);
+    drop(host);
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let p = host.projection().unwrap();
+    assert_eq!(p["nodes"][0]["props"]["title"], "Edited");
+    assert_eq!(p["nodes"][0]["id"], id);
+    assert_eq!(p["total"], 1);
+    assert_eq!(p["rev"], 2);
+}
+
 #[cfg(windows)]
 #[test]
 fn custom_drawings_are_atomic_and_recover_their_selection() {

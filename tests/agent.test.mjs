@@ -18,6 +18,9 @@ test("the DyUI system prompt describes only the current turn's tools", () => {
   assert.match(visual, /greeting/);
   assert.match(visual, /spawn_story/);
   assert.match(visual, /spawn_visual/);
+  assert.match(visual, /spawn_diagram/);
+  assert.match(visual, /erDiagram/);
+  assert.doesNotMatch(scenePrompt(false,true,false),/spawn_diagram/);
   assert.match(visual, /frames/);
   assert.doesNotMatch(scenePrompt(false,true,false), /spawn_visual/);
   assert.match(visual, /cycle/);

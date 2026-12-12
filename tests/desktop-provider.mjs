@@ -24,7 +24,17 @@ export function offlineProvider(handoff,utterance){
     const story = /illustrated water cycle/i.test(utterance);
     const drawings = /custom constellation/i.test(utterance);
     const edit = /change the star/i.test(utterance);
-    const block=drawings || edit ? results.length ? {type:"text",text:"The constellation is visible."}
+    const schema=/draw a shop schema/i.test(utterance);
+    const rename=/add shipping/i.test(utterance);
+    if(rename && !handoff.nodes.some(n=>n.id===source && n.mermaid?.code.includes("CUSTOMER")))throw Error("Missing diagram selection");
+    const code="erDiagram\n CUSTOMER ||--o{ PURCHASE : places\n CUSTOMER {\n int id PK\n string email\n }\n PURCHASE {\n int id PK\n int customer_id FK\n }";
+    const block=schema || rename ? results.length ? {type:"text",text:"Schema ready."}
+      : {type:"tool_use",name:"mcp__scene__submit_beat",id:"toolu_diagram",input:{
+          version:1,beatNo:1,baseRev:revision,ops:rename?
+            [{type:"update",id:source,content:{type:"spawn_diagram",title:"Shipping model",code:code+"\n PURCHASE ||--o| SHIPMENT : ships"}}]:
+            [{type:"create",alias:"delivery",content:{type:"spawn_diagram",title:"Delivery path",code:"flowchart TD\n A[Store] --> B[Queue] --> C[Delivery]"}},
+            {type:"create",alias:"orders",content:{type:"spawn_diagram",title:"Shop schema",code}}]}}
+      : drawings || edit ? results.length ? {type:"text",text:"The constellation is visible."}
       : {type:"tool_use",name:"mcp__scene__submit_beat",id:"toolu_freeform",input:{
         version:1,beatNo:1,baseRev:revision,ops:edit ? [
           {type:"update",id:source,content:{type:"spawn_visual",title:"Golden star",layers:[{circle:[50,50,30],fill:"#ebb529"}]}}

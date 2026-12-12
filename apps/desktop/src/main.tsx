@@ -7,6 +7,8 @@ import { prismSample } from "./prism";
 import { illustratedSample, layoutNodes, restore, sample } from "@ls/presentation";
 import type { SceneItem, Projection, ExplanationPlayback } from "@ls/presentation";
 import type { RegionContext, SolveRequest, SolveResult } from "@ls/protocol";
+import {DiagramEditor} from "./Diagram";
+import {renderDiagram} from "./diagramEngine";
 import { SceneField } from "./SceneField";
 import { narrate } from "./narration";
 import { HistoryBar } from "./HistoryBar";
@@ -18,6 +20,7 @@ import "./style.css";
 
 declare const PROSE_DIGEST: string;
 declare const CSV_DIGEST: string;
+declare const MERMAID_DIGEST: string;
 declare const PORTAL_DIGEST: string;
 declare const STORY_DIGEST: string;
 declare const FLOW_DIGEST: string;
@@ -81,6 +84,7 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
   const [release, setRelease] = useState<Release>();
   const [context, setContext] = useState<RegionContext>();
   const [selectionGeneration,setSelectionGeneration]=useState(0);
+  const [editingDiagram,setEditingDiagram]=useState<false|"new"|"edit">(false);
   const [draft, setDraft] = useState(initial.draft ?? "");
   const [mode,setMode] = useState<Mode>(initial.mode ?? (initial.viewId ? "prompt" : "text"));
   const flow=mode==="flow";
@@ -174,17 +178,19 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
     }
   }
 
-  async function save(content: { type: "spawn_flow"; steps: string[] } | { type: "spawn_prose"; text: string }) {
+  async function save(content: {type:"spawn_diagram";title:string;code:string} | { type: "spawn_flow"; steps: string[] } | { type: "spawn_prose"; text: string }, edit?:string) {
     if (savePending.current || undisplayed || asking || historyPosition !== undefined) return;
     savePending.current = true;
     setSaving(true);
     const submitted = draft;
+    setLoadError("");
     try {
       const receipt = await invoke<SceneReceipt>("scene_save_content", {
-        revision, content, reference: context?.scope === "committed" ? context : null,
+        revision, content, edit, reference: !edit && context?.scope === "committed" ? context : null,
         display: { ...size, epoch, reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches },
       });
-      setDraft(current => current === submitted ? "" : current);
+      if(content.type==="spawn_diagram")setEditingDiagram(false);
+      else setDraft(current => current === submitted ? "" : current);
       if (content.type === "spawn_flow") setFlow(false);
       setContext(undefined);
       setUndisplayed(receipt);
@@ -247,7 +253,18 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
         if (!request.cancelled) setAnswer(text);
         return;
       }
-      const beats=new Channel<SceneReceipt>(receipt=>{
+      const beats=new Channel<SceneReceipt | {check:string;codes:string[]}>(receipt=>{
+        if("check" in receipt){
+          void (async()=>{
+            let error:string|null=null;
+            try {
+              if(request.cancelled) throw Error("Cancelled");
+              for(const code of receipt.codes) await renderDiagram(code);
+            } catch(e) {error=e instanceof Error ? e.message : "Check diagram syntax.";}
+            await invoke("scene_diagram_check",{token:receipt.check,error});
+          })().catch(()=>setLoadError("The diagram check could not reach the desktop host."));
+          return;
+        }
         if (request.cancelled || receipt.revision<=shownRevision.current) return;
         // The plan and its durable receipt arrive over different channels.
         // Let the witnessed live delivery win before requesting a restore.
@@ -585,6 +602,8 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
   } : undefined;
   const recoveryStart = useRef<number | undefined>(undefined);
   const commands=initial.viewId && <ChatControls objects={objects}
+    editDiagram={canImport && savedView && selected?.kind==="diagram" && selected.mermaid ? ()=>{setLoadError("");setEditingDiagram("edit");}:undefined}
+    diagram={canImport && persistent ? ()=>{setLoadError("");setEditingDiagram("new");} : undefined}
     background={agentAvailable && canImport ? prompt => invoke<void>("scene_background_question", {
       view: initial.viewId, prompt,
       display: { ...size, epoch, reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches }
@@ -616,6 +635,14 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
         event.preventDefault();togglePlayback();
       }
     }}>
+    {editingDiagram && <DiagramEditor saving={saving} error={loadError} initial={editingDiagram==="edit" && selected?.kind==="diagram"?selected.mermaid:undefined} close={()=>setEditingDiagram(false)} save={diagram=>{
+      if(persistent) {void save({type:"spawn_diagram",...diagram},editingDiagram==="edit"?selected.id:undefined);return;}
+      setEditingDiagram(false);
+      const content=catalog.mermaidRef && catalog.resolve(catalog.mermaidRef,diagram);
+      if(!content){setLoadError("Invalid diagram.");return;}
+      setItems([...items,{...content,id:crypto.randomUUID(),source:"Preview",intentQ:800,intentAtMs:0}]);
+      setIndex(items.length);setContext(undefined);
+    }}/>}
     <input ref={csvPicker} hidden type="file" aria-label="CSV file" accept=".csv,text/csv" onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(file)void importCsv(file);}}/>
     <section className="field" ref={field} tabIndex={0} aria-label="Scene" inert={saving}>
       {asking && !active && <div className="pending-scene" role="status" aria-label="Preparing the first scene">
@@ -714,6 +741,7 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
         {invalidFlow && <small id="flow-error" role="alert">Enter 2–8 steps separated by →, {"->"} or new lines. Use up to 96 characters per step.</small>}
         <footer>
           {commands}
+          {!initial.viewId && !full && <button type="button" onClick={()=>{setLoadError("");setEditingDiagram("new");}}>Diagram</button>}
           {!initial.viewId && <select className="format" value={flow ? "flow" : "text"} aria-label="Local format" disabled={saving || asking}
             onChange={e => { setFlow(e.target.value === "flow"); input.current?.focus(); }}>
             <option value="text">Text</option><option value="flow">Flow</option>
@@ -745,7 +773,7 @@ function Scene({ catalog, initial, warning, onSwitch }: { catalog: Catalog; init
 }
 
 async function start() {
-  const catalog = await createCatalog(PROSE_DIGEST, FLOW_DIGEST, CSV_DIGEST, STORY_DIGEST, PORTAL_DIGEST);
+  const catalog = await createCatalog(PROSE_DIGEST, FLOW_DIGEST, CSV_DIGEST, STORY_DIGEST, PORTAL_DIGEST, MERMAID_DIGEST);
   const { color } = catalog.manifest().theme;
   for (const [key,token] of Object.entries(color)) document.documentElement.style.setProperty("--"+key.replace(".", "-"),token);
   let projection: Projection = { rev: 0, saveCount: 0, activeMs: 0, nodes: [], total: 0 };

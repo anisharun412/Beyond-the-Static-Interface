@@ -35,6 +35,10 @@ export function play(layer: HTMLElement, tracks: Track<Card>[], reduced: boolean
       for (const {stage,value} of reveals) {
         stage.style.setProperty("--reveal",String(value.get()));
       }
+      if (t.item.kind==="diagram" && t.item.mermaid) {
+        face.style.setProperty("--diagram-reveal",String(progress.get()));
+        face.querySelector(".tech-image")?.toggleAttribute("data-arriving",progress.get()<.75);
+      }
       if (t.item.kind==="portal") t.item.visual.layers.forEach((layer,i)=>{
         const el=ink[i];
         if (!el) return;

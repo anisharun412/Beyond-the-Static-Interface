@@ -83,6 +83,41 @@ function freeBearing(occupied: number[]) {
 
 // Transparent drawings reserve their actual hit surfaces. A scene of prose
 // or mixed cards still uses the reading-area budget and usual pin solver.
+function diagramField(q:SolveRequest) {
+  return q.nodes.length<=6 && q.nodes.some(n=>n.diagram) &&
+    q.nodes.every(n=>!n.pin && n.bearing===undefined);
+}
+
+// Reserve a legible primary panel and pack related drawings, text or other
+// diagrams beside it. Portrait displays put the supporting views below.
+function diagramLayout(q:SolveRequest):Placement[] | undefined {
+  const {x,y,w,h}=q.safe;
+  const height=Math.min(y+h,...q.exclusions.map(e=>e.y-12))-y;
+  const focus=q.focus[0]?.id;
+  const ordered=q.nodes.slice().sort((a,b)=>Number(b.id===focus)-Number(a.id===focus) || compare(a.id,b.id));
+  const count=ordered.length-1;
+  for (const wide of [w>=height,w<height]) {
+    for (const cols of [1,2,3]) {
+      const rows=Math.ceil(count/cols);
+      const fraction=!count ? 1 : count===1 && ordered[1].diagram ? .55 : cols===1 ? .68 : .54;
+      const mainW=wide ? Math.floor(w*fraction) : w;
+      const mainH=wide ? height : Math.floor(height*fraction);
+      const cellW=((wide ? w-mainW-16 : w)-(cols-1)*16)/cols;
+      const cellH=((wide ? height : height-mainH-16)-(rows-1)*16)/Math.max(1,rows);
+      if (count && cols>count) continue;
+      const layout=ordered.map((node,i):Placement=>{
+        const band=q.focus.some(f=>f.id===node.id)?"focus":"field";
+        const rect=i===0 ? {x,y,w:mainW,h:mainH} : {
+          x:x+(wide ? mainW+16 : 0)+Math.floor((i-1)%cols*(cellW+16)),
+          y:y+(wide ? 0 : mainH+16)+Math.floor(Math.floor((i-1)/cols)*(cellH+16)),
+          w:Math.floor(cellW),h:Math.floor(cellH)};
+        return {id:node.id,band,rect,anchor:center(rect),salience:salience(node,q.activeMs,band==="focus"?1:.6)};
+      });
+      if(validate(q,layout)) return layout;
+    }
+  }
+}
+
 function drawingField(q:SolveRequest) {
   return q.nodes.length>0 && q.nodes.length<=6 &&
     q.nodes.every(n=>n.visual && !n.pin && n.bearing===undefined);
@@ -131,7 +166,7 @@ export function validate(q: SolveRequest, layout: Placement[]) {
   const ids = new Set(layout.map(p => p.id));
   const focuses = new Set(q.focus.map(f => f.id));
   const cap = capacity(q.safe,q.exclusions);
-  const drawings = drawingField(q);
+  const drawings = drawingField(q) || diagramField(q);
   const diag = Math.hypot(q.safe.w,q.safe.h);
   const positions = new Map(layout.map(p => [p.id,center(p.rect)]));
   if (focuses.size > (drawings ? 3 : cap.focus) || layout.length !== ids.size ||
@@ -148,7 +183,7 @@ export function validate(q: SolveRequest, layout: Placement[]) {
       const anchor = anchorFor(id, foci, positions, center(q.safe));
       if (distance(center(rect), anchor) > diag * node.pin.maxRadiusQ/1000) return false;
     }
-    return rect.w >= min.w && rect.h >= min.h && (drawings || area(rect) >= minimum[band]) &&
+    return rect.w >= min.w && rect.h >= min.h && ((drawings && (node.visual || node.diagram)) || area(rect) >= minimum[band]) &&
       q.exclusions.every(o => separated(rect,o)) && layout.slice(0,i).every(p => separated(rect,p.rect));
   });
 }
@@ -163,6 +198,10 @@ export function solve(q: SolveRequest): SolveResult {
       !Number.isFinite(q.activeMs) || new Set(q.focus.map(f => f.id)).size !== q.focus.length ||
       q.focus.some(f => !ids.has(f.id) || !(f.omegaQ >= 0 && f.omegaQ <= 1000))) return fail("invalid");
   if (q.focus.length > 3) return fail("capacity.focus");
+  if (diagramField(q)) {
+    const layout=diagramLayout(q);
+    if(layout) return {stamp,solveId,layout,budget:area(safe),evictions:[],status:"ok"};
+  }
   if (drawingField(q)) {
     const layout = drawingLayout(q);
     if (layout) return { stamp,solveId,layout,budget:area(safe),evictions:[],status:"ok" };

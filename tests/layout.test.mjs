@@ -17,6 +17,22 @@ function scene(count = 3, w = 1440, h = 900) {
   };
 }
 
+test("a diagram can share the scene with other diagrams, captions and illustrations",()=>{
+  const q=scene(4,1400,850);
+  q.exclusions=[{x:350,y:710,w:700,h:140}];
+  q.nodes[0].diagram=true;
+  q.nodes[1].diagram=true;
+  q.nodes[2].visual=true;
+  const result=solve(q);
+  assert.equal(result.status,"ok");
+  assert.ok(validate(q,result.layout));
+  assert.equal(result.layout.length,4);
+  assert.ok(result.layout[0].rect.w>850);
+  assert.ok(result.layout.every(p=>p.rect.y+p.rect.h<=698));
+  q.focus=[{id:"1",omegaQ:1000}];
+  assert.equal(solve(q).layout[0].id,"1");
+});
+
 test("drawings span the field in causal order and fit above the composer",()=>{
   for(const [w,h] of [[1390,860],[354,808]]){
     const q=scene(3,w,h);

@@ -1,5 +1,11 @@
 # Testing and deploying the Windows app
 
+## Testing Mermaid diagrams
+
+Run `npm run check`, then `npm run test:diagrams` with Edge installed. The test exercises local previews, malformed and disallowed input, animation, keyboard-accessible controls, source and label grounding, and side-by-side and narrow layouts. Screenshots are written under `target/scene-preview`.
+
+For the installed debug executable use `node tests/installed-windows.mjs --diagrams` on Windows with the normal app closed. The test uses a disposable profile and a synthetic SDK provider, submits a flowchart and ER model in one turn, selects a label, requests a scoped update, inspects history, restarts, edits the source locally, adds an architecture diagram and checks persistence. No provider key is required.
+
 ## Testing original animated drawings
 
 With the matching debug installation closed, run `node tests/installed-windows.mjs --freeform` from Windows. The test uses the real SDK and controller with a synthetic provider in a disposable profile. Keep the test window in front. The harness activates its own Windows process before attaching to WebView2 because tab activation by itself can leave the native host unfocused. The host blocks visual commits while out of focus.

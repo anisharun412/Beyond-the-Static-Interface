@@ -39,6 +39,14 @@ Click a paragraph, select text within one paragraph, or focus an article and pre
 
 Try changing focus twice in quick succession or resizing the window while a note moves. The viewer keeps the previous frame visible while the worker solves the layout. Navigation stays available during motion. Turn on reduced motion in the operating system for short fades and near-instant focus changes.
 
+## Technical diagrams in 0.2.8
+
+Press **Ctrl+K → Create a Mermaid diagram**. Pick an ER, architecture, workflow or sequence example. Paste plain Mermaid source to replace it. **Add to scene** becomes available when the local renderer verifies a preview. Select a diagram and use **Ctrl+K → Edit this diagram** to revise the same object. Both operations work offline. A local diagram save leaves your composer draft alone.
+
+For a connected chat, try “Show a bookstore ER diagram with keys and cardinalities beside a separate sequence diagram of checkout. Use two Mermaid components.” Select an entity and ask “Add shipping to this diagram and keep the other view.” The **Source** view lets you select an exact line when a label occurs more than once. Use the zoom buttons and scroll for large diagrams. **Fit** returns to the full extent.
+
+The application bundles Mermaid 12.4.1. It supports a bounded set of [Mermaid diagram types](https://mermaid.js.org/intro/) including labeled flowcharts, subgraphs, ER models, sequence, class, state, mind maps, timelines and [architecture diagrams](https://mermaid.js.org/syntax/architecture.html). Use plain source without Markdown fences, scripts, comments, custom styles, links, remote images or initialization directives. Each diagram is limited to 120 lines and 8,192 UTF-16 units. Use a second diagram for dense subsystems. Support for Mermaid syntax does not imply compatibility with proprietary Eraser or Lucid files.
+
 ## Original animated drawings in 0.2.7
 
 Open **Ctrl+K → Explore light through a prism** to try three independent drawings offline. Select the prism or tab to it and press Enter. Its neighbors stay visible when space permits. Close the temporary example to return to your chat.
@@ -71,7 +79,7 @@ Install the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisit
 | `npm run desktop:build` | Compile the release shell and build the Windows NSIS installer. |
 | `npm run check` | Type-check the workspace, check module boundaries and build the web shell. |
 | `npm run test:scene-ui` | After building, run the browser checks in installed Edge. Set `DYUI_BROWSER=chrome` to use Chrome or `DYUI_SCREENSHOTS=1` to capture previews in `target/scene-preview`. |
-| `node tests/installed-windows.mjs` | Close DyUI first. Requires the matching 0.2.7 debug build in the default per-user folder. Exercises WebView2, offline saves, Settings, restart, disconnection, step selection, mixed scene history and draft retention using an isolated profile and a disposable key. |
+| `node tests/installed-windows.mjs` | Close DyUI first. Requires the matching 0.2.8 debug build in the default per-user folder. Exercises WebView2, offline saves, Settings, restart, disconnection, step selection, mixed scene history and draft retention using an isolated profile and a disposable key. |
 | `node tests/installed-windows.mjs --greeting` | Send a greeting through the installed SDK with an offline provider and verify transcript recovery on restart. |
 | `node tests/installed-windows.mjs --redirect` | Interrupt a two-beat explanation by selecting a stage. Ask a follow-up, restart, recover that stage and resume the original explanation. Uses the packaged SDK with an offline provider fixture. |
 | `cargo test --locked -p dyui-desktop` | Exercise the packaged controller, catalog and profile recovery on Windows x64 with disposable databases. |

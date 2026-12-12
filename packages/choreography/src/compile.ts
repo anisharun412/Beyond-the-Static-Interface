@@ -4,6 +4,7 @@ export interface Item {
   id: string;
   text: string;
   kind?: string;
+  mermaid?: {title:string;code:string};
   story?: { relation: "sequence" | "cycle" | "compare"; stages: readonly unknown[] };
   contentVersion?: string;
   headingLevel?: number;
@@ -111,7 +112,7 @@ export function compile<T extends Item>(req: Request<T>) {
         const pace = (mode==="restore" ? 0.66 : 1) * phi / speed;
         return {start:Math.round((110+(simultaneous ? 0 : 240*index))*pace),duration:Math.round(510*pace)};
       }) : undefined;
-    const drawingMs = !reducedMotion && item.kind==="portal" && mode!=="step" && mode!=="scrub" &&
+    const drawingMs = !reducedMotion && (item.kind==="portal" || item.mermaid) && mode!=="step" && mode!=="scrub" &&
       (verb==="materialize" || verb==="morph" || (previous && !sameContent(previous,item)))
       ? Math.round((mode==="restore" ? 640 : 940)*phi/speed) : 0;
     const pulse = reducedMotion && (verb === "advance" || verb === "recede");

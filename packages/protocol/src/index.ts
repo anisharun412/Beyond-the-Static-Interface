@@ -16,6 +16,7 @@ export const storySymbols = [
 ] as const;
 export interface LayoutInputNode {
   visual?: boolean;
+  diagram?: boolean;
   preferredFocus?: { w: number; h: number };
   id: string;
   prior: number;

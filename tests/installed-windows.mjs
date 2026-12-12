@@ -29,7 +29,7 @@ async function launch(run) {
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=" + port };
   delete env.DYUI_AGENT_MODEL;
   delete env.DYUI_ANTHROPIC_API_KEY;
-  if (["--freeform", "--stories", "--greeting", "--csv-evidence", "--tasks", "--scene-turns", "--interrupt", "--redirect", "--keyboard-redirect"].some(flag => process.argv.includes(flag))) {
+  if (["--diagrams", "--freeform", "--stories", "--greeting", "--csv-evidence", "--tasks", "--scene-turns", "--interrupt", "--redirect", "--keyboard-redirect"].some(flag => process.argv.includes(flag))) {
     env.DYUI_OFFLINE_SCENE_SMOKE = "1";
   }
   const trace = env.DYUI_OFFLINE_SCENE_SMOKE === "1" && env.DYUI_TEST_TRACE === "1";
@@ -478,6 +478,65 @@ if (redirect || process.argv.includes("--interrupt")) {
   console.log("Resumed an unfinished logical turn at beat two after an installed-app restart");
   process.exit(0);
 }
+if(process.argv.includes("--diagrams")){
+  async function ready(page,title) {
+    await page.locator("article .technical").filter({hasText:title}).locator("img").waitFor();
+    await page.locator('.motion-layer[data-phase="settled"]').waitFor({state:"attached"});
+  }
+  await launch(async ({page,button,input})=>{
+    page.setDefaultTimeout(120000);
+    await button("Send").waitFor();
+    await input.fill("Draw a shop schema");
+    await input.press("Enter");
+    const answer=page.locator(".agent-answer");
+    await answer.waitFor();
+    assert.match(await answer.innerText(),/Schema ready/);
+    await ready(page,"Shop schema");
+    await page.locator("button.related .tech-image img").waitFor({timeout:12000});
+    assert.equal(await page.locator(".node .technical").count(),2);
+    await page.screenshot({path:output+"/diagrams.png"});
+    await button("CUSTOMER").first().click();
+    await page.getByRole("button",{name:/Clear reference:.*CUSTOMER/}).waitFor({timeout:10000});
+    await input.fill("Add shipping to this diagram");
+    await input.press("Enter");
+    await ready(page,"Shipping model");
+    await answer.waitFor();
+    await button("History").click();
+    await ready(page,"Shop schema");
+    await button("Back to latest").click();
+    await ready(page,"Shipping model");
+  });
+  await launch(async ({page,button,input})=>{
+    page.setDefaultTimeout(30000);
+    await button("Back to current scene").click();
+    await ready(page,"Shipping model");
+    await page.keyboard.press("Control+k");
+    await button("Edit this diagram").click();
+    const source=page.getByLabel("Mermaid source");
+    assert.match(await source.inputValue(),/SHIPMENT/);
+    await page.getByLabel("Diagram title").fill("Revised shop schema");
+    await button("Save changes").click();
+    await ready(page,"Revised shop schema");
+    assert.equal(await page.locator(".node .technical").count(),2);
+    await input.fill("Preserve this draft");
+    await page.keyboard.press("Control+k");
+    await button("Create a Mermaid diagram").click();
+    await button("Service architecture").click();
+    await button("Add to scene").click();
+    await ready(page,"Service architecture");
+    assert.equal(await input.inputValue(),"Preserve this draft");
+    assert.equal(await page.locator(".node .technical").count(),3);
+    await page.screenshot({path:output+"/architecture.png"});
+  });
+  await launch(async ({page})=>{
+    await ready(page,"Service architecture");
+    await page.locator(".node .technical").filter({hasText:"Revised shop schema"}).locator("img").waitFor();
+    assert.equal(await page.locator(".node .technical").count(),3);
+  });
+  console.log("Installed Mermaid turn, label selection, scoped revision, history, restart, local edit and creation passed");
+  process.exit(0);
+}
+
 if(process.argv.includes("--freeform")){
   const stable=async page=>{
     await page.bringToFront();

@@ -2,6 +2,14 @@
 
 The reference is the supplied Living Scene record and the [repository revision](docs/design/LIVING-SCENE-RECORD.md), including §§5.13–5.15 for admission, replay and SDK ownership. No separate research.md was present in the project. The [alignment review](docs/living-scene-alignment.md) maps the earlier requirements. The [architecture](ARCHITECTURE.md) and [verification guide](docs/testing-and-deployment.md) cover runtime contracts, commands and deployment.
 
+## Technical diagram composition · 0.2.8
+
+- [x] Add a Mermaid source component with agent guidance, deterministic admission restrictions and isolated local rendering.
+- [x] Compose multiple diagrams, drawings and prose on one display. Support text, connections, reveal motion, source selection, focus, zoom and local editing.
+- [x] Exercise invalid input and representative diagram families in a browser. Test the packaged SDK with synthetic diagram operations.
+- [ ] Evaluate live provider reliability, long diagram readability and automatic repair on unfamiliar technical prompts. Measure usability before increasing size limits.
+- [ ] Add explicit semantic mapping for repeated labels and allow users to move individual shapes within a diagram. Today each diagram is one scene object with selectable line regions.
+
 ## Original visual compositions · 0.2.7
 
 - [x] Add a versioned native interpreter for one-off vector drawings under the portal boundary from the record, §5.2a. Allow multiple independent drawings per agent beat. Preserve the identities of existing catalog components.

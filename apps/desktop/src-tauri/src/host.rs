@@ -56,6 +56,8 @@ pub enum SceneContent {
     Prose { text: String },
     #[serde(rename = "spawn_flow")]
     Flow { steps: Vec<String> },
+    #[serde(rename = "spawn_diagram")]
+    Diagram { title: String, code: String },
     #[serde(rename = "spawn_visual")]
     Visual {
         title: String,
@@ -77,6 +79,13 @@ impl SceneContent {
                 if !text.trim().is_empty() && text.encode_utf16().count() <= 8192 =>
             {
                 Ok(("prose", json!({"text":text})))
+            }
+            Self::Diagram { title, code }
+                if story_line(&title, 80)
+                    && !code.trim().is_empty()
+                    && code.encode_utf16().count() <= 8192 =>
+            {
+                Ok(("mermaid", json!({"title":title,"code":code})))
             }
             Self::Visual {
                 title,
@@ -967,6 +976,11 @@ impl SceneHost {
                     && scope.as_ref().is_some_and(|s| s["nodeId"] == node["id"])
                 {
                     item["visual"] = props.clone();
+                } else if node["component"]["componentId"] == "mermaid" {
+                    item["format"] = json!("mermaid");
+                    if scope.as_ref().is_some_and(|s| s["nodeId"] == node["id"]) {
+                        item["mermaid"] = props.clone();
+                    }
                 }
                 item
             })
@@ -1526,17 +1540,29 @@ impl SceneHost {
             serde_json::from_str(text)?,
             question.reference.as_ref(),
             Author::Agent,
+            None,
         )
     }
 
     /// A direct save is a single broker-built system operation. No agent turn,
     /// provider handoff, arbitrary operation or renderer-supplied identity.
+    #[cfg(test)]
     pub fn save_content(
         &mut self,
         display: &Value,
         revision: i64,
         content: SceneContent,
         reference: Option<&Value>,
+    ) -> Result<Value> {
+        self.save_local(display, revision, content, reference, None)
+    }
+    pub fn save_local(
+        &mut self,
+        display: &Value,
+        revision: i64,
+        content: SceneContent,
+        reference: Option<&Value>,
+        edit: Option<&str>,
     ) -> Result<Value> {
         if revision != self.profile.head
             || self.turn.is_some()
@@ -1548,6 +1574,21 @@ impl SceneHost {
             return Err(Error::Denied);
         }
         let source = self.presentations.source(display, revision)?;
+        if let Some(target) = edit {
+            if reference.is_some()
+                || !matches!(content, SceneContent::Diagram { .. })
+                || !source["rendered"].as_array().is_some_and(|items| {
+                    items.iter().any(|entry| {
+                        let item = &entry["item"];
+                        item["id"] == target
+                            && item["band"] == "focus"
+                            && item["component"]["componentId"] == "mermaid"
+                    })
+                })
+            {
+                return Err(Error::Denied);
+            }
+        }
         let cause = match reference {
             Some(hit) => {
                 let (context, _) = self.selected_text(hit, revision).ok_or(Error::Denied)?;
@@ -1565,7 +1606,7 @@ impl SceneHost {
         let turn = format!("local-{}", id());
         self.turn = Some(turn.clone());
         self.foreground = Some(source);
-        let result = self.commit_content(&turn, revision, content, cause, Author::System);
+        let result = self.commit_content(&turn, revision, content, cause, Author::System, edit);
         if self.turn.is_some() {
             self.close_turn();
         }
@@ -1579,10 +1620,14 @@ impl SceneHost {
         content: SceneContent,
         reference: Option<&Value>,
         author: Author,
+        edit: Option<&str>,
     ) -> Result<Value> {
         let (name, props) = content.into_props()?;
         let component = self.components.get(name).ok_or(Error::Denied)?;
-        let mut op = json!({"type":"spawn","ref":"item","component":component,"props":props});
+        let mut op = match edit {
+            Some(id) => json!({"type":"update","id":id,"props":props}),
+            None => json!({"type":"spawn","ref":"item","component":component,"props":props}),
+        };
         if let Some(hit) = reference {
             op["cause"] = hit["nodeId"].clone();
             op["witness"] = hit.clone();
@@ -1603,7 +1648,9 @@ impl SceneHost {
             },
             author,
         )?;
-        Ok(json!({"revision":receipt["rev"],"nodeId":receipt["refMap"]["item"]}))
+        Ok(
+            json!({"revision":receipt["rev"],"nodeId":edit.map(Value::from).unwrap_or_else(||receipt["refMap"]["item"].clone())}),
+        )
     }
 
     fn submit_semantic(
