@@ -2,15 +2,9 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
-export const geminiEndpoint="https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+import { geminiEndpoint, usesGeminiThinking } from "@ls/protocol";
+export { geminiEndpoint, usesGeminiThinking };
 const beatName="mcp__scene__submit_beat";
-
-// Only enable Google's reasoning control on known thinking text models.
-// The provider URL and model come from the trusted runner, never the worker.
-export function usesGeminiThinking(endpoint,model) {
-  return endpoint===geminiEndpoint &&
-    /^gemini-(?:(?:2\.5|3(?:\.\d+)?)-(?:flash(?:-lite)?|pro)|4(?:\.\d+)?-(?:neon|hydrogen|flash|pro))(?:-preview|-latest|-\d{3})?(?:-\d{2}-\d{2})?$/.test(model);
-}
 
 // Send only locally assigned categories to the host. Provider text, signatures
 // and JSON parser errors may contain private scene data.
@@ -131,9 +125,10 @@ export function chatCompletions(endpoint,key,model,request=fetch) {
       })});
     }
     const tools=message.tools?.map(t=>({type:"function",function:{name:t.name,description:t.description,parameters:google ? googleParameters(t) : t.input_schema}}));
-    const body=google
-      ? {model,messages,max_tokens:message.max_tokens,...(usesGeminiThinking(endpoint,model) && {reasoning_effort:"low"}),...(tools?.length && {tools})}
-      : {model,messages,max_completion_tokens:message.max_tokens,...(tools?.length && {tools,parallel_tool_calls:false})};
+    const effort=message.reasoning_effort ?? (usesGeminiThinking(endpoint,model) ? "low" : undefined);
+    const body={model,messages,...(effort && {reasoning_effort:effort}),
+      ...(google ? {max_tokens:message.max_tokens} : {max_completion_tokens:message.max_tokens}),
+      ...(tools?.length && {tools,...(!google && {parallel_tool_calls:false})})};
     const response=await request(endpoint,{method:"POST",signal,redirect:"error",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
       body:JSON.stringify(body)});
     if(!response.ok)return response;

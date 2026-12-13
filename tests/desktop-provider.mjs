@@ -28,6 +28,8 @@ export function offlineProvider(handoff,utterance){
   const steps=eclipse?["Approach","Alignment","Separation"]:["Push commit","Run tests","Publish report"];
   const detail=eclipse?"The Moon crosses the line of sight.":"A failed assertion stops the test job.";
   return async body=>{
+    if (utterance==="How does an eclipse work?" && body.output_config?.effort!=="high")
+      throw new Error("High reasoning effort did not reach the provider");
     const results=body.messages.flatMap(m=>Array.isArray(m.content)?m.content:[]).filter(b=>b.type==="tool_result");
     const number=results.length+(handoff.continuation?.nextOrdinal ?? 1);
     if(number===2 && /pause at the first beat/i.test(utterance)){

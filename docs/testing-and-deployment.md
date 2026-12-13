@@ -6,6 +6,8 @@ After building the isolated executable described below, run `node tests/installe
 
 ## Chat and Work
 
+Use `node tests/installed-windows.mjs --isolated-build --chat-auto` after the isolated build below. It checks repeated New Chat and Ctrl+N against SQLite, a greeting, an explicit text-only selection, a natural-language opt-out, and a visual answer followed by chat recovery. The offline transport checks High effort on the eclipse request. This exercises delivery and presentation with a deterministic provider. Evaluate automatic choice of medium separately with a live model on unrelated prompts.
+
 Build an isolated desktop with `npm run desktop:build -- --debug --no-bundle --config ../../tests/tauri.smoke.json`. From the repository root run `node tests/installed-windows.mjs --isolated-build --desktop` on an interactive Windows desktop. The test uses an offline transport, the actual native host and a disposable SQLite profile. Leave the labelled test window in focus. Repeat with `--tasks`, `--project-replay`, `--scene-turns` and with no scenario flag for cancellation, project grants, scene updates and offline chat recovery. Run these scenarios sequentially. Production releases ignore the debug profile selector and must never receive the synthetic UI inputs.
 
 Use `--shell-scenes` to exercise the transition from a sample back to Chat, then from a saved scene into Work and back. The same scenario renames a chat and checks that moving it into a new project prevents another background request until explicitly enabled.

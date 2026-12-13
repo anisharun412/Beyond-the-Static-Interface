@@ -238,6 +238,39 @@ fn background_questions_cannot_cross_chats_or_overwrite_cancellation() {
 }
 
 #[test]
+fn new_chats_reuse_only_pristine_sessions_in_the_current_project() {
+    let (_dir, mut store) = profile();
+    let blank = |store: &SceneStore, id: &str| store.blank_chat(id).unwrap();
+    assert_eq!(blank(&store, "s").as_deref(), Some("s"));
+    store.save_draft("s", "a draft", "prompt").unwrap();
+    assert_eq!(blank(&store, "s"), None);
+    store.save_draft("s", "", "prompt").unwrap();
+    store.save_work_draft("s", "pending work").unwrap();
+    assert_eq!(blank(&store, "s"), None);
+    store.save_work_draft("s", "").unwrap();
+    let other = Profile {
+        session_id: "b".into(),
+        head: 0,
+        active_ms: 0,
+    };
+    store.switch_chat("s", &other, true, false, 2).unwrap();
+    store.record_message("b", "t", "user", "hello", 0).unwrap();
+    assert_eq!(blank(&store, "b").as_deref(), Some("s"));
+    assert_eq!(store.chats("", 0).unwrap().len(), 1);
+    assert!(store.chats("new chat", 0).unwrap().is_empty());
+    assert_eq!(store.latest_history().unwrap(), None);
+    store.create_project("b", "project", "Private").unwrap();
+    assert_eq!(blank(&store, "b"), None);
+    store.move_chat("b", None).unwrap();
+    store.set_archived("s", true).unwrap();
+    assert_eq!(blank(&store, "b"), None);
+    store.set_archived("s", false).unwrap();
+    store.rename_chat("s", "New chat").unwrap();
+    assert_eq!(blank(&store, "b"), None);
+    assert_eq!(store.chats("", 0).unwrap().len(), 2);
+}
+
+#[test]
 fn project_permissions_follow_chat_membership_and_survive_reopen() {
     let (dir, mut store) = profile();
     assert!(store.provider_allowed("s").unwrap());
@@ -245,6 +278,7 @@ fn project_permissions_follow_chat_membership_and_survive_reopen() {
     assert!(!store.provider_allowed("s").unwrap());
     assert!(store.create_project("s", "q", "sunrise").is_err());
     store.allow_provider("s", "p", true).unwrap();
+    store.rename_chat("s", "Sunrise plans").unwrap();
     store
         .switch_chat(
             "s",

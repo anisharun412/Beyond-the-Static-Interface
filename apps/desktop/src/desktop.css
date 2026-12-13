@@ -75,6 +75,13 @@ body:has([data-surface=chat],[data-surface=work]) .top-controls { pointer-events
 .command-trigger { border:1px solid #d3d9f1; width:34px; padding:0; justify-content:center; border-radius:50% }
 .model-picker { gap:4px; padding-inline:6px; font-size:13px; max-width:45%; overflow:hidden; overflow-wrap:anywhere; color:#44547d }
 .workspace[data-surface] footer .hint { display:none }
+.workspace[data-surface] .chat-choice {
+  font:inherit; font-size:13px; color:var(--ink); background:var(--paper);
+  border:1px solid var(--rule); border-radius:9px; padding:6px 4px; min-height:33px; cursor:pointer;
+}
+.workspace[data-surface] .chat-choice.medium { color:#105b57; background:#ddf7ef; border-color:#b9e3d8 }
+.workspace[data-surface] .chat-choice:disabled { color:#606880; cursor:default }
+.workspace[data-surface] .chat-choice:focus-visible { outline:2px solid var(--iris); outline-offset:2px }
 .workspace[data-surface] footer .agent-action { margin-left:auto; min-width:0; color:#505b80; font-size:13px; white-space:nowrap; padding:5px }
 .workspace[data-surface] footer .agent-action + button:not(.submit) { font-size:13px }
 .workspace[data-surface] footer:not(:has(.agent-action)) .submit { margin-left:auto }

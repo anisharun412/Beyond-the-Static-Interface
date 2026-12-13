@@ -102,6 +102,8 @@ test("Send hi reaches Chat Completions with the DyUI prompt and completes withou
   assert.equal(model, "openai/gpt-oss-120b");
   const prompt = messages.find(m=>m.role==="system").content;
   assert.match(prompt, /You are DyUI/);
+  assert.match(prompt, /even if the user never says draw/);
+  assert.match(prompt, /avoid visuals/);
   assert.match(prompt, /spawn_story/);
   assert.match(prompt, /spawn_visual/);
   assert.match(prompt, /spawn_diagram/);
@@ -180,7 +182,7 @@ test("the packaged provider runner answers while its native cancellation pipe st
 
 test("the packaged SDK receives native receipts between two visual beats",async t=>{
   const beats=[];
-  const answer=await packagedQuestion(t,{handoff,utterance:"Animate an eclipse",sceneTurn:true,createNote:true},beat=>{
+  const answer=await packagedQuestion(t,{handoff,utterance:"Animate an eclipse",sceneTurn:true,createNote:true,effort:"high"},beat=>{
     beats.push(beat);
     return {revision:7+beats.length,beatNo:beats.length,refMap:{}};
   });

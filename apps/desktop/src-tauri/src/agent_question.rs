@@ -58,9 +58,10 @@ impl Question {
         self.cancelled.load(Ordering::Acquire)
     }
 
-    pub fn run(
+    pub(crate) fn run(
         &self,
         utterance: String,
+        effort: Option<crate::ReasoningEffort>,
         mut progress: impl FnMut(&'static str),
         mut submit: impl FnMut(Value) -> Result<Value>,
     ) -> Result<Value> {
@@ -157,7 +158,7 @@ impl Question {
             serde_json::to_writer(
                 &mut *pipe,
                 &json!({"handoff":self.handoff,"utterance":utterance,"evidence":self.evidence,
-                    "reportProgress":true,"createNote":self.create_note,"sceneTurn":self.create_note}),
+                    "effort":effort,"reportProgress":true,"createNote":self.create_note,"sceneTurn":self.create_note}),
             )?;
             pipe.write_all(b"\n")?;
             loop {

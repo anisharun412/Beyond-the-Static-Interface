@@ -68,7 +68,7 @@ export function ChatControls({ view, flush, onSwitch, choose, example, illustrat
     try {
       await Promise.all([flush(),workQueue.current]);
       const next=await command<Projection|null>(action);
-      if (next) { dialog.current?.close(); onSwitch(next,nextSurface); }
+      if (next) { dialog.current?.close(); onSwitch(next,nextSurface ?? (action.type==="new"?"chat":undefined)); }
       else {
         if(panel==="manage")dialog.current?.close();
         if(action.type==="rename")setQuery("");
@@ -140,6 +140,7 @@ export function ChatControls({ view, flush, onSwitch, choose, example, illustrat
       await background(prompt);
     }:undefined}/>;
   const rows=recent.map(c=>c.status==="active"?{...c,hasDraft:hasDraft || !!work}:c);
+  const results=chats.filter(c=>!c.blank || c.status==="archived");
   return <>
     {lock.current && <div className="desk-progress" role="status">Updating session…</div>}
     <Desktop surface={surface} navigate={navigate} active={active} asking={asking} blocked={disabled||busy}
@@ -147,7 +148,7 @@ export function ChatControls({ view, flush, onSwitch, choose, example, illustrat
       manage={chat=>show(chat?"manage":"search",chat)} create={()=>void change({type:"new"})}
       createWork={()=>void change({type:"new"},"work")}
       select={chat=>{if(chat.status!=="active")void change({type:"open",id:chat.id},surface==="work"?"work":undefined);}}
-      chats={rows} current={rows.find(c=>c.status==="active")} project={project?.name}
+      chats={rows.filter(c=>!c.blank || c.hasDraft)} current={rows.find(c=>c.status==="active")} project={project?.name}
       fullscreen={()=>void invoke("scene_toggle_fullscreen").catch(()=>setError("Could not change the display."))}
       messages={messages} earlier={older?()=>void earlier():undefined} work={open && panel==="tasks"?null:tasks}
       error={open?"":error} retry={()=>{setError(""); setRefresh(n=>n+1);}} loading={loading}/>
@@ -212,8 +213,8 @@ export function ChatControls({ view, flush, onSwitch, choose, example, illustrat
             <button type="button" disabled={!rename.title.trim()} onClick={()=>void change({type:"rename",id:rename.id,title:rename.title})}>Save title</button></label>}
           {panel==="manage" && rename && <button type="button" onClick={()=>void change({type:"archive",id:rename.id})}>Archive chat</button>}
           {(panel==="search" || panel==="chats") && <>
-          {searching ? <p role="status">Searching…</p> : !chats.length && <p>No matching chats.</p>}
-          {chats.map(chat=><div className="chat-row" key={chat.id}>
+          {searching ? <p role="status">Searching…</p> : !results.length && <p>No matching chats.</p>}
+          {results.map(chat=><div className="chat-row" key={chat.id}>
             {chat.project && <small>{chat.project}</small>}
             {chat.status==="history"?<button type="button" onClick={()=>void change({type:"open",id:chat.id})}>{chat.title}</button>
               :<strong>{chat.title} <small>{chat.status==="active"?"Current":"Archived"}</small></strong>}

@@ -2,6 +2,12 @@ use crate::{Error, Profile, SceneStore};
 use rusqlite::{params, OptionalExtension, TransactionBehavior};
 use serde_json::{json, Value};
 
+// A blank workspace is reusable. Never discard an explicitly named chat,
+// a local scene, a draft or a background task, even without a transcript.
+const BLANK: &str = "title IS NULL AND head_seq=0 AND draft='' AND work_draft=''
+    AND NOT EXISTS(SELECT 1 FROM chat_message WHERE chat_message.session_id=session.session_id)
+    AND NOT EXISTS(SELECT 1 FROM background_question WHERE background_question.session_id=session.session_id)";
+
 impl SceneStore {
     /// A held explanation survives later follow-up turns and process restarts.
     pub fn playback(&self, session: &str) -> Result<Value, Error> {
@@ -223,22 +229,32 @@ impl SceneStore {
         )?)
     }
 
+    pub fn blank_chat(&self, current: &str) -> Result<Option<String>, Error> {
+        Ok(self.db.query_row(&format!(
+            "SELECT session_id FROM session WHERE status IN ('active','history') AND {BLANK}
+             AND project_id IS (SELECT project_id FROM session WHERE session_id=?1 AND status='active')
+             ORDER BY status='active' DESC,last_active_wall DESC,session_id LIMIT 1"),
+            [current], |row| row.get(0)).optional()?)
+    }
+
     pub fn chats(&self, query: &str, offset: u32) -> Result<Vec<Value>, Error> {
-        let mut stmt=self.db.prepare("SELECT session_id,coalesce(title,'New chat'),status,head_seq,
+        let mut stmt=self.db.prepare(&format!("SELECT session_id,coalesce(title,'New chat'),status,head_seq,
             (SELECT name FROM project WHERE project.project_id=session.project_id),
             (SELECT status FROM background_question q WHERE q.session_id=session.session_id
              ORDER BY created_wall DESC,task_id LIMIT 1),
-            length(draft)>0 OR length(work_draft)>0
-            FROM session WHERE instr(lower(coalesce(title,'New chat')),lower(?1))>0
+            length(draft)>0 OR length(work_draft)>0, ({BLANK}) AS blank
+            FROM session WHERE (status!='history' OR NOT blank)
+            AND (instr(lower(coalesce(title,'New chat')),lower(?1))>0
             OR project_id IN (SELECT project_id FROM project WHERE instr(lower(name),lower(?1))>0)
             OR EXISTS(SELECT 1 FROM chat_message m WHERE m.session_id=session.session_id
                 AND m.role IN ('user','assistant') AND instr(lower(m.body),lower(?1))>0)
             OR EXISTS(SELECT 1 FROM background_question q WHERE q.session_id=session.session_id
-                AND instr(lower(q.prompt),lower(?1))>0)
-            ORDER BY status='active' DESC,status='archived',last_active_wall DESC, session_id LIMIT 50 OFFSET ?2")?;
+                AND instr(lower(q.prompt),lower(?1))>0))
+            ORDER BY status='active' DESC,status='archived',last_active_wall DESC, session_id LIMIT 50 OFFSET ?2"))?;
         let rows=stmt.query_map(params![query,offset],|r| Ok(json!({"id":r.get::<_,String>(0)?,
             "title":r.get::<_,String>(1)?,"status":r.get::<_,String>(2)?,"revision":r.get::<_,i64>(3)?,
-            "project":r.get::<_,Option<String>>(4)?,"task":r.get::<_,Option<String>>(5)?,"hasDraft":r.get::<_,bool>(6)?})))?;
+            "project":r.get::<_,Option<String>>(4)?,"task":r.get::<_,Option<String>>(5)?,"hasDraft":r.get::<_,bool>(6)?,
+            "blank":r.get::<_,bool>(7)?})))?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
@@ -298,7 +314,7 @@ impl SceneStore {
     }
 
     pub fn latest_history(&self) -> Result<Option<String>, Error> {
-        Ok(self.db.query_row("SELECT session_id FROM session WHERE status='history' ORDER BY last_active_wall DESC,session_id LIMIT 1",[],|r|r.get(0)).optional()?)
+        Ok(self.db.query_row(&format!("SELECT session_id FROM session WHERE status='history' AND NOT ({BLANK}) ORDER BY last_active_wall DESC,session_id LIMIT 1"),[],|r|r.get(0)).optional()?)
     }
 
     /// Change both statuses together after the caller has verified the destination fold.

@@ -278,6 +278,14 @@ fn scene_remove_provider(window: tauri::WebviewWindow) -> Result<serde_json::Val
     Err("Unavailable")
 }
 
+#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum ReasoningEffort {
+    Low,
+    Medium,
+    High,
+}
+
 #[tauri::command]
 async fn scene_ask(
     window: tauri::WebviewWindow,
@@ -285,9 +293,10 @@ async fn scene_ask(
     utterance: String,
     reference: Option<serde_json::Value>,
     started: tauri::ipc::Channel<String>,
+    effort: Option<ReasoningEffort>,
 ) -> Result<serde_json::Value, &'static str> {
     run_agent(
-        window, display, utterance, reference, started, false, None, None,
+        window, display, utterance, reference, started, effort, None, None,
     )
     .await
 }
@@ -299,6 +308,7 @@ async fn scene_create_content(
     utterance: String,
     reference: Option<serde_json::Value>,
     started: tauri::ipc::Channel<String>,
+    effort: Option<ReasoningEffort>,
     beats: tauri::ipc::Channel<serde_json::Value>,
     resume: Option<String>,
 ) -> Result<serde_json::Value, &'static str> {
@@ -308,7 +318,7 @@ async fn scene_create_content(
         utterance,
         reference,
         started,
-        true,
+        effort,
         Some(beats),
         resume,
     )
@@ -370,10 +380,11 @@ async fn run_agent(
     utterance: String,
     reference: Option<serde_json::Value>,
     started: tauri::ipc::Channel<String>,
-    create_note: bool,
+    effort: Option<ReasoningEffort>,
     beats: Option<tauri::ipc::Channel<serde_json::Value>>,
     resume: Option<String>,
 ) -> Result<serde_json::Value, &'static str> {
+    let create_note = beats.is_some();
     if window.label() != "main"
         || utterance.trim().is_empty()
         || utterance.encode_utf16().count() > 4096
@@ -426,6 +437,7 @@ async fn run_agent(
                 question
                     .run(
                         utterance,
+                        effort,
                         |phase| { let _ = started.send(phase.into()); },
                         |beat| submit_visual_beat(&state, &question, &beat, beats.as_ref()),
                     )
@@ -496,7 +508,7 @@ async fn scene_background_question(
                 _ => "Could not start this task. Check the active chat and try again.",
             })?;
         tauri::async_runtime::spawn_blocking(move || {
-            let answer = question.run(prompt, |_| {}, |_| Err(host::Error::Denied));
+            let answer = question.run(prompt, None, |_| {}, |_| Err(host::Error::Denied));
             let text = answer
                 .as_ref()
                 .ok()

@@ -33,7 +33,7 @@ async function launch(run) {
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=" + port };
   delete env.DYUI_AGENT_MODEL;
   delete env.DYUI_ANTHROPIC_API_KEY;
-  if (["--markdown","--desktop", "--shell-scenes", "--living", "--diagrams", "--freeform", "--stories", "--greeting", "--csv-evidence", "--tasks", "--scene-turns", "--interrupt", "--redirect", "--keyboard-redirect"].some(flag => process.argv.includes(flag))) {
+  if (["--chat-auto","--markdown","--desktop", "--shell-scenes", "--living", "--diagrams", "--freeform", "--stories", "--greeting", "--csv-evidence", "--tasks", "--scene-turns", "--interrupt", "--redirect", "--keyboard-redirect"].some(flag => process.argv.includes(flag))) {
     env.DYUI_OFFLINE_SCENE_SMOKE = "1";
   }
   const trace = env.DYUI_OFFLINE_SCENE_SMOKE === "1" && env.DYUI_TEST_TRACE === "1";
@@ -134,6 +134,60 @@ function eventHashes(path){
     "import pathlib,sqlite3,sys,json; db=sqlite3.connect(pathlib.Path(sys.argv[1]).as_uri()+'?mode=ro',uri=True); print(json.dumps(db.execute('SELECT session_id,seq,hash FROM event ORDER BY session_id,seq').fetchall()))",
     path],{encoding:"utf8"}).trim();
 }
+if(process.argv.includes("--chat-auto")){
+  await launch(async({page,input,button,settled,foreground})=>{
+    page.setDefaultTimeout(120000);
+    const format=page.getByRole("combobox",{name:"Response format"});
+    const effort=page.getByRole("combobox",{name:"Reasoning effort"});
+    await format.waitFor();
+    assert.equal(await format.inputValue(),"auto");
+    await effort.selectOption("high");
+    for (const shortcut of [false,true,false]) {
+      const previous=await input.elementHandle();
+      if(shortcut)await page.keyboard.press("Control+n");
+      else await button("New chat").click();
+      await previous.waitForElementState("hidden");
+      await format.waitFor();
+      assert.equal(await button("Open chat New chat").count(),0);
+      assert.equal(await effort.inputValue(),"high");
+    }
+    const count=()=>Number(execFileSync("python",["-c",
+      "import sqlite3,sys,pathlib; print(sqlite3.connect(pathlib.Path(sys.argv[1]).as_uri()+'?mode=ro',uri=True).execute('SELECT count(*) FROM session').fetchone()[0])",db]));
+    assert.equal(count(),1);
+    const send=async prompt=>{
+      await foreground();
+      await input.fill(prompt);
+      await button("Send").click();
+    };
+    await send("hi");
+    await page.locator(".desk-thread").getByText("Hello! What would you like to explore?").waitFor();
+    await button("Open chat hi").waitFor();
+    await format.selectOption("text");
+    await send("Explain the eclipse.");
+    await page.locator(".turn.assistant").nth(1).getByText("The Moon crosses the line of sight.").waitFor();
+    assert.equal(await format.inputValue(),"auto");
+    await send("Explain the eclipse without any diagrams.");
+    await page.locator(".turn.assistant").nth(2).getByText("The Moon crosses the line of sight.").waitFor();
+    assert.equal(await button("Scene").count(),0);
+    await page.screenshot({path:output+"/chat-auto.png"});
+    await send("How does an eclipse work?");
+    await settled("The Moon crosses the line of sight.");
+    await page.getByLabel("Claude response").waitFor();
+    await button("Chat").click();
+    await button("Open current scene").waitFor();
+    await button("New chat").click();
+    await page.locator(".workspace[data-surface=chat]:not(:has(.desk-thread))").waitFor();
+    assert.equal(count(),2);
+    await button("Open chat hi").click();
+    await button("Open current scene").waitFor();
+    await button("New chat").click();
+    await page.locator(".workspace[data-surface=chat]:not(:has(.desk-thread))").waitFor();
+    assert.equal(count(),2);
+    assert.equal(await button("Open chat New chat").count(),0);
+  });
+  console.log("Verified Auto visuals, both text overrides, effort, chat recovery and empty session reuse.");
+  process.exit(0);
+}
 if(process.argv.includes("--markdown")){
   const prompt="Walk me through a CI check.";
   const verify=async reply=>{
@@ -150,7 +204,7 @@ if(process.argv.includes("--markdown")){
   await launch(async({page,input,button,foreground})=>{
     page.setDefaultTimeout(90000);
     await button("Send").waitFor();
-    await button("Open chat New chat").waitFor();
+    await button("Manage current chat").waitFor();
     await page.screenshot({path:output+"/indigo-home.png"});
     await input.fill(prompt);
     await input.press("Enter");
@@ -238,7 +292,8 @@ if(process.argv.includes("--desktop")){
   await launch(async({page,input,button,foreground})=>{
     page.setDefaultTimeout(90000);
     await button("Send").waitFor();
-    await button("Open chat New chat").waitFor();
+    await button("Manage current chat").waitFor();
+    assert.equal(await button("Open chat New chat").count(),0);
     await page.screenshot({path:output+"/chat-home.png"});
     await input.fill("hi");await input.press("Enter");
     await page.locator(".desk-thread").getByText(greeting,{exact:true}).waitFor();
@@ -254,7 +309,8 @@ if(process.argv.includes("--desktop")){
     assert.equal(await page.getByRole("alert").count(),0);
     await page.getByLabel("Background question").fill("Another work draft");
     await button("New chat").click();
-    await page.locator('.rail-item[data-current=true] button[title="New chat"]').waitFor();
+    await button("Send").waitFor();
+    assert.equal(await button("Open chat New chat").count(),0);
     assert.equal(await input.inputValue(),"");
     await button("Work").click();
     await page.getByText("No background questions yet.").waitFor();
@@ -289,7 +345,6 @@ if(process.argv.includes("--desktop")){
     await page.setViewportSize({width:1080,height:720});
     await button("Work").click();
     await button("New work session").click();
-    await page.locator('.rail-item[data-current=true] button[title="New chat"]').waitFor();
     await page.getByText("No background questions yet.").waitFor();
     assert.equal(await page.getByLabel("Background question").inputValue(),"");
   });
@@ -349,7 +404,7 @@ if (process.argv.includes("--tasks")) {
     await button("Cancel task").waitFor();
     await button("Close").click();
     await page.keyboard.press("Control+n");
-    await page.locator('.rail-item[data-current=true] button[title="New chat"]').waitFor();
+    await page.locator(".workspace[data-surface=chat]:not(:has(.desk-thread))").waitFor();
     await tasks(page,button);
     await page.getByText("No background questions yet.").waitFor();
     await Promise.all([

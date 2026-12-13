@@ -22,6 +22,7 @@ globalThis.fetch = async (url, request) => {
     block.text = JSON.stringify({ type: "spawn_flow", steps: ["Pick", "Sort", "Pack"] });
   }
   if(JSON.stringify(body.messages).includes("Animate an eclipse")){
+    assert.deepEqual(body.output_config,{effort:"high"});
     if(process.env.NODE_DEBUG)console.error("Offline provider received",body.messages.length,"messages");
     const name="mcp__scene__submit_beat";
     assert.deepEqual(body.tools.map(t=>t.name),[name]);

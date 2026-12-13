@@ -6,11 +6,52 @@ import { syncBuiltinESMExports } from "node:module";
 import { PassThrough } from "node:stream";
 import { runWindowsTurn } from "../services/scene-controller/windows-turn.mjs";
 import { scenePrompt } from "../services/agent-runtime/src/prompt.ts";
+import { effortLevels, textOnlyRequest } from "@ls/protocol";
 import { acknowledgeHandoff } from "../services/agent-runtime/src/index.ts";
-import { anthropicMessages, boundedMessages } from "../services/scene-controller/provider-gateway.mjs";
+import { anthropicMessages, boundedMessages, withEffort } from "../services/scene-controller/provider-gateway.mjs";
 import { openTurnGateway } from "../services/agent-runtime/ingress.mjs";
 
 import { chatCompletions, geminiEndpoint, usesGeminiThinking } from "../services/scene-controller/chat-completions.mjs";
+
+test("Chat respects explicit text requests and lets the agent decide otherwise",()=>{
+  for(const prompt of ["Explain using text only","No visuals, please","Without any diagrams",
+    "Please don’t draw this","Answer in plain text only","skip the animation"])
+    assert.equal(textOnlyRequest(prompt),true,prompt);
+  for(const prompt of ["hi","Explain why leaves change color","Animate a solar eclipse",
+    "Can you add text to the diagram?","Show an architecture diagram"])
+    assert.equal(textOnlyRequest(prompt),false,prompt);
+  const policy=scenePrompt(true,false,true);
+  assert.match(policy,/even if the user never says draw/);
+  assert.match(policy,/avoid visuals/);
+});
+
+test("reasoning effort is set by the host per supported model and reaches the wire",async()=>{
+  const body=boundedMessages({model:"sdk",reasoning_effort:"high",output_config:{effort:"high"},
+    messages:[{role:"user",content:"example"}],max_tokens:2048},"sdk");
+  assert.equal(body.reasoning_effort,undefined);
+  assert.equal(body.output_config,undefined);
+  const groq="https://api.groq.com/openai/v1/chat/completions";
+  for (const [endpoint,model] of [[groq,"qwen/qwen3.8-27b"],[groq,"openai/gpt-oss-120b"],
+    [geminiEndpoint,"gemini-2.5-flash"],[geminiEndpoint,"gemini-3.8-flash"],
+    ["https://api.openai.com/v1/chat/completions","gpt-5-mini"]]) {
+    const route={protocol:"openai",endpoint};
+    for(const effort of ["low","medium","high"]){
+      const send=chatCompletions(endpoint,"fixture",model,async(_,options)=>{
+        const sent=JSON.parse(options.body);
+        assert.equal(sent.reasoning_effort,effort);
+        if(model==="gemini-2.5-flash" && effort==="high")assert.ok(sent.max_tokens>24576);
+        return Response.json({choices:[{finish_reason:"stop",message:{content:"ok"}}]});
+      });
+      await send(withEffort(body,model,route,effort));
+    }
+  }
+  assert.deepEqual(withEffort(body,"claude-sonnet-4-6",undefined,"medium").output_config,{effort:"medium"});
+  assert.equal(withEffort(body,"claude-sonnet-4-6",undefined,null),body);
+  assert.equal(withEffort(body,"claude-sonnet-4-6",undefined,"bogus"),body);
+  assert.deepEqual(effortLevels("gemini-3-pro-preview",{protocol:"openai",endpoint:geminiEndpoint}),["low","high"]);
+  assert.deepEqual(effortLevels("openai/gpt-oss-20b",{protocol:"openai",endpoint:"https://custom.example"}),[]);
+  assert.deepEqual(effortLevels("some-model",{protocol:"openai",endpoint:groq}),[]);
+});
 
 test("the DyUI system prompt describes only the current turn's tools", () => {
   const visual = scenePrompt(true, false, true);

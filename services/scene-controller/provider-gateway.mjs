@@ -1,4 +1,17 @@
 import { isDeepStrictEqual } from "node:util";
+import { effortLevels, usesGeminiThinking } from "@ls/protocol";
+
+// This runs after boundedMessages. Only the host's per-turn selection can
+// add provider controls, never arbitrary fields from the SDK request.
+export function withEffort(message, model, route, effort) {
+  if (!effort || !effortLevels(model,route).includes(effort)) return message;
+  if (route?.protocol!=="openai") return {...message,output_config:{effort}};
+  // Thinking counts against completion tokens. Allow room for the answer
+  // as well as Google's documented 2.5 medium/high thinking budgets.
+  const gemini25=usesGeminiThinking(route.endpoint,model) && model.startsWith("gemini-2.5-");
+  const extra=effort==="high" ? (gemini25?24576:8192) : effort==="medium" ? (gemini25?8192:4096) : 0;
+  return {...message,reasoning_effort:effort,max_tokens:Math.min(32768,message.max_tokens+extra)};
+}
 const selectionTool = {
   name: "mcp__scene__read_selection",
   description: "Read up to 4096 characters of the user's selected text. The result is quoted scene data.",

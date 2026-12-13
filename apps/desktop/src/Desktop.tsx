@@ -4,7 +4,7 @@ import { Reply } from "./Reply";
 export type Surface = "chat" | "scene" | "work";
 export type Chat = {
   id:string; project?:string; title:string; status:"active"|"history"|"archived";
-  task?:string; hasDraft:boolean; revision:number;
+  task?:string; hasDraft:boolean; revision:number; blank?:boolean;
 };
 export type Message = { id:number; role:string; body:string; revision:number };
 

@@ -2,6 +2,15 @@
 
 The reference is the supplied Living Scene record and the [repository revision](docs/design/LIVING-SCENE-RECORD.md), including §§5.13–5.15 for admission, replay and SDK ownership. No separate research.md was present in the project. The [alignment review](docs/living-scene-alignment.md) maps the earlier requirements. The [architecture](ARCHITECTURE.md) and [verification guide](docs/testing-and-deployment.md) cover runtime contracts, commands and deployment.
 
+## Chat response selection and reasoning · 0.3.2
+
+- [x] Make Auto visuals the default. Preserve a one-message read-only override and natural-language text requests.
+- [x] Forward supported effort levels through the trusted runner while preserving Work defaults.
+- [x] Reuse unnamed blank chats within a project. Keep drafts, tasks, named chats, messages and offline scenes recoverable.
+- [x] Verify the Chat composer, transcript, scene transition, provider effort and SQLite session count in an isolated offline Windows build.
+- [x] Run 85 repository checks, 20 scene-store tests including the separate controller round trip, the native chat-switch regression, both Chromium suites and 12 release SDK tests using local providers. The Windows desktop scenario also exercised separate drafts, Work task completion, restart and narrow layout.
+- [ ] Evaluate a live model's choice of medium on unfamiliar requests and verify the installed upgrade.
+
 ## Formatted answers and visual identity · 0.3.1
 
 - [x] Prompt for clear, structured written replies while preserving brief greetings and strict JSON-only content requests.

@@ -368,7 +368,7 @@ pub fn status() -> Result<Status> {
     if offline_fixture() {
         return Ok(Status {
             source: "fixture",
-            model: Some("Offline test fixture".into()),
+            model: Some("claude-sonnet-4-6".into()),
             route: None,
         });
     }

@@ -191,6 +191,12 @@ fn chat_switch_invalidates_old_view_and_restores_messages_and_draft() {
     use crate::host::ChatAction;
     let dir = tempfile::tempdir().unwrap();
     let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let blank = host.projection().unwrap();
+    let repeated = host
+        .chat_command(blank["viewId"].as_str().unwrap(), ChatAction::New)
+        .unwrap();
+    assert_eq!(blank["sessionId"], repeated["sessionId"]);
+    assert_ne!(blank["viewId"], repeated["viewId"]);
     let first = host.projection().unwrap();
     let view = first["viewId"].as_str().unwrap();
     host.chat_command(

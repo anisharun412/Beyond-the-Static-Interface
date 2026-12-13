@@ -16,6 +16,7 @@ import { narrate } from "./narration";
 import { HistoryBar } from "./HistoryBar";
 import type { ObjectControls } from "./SceneObjects";
 import { ChatControls, type Mode } from "./ChatControls";
+import { effortLevels, textOnlyRequest } from "@ls/protocol";
 import { ClaudeSettings, specialistModel, type ProviderStatus } from "./ClaudeSettings";
 import type { Release, Target } from "./SceneField";
 import "./style.css";
@@ -95,7 +96,8 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
   const [selectionGeneration,setSelectionGeneration]=useState(0);
   const [editingDiagram,setEditingDiagram]=useState<false|"new"|"edit">(false);
   const [draft, setDraft] = useState(initial.draft ?? "");
-  const [mode,setMode] = useState<Mode>(initial.mode ?? (initial.viewId ? "prompt" : "text"));
+  const [mode,setMode] = useState<Mode>(destination==="chat" && !initial.draft ? "prompt" :
+    initial.mode ?? (initial.viewId ? "prompt" : "text"));
   const flow=mode==="flow";
   const setFlow=(enabled:boolean)=>setMode(enabled?"flow":"text");
   const draftQueue=useRef(Promise.resolve());
@@ -115,6 +117,12 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
   const steps = draft.trim().split(/->|→|\r?\n/).map(s => s.trim());
   const invalidFlow = flow && !!draft.trim() && !catalog.accepts(catalog.refFor("diagram"), { steps });
   const [provider, setProvider] = useState<ProviderStatus>({ source: "offline", model: null });
+  const [textOnly,setTextOnly]=useState(false);
+  const levels=effortLevels(provider.model,provider.route);
+  const effortKey="dyui.effort."+provider.model;
+  const [efforts,setEfforts]=useState<Record<string,string>>({});
+  const preference=efforts[effortKey] ?? localStorage.getItem(effortKey);
+  const effort=levels.find(level=>level===preference);
   const agentAvailable = provider.source !== "offline" && !specialistModel(provider.model);
   const agentName=provider.route?"model":"Claude";
   const [saving, setSaving] = useState(false);
@@ -158,6 +166,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
     if(initial.sessionId && !resumeSaved)localStorage.setItem("dyui.view."+initial.sessionId,workspace);
   },[workspace,initial.sessionId,resumeSaved]);
   function navigate(next:Surface){
+    if (next==="chat" && workspace!=="chat" && !draft && agentAvailable) setMode("prompt");
     if(next!=="scene"){
       if(selected?.source==="Sample" && initial.viewId){
         void showSavedNote(undefined,next);
@@ -276,13 +285,14 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
           prior=ready;
         }
       }
-      const args = { utterance: resume?"Continue the interrupted explanation.":draft, started,
+      const args = { utterance: resume?"Continue the interrupted explanation.":draft, started, effort:effort??null,
         reference: !resume && context?.scope === "committed" ? context : null, display: { ...display,
           reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches } };
       if (!createItem) {
         const text = await invoke<string>("scene_ask", args);
         if (!request.cancelled) {
           setAnswer(text);
+          setTextOnly(false);
           setDraft(current=>current===draft?"":current);
         }
         return;
@@ -530,7 +540,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
     if (switching || restoring || saving || asking || !text || invalidFlow) return;
     if (agentAvailable && mode==="prompt" && persistent) {
       if (text.length>4096) {setLoadError("Use up to 4096 characters for a prompt.");return;}
-      void ask(true);
+      void ask(!(workspace==="chat" && textOnly) && !textOnlyRequest(text));
       return;
     }
     if(items.length>=64){setLoadError("This scene is full. Start a new chat to save more items.");return;}
@@ -653,7 +663,9 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
     importWorkflow={canImport ? () => pickCsv(undefined, true) : undefined}
     importCsv={canImport?()=>pickCsv():undefined} refreshCsv={canImport && selected?.kind==="chart" && !selected.name.startsWith("Simulated · ")?()=>pickCsv(selected.id):undefined}
     choose={next=>{
-      setWatching(false);setPlaying(false);setHistoryPosition(undefined);setMode(next);if(workspace==="work")navigate("chat");
+      setWatching(false);setPlaying(false);setHistoryPosition(undefined);
+      if(workspace==="work")navigate("chat");
+      setMode(next);
       requestAnimationFrame(()=>input.current?.focus());
     }} eclipse={()=>playExample("eclipse")} liveExample={()=>playExample("live")} drawings={()=>playExample("prism")} illustrations={()=>playExample(true)} example={()=>playExample()} settings={settings} disabled={saving}/>;
   const commands=initial.viewId && <button type="button" className="command-trigger" aria-label="Commands"
@@ -800,7 +812,26 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
           <span className="hint">{flow ? "Separate steps with → or ->" : persistent && agentAvailable && mode==="prompt" ? "Enter to ask "+agentName : persistent ? (saveCount === 1 ? "Saved · One more save unlocks history" :
             saveCount ? "Saved on this device" : "Enter to save · Shift+Enter for a new line") :
             full ? "Remove an item to add more" : "Local preview · Unsaved"}</span>}
-          {agentAvailable && !flow && (asking || (!resumeSaved && !undisplayed && (!active || savedView))) &&
+          {initial.viewId && agentAvailable && mode==="prompt" && workspace!=="work" && <>
+            <select className="chat-choice effort" aria-label="Reasoning effort"
+              title={levels.length?"Reasoning effort · Higher levels may take longer and use more tokens":"No verified reasoning control for this model and endpoint"}
+              disabled={asking || saving || !levels.length} value={effort??""}
+              onChange={event=>{
+                const value=event.target.value;
+                localStorage.setItem(effortKey,value);
+                setEfforts(old=>({...old,[effortKey]:value}));
+              }}>
+              <option value="">{levels.length?"Effort · Default":"Effort · Fixed"}</option>
+              {levels.map(level=><option key={level} value={level}>Effort · {level[0].toUpperCase()+level.slice(1)}</option>)}
+            </select>
+            {workspace==="chat" && !asking && <select className="chat-choice medium" aria-label="Response format"
+              title="Auto uses live visuals when helpful. Text only applies to this message."
+              disabled={saving} value={textOnly?"text":"auto"} onChange={event=>setTextOnly(event.target.value==="text")}>
+              <option value="auto">Auto visuals</option>
+              <option value="text">Text only</option>
+            </select>}
+          </>}
+          {agentAvailable && !flow && (asking || ((!initial.viewId || workspace!=="chat" || mode!=="prompt") && !resumeSaved && !undisplayed && (!active || savedView))) &&
             <><button type="button" className="agent-action" disabled={!asking && (saving || restoring || !draft.trim() || draft.length > 4096)}
               aria-label={asking?"Cancel request":"Ask "+agentName} title={asking?"Cancel request":"Ask for a text reply without changing the scene"}
               onClick={() => { if (asking) cancelPending(); else void ask(); }}>{asking ? "Cancel request" : "Text only"}</button>

@@ -680,7 +680,16 @@ impl SceneHost {
             ChatAction::Archive { .. } => {
                 return self.switch_chat(self.store.latest_history()?, true)
             }
-            ChatAction::New => return self.switch_chat(None, false),
+            ChatAction::New => {
+                let target = self.store.blank_chat(self.session_id())?;
+                if target.as_deref() == Some(self.session_id()) {
+                    self.store.save_draft(self.session_id(), "", "prompt")?;
+                    self.close_turn();
+                    self.view_id = id();
+                    return self.projection();
+                }
+                return self.switch_chat(target, false);
+            }
             ChatAction::Open { id } if id != self.session_id() => {
                 return self.switch_chat(Some(id), false)
             }
