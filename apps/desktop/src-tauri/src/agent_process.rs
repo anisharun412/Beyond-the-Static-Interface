@@ -309,6 +309,13 @@ impl Runtime {
 
     // The entry point is chosen by the host binary. Only the pipe carries turn data.
     fn run(&self, entry: &str, request: &Value) -> Result<Value> {
+        // Windows integration tests repeatedly cold-start disposable Node images.
+        // Keep the interactive deadline independent of shared runner load.
+        let timeout_ms = if cfg!(test) { 60_000 } else { 10_000 };
+        self.run_with_timeout(entry, request, timeout_ms)
+    }
+
+    fn run_with_timeout(&self, entry: &str, request: &Value, timeout_ms: u32) -> Result<Value> {
         let bytes = serde_json::to_vec(request)?;
         if bytes.len() > 32 * 1024 {
             return Err(Error::Protocol);
@@ -328,16 +335,30 @@ impl Runtime {
             receive.by_ref().take(2049).read_to_end(&mut bytes)?;
             Ok::<_, io::Error>(bytes)
         });
-        let wait = unsafe { WaitForSingleObject(process.as_raw_handle(), 10_000) };
-        // Closing the private job also unblocks both pipe threads on timeout.
+        // Capture the wait result before closing the job. The resulting process
+        // exit code and broken pipes cannot tell us why the wait ended.
+        let outcome = match unsafe { WaitForSingleObject(process.as_raw_handle(), timeout_ms) } {
+            WAIT_OBJECT_0 => Ok(()),
+            WAIT_TIMEOUT => Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                format!("P3 worker exchange timed out after {timeout_ms} ms"),
+            )),
+            WAIT_FAILED => Err(io::Error::last_os_error()),
+            other => Err(io::Error::other(format!(
+                "Unexpected P3 wait result {other}"
+            ))),
+        };
         drop(job);
-        writer.join().map_err(|_| Error::Protocol)??;
-        let reply = reader.join().map_err(|_| Error::Protocol)??;
+        let written = writer.join();
+        let read = reader.join();
+        outcome?;
+        written.map_err(|_| Error::Protocol)??;
+        let reply = read.map_err(|_| Error::Protocol)??;
         let mut code = 0;
         check(unsafe { GetExitCodeProcess(process.as_raw_handle(), &mut code) })?;
-        if wait != WAIT_OBJECT_0 || code != 0 || reply.len() > 2048 {
+        if code != 0 || reply.len() > 2048 {
             return Err(io::Error::other(format!(
-                "P3 worker failed (wait {wait}, exit {code:#x}, {} bytes)",
+                "P3 worker failed (exit {code:#x}, {} bytes)",
                 reply.len()
             ))
             .into());
@@ -469,6 +490,23 @@ mod tests {
             Runtime::stage(source.path()),
             Err(Error::Protocol)
         ));
+    }
+
+    #[test]
+    fn worker_timeout_is_reported_and_the_next_exchange_succeeds() {
+        let resources = Path::new(env!("CARGO_MANIFEST_DIR")).join("gen/controller");
+        let runtime = Runtime::stage(&resources).unwrap();
+        // Keep the child alive regardless of how quickly Node starts.
+        let error = runtime
+            .run_with_timeout("setInterval(() => {}, 1000)", &Value::Null, 100)
+            .unwrap_err();
+        assert!(
+            matches!(&error, Error::Io(e) if e.kind() == io::ErrorKind::TimedOut),
+            "{error:?}"
+        );
+        let echo = "import fs from 'node:fs'; fs.writeFileSync(1, fs.readFileSync(0));";
+        let request = serde_json::json!({"ready": true});
+        assert_eq!(runtime.run(echo, &request).unwrap(), request);
     }
 
     #[test]
