@@ -36,6 +36,16 @@ test("the DyUI system prompt describes only the current turn's tools", () => {
   assert.doesNotMatch(scenePrompt(false, false, false), /mcp__/);
 });
 
+test("Markdown guidance applies to written replies and leaves JSON-only item creation intact",()=>{
+  for(const prompt of [scenePrompt(true,false,true),scenePrompt(false,false,false),scenePrompt(false,true,false)]){
+    assert.match(prompt,/GitHub-style Markdown/);
+    assert.match(prompt,/Keep greetings and simple answers short/);
+  }
+  const item=scenePrompt(false,false,true);
+  assert.doesNotMatch(item,/Markdown/);
+  assert.match(item,/Use only JSON/);
+});
+
 test("visual output allowance follows the admitted beat tool",()=>{
   const request={model:"m",messages:[{role:"user",content:"Explain"}],max_tokens:8192,tools:[{name:"mcp__scene__submit_beat"}]};
   assert.equal(boundedMessages(request,"m"),null);

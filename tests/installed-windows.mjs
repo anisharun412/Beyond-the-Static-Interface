@@ -33,7 +33,7 @@ async function launch(run) {
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=" + port };
   delete env.DYUI_AGENT_MODEL;
   delete env.DYUI_ANTHROPIC_API_KEY;
-  if (["--desktop", "--shell-scenes", "--living", "--diagrams", "--freeform", "--stories", "--greeting", "--csv-evidence", "--tasks", "--scene-turns", "--interrupt", "--redirect", "--keyboard-redirect"].some(flag => process.argv.includes(flag))) {
+  if (["--markdown","--desktop", "--shell-scenes", "--living", "--diagrams", "--freeform", "--stories", "--greeting", "--csv-evidence", "--tasks", "--scene-turns", "--interrupt", "--redirect", "--keyboard-redirect"].some(flag => process.argv.includes(flag))) {
     env.DYUI_OFFLINE_SCENE_SMOKE = "1";
   }
   const trace = env.DYUI_OFFLINE_SCENE_SMOKE === "1" && env.DYUI_TEST_TRACE === "1";
@@ -133,6 +133,65 @@ function eventHashes(path){
   return execFileSync("python",["-c",
     "import pathlib,sqlite3,sys,json; db=sqlite3.connect(pathlib.Path(sys.argv[1]).as_uri()+'?mode=ro',uri=True); print(json.dumps(db.execute('SELECT session_id,seq,hash FROM event ORDER BY session_id,seq').fetchall()))",
     path],{encoding:"utf8"}).trim();
+}
+if(process.argv.includes("--markdown")){
+  const prompt="Walk me through a CI check.";
+  const verify=async reply=>{
+    await reply.getByRole("heading",{name:"From commit to CI",level:2}).waitFor();
+    assert.equal(await reply.locator("p strong").innerText(),"push");
+    assert.equal(await reply.locator("ol li").count(),2);
+    assert.equal(await reply.getByRole("columnheader").count(),2);
+    assert.equal(await reply.locator("tbody tr").count(),2);
+    assert.equal(await reply.locator("pre code").innerText(),"npm test");
+    assert.equal(await reply.locator("blockquote").count(),1);
+    assert.equal(await reply.locator('input[type="checkbox"]:disabled').count(),2);
+    assert.equal(await reply.locator('input:checked').count(),1);
+  };
+  await launch(async({page,input,button,foreground})=>{
+    page.setDefaultTimeout(90000);
+    await button("Send").waitFor();
+    await button("Open chat New chat").waitFor();
+    await page.screenshot({path:output+"/indigo-home.png"});
+    await input.fill(prompt);
+    await input.press("Enter");
+    const reply=page.locator(".desk-thread .reply");
+    await verify(reply);
+    assert.equal(await page.locator(".turn.user .reply").count(),0);
+    await page.screenshot({path:output+"/indigo-answer.png"});
+    await page.evaluate(()=>{
+      Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async text=>{window.copiedCode=text;}}});
+    });
+    await reply.getByRole("button",{name:"Copy code"}).click();
+    assert.equal(await page.evaluate(()=>window.copiedCode),"npm test");
+    await page.keyboard.press("Control+k");
+    await button("Chat history").click();
+    await verify(page.locator("dialog[open] .reply"));
+    await button("Close").click();
+    await button("Work").click();
+    await page.getByLabel("Background question").fill(prompt);
+    await foreground();
+    await button("Ask in background").click();
+    await verify(page.locator(".desk-work .reply"));
+    await page.screenshot({path:output+"/indigo-work.png"});
+    await button("Chat").click();
+    await foreground();
+    await input.fill("Check inert response content");
+    await page.waitForFunction(()=>document.hasFocus() && document.querySelector("form .submit:enabled"));
+    await input.press("Enter");
+    const last=page.locator(".turn.assistant").last();
+    await last.getByText(/Illustration/).or(page.locator("form .agent-answer")).first().waitFor();
+    await last.getByText(/Illustration/).first().waitFor({timeout:5000});
+    assert.equal(await last.locator("img,a,script,iframe").count(),0);
+    assert.equal(await page.evaluate(()=>window.unsafe),undefined);
+  });
+  await launch(async({page})=>{
+    await verify(page.locator(".desk-thread .reply").first());
+    await page.setViewportSize({width:390,height:680});
+    await page.waitForFunction(()=>innerWidth===390);
+    assert.ok(await page.locator(".desk-thread").evaluate(el=>el.scrollWidth<=el.clientWidth));
+  });
+  console.log("Verified Markdown layout, code copy handler, inert HTML, history, Work, restart and narrow width.");
+  process.exit(0);
 }
 if(process.argv.includes("--shell-scenes")){
   await launch(async({page,input,button,settled,foreground})=>{

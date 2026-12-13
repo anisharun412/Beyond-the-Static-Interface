@@ -1,5 +1,9 @@
 # Testing and deploying the Windows app
 
+## Formatted replies
+
+After building the isolated executable described below, run `node tests/installed-windows.mjs --isolated-build --markdown`. This scenario checks the Chat transcript, history dialog and Work result with the same Markdown fixture. It exercises code copying with a test clipboard, literal HTML, inert images and links, restart and a 390-pixel viewport. The separate `--shell-scenes` and `--desktop` scenarios check scene switching and session recovery. No live credentials are required.
+
 ## Chat and Work
 
 Build an isolated desktop with `npm run desktop:build -- --debug --no-bundle --config ../../tests/tauri.smoke.json`. From the repository root run `node tests/installed-windows.mjs --isolated-build --desktop` on an interactive Windows desktop. The test uses an offline transport, the actual native host and a disposable SQLite profile. Leave the labelled test window in focus. Repeat with `--tasks`, `--project-replay`, `--scene-turns` and with no scenario flag for cancellation, project grants, scene updates and offline chat recovery. Run these scenarios sequentially. Production releases ignore the debug profile selector and must never receive the synthetic UI inputs.

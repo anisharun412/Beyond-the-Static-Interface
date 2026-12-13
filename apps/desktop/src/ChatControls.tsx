@@ -6,6 +6,7 @@ import type { ObjectControls } from "./SceneObjects";
 import { createPortal } from "react-dom";
 import type { Projection } from "@ls/presentation";
 import { Desktop, type Chat, type Message, type Surface } from "./Desktop";
+import { Reply } from "./Reply";
 
 type Projects = { current: string | null; projects: {id: string; name: string; allowed: boolean}[] };
 export type Mode = "prompt" | "text" | "flow";
@@ -226,7 +227,9 @@ export function ChatControls({ view, flush, onSwitch, choose, example, illustrat
           {panel==="chats" && <><h3>Current conversation</h3>
           {older && <button type="button" onClick={()=>void earlier()}>Earlier messages</button>}
           {messages.length===0 && <p>No messages yet.</p>}
-          {messages.map(m=><p key={m.id}><strong>{m.role==="user"?"You":m.role==="assistant"?"Assistant":"Tool"}</strong><br/>{m.body}</p>)}
+          {messages.map(m=>m.role==="assistant"
+            ? <div key={m.id}><strong>DyUI</strong><Reply text={m.body}/></div>
+            : <p key={m.id}><strong>{m.role==="user"?"You":"Tool"}</strong><br/>{m.body}</p>)}
           </>}
         </>}
       </fieldset>}

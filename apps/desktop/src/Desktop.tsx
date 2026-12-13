@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Reply } from "./Reply";
 
 export type Surface = "chat" | "scene" | "work";
 export type Chat = {
@@ -28,12 +29,26 @@ export function Glyph({name}:{name:keyof typeof paths}) {
     stroke="currentColor" strokeWidth={name==="more"?3:1.6} strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]}/></svg>;
 }
 
+export function Mark(){
+  return <svg aria-hidden="true" viewBox="-28 -28 56 56" width="46" height="46" fill="none">
+    {Array.from({length:12},(_,i)=><ellipse key={i} rx="8.5" ry="17" cy="-8"
+      transform={`rotate(${i*30})`} stroke="currentColor" strokeWidth="1.45"/>)}
+  </svg>;
+}
+
 function Thread({messages,earlier,active,scene,waiting}:{messages:Message[];earlier?:()=>void;active:boolean;scene:()=>void;waiting:boolean}) {
   const scroll=useRef<HTMLDivElement>(null);
   const anchor=useRef<number|undefined>(undefined);
   useLayoutEffect(()=>{
     const el=scroll.current;
-    if(el) el.scrollTop=el.scrollHeight-(anchor.current??0);
+    if(el){
+      el.scrollTop=el.scrollHeight-(anchor.current??0);
+      const latest=el.querySelector(".turn.assistant:last-of-type");
+      if(anchor.current===undefined && latest && !waiting && messages.at(-1)?.role==="assistant"){
+        const delta=latest.getBoundingClientRect().top-el.getBoundingClientRect().top-15;
+        if(delta<0)el.scrollTop+=delta;
+      }
+    }
     anchor.current=undefined;
   },[messages[0]?.id,messages.at(-1)?.id,waiting]);
   return <div className="desk-thread" ref={scroll} aria-label="Conversation" role="region" tabIndex={0}>
@@ -44,8 +59,10 @@ function Thread({messages,earlier,active,scene,waiting}:{messages:Message[];earl
         earlier();
       }}>Load earlier messages</button>}
       {messages.map(m=><div key={m.id} className={"turn "+m.role}>
-        <strong>{m.role==="user"?"You":m.role==="assistant"?"DyUI":"Tool"}</strong>
-        <div className={m.role==="assistant" && m===messages.at(-1)?"agent-answer":undefined}>{m.body}</div>
+        <strong>{m.role==="user"?"You":m.role==="assistant"?<><Mark/>DyUI</>:"Tool"}</strong>
+        <div className={m.role==="assistant" && m===messages.at(-1)?"agent-answer":undefined}>
+          {m.role==="assistant"?<Reply text={m.body}/>:m.body}
+        </div>
       </div>)}
       {waiting && <div className="desk-wait" role="status">Working…</div>}
       {active && <button type="button" className="desk-open" onClick={scene}><Glyph name="scene"/>Open current scene</button>}
@@ -93,7 +110,7 @@ export function Desktop(p:Props){
   return <>
     {drawer && <button type="button" className="rail-backdrop" aria-label="Dismiss sidebar" onClick={()=>setDrawer(false)}/>}
     {visible && <aside className="desk-rail" ref={rail} aria-label="Session sidebar">
-      <div className="rail-logo"><span>DyUI</span>
+      <div className="rail-logo"><span><Mark/>DyUI</span>
         <button type="button" aria-label="Collapse sidebar" onClick={toggleRail}><Glyph name="rail"/></button>
       </div>
       {modes}

@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
+import { Reply } from "./Reply";
 
 type Question = {
   id: string;
@@ -72,7 +73,7 @@ export function BackgroundQuestions({ view, start, prompt, setPrompt, onChange, 
       {questions?.map(q => <section key={q.id}>
         <strong>{q.prompt}</strong>
         <p data-task={q.status}>Revision {q.revision} · {q.status}</p>
-        {q.result && <p>{q.result}</p>}
+        {q.result && <Reply text={q.result}/>}
         {q.status === "running" && <button type="button" onClick={() => void submit(q.id)}>Cancel task</button>}
         {q.status === "failed" && <p>Could not get a response. Check the provider and network.</p>}
         {start && !running && !prompt.trim() && q.status !== "completed" &&

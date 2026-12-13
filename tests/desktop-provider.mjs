@@ -1,6 +1,28 @@
 // Deterministic upstream for debug installed-executable tests. This adapter
 // has no HTTP client. The real CLI, SDK, private pipes, controller and DB run.
 export function offlineProvider(handoff,utterance){
+  const readme=[
+    "## From commit to CI",
+    "",
+    "A **push** starts a workflow. The runner checks out the commit and runs the tests.",
+    "",
+    "### Verify the change",
+    "",
+    "1. Check the `build` job.",
+    "2. Open the first failed step.",
+    "",
+    "| Stage | Result |",
+    "| --- | --- |",
+    "| Build | Passed |",
+    "| Tests | Failed |",
+    "",
+    "```sh","npm test","```",
+    "",
+    "> Reproduce the failing step locally.",
+    "",
+    "- [x] Inspect the log",
+    "- [ ] Re-run the tests"
+  ].join("\n");
   const eclipse=/eclipse/i.test(utterance);
   const follow=/second stage/i.test(utterance);
   const steps=eclipse?["Approach","Alignment","Separation"]:["Push commit","Run tests","Publish report"];
@@ -74,6 +96,10 @@ export function offlineProvider(handoff,utterance){
             {label:"Evaporation",symbol:"sun"},{label:"Condensation",symbol:"cloud",detail:"Vapor forms droplets."},
             {label:"Rainfall",symbol:"rain"},{label:"Collection",symbol:"water"}
           ]}}]}}
+      : utterance==="Walk me through a CI check."
+      ? {type:"text",text:readme}
+      : utterance==="Check inert response content"
+      ? {type:"text",text:'<img src="https://example.invalid/test" onerror="window.unsafe=true">\n\n[Unsafe](javascript:alert) ![Illustration](https://example.invalid/diagram)'}
       : utterance.trim().toLowerCase()==="hi"
       ? {type:"text",text:"Hello! What would you like to explore?"}
       : cell ? results.length

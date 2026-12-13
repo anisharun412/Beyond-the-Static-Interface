@@ -12,6 +12,10 @@ Use the sidebar to switch between **Chat** and **Work**. On narrow windows, open
 
 **Work** runs a read-only question against the current chat’s saved context. Start a task and switch chats while it runs, or choose **New work session** for a separate chat in the same project. Chat and Work save separate drafts. The task list shows the latest 32 tasks in this chat. Completed results stay in their original session. Cancel a running task or retry an unsuccessful one from the current scene. Up to three tasks can run across chats, one per chat. Quitting the desktop app interrupts unfinished tasks.
 
+### Reading a reply
+
+Longer answers can use README-style Markdown, including headings, numbered steps, task lists, quotes, tables and code blocks. Choose **Copy code** to copy a snippet. For a written guide, use **Text only** and ask for the sections you need. Short answers can stay brief. The same formatting applies to assistant messages in chat history, Work results and the response below a scene. Original messages are preserved. HTML stays literal, images show their descriptions, and web addresses are readable text.
+
 Version 0.3.0 upgrades the SQLite profile to schema 9. Back up the closed profile before downgrading or testing an older build. Older builds require a pre-upgrade copy.
 
 The sample is temporary. Choose **Close sample** to return to the normal workspace before writing a note you want to keep. If verification fails and you choose the local preview, **Add to preview** only changes the preview. Look for **Save note** to confirm that you are in the persistent workspace.

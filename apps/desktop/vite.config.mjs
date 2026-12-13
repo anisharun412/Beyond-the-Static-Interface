@@ -18,6 +18,7 @@ const diagramAssets = {
   "diagram-frame.html": '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'self\'; style-src \'unsafe-inline\'; img-src data:"><script src="/diagram-engine.js"></script><body><script src="/diagram-frame.js"></script>',
   "mermaid-license.txt": readFileSync(new URL("../../node_modules/mermaid/LICENSE",import.meta.url)),
   "mermaid-notices.txt": readFileSync(new URL("../../node_modules/mermaid/THIRD_PARTY_NOTICES",import.meta.url)),
+  "marked-license.txt": readFileSync(new URL("../../node_modules/marked/LICENSE.md",import.meta.url)),
   "diagram-engine.js": readFileSync(new URL("../../node_modules/mermaid/dist/mermaid.min.js",import.meta.url)),
   "diagram-frame.js": readFileSync(new URL("./diagram-frame.js",import.meta.url)),
 };

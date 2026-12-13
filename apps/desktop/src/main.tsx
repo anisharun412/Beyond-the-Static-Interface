@@ -19,8 +19,10 @@ import { ChatControls, type Mode } from "./ChatControls";
 import { ClaudeSettings, specialistModel, type ProviderStatus } from "./ClaudeSettings";
 import type { Release, Target } from "./SceneField";
 import "./style.css";
-import { Glyph, type Surface } from "./Desktop";
+import { Glyph, Mark, type Surface } from "./Desktop";
+import { Reply } from "./Reply";
 import "./desktop.css";
+import "./reply.css";
 
 declare const PROSE_DIGEST: string;
 declare const CSV_DIGEST: string;
@@ -32,13 +34,6 @@ declare const FLOW_DIGEST: string;
 type Catalog = Awaited<ReturnType<typeof createCatalog>>;
 type SceneReceipt = { revision: number; nodeId: string; answer?:string };
 const root = createRoot(document.getElementById("root")!);
-
-function Mark() {
-  return <svg aria-hidden="true" viewBox="-28 -28 56 56" width="46" height="46" fill="none">
-    {Array.from({length: 12}, (_,i) => <ellipse key={i} rx="8.5" ry="17" cy="-8"
-      transform={`rotate(${i*30})`} stroke="currentColor" strokeWidth="1.35"/>)}
-  </svg>;
-}
 
 function Artwork() {
   return <svg aria-hidden="true" viewBox="0 0 76 46" width="76" height="46">
@@ -779,7 +774,8 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
           {(!active || savedView) && <button type="button" disabled={asking || restoring || saving}
             onClick={() => void showSavedNote(undisplayed)}>Show saved item</button>}
         </div>}
-        {answer && (workspace==="scene" || answerError) && <div className="agent-answer" role="status" aria-label={agentName+" response"}>{answer}
+        {answer && (workspace==="scene" || answerError) && <div className="agent-answer" role="status" aria-label={agentName+" response"}>
+          {answerError?answer:<Reply text={answer}/>}
           <button type="button" onClick={() => setAnswer("")}>Dismiss</button></div>}
         {selected?.reference && <small className="reference" title={selected.reference.excerpt}>In reply to “{selected.reference.excerpt}”</small>}
         <textarea rows={2} aria-label="Scene input" ref={input} maxLength={8192}

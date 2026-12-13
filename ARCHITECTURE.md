@@ -1,6 +1,10 @@
 # Living Scene runtime
 
-The [package map](docs/architecture.md) describes the monorepo. The [design record](docs/design/LIVING-SCENE-RECORD.md) defines the intended system. This document describes the implemented Windows application in 0.3.0. See [release gates](IMPLEMENTATION_PLAN.md) for incomplete capabilities.
+The [package map](docs/architecture.md) describes the monorepo. The [design record](docs/design/LIVING-SCENE-RECORD.md) defines the intended system. This document describes the implemented Windows application in 0.3.1. See [release gates](IMPLEMENTATION_PLAN.md) for incomplete capabilities.
+
+## Written replies
+
+The [agent prompt](services/agent-runtime/src/prompt.ts) requests Markdown for substantial written replies and keeps JSON-only proposals separate. [Reply](apps/desktop/src/Reply.tsx) uses the Marked lexer and maps supported tokens to React elements. The WebView never receives a provider-controlled HTML fragment for insertion. URL destinations cannot trigger navigation or downloads. Only the explicit copy action writes a code snippet to the clipboard. The database retains the original text, and saved scene selection offsets still refer to the original component content.
 
 ## Desktop navigation and sessions
 

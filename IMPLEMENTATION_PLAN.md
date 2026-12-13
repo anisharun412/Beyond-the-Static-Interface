@@ -2,6 +2,16 @@
 
 The reference is the supplied Living Scene record and the [repository revision](docs/design/LIVING-SCENE-RECORD.md), including §§5.13–5.15 for admission, replay and SDK ownership. No separate research.md was present in the project. The [alignment review](docs/living-scene-alignment.md) maps the earlier requirements. The [architecture](ARCHITECTURE.md) and [verification guide](docs/testing-and-deployment.md) cover runtime contracts, commands and deployment.
 
+## Formatted answers and visual identity · 0.3.1
+
+- [x] Prompt for clear, structured written replies while preserving brief greetings and strict JSON-only content requests.
+- [x] Use one Markdown renderer across Chat, Work, assistant messages in history and scene replies. Keep raw messages in SQLite.
+- [x] Apply midnight blue, mint and iris accents to the desktop shell without changing the data or selectable text of scene objects.
+- [x] Verify a synthetic written response with the active model. One Groq GPT-OSS 120B request produced a heading, list and table with no existing conversation or attachments.
+- [x] Verify the isolated Windows UI and the packaged update.
+
+TypeScript checking, 83 repository tests, 12 release SDK tests and five installed bridge checks passed. The isolated Windows WebView verified headings, emphasis, lists, tables, code copying to a test clipboard, quotes, inert HTML and links, restart and narrow layout. The Chat, Work and scene navigation scenarios also passed. The installer retained the English label warning from 0.3.0.
+
 ## Desktop Chat and Work · 0.3.0
 
 - [x] Replace the hidden-only navigation with a collapsible sidebar, recent sessions, search, project access, settings and a visible transcript. Keep the full display for the interactive scene.
