@@ -1,10 +1,24 @@
 # Living Scene runtime
 
-The [package map](docs/architecture.md) describes the monorepo. The [design record](docs/design/LIVING-SCENE-RECORD.md) defines the intended system. This document describes the implemented Windows application in 0.2.9. See [release gates](IMPLEMENTATION_PLAN.md) for incomplete capabilities.
+The [package map](docs/architecture.md) describes the monorepo. The [design record](docs/design/LIVING-SCENE-RECORD.md) defines the intended system. This document describes the implemented Windows application in 0.3.1. See [release gates](IMPLEMENTATION_PLAN.md) for incomplete capabilities.
+
+## Written replies
+
+The [agent prompt](services/agent-runtime/src/prompt.ts) requests Markdown for substantial written replies and keeps JSON-only proposals separate. [Reply](apps/desktop/src/Reply.tsx) uses the Marked lexer and maps supported tokens to React elements. The WebView never receives a provider-controlled HTML fragment for insertion. URL destinations cannot trigger navigation or downloads. Only the explicit copy action writes a code snippet to the clipboard. The database retains the original text, and saved scene selection offsets still refer to the original component content.
+
+## Desktop navigation and sessions
+
+[Desktop](apps/desktop/src/Desktop.tsx) presents Chat, Work and the full-window scene. [ChatControls](apps/desktop/src/ChatControls.tsx) connects the sidebar and dialogs to the view-scoped native chat command. Sidebar visibility and the last surface for a session are local WebView preferences. The session, project grant, transcript, task records, drafts and scene events remain in SQLite. Switching flushes both draft queues and replaces the old React tree using the new view ID. The host rejects commands from stale views. The scene uses the original display coordinates when the sidebar is absent.
+
+The background runner snapshots read-only context on admission. The [store](crates/scene-store/src/questions.rs) inserts the task, assigns an initial title and clears a matching Work draft in one transaction. Failed admission leaves the draft available. Results require the matching session and running task, so completion after a switch cannot write into the newly opened chat. Task results are inspected in Work and do not automatically become prompts or scene edits. The runner must stay open. No remote execution service or unrestricted file access was added.
+
+## Google AI Studio response handling
+
+The [adapter](services/scene-controller/chat-completions.mjs) advertises a JSON string for the heterogeneous `ops` array on the Gemini endpoint. It restores the array before the SDK and controller validate the beat. The runner retains the original argument string and signature in memory for the duration of the turn. A receipt can replay them only when the tool name, local call ID and decoded arguments match the admitted call. The host receives a fixed error code for rejected replies. No provider response body is attached to the error.
 
 ## Live composition and playback
 
-A visual turn may combine multiple scene operations. The [direction module](services/agent-runtime/src/visual-direction.ts) separates original drawings, live timelines, formal Mermaid source and small illustrated strips. The gateway caps output at 4,096 tokens when the authorized beat tool is advertised, otherwise 2,048, subject to lower upstream limits.
+A visual turn may combine multiple scene operations. The [direction module](services/agent-runtime/src/visual-direction.ts) separates original drawings, live timelines, formal Mermaid source and small illustrated strips. The gateway normally caps each reply at 4,096 tokens when the authorized beat tool is advertised and 2,048 otherwise. For recognized Gemini thinking models on the Google AI Studio endpoint, the caps are 8,192 and 4,096 respectively, including reasoning. The trusted runner selects this policy using the native connection. Worker fields cannot select a larger allowance. Smaller SDK requests still apply. Neither the 32 KiB beat limit nor the number of authorized calls increases.
 
 `spawn_stage` carries a title, optional background, 1–32 actors and 1–24 cues. Rust supplies the registered component identity. The [catalog](packages/catalog/src/index.ts) and [stage validator](packages/catalog/src/stage.ts) check schema, 24 KiB total payload, paint, paths, unique identities, visible route endpoints and camera targets. Layer sets reuse the existing drawing validator. The content hash and cue-specific actor region travel with a selection. The selected stage is projected back to the agent for complete identity-preserving updates. Old component digests stay separate.
 

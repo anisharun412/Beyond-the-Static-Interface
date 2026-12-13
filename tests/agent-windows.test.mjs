@@ -28,9 +28,11 @@ async function packagedQuestion(t, question, onBeat, endpoint, expectedCode = 0,
     if (process.env[key]) env[key] = process.env[key];
   }
   const preload = new URL("./agent-provider-fixture.mjs", import.meta.url).href;
-  const flags = endpoint ? [] : ["--import", preload];
+  const gemini=endpoint==="https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+  const flags = gemini ? ["--import",new URL("./gemini-provider-fixture.mjs",import.meta.url).href] :
+    endpoint ? [] : ["--import", preload];
   if (endpoint) Object.assign(env, {
-    DYUI_PROVIDER_PROTOCOL: "openai", DYUI_PROVIDER_ENDPOINT: endpoint, DYUI_AGENT_MODEL: "openai/gpt-oss-120b",
+    DYUI_PROVIDER_PROTOCOL: "openai", DYUI_PROVIDER_ENDPOINT: endpoint, DYUI_AGENT_MODEL: gemini?"gemini-3.8-flash":"openai/gpt-oss-120b",
   });
   const child = spawn(join(resources, "node.exe"), [...flags, join(resources, "provider-runner.mjs"), executable, resources],
     { env, windowsHide: true, timeout: 190_000, stdio: ["pipe", "pipe", process.env.DYUI_TEST_TRACE?"inherit":"ignore"] });
@@ -46,6 +48,7 @@ async function packagedQuestion(t, question, onBeat, endpoint, expectedCode = 0,
         if(process.env.DYUI_TEST_TRACE)console.log("Fixture received beat",frame.beat.beatNo);
         child.stdin.write(JSON.stringify({kind:"receipt",receipt:onBeat(frame.beat)})+"\n");
       }else if(frame.kind==="answer"){chunks.push(Buffer.from(JSON.stringify(frame.answer)));}
+      else if(frame.kind==="turn_error")chunks.push(Buffer.from(JSON.stringify(frame)));
     });
   }else child.stdout.on("data", chunk => chunks.push(chunk));
   child.stdin.write(JSON.stringify(question) + "\n");
@@ -53,6 +56,30 @@ async function packagedQuestion(t, question, onBeat, endpoint, expectedCode = 0,
   assert.equal(code, expectedCode);
   return JSON.parse(Buffer.concat(chunks));
 }
+
+test("Gemini has room for reasoning and completes a signed scene through the packaged runner",async t=>{
+  const beats=[];
+  const answer=await packagedQuestion(t,{handoff,utterance:"Show a harvest",sceneTurn:true,createNote:true},
+    beat=>{beats.push(beat);return {revision:8,beatNo:1,refMap:{}};},
+    "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions");
+  assert.equal(answer.text,"Harvest shown.");
+  assert.equal(beats.length,1);
+  assert.equal(beats[0].ops[0].content.type,"spawn_stage");
+  assert.doesNotMatch(JSON.stringify(beats),/opaque/);
+});
+
+test("Gemini reports a malformed call to the host without forwarding response data",async t=>{
+  const frame=await packagedQuestion(t,{handoff,utterance:"Exercise malformed Gemini reply"},undefined,
+    "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",1);
+  assert.deepEqual(frame,{kind:"turn_error",code:"gemini_tool"});
+});
+
+test("Gemini never submits an incomplete scene after an output limit",async t=>{
+  const frame=await packagedQuestion(t,{handoff,utterance:"Exercise Gemini length",sceneTurn:true,createNote:true},
+    ()=>assert.fail("A truncated scene reached the host"),
+    "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",1);
+  assert.deepEqual(frame,{kind:"turn_error",code:"gemini_length"});
+});
 
 test("Send hi reaches Chat Completions with the DyUI prompt and completes without a beat", async t => {
   const requests = [], phases = [];

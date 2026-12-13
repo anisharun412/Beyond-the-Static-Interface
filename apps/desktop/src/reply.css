@@ -1,0 +1,42 @@
+/* Keep provider content separate from native controls and selectable scene text. */
+.workspace .reply {
+  min-width:0; max-width:100%; font: 16px/1.68 "Segoe UI",system-ui,sans-serif;
+  color:var(--ink); white-space:normal; overflow-wrap:anywhere; text-align:left;
+}
+.workspace :is(.chat-panel,.composer) .reply { font-size:14px }
+.workspace .reply :is(h1,h2,h3,h4,h5,h6) {
+  display:block; margin:1.25em 0 .42em; letter-spacing:-.025em;
+  font:650 1.04em/1.32 "Segoe UI",system-ui,sans-serif; color:var(--ink);
+}
+.workspace .reply h1 { font-size:1.55em }
+.workspace .reply h2 { font-size:1.27em }
+.workspace .reply h3 { font-size:1.13em }
+.workspace .reply :is(p,ul,ol,blockquote,hr,.reply-table,.reply-code) { margin:.8em 0; white-space:normal }
+.workspace .reply :is(ul,ol) { padding-inline-start:1.52em }
+.reply li::marker { color:var(--iris); font-weight:600 }
+.reply li+li { margin-top:.24em }
+.workspace .reply li :is(ul,ol) { margin:.15em 0 }
+.reply-task { list-style:none }
+.workspace .reply .reply-task input { width:1em; height:1em; margin:0 .5em 0 -1.5em; vertical-align:middle }
+.workspace .reply blockquote { padding:.65em 1em; background:#e3f7f5; border-inline-start:3px solid #00847e; color:#12585d; border-radius:0 9px 9px 0 }
+.workspace .reply hr { border:0; border-top:1px solid var(--rule) }
+.reply code { font: .89em/1.6 "Cascadia Mono",Consolas,monospace }
+.reply :not(pre)>code { color:#4933ab; background:#ece9ff; padding:.1em .32em; border-radius:5px }
+.reply-plain { white-space:pre-wrap }
+.reply-link { color:#354fbb; user-select:text }
+.reply-code { min-width:0; color:#eff3ff; background:#131938; border-radius:13px; overflow:hidden }
+.reply-code>div { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:5px 10px 5px 16px;
+  font:600 12px/1.4 "Segoe UI",sans-serif; background:#232b50; color:#8af2da }
+.workspace .reply .reply-code button { display:block; background:transparent; color:#f4f6ff; margin:0;
+  font-size:12px; min-height:28px; border-radius:6px; padding:5px 9px }
+.workspace .reply .reply-code button:hover { background:#ffffff21 }
+.reply-code pre { padding:14px 16px; overflow:auto; margin:0; white-space:pre; tab-size:2; font:inherit }
+.reply-table { overflow:auto; max-width:100%; border:1px solid #d9dfef; border-radius:12px }
+.reply-table table { border-collapse:collapse; width:100%; background:#fff; font-size:.94em }
+.reply-table :is(th,td) { padding:.5em .85em; min-width:6em; vertical-align:top }
+.reply-table th { color:#354079; background:#eaeefe; font-weight:600 }
+.reply-table td { border-top:1px solid #e0e4f0 }
+.reply-table tbody tr:nth-child(even) { background:#f7f8ff }
+.reply :is(.reply-table,pre,button):focus-visible { outline:3px solid #14bca4; outline-offset:-3px }
+.workspace .reply>:first-child,.workspace .reply blockquote>:first-child { margin-top:0 }
+.workspace .reply>:last-child,.workspace .reply blockquote>:last-child { margin-bottom:0 }

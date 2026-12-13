@@ -10,9 +10,13 @@ import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright-core";
 
 assert.equal(process.platform, "win32");
-const exe = join(process.env.LOCALAPPDATA, "DyUI", "dyui-desktop.exe");
+// A second, debug-only Tauri identifier permits settings regression tests
+// without interrupting a running production instance. Require its own DB.
+const isolated=process.argv.includes("--isolated-build");
+const exe = isolated ? join(process.cwd(),"target","debug","dyui-desktop.exe")
+  : join(process.env.LOCALAPPDATA, "DyUI", "dyui-desktop.exe");
 const id = randomUUID().replaceAll("-", "");
-const root = join(process.env.LOCALAPPDATA, "dev.dyui.desktop", "test-profiles", id);
+const root = join(process.env.LOCALAPPDATA, isolated?"dev.dyui.desktop.smoke":"dev.dyui.desktop", "test-profiles", id);
 const db = join(root, "scene.sqlite3");
 assert.ok(existsSync(exe) && !existsSync(root));
 const output = "target/installed-test";
@@ -29,7 +33,7 @@ async function launch(run) {
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=" + port };
   delete env.DYUI_AGENT_MODEL;
   delete env.DYUI_ANTHROPIC_API_KEY;
-  if (["--living", "--diagrams", "--freeform", "--stories", "--greeting", "--csv-evidence", "--tasks", "--scene-turns", "--interrupt", "--redirect", "--keyboard-redirect"].some(flag => process.argv.includes(flag))) {
+  if (["--markdown","--desktop", "--shell-scenes", "--living", "--diagrams", "--freeform", "--stories", "--greeting", "--csv-evidence", "--tasks", "--scene-turns", "--interrupt", "--redirect", "--keyboard-redirect"].some(flag => process.argv.includes(flag))) {
     env.DYUI_OFFLINE_SCENE_SMOKE = "1";
   }
   const trace = env.DYUI_OFFLINE_SCENE_SMOKE === "1" && env.DYUI_TEST_TRACE === "1";
@@ -61,6 +65,14 @@ async function launch(run) {
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.bringToFront();
+    await page.evaluate(()=>{
+      document.title="DyUI test";
+      const tag=document.createElement("div");
+      tag.textContent="DyUI test · temporary profile";
+      tag.setAttribute("aria-hidden","true");
+      tag.style.cssText="position:fixed;right:8px;bottom:4px;z-index:1000;background:#422e25;color:white;font:12px system-ui;padding:2px 8px;border-radius:6px;pointer-events:none";
+      document.body.appendChild(tag);
+    });
     const input = page.getByRole("textbox", { name: "Scene input" });
     const button = name => page.getByRole("button", { name, exact: true });
     const settled = async text => {
@@ -75,7 +87,7 @@ async function launch(run) {
       await expected.waitFor();
       await page.locator('.motion-layer[data-phase="settled"]').waitFor({state:"attached"});
     };
-    await input.or(page.getByRole("navigation",{name:"Explanation playback"})).first().waitFor();
+    await input.or(page.getByRole("navigation",{name:"Explanation playback"})).or(page.locator(".desk-work")).first().waitFor();
     await button("Settings").waitFor();
     if (env.DYUI_OFFLINE_SCENE_SMOKE === "1") {
       await page.waitForFunction(()=>document.hasFocus());
@@ -85,7 +97,15 @@ async function launch(run) {
         page.on("console",msg=>{if(msg.type()==="error")console.log(msg.text().slice(0,200));});
       }
     }
-    await run({ page, input, button, settled });
+    async function foreground(){
+      if(!await page.evaluate(()=>document.hasFocus())){
+        execFileSync("powershell.exe",["-NoProfile","-Command",
+          "(New-Object -ComObject WScript.Shell).AppActivate("+child.pid+")"],{windowsHide:true});
+        await page.bringToFront();
+      }
+      await page.waitForFunction(()=>document.hasFocus());
+    }
+    await run({ page, input, button, settled, foreground });
     assert.deepEqual(errors, []);
   } catch (error) {
     if (page) {
@@ -113,6 +133,168 @@ function eventHashes(path){
   return execFileSync("python",["-c",
     "import pathlib,sqlite3,sys,json; db=sqlite3.connect(pathlib.Path(sys.argv[1]).as_uri()+'?mode=ro',uri=True); print(json.dumps(db.execute('SELECT session_id,seq,hash FROM event ORDER BY session_id,seq').fetchall()))",
     path],{encoding:"utf8"}).trim();
+}
+if(process.argv.includes("--markdown")){
+  const prompt="Walk me through a CI check.";
+  const verify=async reply=>{
+    await reply.getByRole("heading",{name:"From commit to CI",level:2}).waitFor();
+    assert.equal(await reply.locator("p strong").innerText(),"push");
+    assert.equal(await reply.locator("ol li").count(),2);
+    assert.equal(await reply.getByRole("columnheader").count(),2);
+    assert.equal(await reply.locator("tbody tr").count(),2);
+    assert.equal(await reply.locator("pre code").innerText(),"npm test");
+    assert.equal(await reply.locator("blockquote").count(),1);
+    assert.equal(await reply.locator('input[type="checkbox"]:disabled').count(),2);
+    assert.equal(await reply.locator('input:checked').count(),1);
+  };
+  await launch(async({page,input,button,foreground})=>{
+    page.setDefaultTimeout(90000);
+    await button("Send").waitFor();
+    await button("Open chat New chat").waitFor();
+    await page.screenshot({path:output+"/indigo-home.png"});
+    await input.fill(prompt);
+    await input.press("Enter");
+    const reply=page.locator(".desk-thread .reply");
+    await verify(reply);
+    assert.equal(await page.locator(".turn.user .reply").count(),0);
+    await page.screenshot({path:output+"/indigo-answer.png"});
+    await page.evaluate(()=>{
+      Object.defineProperty(navigator,"clipboard",{configurable:true,value:{writeText:async text=>{window.copiedCode=text;}}});
+    });
+    await reply.getByRole("button",{name:"Copy code"}).click();
+    assert.equal(await page.evaluate(()=>window.copiedCode),"npm test");
+    await page.keyboard.press("Control+k");
+    await button("Chat history").click();
+    await verify(page.locator("dialog[open] .reply"));
+    await button("Close").click();
+    await button("Work").click();
+    await page.getByLabel("Background question").fill(prompt);
+    await foreground();
+    await button("Ask in background").click();
+    await verify(page.locator(".desk-work .reply"));
+    await page.screenshot({path:output+"/indigo-work.png"});
+    await button("Chat").click();
+    await foreground();
+    await input.fill("Check inert response content");
+    await page.waitForFunction(()=>document.hasFocus() && document.querySelector("form .submit:enabled"));
+    await input.press("Enter");
+    const last=page.locator(".turn.assistant").last();
+    await last.getByText(/Illustration/).or(page.locator("form .agent-answer")).first().waitFor();
+    await last.getByText(/Illustration/).first().waitFor({timeout:5000});
+    assert.equal(await last.locator("img,a,script,iframe").count(),0);
+    assert.equal(await page.evaluate(()=>window.unsafe),undefined);
+  });
+  await launch(async({page})=>{
+    await verify(page.locator(".desk-thread .reply").first());
+    await page.setViewportSize({width:390,height:680});
+    await page.waitForFunction(()=>innerWidth===390);
+    assert.ok(await page.locator(".desk-thread").evaluate(el=>el.scrollWidth<=el.clientWidth));
+  });
+  console.log("Verified Markdown layout, code copy handler, inert HTML, history, Work, restart and narrow width.");
+  process.exit(0);
+}
+if(process.argv.includes("--shell-scenes")){
+  await launch(async({page,input,button,settled,foreground})=>{
+    page.setDefaultTimeout(60000);
+    await button("Solar eclipse").click();
+    await button("Close sample").waitFor();
+    await button("Chat").click();
+    await button("Write a note").click();
+    await input.fill("Crossing the sky");
+    await button("Save note").click();
+    await settled("Crossing the sky");
+    await button("Chat").click();
+    await button("Scene").click();
+    await settled("Crossing the sky");
+    await button("Work").click();
+    await page.getByLabel("Background question").fill("Explain the eclipse.");
+    await foreground();
+    await button("Ask in background").click();
+    await page.getByText("The Moon crosses the line of sight.",{exact:true}).or(page.getByRole("alert")).first().waitFor();
+    assert.equal(await page.getByRole("alert").count(),0);
+    await button("Scene").click();
+    await settled("Crossing the sky");
+    await button("Chat").click();
+    await button("Manage current chat").click();
+    await page.getByLabel("Chat title").fill("Sky research");
+    await button("Save title").click();
+    await button("Open chat Sky research").waitFor();
+    await button("Projects").click();
+    await page.getByLabel("New project",{exact:true}).fill("Observatory");
+    await button("Create project and move chat").click();
+    const grant=page.getByRole("checkbox",{name:/Allow model requests/});
+    await grant.waitFor();
+    assert.equal(await grant.isChecked(),false);
+    await button("Close").click();
+    await button("Work").click();
+    await page.getByText(/check project permissions/).waitFor();
+    assert.equal(await button("Ask in background").count(),0);
+  });
+  console.log("Verified sample exit, saved scene, Work with a saved revision, sidebar rename and project isolation.");
+  process.exit(0);
+}
+if(process.argv.includes("--desktop")){
+  const greeting="Hello! What would you like to explore?";
+  await launch(async({page,input,button,foreground})=>{
+    page.setDefaultTimeout(90000);
+    await button("Send").waitFor();
+    await button("Open chat New chat").waitFor();
+    await page.screenshot({path:output+"/chat-home.png"});
+    await input.fill("hi");await input.press("Enter");
+    await page.locator(".desk-thread").getByText(greeting,{exact:true}).waitFor();
+    assert.equal(await input.inputValue(),"");
+    await input.fill("A private follow-up");
+    assert.equal(await input.inputValue(),"A private follow-up");
+    await page.screenshot({path:output+"/chat-thread.png"});
+    await button("Work").click();
+    await page.getByLabel("Background question").fill("Explain the eclipse.");
+    await foreground();
+    await button("Ask in background").click();
+    await button("Cancel task").or(page.getByRole("alert")).first().waitFor();
+    assert.equal(await page.getByRole("alert").count(),0);
+    await page.getByLabel("Background question").fill("Another work draft");
+    await button("New chat").click();
+    await page.locator('.rail-item[data-current=true] button[title="New chat"]').waitFor();
+    assert.equal(await input.inputValue(),"");
+    await button("Work").click();
+    await page.getByText("No background questions yet.").waitFor();
+    assert.equal(await page.getByLabel("Background question").inputValue(),"");
+    await button("Open chat hi").click();
+    await page.getByText("The Moon crosses the line of sight.",{exact:true}).waitFor();
+    assert.equal(await page.getByLabel("Background question").inputValue(),"Another work draft");
+    await page.screenshot({path:output+"/work.png"});
+    await button("Chat").click();
+    assert.equal(await input.inputValue(),"A private follow-up");
+    await button("Collapse sidebar").click();
+    await button("Open sidebar").click();
+    await button("Search chats").click();
+    await page.getByRole("searchbox",{name:"Search chats",exact:true}).fill("would you like to explore");
+    await page.locator(".chat-row").getByRole("button",{name:"Rename hi",exact:true}).waitFor();
+    await page.getByRole("dialog").getByRole("button",{name:"New chat",exact:true}).waitFor({state:"hidden"});
+    await button("Close").click();
+    await button("Work").click();
+    await page.locator(".desk-work").waitFor();
+  });
+  await launch(async({page,input,button})=>{
+    await page.getByText("The Moon crosses the line of sight.",{exact:true}).waitFor();
+    assert.equal(await page.getByLabel("Background question").inputValue(),"Another work draft");
+    await button("Chat").click();
+    await page.locator(".desk-thread").getByText(greeting,{exact:true}).waitFor();
+    assert.equal(await input.inputValue(),"A private follow-up");
+    await page.setViewportSize({width:420,height:700});
+    await button("Open sidebar").click();
+    await button("Collapse sidebar").click();
+    assert.ok(await page.locator(".composer").evaluate(el=>el.getBoundingClientRect().right<=innerWidth));
+    await page.screenshot({path:output+"/narrow-chat.png"});
+    await page.setViewportSize({width:1080,height:720});
+    await button("Work").click();
+    await button("New work session").click();
+    await page.locator('.rail-item[data-current=true] button[title="New chat"]').waitFor();
+    await page.getByText("No background questions yet.").waitFor();
+    assert.equal(await page.getByLabel("Background question").inputValue(),"");
+  });
+  console.log("Verified Chat, Work, native background completion, separate drafts, sidebar, search, restart and narrow layout.");
+  process.exit(0);
 }
 if(process.argv.includes("--seed-upgrade")){
   await launch(async({page,input,button,settled})=>{
@@ -167,7 +349,7 @@ if (process.argv.includes("--tasks")) {
     await button("Cancel task").waitFor();
     await button("Close").click();
     await page.keyboard.press("Control+n");
-    await page.getByRole("dialog").waitFor({state:"hidden"});
+    await page.locator('.rail-item[data-current=true] button[title="New chat"]').waitFor();
     await tasks(page,button);
     await page.getByText("No background questions yet.").waitFor();
     await Promise.all([
@@ -177,7 +359,7 @@ if (process.argv.includes("--tasks")) {
     ]);
     await page.keyboard.press("Control+k");
     await button("Chat history").click();
-    await button("New chat").click();
+    await button("Explain the eclipse.").click();
     await page.getByRole("dialog").waitFor({state:"hidden"});
     await tasks(page,button);
     await page.getByText("The Moon crosses the line of sight.").waitFor();
@@ -188,7 +370,9 @@ if (process.argv.includes("--tasks")) {
     await page.getByLabel("Background question").fill("Cancel this task");
     await button("Ask in background").click();
     await button("Cancel task").click();
-    await page.getByText(/· cancelled/).waitFor();
+    await page.locator('dialog[open] [data-task="cancelled"]').waitFor();
+    await button("Close").click();
+    await page.locator(".rail-item[data-current=true]").getByText("Work · cancelled").waitFor();
   });
   console.log("Verified background question isolation, completion, restart and cancellation.");
   process.exit(0);
@@ -360,6 +544,48 @@ if (process.argv.includes("--csv")) {
   console.log("Passed installed picker, cell and bar selection, column switching, refresh by identity, frozen history, restart.");
   process.exit(0);
 }
+if(process.argv.includes("--gemini-settings")){
+  const provider=page=>page.getByRole("combobox",{name:"Provider",exact:true});
+  const model=page=>page.getByLabel("Model ID",{exact:true});
+  const key=page=>page.getByLabel("Provider API key",{exact:true});
+  await launch(async({page,button})=>{
+    await page.keyboard.press("Control+,");
+    await provider(page).selectOption("gemini");
+    assert.equal(await model(page).inputValue(),"gemini-3.8-flash");
+    assert.equal(await page.getByLabel("API endpoint",{exact:true}).count(),0);
+    await model(page).fill("models/gemini-test");
+    assert.ok(await button("Save settings").isDisabled());
+    await key(page).fill("fixture-only");
+    await button("Save settings").click();
+    await page.getByText(/Settings saved/).waitFor();
+    assert.equal(await model(page).inputValue(),"gemini-test");
+    assert.equal(await key(page).inputValue(),"");
+  });
+  await launch(async({page,button})=>{
+    await page.keyboard.press("Control+,");
+    await page.getByText(/Use a Gemini API key/).waitFor();
+    assert.equal(await provider(page).inputValue(),"gemini");
+    assert.equal(await model(page).inputValue(),"gemini-test");
+    assert.equal(await key(page).inputValue(),"");
+    await page.screenshot({path:output+"/gemini-settings.png"});
+    await provider(page).selectOption("groq");
+    await button("GPT-OSS 120B").click();
+    assert.ok(await button("Save settings").isDisabled());
+    await provider(page).selectOption("custom-chat");
+    await page.getByLabel("API endpoint",{exact:true}).fill("https://generativelanguage.googleapis.com/v1beta/openai/");
+    await model(page).fill("google/gemini-test2");
+    await key(page).fill("fixture-only");
+    await button("Save settings").click();
+    await page.getByText(/Settings saved/).waitFor();
+    assert.equal(await provider(page).inputValue(),"gemini");
+    assert.equal(await model(page).inputValue(),"gemini-test2");
+    await button("Disconnect").click();await button("Remove key").click();
+    await page.getByText(/Provider disconnected/).waitFor();
+  });
+  console.log("Gemini preset, migration, restart and key isolation passed.");
+  process.exit(0);
+}
+
 if(process.argv.includes("--provider-settings")){
   await launch(async({page,button})=>{
     await page.keyboard.press("Control+,");

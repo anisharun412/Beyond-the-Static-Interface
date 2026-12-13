@@ -477,8 +477,23 @@ async fn scene_background_question(
             .lock()
             .map_err(|_| "Chat unavailable")?
             .background_question(&view, &prompt, &display)
-            .map_err(|_| {
-                "Could not start. Check the project permission, model and active tasks."
+            .map_err(|error| match error {
+                host::Error::Rejected(code) if code == "WORK_BUSY" => {
+                    "Finish the active turn or cancel a running task before starting another."
+                }
+                host::Error::Rejected(code) if code == "WORK_FOCUS" => {
+                    "Bring DyUI to the foreground to start a task."
+                }
+                host::Error::Rejected(code) if code == "WORK_OFFLINE" => {
+                    "Open Projects and allow model requests for this project."
+                }
+                host::Error::Rejected(code) if code == "WORK_CONNECTION" => {
+                    "Connect a chat model in Settings to start a task."
+                }
+                host::Error::Rejected(code) if code == "WORK_FRAME" => {
+                    "The scene changed. Wait for the current scene to settle and try again."
+                }
+                _ => "Could not start this task. Check the active chat and try again.",
             })?;
         tauri::async_runtime::spawn_blocking(move || {
             let answer = question.run(prompt, |_| {}, |_| Err(host::Error::Denied));

@@ -11,7 +11,7 @@ const beatTool={
     baseRev:{type:"integer",minimum:0},ops:{type:"array",minItems:1,maxItems:12,items:{type:"object"}}},
     required:["version","beatNo","baseRev","ops"],additionalProperties:false},
 };
-export function boundedMessages(body, model, scoped = false, releasedEvidence,beatHistory) {
+export function boundedMessages(body, model, scoped = false, releasedEvidence,beatHistory,geminiThinking = false) {
   if (body?.model !== model || !Array.isArray(body.messages) || !body.messages.length ||
       (body.tools !== undefined && !Array.isArray(body.tools)) ||
       body.mcp_servers !== undefined || body.container !== undefined) return null;
@@ -43,8 +43,13 @@ export function boundedMessages(body, model, scoped = false, releasedEvidence,be
   }
   const system = textContent(body.system);
   if (body.system !== undefined && !system) return null;
+  // Gemini counts reasoning and visible output together. Preserve any
+  // smaller SDK request and grant the visual allowance only after admission.
+  const visual=advertised.includes(beatTool);
+  const limit=geminiThinking ? (visual ? 8192 : 4096) : (visual ? 4096 : 2048);
+  if(body.max_tokens!==undefined && (!Number.isSafeInteger(body.max_tokens) || body.max_tokens<1))return null;
   return { model, messages, system, ...(tools.length ? { tools:advertised } : {}), stream: body.stream === true,
-    max_tokens: Math.min(Number.isSafeInteger(body.max_tokens) ? body.max_tokens : 1024, advertised.includes(beatTool) ? 4096 : 2048) };
+    max_tokens: Math.min(body.max_tokens ?? (geminiThinking ? limit : 1024),limit) };
 }
 
 function toolExchange(assistant, user, evidence,name,input) {

@@ -2,6 +2,54 @@
 
 The reference is the supplied Living Scene record and the [repository revision](docs/design/LIVING-SCENE-RECORD.md), including §§5.13–5.15 for admission, replay and SDK ownership. No separate research.md was present in the project. The [alignment review](docs/living-scene-alignment.md) maps the earlier requirements. The [architecture](ARCHITECTURE.md) and [verification guide](docs/testing-and-deployment.md) cover runtime contracts, commands and deployment.
 
+## Formatted answers and visual identity · 0.3.1
+
+- [x] Prompt for clear, structured written replies while preserving brief greetings and strict JSON-only content requests.
+- [x] Use one Markdown renderer across Chat, Work, assistant messages in history and scene replies. Keep raw messages in SQLite.
+- [x] Apply midnight blue, mint and iris accents to the desktop shell without changing the data or selectable text of scene objects.
+- [x] Verify a synthetic written response with the active model. One Groq GPT-OSS 120B request produced a heading, list and table with no existing conversation or attachments.
+- [x] Verify the isolated Windows UI and the packaged update.
+
+TypeScript checking, 83 repository tests, 12 release SDK tests and five installed bridge checks passed. The isolated Windows WebView verified headings, emphasis, lists, tables, code copying to a test clipboard, quotes, inert HTML and links, restart and narrow layout. The Chat, Work and scene navigation scenarios also passed. The installer retained the English label warning from 0.3.0.
+
+## Desktop Chat and Work · 0.3.0
+
+- [x] Replace the hidden-only navigation with a collapsible sidebar, recent sessions, search, project access, settings and a visible transcript. Keep the full display for the interactive scene.
+- [x] Persist separate conversation and Work drafts. Verify an upgrade from schema 8, preserve draft ownership and show the latest task status per chat.
+- [x] Launch and cancel read-only tasks, switch to another session, return to the originating result, restart the app and reopen Work. Verify a narrow layout.
+- [x] Exercise local notes, flows, setup, history, rename, archive, restore and project permission inheritance in disposable WebView2 profiles.
+- [x] Verify the final release package, then reopen and compare the existing profile with a pre-upgrade backup.
+
+Windows checks passed for TypeScript, 82 repository tests, 50 native tests, 12 release SDK tests and five repeated cases through the installed bridge. Isolated desktop sessions used a synthetic provider and real native persistence. The installed release opened with schema 9. Integrity and foreign key checks passed. The comparison retained previous chat titles, drafts, project memberships, messages, event hashes, projects and task prompts and results. NSIS reported an unset English installer label during packaging. The silent upgrade succeeded.
+
+Work uses the existing local runner and configured model. Remote execution, general filesystem automation and cloud synchronization remain outside this release.
+
+## Gemini output limits · 0.2.12
+
+- [x] Reproduce the old request shape with an offline transport that simulates exhaustion of the shared reasoning and output budget.
+- [x] Request low reasoning effort on supported AI Studio thinking models. Raise the per-request ceiling only for those models and respect smaller SDK limits.
+- [x] Encourage the model to split complex visuals into complete, sequential scene changes. Reject truncated calls before submission.
+- [x] Verify the release and installed runner against the new fixture, including a deliberately truncated scene.
+- [ ] Confirm generation against a real Google AI Studio project with separate authorization.
+
+Windows verification passed for type checking, 82 repository tests, two targeted native provider tests, 12 release SDK tests and five installed bridge checks. The installed tests repeat selected release cases with an offline transport.
+
+## Gemini response compatibility · 0.2.11
+
+- [x] Reproduce the rejection of a signed scene call with a `stop` finish and accept a single advertised call.
+- [x] Encode free-form operations as a JSON string for Google and compare the decoded input before replaying signed arguments.
+- [x] Distinguish Gemini output limits, blocked content, malformed calls, parallel calls, empty replies and format errors.
+- [x] Verify a signed exchange and a failed call through the installed Windows runner using offline fixtures.
+
+Windows verification passed for type checking, 80 repository tests, 49 native tests, 11 release SDK tests and four installed bridge checks. The installed checks repeat selected release cases. Live Google generation remains unverified.
+
+## Google AI Studio · 0.2.10
+
+- [x] Add an editable Gemini preset and normalize recognized AI Studio base URLs and model prefixes on read and save.
+- [x] Carry each call's signature through the trusted runner and keep it out of the worker and scene history.
+- [x] Test sequential signed exchanges, call isolation and a full offline scene round trip with the packaged SDK.
+- [ ] Confirm project access and model availability with a separately authorized live Gemini request.
+
 ## Live explanations · 0.2.9
 
 - [x] Separate free-form art, formal diagrams and changing compositions in the visual tool instructions.

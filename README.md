@@ -6,7 +6,17 @@ A Windows-first desktop workspace for Living Scene. The Tauri host starts a priv
 
 Open DyUI and type in the centered composer. Offline, Enter saves a local note. With a compatible chat model configured, Enter starts a visual explanation. The model can build related objects over successive beats and update an existing object by identity. Use **Commands** or **Ctrl+K** to choose **Write a local note**, **Create a local flow**, or the interactive blue-hour example. For a flow, enter `Build → Test → Deploy` and choose **Save flow**. Select the test step with the pointer or Tab and Enter before adding a related note.
 
-Press **Ctrl+N** for a new chat. Dwell at the left edge or use **Commands → Chat history** to reopen, search, rename, archive or restore a chat and read its transcript. Each chat keeps its own scene and draft. Within a chat, **History** becomes available after the second save. Choose **Back to latest** to resume writing. Use **Ctrl+,** for Settings and **F11** to leave or enter full screen.
+Use the sidebar to switch between **Chat** and **Work**. On narrow windows, open it from the upper left. Choose **New chat** or press **Ctrl+N** to start a conversation. **Recents** shows drafts, projects and the latest task status. Select the title or the three dots beside a chat to rename or archive it. **Search chats** finds titles, project names, message text and task prompts, including archived conversations. Choose **Restore** to make an archived chat available again.
+
+**Chat** shows the saved transcript. Send a visual prompt with Enter or the arrow button. **Text only** requests a reply without changing the scene. Generated visuals open on the full display. Use **Chat** to return to the conversation and **Scene** to reopen the canvas. Within a scene, **History** becomes available after the second save. Choose **Back to latest** to resume writing. Use **Ctrl+,** for Settings and **F11** to leave or enter full screen.
+
+**Work** runs a read-only question against the current chat’s saved context. Start a task and switch chats while it runs, or choose **New work session** for a separate chat in the same project. Chat and Work save separate drafts. The task list shows the latest 32 tasks in this chat. Completed results stay in their original session. Cancel a running task or retry an unsuccessful one from the current scene. Up to three tasks can run across chats, one per chat. Quitting the desktop app interrupts unfinished tasks.
+
+### Reading a reply
+
+Longer answers can use README-style Markdown, including headings, numbered steps, task lists, quotes, tables and code blocks. Choose **Copy code** to copy a snippet. For a written guide, use **Text only** and ask for the sections you need. Short answers can stay brief. The same formatting applies to assistant messages in chat history, Work results and the response below a scene. Original messages are preserved. HTML stays literal, images show their descriptions, and web addresses are readable text.
+
+Version 0.3.0 upgrades the SQLite profile to schema 9. Back up the closed profile before downgrading or testing an older build. Older builds require a pre-upgrade copy.
 
 The sample is temporary. Choose **Close sample** to return to the normal workspace before writing a note you want to keep. If verification fails and you choose the local preview, **Add to preview** only changes the preview. Look for **Save note** to confirm that you are in the persistent workspace.
 
@@ -17,7 +27,7 @@ In a generated scene, **Pause explanation** holds the current beat. You can also
 - Press **Ctrl+K → Import CSV**. Use UTF-8 with a header and up to 2,000 rows, 64 columns and 128 KiB. A fully numeric column enables a signed bar chart. Change **Measure** to compare another column. Select a cell or bar with a click or Tab and Enter. The composer shows the exact row and measure.
 - With the dataset in focus, use **Commands → Refresh CSV** and pick the replacement. **History** shows the previous snapshot. The app retains imported data in the local database even after the original file changes.
 - **Commands → Scene objects** finds earlier objects. Compare, pin, dismiss or bring one back by its label. Drag a Field item to set its bearing. Unpin an object if space runs out.
-- In **Chat history**, expand **Project** to create a project or move the current chat. New projects begin offline. Enable model requests explicitly before using a configured provider. New chats inherit the project. Use **Commands → Tasks** to ask a read-only background question. Reopen Tasks in that chat to inspect the answer, cancel or retry.
+- Open **Projects** to create a project or move the current chat. New projects begin offline. Enable model requests explicitly before using a configured provider. New chats inherit the project. **Commands → Tasks** also opens background questions directly from the canvas.
 - Use **Commands → Replay GitHub Actions JSON** with a saved [workflow job or list of jobs](https://docs.github.com/en/rest/actions/workflow-jobs) from one run. The simulation displays the supplied step outcomes and commit IDs. It cannot trigger a workflow. The JSON limit is 1 MiB and the normalized table must fit the CSV limits.
 - In local explanation playback, turn **Narration** on to try an installed on-device voice. Availability depends on Windows and WebView2. Use **Win+H** in the composer for Windows voice typing.
 
@@ -75,6 +85,12 @@ In a connected chat, try “Show an illustrated four-stage water cycle in one be
 The Groq model shortcuts in **Settings → Models** fill the model ID. Choose **Save settings** to apply it. The [visual evaluation](docs/living-scene-alignment.md) explains why GPT-OSS 120B is a good starting point for these prompts.
 
 ## Run the Windows desktop shell
+
+For **Google AI Studio**, open **Ctrl+, → Models → Google AI Studio (Gemini)**. Choose a function-calling [Gemini model](https://ai.google.dev/gemini-api/docs/models) available in your project. Enter the [AI Studio API key](https://aistudio.google.com/apikey) in **Provider API key** and choose **Save settings**. The default model is editable. DyUI supplies [Google’s Chat Completions endpoint](https://ai.google.dev/gemini-api/docs/openai). A saved Google OpenAI base URL is recognized automatically. Do not paste keys into URLs. This preset is for the Gemini Developer API. Vertex AI has separate authentication.
+
+Try a greeting and then a visual prompt such as “Show a seed growing into a plant.” A greeting checks the basic request. A visual checks tool calls and the return of scene receipts. Both use your provider account and may incur charges. A 404 usually means the model is unavailable. For a 400 check the API key, model ID and function calling support.
+
+DyUI 0.2.12 gives supported Google AI Studio thinking models more room for diagrams and asks for low reasoning effort. You can keep your saved key. The higher per-request ceiling can increase usage on complex scenes. DyUI never retries a truncated reply automatically. If Gemini still reaches its limit, earlier saved stages remain available. Ask for the next stage from the current scene.
 
 Press **Ctrl+, → Models** and choose the service hosting the ID. For example, select **Groq**, enter `openai/gpt-oss-120b` and a Groq key, and choose **Save settings**. A namespace identifies the model. The selected provider and key determine where the request goes. Verify availability and [tool support](https://console.groq.com/docs/tool-use/overview) with your provider. Custom connections take a complete Chat Completions or Anthropic Messages endpoint. Changing endpoints requires a new key. Settings saves locally without testing access.
 

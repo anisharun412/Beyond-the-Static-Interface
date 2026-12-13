@@ -1,6 +1,6 @@
 import { createInterface } from "node:readline";
 import { runWindowsTurn } from "./windows-turn.mjs";
-import { chatCompletions } from "./chat-completions.mjs";
+import { chatCompletions, geminiEndpoint, GeminiResponseError, usesGeminiThinking } from "./chat-completions.mjs";
 import { anthropicMessages } from "./provider-gateway.mjs";
 import { offlineProvider } from "../../tests/desktop-provider.mjs";
 
@@ -45,11 +45,14 @@ try {
     try {
       response = await upstream(message, signal);
     } catch (error) {
-      failure = error instanceof TypeError ? "connection" : "response";
+      failure = error instanceof GeminiResponseError ? error.code
+        : error instanceof TypeError ? "connection" : endpoint===geminiEndpoint ? "gemini_format" : "response";
       throw error;
     }
     if (!response.ok) {
-      failure = [401, 403].includes(response.status) ? "authorization"
+      failure = endpoint===geminiEndpoint && response.status===404 ? "gemini_model"
+        : endpoint===geminiEndpoint && response.status===400 ? "gemini_request"
+        : [401, 403].includes(response.status) ? "authorization"
         : response.status === 429 ? "rate_limit"
         : response.status >= 500 ? "unavailable"
         : "request";
@@ -62,6 +65,7 @@ try {
     return response;
   }
   const answer = await runWindowsTurn({ executable: process.argv[2], resources: process.argv[3],
+    geminiThinking:protocol==="openai" && usesGeminiThinking(endpoint,model),
     model:protocol ? "claude-sonnet-4-6" : model, send,
     signal: controller.signal, handoff, utterance, evidence, createNote,submitBeat:sceneTurn?submitBeat:undefined });
   process.stdout.write(JSON.stringify(sceneTurn?{kind:"answer",answer}:answer)+"\n");

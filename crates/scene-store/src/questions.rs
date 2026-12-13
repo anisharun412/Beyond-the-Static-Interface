@@ -3,6 +3,28 @@ use rusqlite::params;
 use serde_json::{json, Value};
 
 impl SceneStore {
+    pub fn work_draft(&self, session: &str) -> Result<String, Error> {
+        Ok(self.db.query_row(
+            "SELECT work_draft FROM session WHERE session_id=?1",
+            [session],
+            |row| row.get(0),
+        )?)
+    }
+
+    pub fn save_work_draft(&self, session: &str, prompt: &str) -> Result<(), Error> {
+        if prompt.encode_utf16().count() > 4096 {
+            return Err(Error::InvalidBeat);
+        }
+        if self.db.execute(
+            "UPDATE session SET work_draft=?2 WHERE session_id=?1 AND status='active'",
+            params![session, prompt],
+        )? != 1
+        {
+            return Err(Error::NotAdmitted);
+        }
+        Ok(())
+    }
+
     pub fn interrupt_unfinished_questions(&self) -> Result<(), Error> {
         self.db.execute(
             "UPDATE background_question SET status='interrupted' WHERE status='running'",
@@ -12,7 +34,7 @@ impl SceneStore {
     }
 
     pub fn start_question(
-        &self,
+        &mut self,
         session: &str,
         task: &str,
         prompt: &str,
@@ -25,12 +47,19 @@ impl SceneStore {
         {
             return Err(Error::NotAdmitted);
         }
-        let written = self.db.execute("INSERT INTO background_question(task_id,session_id,project_id,revision,prompt,status,created_wall)
+        let tx = self.db.transaction()?;
+        let written = tx.execute("INSERT INTO background_question(task_id,session_id,project_id,revision,prompt,status,created_wall)
             SELECT ?1,session_id,project_id,head_seq,?2,'running',?3 FROM session
             WHERE session_id=?4 AND head_seq=?5 AND status='active'",params![task,prompt,wall,session,revision])?;
         if written != 1 {
             return Err(Error::NotAdmitted);
         }
+        tx.execute(
+            "UPDATE session SET work_draft=CASE WHEN work_draft=?2 THEN '' ELSE work_draft END,
+             title=coalesce(title,substr(trim(?2),1,60)) WHERE session_id=?1",
+            params![session, prompt],
+        )?;
+        tx.commit()?;
         Ok(())
     }
 

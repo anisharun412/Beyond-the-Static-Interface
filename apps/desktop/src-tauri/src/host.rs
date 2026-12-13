@@ -467,16 +467,27 @@ impl SceneHost {
         display: &Value,
     ) -> Result<(String, crate::agent_question::Question)> {
         self.check_view(view)?;
-        if self.background.len() >= 3
-            || self.turn.is_some()
-            || self.frozen.is_some()
-            || display["epoch"] != view
-            || (!crate::provider_config::offline_fixture()
-                && crate::provider_config::load().is_none())
-        {
+        if display["epoch"] != view {
             return Err(Error::Denied);
         }
-        let question = self.begin_request(display, None, false, None)?;
+        if self.background.len() >= 3 || self.turn.is_some() || self.frozen.is_some() {
+            return Err(Error::Rejected("WORK_BUSY".into()));
+        }
+        if self.focused_since.is_none() || !self.usable_view {
+            return Err(Error::Rejected("WORK_FOCUS".into()));
+        }
+        if !self.provider_allowed()? {
+            return Err(Error::Rejected("WORK_OFFLINE".into()));
+        }
+        if !crate::provider_config::offline_fixture() && crate::provider_config::load().is_none() {
+            return Err(Error::Rejected("WORK_CONNECTION".into()));
+        }
+        let question = self
+            .begin_request(display, None, false, None)
+            .map_err(|err| match err {
+                Error::Denied => Error::Rejected("WORK_FRAME".into()),
+                other => other,
+            })?;
         self.question_cancel = None;
         self.close_turn();
         // An admitted read-only task owns its snapshot and no presentation channel.
@@ -513,6 +524,9 @@ impl SceneHost {
         self.check_view(view)?;
         match action {
             ChatAction::Questions => return Ok(self.store.questions(self.session_id())?),
+            ChatAction::WorkDraft { text } => {
+                self.store.save_work_draft(self.session_id(), &text)?
+            }
             ChatAction::CancelTask { task } => {
                 let (session, flag) = self.background.get(&task).ok_or(Error::Denied)?;
                 if session != self.session_id()
@@ -729,6 +743,7 @@ impl SceneHost {
         projection["sessionId"] = json!(self.session_id());
         let (draft, mode) = self.store.draft(self.session_id())?;
         projection["draft"] = json!(draft);
+        projection["workDraft"] = json!(self.store.work_draft(self.session_id())?);
         projection["mode"] = json!(mode);
         Ok(projection)
     }
@@ -1959,6 +1974,9 @@ struct SceneStream {
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ChatAction {
     Questions,
+    WorkDraft {
+        text: String,
+    },
     CancelTask {
         task: String,
     },

@@ -177,6 +177,44 @@ fn count(db: &Connection, sql: &str) -> i64 {
 }
 
 #[test]
+fn work_drafts_survive_upgrade_and_only_clear_on_matching_task_admission() {
+    let (dir, store) = profile();
+    store.save_draft("s", "Chat input", "prompt").unwrap();
+    store
+        .db
+        .execute_batch("ALTER TABLE session DROP COLUMN work_draft; PRAGMA user_version=8;")
+        .unwrap();
+    drop(store);
+    let mut store = SceneStore::open(dir.path().join("scene.db")).unwrap();
+    assert_eq!(store.work_draft("s").unwrap(), "");
+    assert_eq!(store.draft("s").unwrap().0, "Chat input");
+    store.save_work_draft("s", "Research apples").unwrap();
+    assert!(store.save_work_draft("s", &"x".repeat(4097)).is_err());
+    assert!(store
+        .start_question("s", "bad", "Research apples", 1, 2)
+        .is_err());
+    assert_eq!(store.work_draft("s").unwrap(), "Research apples");
+    store
+        .start_question("s", "task", "Research apples", 0, 3)
+        .unwrap();
+    assert_eq!(store.work_draft("s").unwrap(), "");
+    store.save_work_draft("s", "Next question").unwrap();
+    store.rename_chat("s", "Orchard").unwrap();
+    store
+        .record_message("s", "t", "assistant", "Fruit trees", 0)
+        .unwrap();
+    store.create_session("other", 4).unwrap();
+    assert!(store.save_work_draft("s", "stale").is_err());
+    drop(store);
+    let store = SceneStore::open(dir.path().join("scene.db")).unwrap();
+    assert_eq!(store.work_draft("s").unwrap(), "Next question");
+    assert_eq!(store.work_draft("other").unwrap(), "");
+    assert_eq!(store.chats("fruit", 0).unwrap()[0]["title"], "Orchard");
+    assert_eq!(store.chats("APPLES", 0).unwrap()[0]["task"], "running");
+    assert_eq!(store.chats("Orchard", 0).unwrap()[0]["hasDraft"], true);
+}
+
+#[test]
 fn background_questions_cannot_cross_chats_or_overwrite_cancellation() {
     let (_dir, mut store) = profile();
     store.start_question("s", "q", "Question", 0, 1).unwrap();
@@ -239,7 +277,7 @@ fn profile_settings_and_session_switch_are_durable() {
     assert!(store.create_session("s", 3).is_err());
     drop(store);
     let db = SceneStore::open(dir.path().join("scene.db")).unwrap().db;
-    assert_eq!(count(&db, "PRAGMA user_version"), 8);
+    assert_eq!(count(&db, "PRAGMA user_version"), 9);
     assert_eq!(count(&db, "PRAGMA foreign_keys"), 1);
     assert_eq!(count(&db, "PRAGMA recursive_triggers"), 1);
     assert_eq!(count(&db, "PRAGMA synchronous"), 2);

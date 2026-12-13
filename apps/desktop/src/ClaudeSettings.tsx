@@ -3,7 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { createPortal } from "react-dom";
 
 type Route = { protocol:"openai"|"anthropic";endpoint:string };
-const endpoints={groq:"https://api.groq.com/openai/v1/chat/completions",openai:"https://api.openai.com/v1/chat/completions"};
+const geminiModel="gemini-3.8-flash";
+const endpoints={gemini:"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",groq:"https://api.groq.com/openai/v1/chat/completions",openai:"https://api.openai.com/v1/chat/completions"};
 export const specialistModel=(id:string|null)=>/^(whisper-|canopylabs\/orpheus|meta-llama\/llama-prompt-guard)/i.test(id ?? "");
 export type ProviderStatus = { source: "offline" | "environment" | "windows" | "fixture"; model: string | null; route?: Route };
 const models = [
@@ -172,9 +173,9 @@ export function ClaudeSettings({ status, onChange, disabled }: {
               onChange={() => { setError(""); setMessage(""); }} autoComplete="off">
             <label>Provider<select aria-label="Provider" value={provider} disabled={pending} onChange={e=>{
               const p=e.target.value;clearKey();setProvider(p);setEndpoint(endpoints[p as keyof typeof endpoints]??"");
-              setCustom("");setModel(models[0][0]);
+              setCustom(p==="gemini"?geminiModel:"");setModel(models[0][0]);
             }}>
-              <option value="anthropic">Anthropic</option><option value="groq">Groq</option><option value="openai">OpenAI</option>
+              <option value="anthropic">Anthropic</option><option value="gemini">Google AI Studio (Gemini)</option><option value="groq">Groq</option><option value="openai">OpenAI</option>
               <option value="custom-chat">Custom · OpenAI Chat Completions</option><option value="custom-messages">Custom · Anthropic Messages</option>
             </select></label>
             {provider.startsWith("custom") && <label>API endpoint<input type="url" required maxLength={320} value={endpoint} disabled={pending}
@@ -185,6 +186,7 @@ export function ClaudeSettings({ status, onChange, disabled }: {
             </select></label>}
             {(provider!=="anthropic" || model === "custom") && <label>Model ID<input value={custom} maxLength={128} required
               disabled={pending} placeholder={provider==="anthropic"?"claude-…":"Exact model ID, including its namespace"} onChange={e => setCustom(e.target.value)}/></label>}
+            {provider==="gemini" && <p>Use a Gemini API key from Google AI Studio. Enter the model ID from your project. DyUI supplies the endpoint automatically.</p>}
             {provider==="groq" && <div className="prefs-actions" role="group" aria-label="Groq model shortcuts">
               {["openai/gpt-oss-120b","qwen/qwen3.8-27b"].map((id,i)=>
                 <button key={id} type="button" disabled={pending} aria-pressed={selected===id}
