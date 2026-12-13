@@ -141,6 +141,13 @@ if(process.argv.includes("--chat-auto")){
     const effort=page.getByRole("combobox",{name:"Reasoning effort"});
     await format.waitFor();
     assert.equal(await format.inputValue(),"auto");
+    for(const selector of [".desk-rail",".rail-list"]){
+      const style=await page.locator(selector).evaluate(el=>{
+        const css=getComputedStyle(el);
+        return [css.scrollbarWidth,css.overflowY];
+      });
+      assert.deepEqual(style,["none","auto"]);
+    }
     await effort.selectOption("high");
     for (const shortcut of [false,true,false]) {
       const previous=await input.elementHandle();
@@ -160,7 +167,11 @@ if(process.argv.includes("--chat-auto")){
       await button("Send").click();
     };
     await send("hi");
+    await button("Cancel request").waitFor();
+    await page.waitForFunction(()=>document.querySelector(".turn.user") && document.querySelector("textarea").value==="");
+    await input.fill("My next question");
     await page.locator(".desk-thread").getByText("Hello! What would you like to explore?").waitFor();
+    assert.equal(await input.inputValue(),"My next question");
     await button("Open chat hi").waitFor();
     await format.selectOption("text");
     await send("Explain the eclipse.");

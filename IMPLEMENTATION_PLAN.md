@@ -2,6 +2,16 @@
 
 The reference is the supplied Living Scene record and the [repository revision](docs/design/LIVING-SCENE-RECORD.md), including §§5.13–5.15 for admission, replay and SDK ownership. No separate research.md was present in the project. The [alignment review](docs/living-scene-alignment.md) maps the earlier requirements. The [architecture](ARCHITECTURE.md) and [verification guide](docs/testing-and-deployment.md) cover runtime contracts, commands and deployment.
 
+## Chat composer and sidebar · 0.3.3
+
+- [x] Hide the sidebar scrollbar while retaining scrolling and keyboard access.
+- [x] Consume the matching draft when the message is saved. Preserve subsequent typing and allow the user to restore a failed prompt explicitly.
+- [x] Send the requested reasoning effort to Groq without increasing the completion allowance.
+- [x] Verify the installed 0.3.3 upgrade. The original 15 sessions, 85 messages and 22 event hashes matched the backup. The sidebar scrolled with the wheel without a visible scrollbar. Repeated New Chat presses reused a blank session.
+- [x] Exercise the saved Groq GPT-OSS 120B connection. Medium answered a simple fact in text. A follow-up typed during that turn survived the answer, a switch and a restart. Low honored its text-only instruction. Both sent drafts cleared.
+- [x] Verify High generated a three-cue eclipse animation automatically. It reopened at cue three after restart. The provider rate-limited the subsequent call, so this turn has a saved scene and no final written answer.
+- [ ] Verify a complete High-effort visual turn including the final written answer under sufficient provider quota.
+
 ## Chat response selection and reasoning · 0.3.2
 
 - [x] Make Auto visuals the default. Preserve a one-message read-only override and natural-language text requests.
@@ -9,7 +19,7 @@ The reference is the supplied Living Scene record and the [repository revision](
 - [x] Reuse unnamed blank chats within a project. Keep drafts, tasks, named chats, messages and offline scenes recoverable.
 - [x] Verify the Chat composer, transcript, scene transition, provider effort and SQLite session count in an isolated offline Windows build.
 - [x] Run 85 repository checks, 20 scene-store tests including the separate controller round trip, the native chat-switch regression, both Chromium suites and 12 release SDK tests using local providers. The Windows desktop scenario also exercised separate drafts, Work task completion, restart and narrow layout.
-- [ ] Evaluate a live model's choice of medium on unfamiliar requests and verify the installed upgrade.
+- [x] Verify the installed upgrade with Groq Qwen at Low. A simple fact produced a text reply and a water-cycle question produced a replayable three-stage illustration. Medium and High attempts encountered rate limits.
 
 ## Formatted answers and visual identity · 0.3.1
 

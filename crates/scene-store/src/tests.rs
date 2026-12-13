@@ -238,6 +238,29 @@ fn background_questions_cannot_cross_chats_or_overwrite_cancellation() {
 }
 
 #[test]
+fn recording_a_user_message_consumes_only_its_matching_chat_draft() {
+    let (_dir, mut store) = profile();
+    store.save_work_draft("s", "Work draft").unwrap();
+    store.save_draft("s", "first", "prompt").unwrap();
+    store.record_message("s", "t1", "user", "first", 0).unwrap();
+    assert_eq!(store.draft("s").unwrap().0, "");
+    store.save_draft("s", "follow up", "prompt").unwrap();
+    store
+        .record_message("s", "t1", "assistant", "follow up", 0)
+        .unwrap();
+    store
+        .record_message("s", "t2", "user", "second", 0)
+        .unwrap();
+    assert_eq!(store.draft("s").unwrap().0, "follow up");
+    store
+        .record_message("s", "t3", "user", "follow up", 0)
+        .unwrap();
+    assert_eq!(store.draft("s").unwrap().0, "");
+    assert_eq!(store.work_draft("s").unwrap(), "Work draft");
+    assert_eq!(store.chats("", 0).unwrap()[0]["title"], "first");
+}
+
+#[test]
 fn new_chats_reuse_only_pristine_sessions_in_the_current_project() {
     let (_dir, mut store) = profile();
     let blank = |store: &SceneStore, id: &str| store.blank_chat(id).unwrap();

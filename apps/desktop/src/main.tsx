@@ -132,6 +132,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
   const [progress, setProgress] = useState("");
   const [answer, setAnswer] = useState("");
   const [answerError,setAnswerError]=useState(false);
+  const [failedPrompt,setFailedPrompt]=useState("");
   const [turnStarted,setTurnStarted]=useState(0);
   const [undisplayed, setUndisplayed] = useState<SceneReceipt>();
   const viewIntent = useRef(0);
@@ -247,9 +248,18 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
     const request = { revision, cancelled: false, turn: "" };
     questionPending.current = request;
     setAnswer("");
+    setFailedPrompt("");
     setAnswerError(false);
     setProgress("Starting the agent…");
     setAsking(true);
+    // Admission follows the durable user message. Consume its draft once,
+    // so even a newly typed identical question survives a late reply.
+    let admitted=false;
+    function acceptPrompt() {
+      if(admitted || resume || request.cancelled || questionPending.current!==request)return;
+      admitted=true;
+      setDraft(current=>current===draft?"":current);
+    }
     const started = new Channel<string>();
     started.onmessage = turn => {
       if (turn === "provider_request" || turn === "provider_response") {
@@ -259,10 +269,13 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
         return;
       }
       request.turn = turn;
+      acceptPrompt();
       setTurnStarted(value=>value+1);
       if (request.cancelled) void invoke("scene_cancel_question", { turn, revision }).catch(() => {});
     };
     try {
+      await flushDraft();
+      if(request.cancelled)return;
       // Focusing a field drawing and removing the previous answer can each
       // resize the display. Wait for the host's acknowledgement of the latest
       // frame before opening the turn. Never resubmit a provider request.
@@ -293,7 +306,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
         if (!request.cancelled) {
           setAnswer(text);
           setTextOnly(false);
-          setDraft(current=>current===draft?"":current);
+          acceptPrompt();
         }
         return;
       }
@@ -326,7 +339,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
         setUndisplayed(receipt);
       }
       if (request.cancelled) return;
-      if(!resume)setDraft(current => current === draft ? "" : current);
+      acceptPrompt();
       setAnswer(receipt.answer ?? "");
       if ("conversational" in receipt) return;
       setContext(undefined);
@@ -342,6 +355,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
       }
     } catch (error) {
       if (!request.cancelled) {
+        if(admitted && shownRevision.current===request.revision)setFailedPrompt(draft);
         setAnswerError(true);
         setAnswer(typeof error === "string" ? error : "The model could not finish this request.");
       }
@@ -788,6 +802,9 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
         </div>}
         {answer && (workspace==="scene" || answerError) && <div className="agent-answer" role="status" aria-label={agentName+" response"}>
           {answerError?answer:<Reply text={answer}/>}
+          {answerError && failedPrompt && !draft && <button type="button" onClick={()=>{
+            setDraft(failedPrompt);setAnswer("");input.current?.focus();
+          }}>Edit prompt</button>}
           <button type="button" onClick={() => setAnswer("")}>Dismiss</button></div>}
         {selected?.reference && <small className="reference" title={selected.reference.excerpt}>In reply to “{selected.reference.excerpt}”</small>}
         <textarea rows={2} aria-label="Scene input" ref={input} maxLength={8192}

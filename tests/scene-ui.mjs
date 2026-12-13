@@ -278,6 +278,10 @@ try {
       }
       if (command === "scene_cancel_question") { window.cancelled = args; return; }
       if (command === "scene_create_content") {
+        if (args.utterance === "Rate limited") {
+          args.started.onmessage("limited-turn");
+          throw "Provider rate limit";
+        }
         if (args.utterance === "hi") {
           args.started.onmessage("fixture-turn");
           args.started.onmessage("provider_request");
@@ -535,14 +539,22 @@ try {
   await page.evaluate(() => { delete sessionStorage.historyFixture; });
   await page.evaluate(() => { sessionStorage.emptyScene = "1"; });
   await page.reload();
+  await input.fill("Rate limited");
+  await button("Create with Claude").click();
+  await button("Edit prompt").waitFor();
+  assert.equal(await input.inputValue(),"");
+  await button("Edit prompt").click();
+  assert.equal(await input.inputValue(),"Rate limited");
   await input.fill("hi");
   await button("Create with Claude").click();
   await page.getByText("Contacting the provider…").waitFor();
+  assert.equal(await input.inputValue(),"");
+  await input.fill("hi");
   await page.evaluate(() => window.providerReplied());
   await page.getByText("Provider responded. Preparing your answer…").waitFor();
   await page.evaluate(() => window.finishGreeting());
   await page.getByText("Hello there!").waitFor();
-  assert.equal(await input.inputValue(), "");
+  assert.equal(await input.inputValue(), "hi");
   assert.equal(await focus.count(), 0);
   assert.equal(await button("Show saved item").count(), 0);
   await input.fill("Draft a harvest note");

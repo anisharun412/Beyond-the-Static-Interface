@@ -19,7 +19,7 @@ body:has([data-surface=chat],[data-surface=work]) .top-controls { pointer-events
 .command-trigger:hover,.model-picker:hover { background:#5543ce10 }
 .workspace[data-surface] button:disabled { cursor:default }
 .desk-rail { position:absolute; inset:0 auto 0 0; width:var(--rail); display:flex; flex-direction:column;
-  background:linear-gradient(166deg,#212750,#141937 64%,#102e43); color:#f2f5ff; --muted:#b3c1e3; --focusRing:#70f0d0; border-right:1px solid var(--rule); padding:12px; z-index:6; overflow:auto; scrollbar-width:thin }
+  background:linear-gradient(166deg,#212750,#141937 64%,#102e43); color:#f2f5ff; --muted:#b3c1e3; --focusRing:#70f0d0; border-right:1px solid var(--rule); padding:12px; z-index:6; overflow:auto; scrollbar-width:none }
 .rail-logo,.desk-header,.rail-actions button,.rail-settings,.rail-item,.desk-modes,.starters,
 .desk-work h1,.scene-switch { display:flex; align-items:center }
 .rail-logo { justify-content:space-between; padding:0 0 0 10px; margin-bottom:22px }
@@ -41,7 +41,8 @@ body:has([data-surface=chat],[data-surface=work]) .top-controls { pointer-events
 .rail-actions button:first-child { font-weight:600 }
 .desk-rail kbd { margin-left:auto; font:12px "Segoe UI",system-ui; color:var(--muted) }
 .rail-label { font-size:12px; font-weight:600; color:var(--muted); padding:0 10px 6px }
-.rail-list { overflow:auto; scrollbar-width:thin; flex:1; min-height:75px; padding:2px 0; margin-bottom:10px }
+.rail-list { overflow:auto; scrollbar-width:none; flex:1; min-height:75px; padding:2px 0; margin-bottom:10px }
+.desk-rail::-webkit-scrollbar,.rail-list::-webkit-scrollbar { display:none }
 .rail-item { border-radius:9px; margin-bottom:2px }
 .rail-item[data-current=true] { background:#343f72 }
 .rail-item button:first-child { min-width:0; flex:1; display:block }

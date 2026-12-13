@@ -284,7 +284,13 @@ impl SceneStore {
         tx.execute("INSERT INTO chat_message(session_id,turn_id,role,body,revision) VALUES(?1,?2,?3,?4,?5)",
             params![id,turn,role,body,revision])?;
         if role == "user" {
-            tx.execute("UPDATE session SET title=substr(trim(?2),1,60) WHERE session_id=?1 AND title IS NULL",params![id,body])?;
+            // A restart after admission must not offer to send the same
+            // message again. Preserve edits made while the turn was opening.
+            tx.execute(
+                "UPDATE session SET title=coalesce(title,substr(trim(?2),1,60)),
+                draft=CASE WHEN draft=?2 THEN '' ELSE draft END WHERE session_id=?1",
+                params![id, body],
+            )?;
         }
         tx.commit()?;
         Ok(())

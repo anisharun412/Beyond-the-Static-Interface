@@ -39,11 +39,17 @@ test("reasoning effort is set by the host per supported model and reaches the wi
       const send=chatCompletions(endpoint,"fixture",model,async(_,options)=>{
         const sent=JSON.parse(options.body);
         assert.equal(sent.reasoning_effort,effort);
+        if(endpoint===groq)assert.equal(sent.max_completion_tokens,body.max_tokens);
         if(model==="gemini-2.5-flash" && effort==="high")assert.ok(sent.max_tokens>24576);
         return Response.json({choices:[{finish_reason:"stop",message:{content:"ok"}}]});
       });
       await send(withEffort(body,model,route,effort));
     }
+  }
+  for(const effort of ["medium","high"]){
+    const visual=withEffort({...body,max_tokens:4096},"qwen/qwen3.8-27b",{protocol:"openai",endpoint:groq},effort);
+    assert.equal(visual.max_tokens,4096);
+    assert.equal(visual.reasoning_effort,effort);
   }
   assert.deepEqual(withEffort(body,"claude-sonnet-4-6",undefined,"medium").output_config,{effort:"medium"});
   assert.equal(withEffort(body,"claude-sonnet-4-6",undefined,null),body);

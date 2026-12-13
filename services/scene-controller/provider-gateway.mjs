@@ -6,6 +6,10 @@ import { effortLevels, usesGeminiThinking } from "@ls/protocol";
 export function withEffort(message, model, route, effort) {
   if (!effort || !effortLevels(model,route).includes(effort)) return message;
   if (route?.protocol!=="openai") return {...message,output_config:{effort}};
+  // Keep Groq requests bounded on token-limited accounts.
+  // Change effort independently of the existing 2K/4K output allowance.
+  if(route.endpoint==="https://api.groq.com/openai/v1/chat/completions")
+    return {...message,reasoning_effort:effort};
   // Thinking counts against completion tokens. Allow room for the answer
   // as well as Google's documented 2.5 medium/high thinking budgets.
   const gemini25=usesGeminiThinking(route.endpoint,model) && model.startsWith("gemini-2.5-");

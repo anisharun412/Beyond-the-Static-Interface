@@ -4,6 +4,8 @@ A Windows-first desktop workspace for Living Scene. The Tauri host starts a priv
 
 ## Use the installed Windows app
 
+Once DyUI saves a Chat message, the composer clears so you can type your next question. If the provider fails before showing a new scene, **Edit prompt** brings your question back when the composer is empty. The sidebar scrolls with the mouse wheel, trackpad or keyboard even though the scrollbar is hidden.
+
 Open DyUI and type in the centered composer. Offline, Enter saves a local note. With a compatible chat model configured, Enter starts a visual explanation. The model can build related objects over successive beats and update an existing object by identity. Use **Commands** or **Ctrl+K** to choose **Write a local note**, **Create a local flow**, or the interactive blue-hour example. For a flow, enter `Build → Test → Deploy` and choose **Save flow**. Select the test step with the pointer or Tab and Enter before adding a related note.
 
 Use the sidebar to switch between **Chat** and **Work**. On narrow windows, open it from the upper left. Choose **New chat** or press **Ctrl+N** to start a conversation. **Recents** shows drafts, projects and the latest task status. Select the title or the three dots beside a chat to rename or archive it. **Search chats** finds titles, project names, message text and task prompts, including archived conversations. Choose **Restore** to make an archived chat available again.

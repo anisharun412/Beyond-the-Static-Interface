@@ -1,6 +1,6 @@
 # Living Scene runtime
 
-The [package map](docs/architecture.md) describes the monorepo. The [design record](docs/design/LIVING-SCENE-RECORD.md) defines the intended system. This document describes the implemented Windows application in 0.3.2. See [release gates](IMPLEMENTATION_PLAN.md) for incomplete capabilities.
+The [package map](docs/architecture.md) describes the monorepo. The [design record](docs/design/LIVING-SCENE-RECORD.md) defines the intended system. This document describes the implemented Windows application in 0.3.3. See [release gates](IMPLEMENTATION_PLAN.md) for incomplete capabilities.
 
 ## Written replies
 
@@ -9,6 +9,8 @@ The [agent prompt](services/agent-runtime/src/prompt.ts) requests Markdown for s
 ## Desktop navigation and sessions
 
 [Desktop](apps/desktop/src/Desktop.tsx) presents Chat, Work and the full-window scene. [ChatControls](apps/desktop/src/ChatControls.tsx) connects the sidebar and dialogs to the view-scoped native chat command. Sidebar visibility and the last surface for a session are local WebView preferences. The session, project grant, transcript, task records, drafts and scene events remain in SQLite. Switching flushes both draft queues and replaces the old React tree using the new view ID. The host rejects commands from stale views. The scene uses the original display coordinates when the sidebar is absent.
+
+The foreground runner records the user message and clears a matching Chat draft in the same SQLite transaction. The composer consumes the prompt once on admission. It preserves edits during provider calls and offers **Edit prompt** after a failure when the composer is empty and the scene has not advanced.
 
 The background runner snapshots read-only context on admission. The [store](crates/scene-store/src/questions.rs) inserts the task, assigns an initial title and clears a matching Work draft in one transaction. Failed admission leaves the draft available. Results require the matching session and running task, so completion after a switch cannot write into the newly opened chat. Task results are inspected in Work and do not automatically become prompts or scene edits. The runner must stay open. No remote execution service or unrestricted file access was added.
 
@@ -20,7 +22,7 @@ The [adapter](services/scene-controller/chat-completions.mjs) advertises a JSON 
 
 A visual turn may combine multiple scene operations. The [direction module](services/agent-runtime/src/visual-direction.ts) separates original drawings, live timelines, formal Mermaid source and small illustrated strips. Auto permits a conversational answer or verified beats. Explicit text requests use `scene_ask`, which grants no scene-writing tools.
 
-The gateway normally caps each reply at 4,096 tokens with the authorized beat tool and 2,048 otherwise. Recognized Gemini thinking models default to Low with caps of 8,192 and 4,096 respectively. Smaller SDK requests reduce the base allowance. The native host passes a typed effort preference independently of the SDK. The trusted runner checks the [model and route](packages/protocol/src/chat.ts) before adding Anthropic `output_config.effort` or Chat Completions `reasoning_effort`. Explicit Medium and High on supported Chat Completions routes reserve 4,096 and 8,192 extra tokens respectively, or 8,192 and 24,576 for Gemini 2.5, with an overall ceiling of 32,768. Worker fields cannot grant this allowance. The 32 KiB beat limit and call count stay unchanged.
+The gateway normally caps each reply at 4,096 tokens with the authorized beat tool and 2,048 otherwise. Recognized Gemini thinking models default to Low with caps of 8,192 and 4,096 respectively. Smaller SDK requests reduce the base allowance. The native host passes a typed effort preference independently of the SDK. The trusted runner checks the [model and route](packages/protocol/src/chat.ts) before adding Anthropic `output_config.effort` or Chat Completions `reasoning_effort`. Groq keeps the base cap at all effort levels to avoid requesting extra tokens on rate-limited accounts. Explicit Medium and High on other supported Chat Completions routes reserve 4,096 and 8,192 extra tokens respectively, or 8,192 and 24,576 for Gemini 2.5, with an overall ceiling of 32,768. Worker fields cannot grant this allowance. The 32 KiB beat limit and call count stay unchanged.
 
 `spawn_stage` carries a title, optional background, 1–32 actors and 1–24 cues. Rust supplies the registered component identity. The [catalog](packages/catalog/src/index.ts) and [stage validator](packages/catalog/src/stage.ts) check schema, 24 KiB total payload, paint, paths, unique identities, visible route endpoints and camera targets. Layer sets reuse the existing drawing validator. The content hash and cue-specific actor region travel with a selection. The selected stage is projected back to the agent for complete identity-preserving updates. Old component digests stay separate.
 
