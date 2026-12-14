@@ -31,9 +31,9 @@
 .story .return-path { position:absolute; right:50%; width:300%; height:23px; top:100%; border:2px solid #40786b; border-top:0; border-radius:0 0 22px 22px; pointer-events:none; opacity:var(--reveal,1); transform:scaleX(var(--reveal,1)); transform-origin:right }
 .story [data-stage="2"] .return-path { width:200% }
 .story .return-path::before { position:absolute; content:""; left:-5px; top:1px; width:7px; height:7px; border:solid #40786b; border-width:2px 0 0 2px; transform:rotate(45deg) }
-.illustration .rotor { transform-origin:50px 43px; transform:rotate(calc((var(--reveal,1) - 1)*160deg)) }
-.illustration .rays { transform-origin:50px 48px; transform:rotate(calc(var(--reveal,1)*60deg)) }
-.illustration .falling { transform:translateY(calc((var(--reveal,1) - 1)*-28px)); opacity:var(--reveal,1) }
+:is(.illustration,.assembly-picture) .rotor { transform-origin:50px 43px; transform:rotate(calc((var(--reveal,1) - 1)*160deg)) }
+:is(.illustration,.assembly-picture) .rays { transform-origin:50px 48px; transform:rotate(calc(var(--reveal,1)*60deg)) }
+:is(.illustration,.assembly-picture) .falling { transform:translateY(calc((var(--reveal,1) - 1)*-28px)); opacity:var(--reveal,1) }
 @container (max-width:520px) {
   .story-path { flex:0 0 auto; margin-block:auto; padding-block:14px }
   .story.compare [data-stage] { padding-block:8px }

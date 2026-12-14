@@ -1,6 +1,16 @@
 # Living Scene runtime
 
-The [package map](docs/architecture.md) describes the monorepo. The [design record](docs/design/LIVING-SCENE-RECORD.md) defines the intended system. This document describes 0.3.5. See [release gates](IMPLEMENTATION_PLAN.md) for incomplete capabilities.
+## Coordinated explanations · 0.4.2
+
+The native broker accepts `spawn_performance` in the existing version 1 beat envelope. A separate component identity and digest protect replay of the older stage programs. The [schema and verifier](packages/catalog/src/performance.ts) bound actor count, cue count, visual parts, relations, labels and state targets. The controller validates before commit. The host returns the selected performance program on follow-up. The renderer binds selection to the cue, stable actor ID and content version. A state value is included in the region text.
+
+The [compiler](packages/choreography/src/dependencies.ts) groups transfers by dependency depth or by explicit ordinal groups. A loop without groups follows the supplied order. Actor state, visual parts and route progress share one timeline within a performance. [Layout](apps/desktop/src/stageLayout.ts) fits the relation graph and keeps network lanes stable across inactive transfers. Independent scene objects retain the outer compiler. Distinct players share controls but do not share a speech clock.
+
+The agent can combine up to four host-drawn parts in paint order per actor. A glyph such as `@cloud` references a host illustration. This is a bounded declarative program. It carries no script, style, coordinates or timing. An actor is one selectable unit. Use separate actors for individually selectable parts and separate subjects for independently pinnable objects. The off-path component authoring tool remains separate. Playback checkpoints are local to the view profile, object and content version. Older integer cue bookmarks still open. See [ADR 001](docs/design/ADR-001-interactive-explanations.md).
+
+New synchronized comparisons must expose the complete cast together. Short cycles of three to six actors must list the entire cast in the same order at every cue. These authoring checks run at admission and give the agent a repair message. Replay uses the saved, validated program so previous recordings remain usable.
+
+The [package map](docs/architecture.md) describes the monorepo. The [design record](docs/design/LIVING-SCENE-RECORD.md) defines the intended system. The sections below describe the earlier runtime that 0.4.2 extends. See [release gates](IMPLEMENTATION_PLAN.md) for incomplete capabilities.
 
 ## Interactive stages and evidence in 0.3.5
 

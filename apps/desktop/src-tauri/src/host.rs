@@ -145,6 +145,15 @@ pub enum SceneContent {
     Prose { text: String },
     #[serde(rename = "spawn_flow")]
     Flow { steps: Vec<String> },
+    // The registered performance module validates the nested semantic schema
+    // before any of these fields can be persisted or enter a display plan.
+    #[serde(rename = "spawn_performance")]
+    Performance {
+        title: String,
+        structure: String,
+        actors: Vec<Value>,
+        cues: Vec<Value>,
+    },
     #[serde(rename = "spawn_stage")]
     Stage {
         title: String,
@@ -180,6 +189,42 @@ impl SceneContent {
                 if !text.trim().is_empty() && text.encode_utf16().count() <= 8192 =>
             {
                 Ok(("prose", json!({"text":text})))
+            }
+            Self::Performance {
+                title,
+                structure,
+                actors,
+                cues,
+            } if story_line(&title, 80)
+                && (1..=24).contains(&actors.len())
+                && (1..=24).contains(&cues.len()) =>
+            {
+                // Keep a short loop spatially legible when the active path changes.
+                if structure == "cycle" && (3..=6).contains(&actors.len()) {
+                    let order: Vec<_> = actors.iter().map(|a| &a["id"]).collect();
+                    if cues.iter().any(|cue| {
+                        cue["visible"].as_array().is_none_or(|ids| {
+                            !ids.iter().eq(order.iter().copied())
+                        })
+                    }) {
+                        return Err(Error::Rejected(
+                            "Keep the full short cycle visible. In every cue list all actors in cast order in visible. Change focus, states and active routes instead.".into(),
+                        ));
+                    }
+                }
+                // A comparison must support simultaneous inspection. Reject
+                // disjoint slides before the first write, with a repair hint.
+                if structure == "comparison" && (actors.len() < 2 || cues.iter().any(|cue| {
+                    cue["visible"].as_array().map(Vec::len) != Some(actors.len())
+                })) {
+                    return Err(Error::Rejected(
+                        "Keep all alternatives visible together in every comparison cue. Include all actor IDs in visible, show the changed states side by side and use routes for real flows.".into(),
+                    ));
+                }
+                Ok((
+                    "performance",
+                    json!({"title":title,"structure":structure,"actors":actors,"cues":cues}),
+                ))
             }
             Self::Stage {
                 title,
@@ -1194,6 +1239,11 @@ impl SceneHost {
                     && scope.as_ref().is_some_and(|s| s["nodeId"] == node["id"])
                 {
                     item["visual"] = props.clone();
+                } else if node["component"]["componentId"] == "performance" {
+                    item["format"] = json!("performance");
+                    if scope.as_ref().is_some_and(|s| s["nodeId"] == node["id"]) {
+                        item["performance"] = props.clone();
+                    }
                 } else if node["component"]["componentId"] == "stage" {
                     item["format"] = json!("stage");
                     if scope.as_ref().is_some_and(|s| s["nodeId"] == node["id"]) {

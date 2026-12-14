@@ -1,5 +1,34 @@
 # Living Scene alignment
 
+## Coordinated explanations · 0.4.2
+
+The [architecture decision](design/ADR-001-interactive-explanations.md) is being implemented incrementally. The tests below exercise a bounded set of reference plans. A passing render does not establish that a generated explanation is scientifically accurate.
+
+| Record or SRS requirement | Working path | Verification and limits |
+| --- | --- | --- |
+| A1, A3, §5.2a | New performance schema, component digest, semantic parts, cue state and route groups. Existing stage identities are unchanged. | Catalog rejects geometry, hidden targets and inconsistent groups. Native test reopens the committed actor state with the original node ID. Authoring arbitrary reusable components with nested addressable parts remains open. |
+| A2, FR-24–29 | Dependency levels and explicit synchronization groups schedule concurrent transfers. SVG parts sample the cue clock. | The branch/join regression verifies parallel starts, ordered consequences and finite cycles. The circuit test pauses with four moving transfers. Separate scene nodes still have independent automatic clocks. |
+| A4–A6, §§5.5–5.8 | Layout uses a cycle, directed levels, or separate network lanes. The actor's state and ID are in the witnessed region. | The same four IDs yield distinct cycle, process and branch placements. The circuit example retains six visible actors after two fail. Tall and narrow diagrams may scroll. Existing outer salience, history and dormant recovery remain in use. |
+| §5.9, FR-56 | Reject disjoint comparison cues with a repair instruction. Check the rendered reference scenes in Edge. | The original reference test missed offscreen lamps because it checked board bounds alone. It now checks viewport fit for the circuit. Full perceptual review before release is still open. |
+| §8, SRS §9 | Randomized two-version local pilot with optional JSON preference export. | This checks the review workflow only. It combines several design differences and cannot attribute a result to one variable. No participant outcomes or model training are claimed. |
+
+### Windows and provider observations on 14 December 2026
+
+Tests used fresh Auto chats through the installed application with Groq `openai/gpt-oss-120b` at Low effort. No question requested a diagram or animation. The same scene can be expressed differently on a repeat trial.
+
+- In 0.4.0, the model alternated between two circuits. In 0.4.1 the same question kept eight actors on screen and showed both failures in the second cue. That generated comparison showed state changes without wiring. The separate local circuit reference illustrates active paths.
+- In 0.4.0 a CI explanation and in 0.4.1 a water cycle were committed before the provider rate-limited their written responses. Those are partial results. The 0.4.1 cycle showed only two actors on one cue and an unsuitable symbol. The 0.4.2 authoring check keeps the whole short cycle visible. The agent now has access to the existing illustration set in addition to composed parts.
+- In 0.4.2, “After I push a commit, how can lint and tests run at the same time before a build starts?” returned a two-cue network and a written response. The WebView probe saw two transfers at once, a pause on selection and successful resume. No actor or label intersection was detected in 563 sampled frames. This checks a generated illustration, not the status of a real CI run.
+- In the installed 0.4.2 offline example, Ctrl+K opened **Compare two circuits**. Selection paused four transfers. The second cue retained six targets, with two failed bulbs. The heading cleared the Chat and Work controls.
+- Three 0.4.2 Auto trials of “How does the water cycle move water from the sea through the atmosphere and back?” ended without a saved visual or written answer. The first and third returned provider rejections. The third recorded no blur, resize or visibility change at 1536 × 960. The gateway discards raw error bodies and the reported category does not identify the exact rejection reason. In the second trial a beat reached the native host, where the 45-second wait for a usable foreground presentation expired. The run did not capture which readiness check stayed false. Keep this case open. An offline cycle render verifies layout only.
+- After archiving all eight synthetic chats and restoring the original active chat, the profile comparison verified the IDs, head revisions and drafts of all 36 original sessions, 146 original messages and 39 original event hashes. Eight archived sessions, 16 messages and five events were added across the three installed builds.
+
+The full Windows suite passed 37 tests. A subsequent native regression passed separately. It rejected an incomplete cycle, held the repaired plan while the window was unfocused and saved exactly one object at revision 1 on refocus. The regression supplied a corrected plan directly, so it does not establish that the hosted model will repair its own output.
+
+### Reproduce the checks
+
+Run `npm run check`, `npm run test:performance`, `npm run test:stage-pair`, and `cargo +stable test --locked -p dyui-desktop -- --test-threads=1`. The performance test writes five screenshots and a JSON geometry report to `target/performance`. Use `npm run review:motion` to generate a separate offline review. Opening the HTML requires no service, key or database. Reviewers choose a preference and reason, then explicitly download their record. Keep pilot responses separate from real chats.
+
 ## Auto explanations and interruption · 0.3.7
 
 The agent decides what will help the user understand. The composer can remove write tools for a turn, and the controller validates each proposed change before display. The provider receives trusted tool descriptions. No topic list in the renderer selects content or supplies an answer. The instructions distinguish alternatives that benefit from simultaneous inspection from actors participating in a shared event.

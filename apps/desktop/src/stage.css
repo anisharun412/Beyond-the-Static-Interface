@@ -1,6 +1,19 @@
 .scene-subject {display:grid;align-content:center;justify-items:center;gap:.6em;text-align:center;min-height:100%;overflow-wrap:anywhere}
 .scene-subject .subject-mark {display:grid;place-content:center;color:var(--accent-1);background:color-mix(in srgb,currentColor 10%,transparent);padding:.4em;border-radius:.6em;line-height:1.1;font-size:1.4em;max-width:100%}
 .scene-subject .paragraph {max-width:48ch;line-height:1.45}
+.scene-subject .subject-summary {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font:500 14px/1.3 "Segoe UI",sans-serif}
+.live-stage[data-structure] .actor-art::before {content:none}
+.assembly-layer {position:absolute;inset:0;pointer-events:none}
+.live-stage[data-structure] .stage-actor {background:none;padding:0;border:0}
+.live-stage[data-structure] .stage-actor[data-lit=true] .actor-art {filter:drop-shadow(0 3px 10px color-mix(in srgb,var(--tone) 40%,transparent))}
+.live-stage[data-structure] .actor-state {display:block;font-size:13px;line-height:1.3;font-weight:500;margin-top:3px;color:var(--accent)}
+.live-stage[data-structure] .stage-actor[data-activity="blocked"] .actor-state {color:#a02e28}
+.live-stage[data-structure] .stage-title strong {font-weight:650;letter-spacing:-.035em}
+.live-stage[data-structure] .stage-description {font-weight:500;max-width:64ch}
+.live-stage[data-structure="cycle"]::before {background:repeating-radial-gradient(circle at center,var(--ink) 0px,transparent 1px,transparent 38px)}
+.live-stage[data-structure="process"]::before {background:repeating-linear-gradient(112deg,var(--ink),transparent 1px,transparent 48px)}
+.live-stage[data-structure="comparison"]::before {background:none}
+.live-stage[data-structure="network"]::before {background:radial-gradient(circle,var(--ink) 1.5px,transparent 2px) 0 0/18px 18px}
 .sky-preview {position:absolute;top:calc(100% + 220px);left:50%;transform:translateX(-50%);white-space:nowrap;font-size:14px;text-decoration:underline;color:var(--accent-1)}
 .live-preview {position:absolute;top:calc(100% + 182px);left:50%;transform:translateX(-50%);white-space:nowrap;font-size:14px;text-decoration:underline;color:var(--accent-1)}
 .moving > :is(.node,.ghost):has(.live-stage) {padding:0;background:none;border:0;overflow:hidden;border-radius:18px}
@@ -15,6 +28,7 @@
   background-size:42px 42px;mask-image:linear-gradient(transparent,#000 28%,#000 72%,transparent)}
 .stage-title,.stage-controls {display:flex;align-items:center;gap:8px;padding:12px 3%;justify-content:space-between}
 .stage-title strong {font:600 clamp(17px,2.4cqw,29px)/1.2 "Segoe UI",sans-serif;letter-spacing:-.025em}
+.workspace[data-surface="scene"] .live-stage .stage-title {padding-top:34px}
 .stage-title span,.stage-description small {font:600 12px/1.45 Consolas,monospace;letter-spacing:.06em;opacity:.82}
 .stage-title span {white-space:nowrap}
 .live-stage:has(.panorama)::before {display:none}

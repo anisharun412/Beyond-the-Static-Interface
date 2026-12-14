@@ -11,7 +11,7 @@ import { Reply } from "./Reply";
 type Projects = { current: string | null; projects: {id: string; name: string; allowed: boolean}[] };
 export type Mode = "prompt" | "text" | "flow";
 
-export function ChatControls({ view, flush, onSwitch, choose, example, illustrations, drawings, liveExample, eclipse, diagram, editDiagram, settings, objects, background, importWorkflow, importCsv, refreshCsv, disabled,
+export function ChatControls({ view, flush, onSwitch, choose, example, illustrations, drawings, liveExample, circuit, eclipse, diagram, editDiagram, settings, objects, background, importWorkflow, importCsv, refreshCsv, disabled,
   surface, navigate, active, asking, revision, menu, connected, workDraft, onBusy, hasDraft, turnStarted }: {
   turnStarted:number;
   surface:Surface; navigate:(next:Surface)=>void; active:boolean; asking:boolean; revision:number;
@@ -20,7 +20,7 @@ export function ChatControls({ view, flush, onSwitch, choose, example, illustrat
   objects?: ObjectControls;
   importWorkflow?: () => void;
   view: string; flush: () => Promise<void>; onSwitch: (p: Projection, next?:Surface) => void;
-  choose: (mode: Mode) => void; example: () => void; illustrations: () => void; drawings: () => void; liveExample: () => void; eclipse: () => void; diagram?:()=>void; editDiagram?:()=>void; settings: () => void; importCsv?:()=>void; refreshCsv?:()=>void; disabled: boolean;
+  choose: (mode: Mode) => void; example: () => void; illustrations: () => void; drawings: () => void; liveExample: () => void; circuit: () => void; eclipse: () => void; diagram?:()=>void; editDiagram?:()=>void; settings: () => void; importCsv?:()=>void; refreshCsv?:()=>void; disabled: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const dwell = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -183,6 +183,7 @@ export function ChatControls({ view, flush, onSwitch, choose, example, illustrat
           {importWorkflow && <button type="button" onClick={() => select(importWorkflow)}>Replay GitHub Actions JSON</button>}
           {importCsv && <button type="button" onClick={()=>select(importCsv)}>Import CSV</button>}
           {refreshCsv && <button type="button" onClick={()=>select(refreshCsv)}>Refresh CSV</button>}
+          <button type="button" onClick={()=>select(circuit)}>Compare two circuits</button>
           <button type="button" onClick={()=>select(eclipse)}>Watch a solar eclipse</button>
           <button type="button" onClick={()=>select(liveExample)}>Follow a live payment</button>
           <button type="button" onClick={()=>select(drawings)}>Explore light through a prism</button>

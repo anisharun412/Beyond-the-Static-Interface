@@ -4,6 +4,7 @@ import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { createCatalog } from "@ls/catalog";
 import { createSolver } from "@ls/layout-worker";
 import { eclipseSample } from "./eclipseSample";
+import { circuitSample } from "./circuitSample";
 import { paymentSample } from "./paymentSample";
 import { prismSample } from "./prism";
 import { illustratedSample, layoutNodes, restore, sample } from "@ls/presentation";
@@ -28,6 +29,7 @@ import "./reply.css";
 declare const PROSE_DIGEST: string;
 declare const CSV_DIGEST: string;
 declare const STAGE_DIGEST: string;
+declare const PERFORMANCE_DIGEST: string;
 declare const MERMAID_DIGEST: string;
 declare const PORTAL_DIGEST: string;
 declare const STORY_DIGEST: string;
@@ -684,13 +686,13 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
       if(workspace==="work")navigate("chat");
       setMode(next);
       requestAnimationFrame(()=>input.current?.focus());
-    }} eclipse={()=>playExample("eclipse")} liveExample={()=>playExample("live")} drawings={()=>playExample("prism")} illustrations={()=>playExample(true)} example={()=>playExample()} settings={settings} disabled={saving}/>;
+    }} circuit={()=>playExample("circuit")} eclipse={()=>playExample("eclipse")} liveExample={()=>playExample("live")} drawings={()=>playExample("prism")} illustrations={()=>playExample(true)} example={()=>playExample()} settings={settings} disabled={saving}/>;
   const commands=initial.viewId && <button type="button" className="command-trigger" aria-label="Commands"
     title="Commands (Ctrl+K)" aria-keyshortcuts="Control+K" aria-haspopup="dialog" disabled={saving} onClick={()=>menu.current?.()}><Glyph name="plus"/></button>;
-  function playExample(illustrated:boolean|"prism"|"live"|"eclipse"=false){
+  function playExample(illustrated:boolean|"prism"|"live"|"eclipse"|"circuit"=false){
     setSurface("scene");
     setWatching(false);setPlaying(false);setHistoryPosition(undefined);
-    cancelPending();setResumeSaved(isTauri());setItems(illustrated==="eclipse" ? eclipseSample(catalog) : illustrated==="live" ? paymentSample(catalog) : illustrated==="prism" ? prismSample(catalog) : illustrated ? illustratedSample(catalog) : sample(catalog));setRestoring(false);
+    cancelPending();setResumeSaved(isTauri());setItems(illustrated==="circuit" ? circuitSample(catalog) : illustrated==="eclipse" ? eclipseSample(catalog) : illustrated==="live" ? paymentSample(catalog) : illustrated==="prism" ? prismSample(catalog) : illustrated ? illustratedSample(catalog) : sample(catalog));setRestoring(false);
     setRelease(undefined);setContext(undefined);setIndex(0);field.current?.focus();
   }
   return <section className={active ? "workspace open" : "workspace"} aria-label="DyUI workspace"
@@ -883,7 +885,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
 }
 
 async function start() {
-  const catalog = await createCatalog(PROSE_DIGEST, FLOW_DIGEST, CSV_DIGEST, STORY_DIGEST, PORTAL_DIGEST, MERMAID_DIGEST, STAGE_DIGEST);
+  const catalog = await createCatalog(PROSE_DIGEST, FLOW_DIGEST, CSV_DIGEST, STORY_DIGEST, PORTAL_DIGEST, MERMAID_DIGEST, STAGE_DIGEST, PERFORMANCE_DIGEST);
   const { color } = catalog.manifest().theme;
   for (const [key,token] of Object.entries(color)) document.documentElement.style.setProperty("--"+key.replace(".", "-"),token);
   let projection: Projection = { rev: 0, saveCount: 0, activeMs: 0, nodes: [], total: 0 };

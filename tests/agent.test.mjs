@@ -109,6 +109,8 @@ test("the DyUI system prompt describes only the current turn's tools", () => {
   assert.match(visual, /mcp__scene__submit_beat/);
   assert.match(visual, /greeting/);
   assert.match(visual, /spawn_stage/);
+  assert.match(visual, /spawn_performance/);
+  assert.doesNotMatch(scenePrompt(false,true,false),/spawn_performance/);
   assert.match(visual,/spawn_subject/);
   assert.match(visual,/caption,visible/);
   assert.doesNotMatch(visual,/shot:|seconds\?|"rows":/);

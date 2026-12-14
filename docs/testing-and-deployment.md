@@ -54,6 +54,7 @@ npm run check
 npm run test:scene-ui
 npm run test:live
 npm run test:stage-pair
+npm run test:performance
 npm run test:diagrams
 node --experimental-strip-types tests/evaluate-motion.mjs
 cargo fmt --all -- --check

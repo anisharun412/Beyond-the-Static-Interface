@@ -6,7 +6,7 @@ const sun = <><circle cx="50" cy="48" r="21" fill="#ffbd54"/>
   <g className="rays">{Array.from({length:12},(_,i)=><path key={i} d="M50 15v6" transform={"rotate("+i*30+" 50 48)"}/>)}</g></>;
 const cloud = <path fill="#fff" d="M28 64a13 13 0 0 1-2-26 22 22 0 0 1 43-3 15 15 0 1 1 4 29Z"/>;
 const waves = <path d="M14 62q9-9 18 0t18 0t18 0t18 0M18 73q8-7 16 0t16 0t16 0t16 0"/>;
-const pictures = {
+export const pictures = {
   solar:<><circle cx="69" cy="23" r="13" fill="#ffbf60"/><path fill="#90c8ef" d="M22 36h56l10 34H12Z"/><path d="M42 36 38 70M59 36l4 34M18 53h64M50 71v12m-14 0h28"/></>,
   turbine:<><path d="m47 44-4 42h14l-4-42" fill="#fff"/><g className="rotor">
     {[0,120,240].map(a=><path key={a} transform={"rotate("+a+" 50 43)"} d="M50 43Q37 29 51 7L54 32Z" fill="white"/>)}

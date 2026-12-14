@@ -2,6 +2,20 @@
 
 The reference is the supplied Living Scene record and the [repository revision](docs/design/LIVING-SCENE-RECORD.md), including §§5.13–5.15 for admission, replay and SDK ownership. No separate research.md was present in the project. The [alignment review](docs/living-scene-alignment.md) maps the earlier requirements. The [architecture](ARCHITECTURE.md) and [verification guide](docs/testing-and-deployment.md) cover runtime contracts, commands and deployment.
 
+## Coordinated explanations · 0.4.2
+
+- [x] Register a separate content-hashed semantic plan with stateful actors, validated references and backward-compatible replay. Test native save and reopen.
+- [x] Derive distinct cycle, process and branch layouts. Schedule concurrent transfers and dependent groups on one clock per performance. Preserve visible labels and stable lanes across interrupted transfers.
+- [x] Compose illustrated actors from bounded visual parts, preserve state in the selected region, and show a short comparison summary outside Focus.
+- [x] Add an offline renderer check for simultaneous transfers, interruption, continuation, a changed circuit, a narrow water cycle and a restored checkpoint.
+- [x] Enforce simultaneous comparison and stable orientation for short cycles in new programs, reuse host illustrations and verify graphic containment.
+- [x] Add an opt-in randomized offline review and test local preference export without collecting participant records.
+- [x] Verify Auto with an ordinary parallel CI question in the installed 0.4.2 app and compare the original profile with the pre-upgrade backup. See [Windows results](docs/living-scene-alignment.md#windows-and-provider-observations-on-14-december-2026).
+- [x] Check same-turn repair after rejecting a partial water cycle. A native regression verifies no write while unfocused and one committed object after refocus.
+- [ ] Resolve the two provider rejections and one display timeout in the live water-cycle trials. Distinguish safe provider error codes, focus, display generation, viewport and settlement without logging provider payloads. Require both a saved cycle and a complete answer.
+- [ ] Complete independent generated component registration with addressable subparts, synchronized clocks across separate scene objects, and perceptual review before display.
+- [ ] Compare models on consented, held-out prompts and run a counterbalanced human study before considering preference training.
+
 ## Auto explanations · 0.3.7
 
 - [x] Reproduce missed visual explanations on the installed 0.3.5 build using ordinary questions in fresh chats. Check the transcript and committed events separately.

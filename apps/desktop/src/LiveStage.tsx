@@ -5,6 +5,7 @@ import { narrate } from "./narration";
 import { compileCue, sampleCue } from "@ls/choreography";
 import { clamp, compose, ease, foreground, requiresCut, transfers } from "./stageLayout";
 import { useStageControls } from "./StageGroup";
+import { Assembly } from "./Assembly";
 import "./stage.css";
 
 type Actor=Stage["actors"][number];
@@ -29,8 +30,12 @@ const Art=memo(function Art({actor,time,viewBox="0 0 100 100"}:{actor:Actor;time
 function recalled(key:string|undefined,total:number) {
   if(key) try {
     const raw=localStorage.getItem(key);
-    const n=Number(raw);
-    if(raw!==null && Number.isInteger(n) && n>=0 && n<total) return n;
+    if(raw===null)return;
+    const entry=JSON.parse(raw);
+    const n=typeof entry==="number"?entry:entry.index;
+    const progress=typeof entry==="number"?1:entry.progress;
+    if(Number.isInteger(n) && n>=0 && n<total && Number.isFinite(progress) && progress>=0 && progress<=1)
+      return {index:n,progress};
   } catch { /* Storage is optional in preview and private windows. */ }
 }
 
@@ -41,9 +46,9 @@ export function LiveStage({stage,interactive,selected,storageKey}:{
   const [box,setBox]=useState({width:0,height:0});
   const [reduced,setReduced]=useState(()=>matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [saved]=useState(()=>interactive?recalled(storageKey,stage.cues.length):undefined);
-  const [index,setIndex]=useState(saved??0);
+  const [index,setIndex]=useState(saved?.index??0);
   const [running,setRunning]=useState(interactive && saved===undefined && !reduced);
-  const [progress,setProgress]=useState(running?0:1);
+  const [progress,setProgress]=useState(reduced?1:saved?.progress??(running?0:1));
   const [voice,setVoice]=useState(false);
   const [error,setError]=useState("");
   const [spoken,setSpoken]=useState(false);
@@ -52,10 +57,22 @@ export function LiveStage({stage,interactive,selected,storageKey}:{
   const background=stage.background??"#fbfaf4";
   const ink=foreground(background);
   const [labelHeight,setLabelHeight]=useState(36);
-  const layout=useMemo(()=>compose(cue,box.width,box.height,labelHeight),[cue,box,labelHeight]);
-  const previous=useMemo(()=>compose(stage.cues[Math.max(index-1,0)],box.width,box.height,labelHeight),[stage,index,box,labelHeight]);
+  const topology=useMemo(()=>{
+    if(!stage.structure)return;
+    const edges=new Map<string,{from:string;to:string}>();
+    for(const c of stage.cues)for(const {from,to} of c.routes??[])edges.set(from+":"+to,{from,to});
+    return [...edges.values()];
+  },[stage]);
+  const layout=useMemo(()=>compose(cue,box.width,box.height,labelHeight,topology),[cue,box,labelHeight,topology]);
+  const previous=useMemo(()=>compose(stage.cues[Math.max(index-1,0)],box.width,box.height,labelHeight,topology),[stage,index,box,labelHeight,topology]);
   const cut=useMemo(()=>index>0 && requiresCut(previous,layout),[previous,layout,index]);
   const routes=useMemo(()=>transfers(cue,layout),[cue,layout]);
+  const inactive=useMemo(()=>{
+    if(!topology || (stage.structure!=="network" && stage.structure!=="comparison"))return [];
+    const seen=stage.cues.slice(0,index).flatMap(c=>c.routes??[]);
+    return transfers({...cue,routes:topology.filter(e=>seen.some(s=>s.from===e.from && s.to===e.to) && layout.points.has(e.from) && layout.points.has(e.to) &&
+      !cue.routes?.some(r=>r.from===e.from && r.to===e.to))},layout);
+  },[cue,layout,stage,index,topology]);
   const timing=useMemo(()=>compileCue(cue),[cue]);
   const elapsed=useRef(progress);
   const pause=()=>setRunning(false);
@@ -103,9 +120,16 @@ export function LiveStage({stage,interactive,selected,storageKey}:{
   useEffect(()=>{
     if(!interactive) {pause();return;}
     if(!storageKey) return;
-    try { localStorage.setItem(storageKey,String(index)); }
-    catch { setError("Playback position could not be saved."); }
-  },[index,interactive,storageKey]);
+    function checkpoint(){
+      try { localStorage.setItem(storageKey!,JSON.stringify({index,progress:elapsed.current})); }
+      catch { setError("Playback position could not be saved."); }
+    }
+    checkpoint();
+    if(!running)return;
+    const timer=window.setInterval(checkpoint,750);
+    window.addEventListener("pagehide",checkpoint);
+    return ()=>{window.clearInterval(timer);window.removeEventListener("pagehide",checkpoint);};
+  },[index,interactive,storageKey,running]);
   useEffect(()=>{
     if(!running || !interactive || !voice) return;
     setSpoken(false);
@@ -179,11 +203,11 @@ export function LiveStage({stage,interactive,selected,storageKey}:{
   }
   const move=ease(sample.move);
   const travel=cut?Number(move>=.5):move;
-  const pulse=sample.pulse;
-  const current=routes[Math.min(routes.length-1,Math.floor(pulse))];
-  const accent=stage.actors.find(a=>a.id===cue.focus)?.color??(ink==="#ffffff"?"#70eed5":"#107269");
+  const active=routes.filter(r=>sample.transfers[r.index]>0 && sample.transfers[r.index]<1);
+  const current=active[0]??(!stage.structure?routes[Math.min(routes.length-1,Math.floor(sample.pulse))]:undefined);
+  const accent=stage.structure?"#086d68":stage.actors.find(a=>a.id===cue.focus)?.color??(ink==="#ffffff"?"#70eed5":"#107269");
   const style={backgroundColor:background,color:ink,"--paper":background,"--ink":ink,"--accent":accent} as CSSProperties;
-  return <div className="live-stage" style={style} data-cue={index} data-running={running}
+  return <div className="live-stage" data-structure={stage.structure} style={style} data-cue={index} data-running={running}
     onKeyDown={event=>{
       if(!interactive || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       if(event.key==="ArrowLeft" || event.key==="ArrowRight"){
@@ -199,13 +223,15 @@ export function LiveStage({stage,interactive,selected,storageKey}:{
     <div className="stage-area" ref={area} tabIndex={interactive?0:undefined} role="group" aria-label="Live explanation">
       {panorama ?? <div className="stage-board" style={{width:layout.w,height:layout.h}}>
         <svg width={layout.w} height={layout.h} aria-hidden="true">
+          {inactive.map(({d},i)=><path key={i} d={d} fill="none" stroke={ink} strokeOpacity=".18" strokeDasharray="3 6"/>)}
           {routes.map(({index:i,d,at,end,angle,color},j)=>{
-            const t=ease(pulse-i);
+            const t=ease(sample.transfers[i]);
+            const flowing=t>0 && t<1;
             const point=at(t);
             return <g key={j} opacity={move} color={color??accent}>
               <path d={d} fill="none" stroke={ink} strokeOpacity=".28" strokeDasharray="3 6"/>
               <path d={d} fill="none" pathLength="1" strokeDasharray="1" strokeDashoffset={1-t}
-                stroke="currentColor" strokeWidth="2.3" opacity={current?.index===i?1:.55}/>
+                stroke="currentColor" strokeWidth="2.3" opacity={flowing?1:.55}/>
               <path d="M-9 -5L1 0L-9 5Z" transform={`translate(${end.x} ${end.y}) rotate(${angle})`} fill={t>0?"currentColor":ink} opacity={t>0?1:.3}/>
               {t>0 && t<1 && <g className="courier" transform={`translate(${point.x} ${point.y})`}>
                 <circle r="14" fill="currentColor" opacity=".2"/><circle r="5.5" fill="currentColor" stroke={background} strokeWidth="2"/>
@@ -215,7 +241,7 @@ export function LiveStage({stage,interactive,selected,storageKey}:{
         </svg>
         {routes.map(({label,tag,index:i})=>label && tag &&
           <span key={i} data-route={i} className="route-label" style={{left:tag.x,top:tag.y,width:tag.width,
-            visibility:!arrived || relocated.includes(i)?"hidden":"visible",opacity:pulse>=i?1:.5}}>{label}</span>)}
+            visibility:!arrived || relocated.includes(i)?"hidden":"visible",opacity:sample.transfers[i]>0?1:.6}}>{label}</span>)}
         {stage.actors.map((actor,i)=>{
           const point=layout.points.get(actor.id);
           if(!point) return null;
@@ -226,27 +252,36 @@ export function LiveStage({stage,interactive,selected,storageKey}:{
             const opacity=cut?(old?Math.abs(2*move-1):Math.max(0,2*move-1)):old?1:move;
           const region="cue-"+index+"-"+actor.id;
           const color=actor.color??palette[i%palette.length];
-          const lit=actor.id===cue.focus || current?.to===actor.id || current?.from===actor.id;
+          const state=cue.states?.find(s=>s.id===actor.id);
+          const former=prior?.states?.find(s=>s.id===actor.id);
+          const transition=old && former?.activity!==state?.activity && !arrived;
+          const lit=actor.id===cue.focus || active.some(r=>r.to===actor.id || r.from===actor.id);
           const shape=actor.shape??(actor.layers?"plain":"orb");
             const paint={left:x,top:y,width:size,height:size,opacity,pointerEvents:opacity<.5?"none":undefined,"--tone":color,"--text":foreground(color),
             "--cell":(layout.cell-8)+"px","--label-size":actor.label.length>19?"13px":undefined,
             fontSize:Math.min(56,size*1.35/Math.max(3,actor.glyph?.length??1))} as CSSProperties;
-          return <button type="button" key={actor.id} style={paint} aria-label={actor.label} className="stage-actor" data-region={region}
+          return <button type="button" key={actor.id} style={paint} aria-label={state?actor.label+" · "+state.value:actor.label} data-activity={state?.activity} className="stage-actor" data-region={region}
             data-lit={lit} aria-current={selected===region || undefined} disabled={!interactive}
             onPointerDown={hold} onClick={hold}>
             <span className="actor-art" data-shape={shape}>
-              <Art actor={actor} time={old && actor.id!==cue.focus ? 1 : sample.art}/>
+              {stage.structure?<>{transition && <span className="assembly-layer" style={{opacity:1-move}}>
+                <Assembly actor={actor} state={former} motion={sample.motion} tone={color}/>
+              </span>}
+              <span className="assembly-layer" style={{opacity:transition?move:1}}>
+                <Assembly actor={actor} state={state} motion={sample.motion} tone={color}/>
+              </span></>:
+                <Art actor={actor} time={old && actor.id!==cue.focus ? 1 : sample.art}/>}
             </span>
-            <span className="actor-name">{actor.label}</span>
+            <span className="actor-name">{actor.label}{state && <span className="actor-state" style={{opacity:transition?move:1}}>{state.value}</span>}</span>
           </button>;
         })}
       </div>}
     </div>
     <div className="stage-description" aria-live={interactive?"polite":"off"}>
-      {current && <small>{[current.from,current.to].map(id=>stage.actors.find(a=>a.id===id)?.label).join(" → ")}{current.label && " · "+current.label}</small>}
+      {current && !stage.structure && <small>{[current.from,current.to].map(id=>stage.actors.find(a=>a.id===id)?.label).join(" → ")}{current.label && " · "+current.label}</small>}
       <div data-region={"cue-"+index} onClick={hold}>{cue.caption}</div>
       {arrived && routes.map(r=>r.label && (!r.tag || relocated.includes(r.index)) &&
-        r!==current && <small className="route-note" key={r.index}>
+        (stage.structure || r!==current) && <small className="route-note" key={r.index}>
           {stage.actors.find(a=>a.id===r.from)?.label} → {stage.actors.find(a=>a.id===r.to)?.label} · {r.label}
         </small>)}
     </div>

@@ -30,12 +30,12 @@ function body(card: Card, interactive = false, selectedRegion?: string, display?
   if (card.kind === "diagram") {
     if (card.stage) {
       const subject=card.stage.actors[0];
-      if (card.stage.actors.length===1 && subject.id==="subject" && card.stage.cues.length===1 &&
+      if (!card.stage.structure && card.stage.actors.length===1 && subject.id==="subject" && card.stage.cues.length===1 &&
           subject.label===card.stage.title && !subject.layers && !card.stage.cues[0].shot) {
         return <span className="scene-subject">
           <span className="subject-mark" data-region={card.band==="focus"?"cue-0-subject":undefined} aria-hidden="true">{subject.glyph??Array.from(subject.label)[0]}</span>
           <span className="heading" data-region="title">{subject.label}</span>
-          {card.band==="focus" && <span className="paragraph" data-region="cue-0">{card.stage.cues[0].caption}</span>}
+          <span className={card.band==="focus"?"paragraph":"subject-summary"} data-region={card.band==="focus"?"cue-0":undefined}>{card.stage.cues[0].caption}</span>
         </span>;
       }
       const key=card.id+"/"+(card.contentVersion??card.stage.title);

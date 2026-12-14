@@ -1,5 +1,5 @@
 import type { Stage } from "@ls/catalog";
-import { crossing } from "@ls/choreography";
+import { crossing, frontiers } from "@ls/choreography";
 
 type Cue=Stage["cues"][number];
 type Point={x:number;y:number};
@@ -17,7 +17,8 @@ export function foreground(hex:string) {
 
 // Fit the current cast, leaving gutters for transfers. Retain readable
 // dimensions on cramped displays and allow scrolling instead of shrinking text.
-export function compose(cue:Cue,width:number,height:number,labelHeight=36) {
+export function compose(cue:Cue,width:number,height:number,labelHeight=36,links=cue.routes) {
+  if(cue.structure)return arrange(cue,width,height,labelHeight,links);
   const columns=Math.max(...cue.rows.map(row=>row.length));
   const w=Math.max(width,columns*(width<580 ? 112 : 172));
   const extra=Math.max(0,labelHeight-36);
@@ -28,6 +29,69 @@ export function compose(cue:Cue,width:number,height:number,labelHeight=36) {
     if (id!=="-") points.set(id,{x:w*(i+.5)/row.length,y:h*(j+.5)/cue.rows.length-12-extra/2});
   }));
   return {points,w,h,size,cell:w/columns,labelHeight};
+}
+
+// Keep an entire level on a common axis. Compact displays can scroll
+// internally, preserving the readable minimum instead of shrinking labels.
+function arrange(cue:Cue,width:number,height:number,labelHeight:number,links:Cue["routes"]) {
+  const ids=cue.rows.flat(), n=ids.length;
+  const edges=(links??[]).filter(r=>ids.includes(r.from) && ids.includes(r.to));
+  const points=new Map<string,Point>();
+  const step=width<580?132:174, row=94+labelHeight;
+  if(cue.structure==="cycle" && n>=3){
+    // Adjacent centers on the unit circle are 2 sin(pi/n) apart. Scale
+    // each axis to leave at least a full slot on one of the two axes.
+    const factor=Math.SQRT1_2/Math.sin(Math.PI/n);
+    const w=Math.max(width,step*(1+2*factor)),h=Math.max(height,row*(1+2*factor));
+    const size=Math.min(row-labelHeight-10,step*.57,(h-labelHeight*2)/4);
+    ids.forEach((id,i)=>{
+      const a=i*2*Math.PI/n-Math.PI/2;
+      points.set(id,{x:w/2+(w-step)/2*Math.cos(a),y:h/2+(h-row)/2*Math.sin(a)-labelHeight/2});
+    });
+    return {points,w,h,size,cell:step,labelHeight};
+  }
+  // Disconnected mechanisms keep separate lanes, including when some
+  // transfers stop. The lane height is proportional to its widest branch.
+  if(edges.length && (cue.structure==="network" || cue.structure==="comparison") && width>=540){
+    const sets=ids.map(id=>[id]);
+    for(const {from,to} of edges){
+      const a=sets.find(g=>g.includes(from))!,b=sets.find(g=>g.includes(to))!;
+      if(a!==b){a.push(...b);sets.splice(sets.indexOf(b),1);}
+    }
+    if(sets.length>1 && sets.every(g=>g.length>1)){
+      const lanes=sets.map(g=>{
+        const cast=ids.filter(id=>g.includes(id));
+        return frontiers(cast,edges)??cast.map(id=>[id]);
+      });
+      const weights=lanes.map(l=>Math.max(...l.map(col=>col.length)));
+      const count=weights.reduce((a,b)=>a+b,0);
+      const columns=Math.max(...lanes.map(l=>l.length));
+      const w=Math.max(width,columns*step),h=Math.max(height,count*row);
+      let top=0;
+      lanes.forEach((lane,i)=>{
+        const extent=h*weights[i]/count;
+        lane.forEach((col,j)=>col.forEach((id,k)=>points.set(id,{
+          x:w*(j+.5)/lane.length,y:top+extent*(k+.5)/col.length-labelHeight/2
+        })));
+        top+=extent;
+      });
+      return {points,w,h,size:Math.min(148,w/columns*.58,h/count-labelHeight-30),cell:w/columns,labelHeight};
+    }
+  }
+  const hierarchy=cue.structure==="hierarchy";
+  const stack=hierarchy || (width<540 && cue.structure!=="comparison");
+  let levels=edges.length?frontiers(ids,edges):undefined;
+  if(cue.structure==="comparison" || !levels || levels.length===1)
+    levels=ids.map(id=>[id]);
+  const breadth=Math.max(...levels.map(l=>l.length));
+  const cols=stack?breadth:levels.length, rows=stack?levels.length:breadth;
+  const w=Math.max(width,step*cols), h=Math.max(height,row*rows);
+  const size=Math.min(160,w/cols*.58,h/rows-labelHeight-30);
+  levels.forEach((level,i)=>level.forEach((id,j)=>{
+    const depth=(i+.5)/levels.length, across=(j+.5)/level.length;
+    points.set(id,{x:w*(stack?across:depth),y:h*(stack?depth:across)-labelHeight/2});
+  }));
+  return {points,w,h,size,cell:w/cols,labelHeight};
 }
 
 // Include the actor name in the swept rectangle. Shared easing keeps both

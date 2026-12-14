@@ -1,5 +1,11 @@
 # DyUI · Dynamic UI with Agents
 
+## Try a coordinated explanation in 0.4.2
+
+Press **Ctrl+K** and choose **Compare two circuits**. The arrows indicate active paths. Select a bulb to pause, use **Play** to continue, or jump to the second cue to see which branch survives. This local example works without a provider. With a connected model, leave Chat in **Auto** and ask “After I push a commit, how can lint and tests run at the same time before a build starts?” The model can combine illustrated actors, simultaneous transfers and changing states in one interactive explanation. Exact choices vary by model.
+
+For a local comparison of the original player with the new one, run `npm run review:motion` and open `target/performance/review.html`. The optional feedback download stays on the device.
+
 In 0.3.7, try “How does water get from a tree’s roots to its highest leaves?” in **Chat** with **Auto visuals** selected. DyUI asks the model to illustrate the mechanism as it explains. For a comparison, try “How do wind turbines and solar panels differ?” The model can create separately selectable objects. Open **Scene objects** to focus, pin, compare or recover one. Click a moving actor to pause, then press **Play** to resume. Visible interactive stages in one field share playback commands. See the [installed motion checks](docs/motion-comparison.md) for results and limits.
 
 A Windows-first desktop workspace for Living Scene. The Tauri host starts a private Node controller and restores the active SQLite session. React displays a verified projection of up to 24 live objects, with priority for focus, comparison and pins. Search reaches the full scene. The browser preview works without a profile.

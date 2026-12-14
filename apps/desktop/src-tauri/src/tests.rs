@@ -10,6 +10,35 @@ fn resources() -> PathBuf {
 }
 
 #[test]
+fn a_short_cycle_keeps_its_cast_and_orientation() {
+    let mut content = json!({"type":"spawn_performance","structure":"cycle",
+        "title":"Loop","actors":[{"id":"a","label":"One"},{"id":"b","label":"Two"},{"id":"c","label":"Three"}],
+        "cues":[{"visible":["a","b","c"],"caption":"Full cycle"}]});
+    for invalid in [json!(["a","b"]), json!(["c","a","b"])] {
+        let mut candidate = content.clone();
+        candidate["cues"][0]["visible"] = invalid;
+        let plan = serde_json::from_value::<SceneContent>(candidate).unwrap();
+        assert!(matches!(plan.into_props(), Err(Error::Rejected(_))));
+    }
+    content["cues"][0]["focus"] = json!("a");
+    let plan = serde_json::from_value::<SceneContent>(content).unwrap();
+    assert!(plan.into_props().is_ok());
+}
+
+#[test]
+fn comparison_cannot_hide_the_other_alternative() {
+    let mut content = json!({"type":"spawn_performance","structure":"comparison",
+        "title":"Together","actors":[{"id":"a","label":"One"},{"id":"b","label":"Two"}],
+        "cues":[{"visible":["a"],"caption":"Only one"}]});
+    assert!(matches!(
+        serde_json::from_value::<SceneContent>(content.clone()).unwrap().into_props(),
+        Err(Error::Rejected(_))
+    ));
+    content["cues"][0]["visible"] = json!(["a","b"]);
+    assert!(serde_json::from_value::<SceneContent>(content).unwrap().into_props().is_ok());
+}
+
+#[test]
 fn semantic_stage_cannot_control_camera_geometry_or_timing() {
     let content = json!({"type":"spawn_stage","title":"Signal",
         "actors":[{"id":"a","label":"Source"},{"id":"b","label":"Sink"}],
@@ -42,6 +71,65 @@ fn semantic_stage_cannot_control_camera_geometry_or_timing() {
     assert!(handoff["actors"][0].get("layers").is_none());
     assert!(handoff["cues"][0].get("seconds").is_none());
     assert_eq!(props["cues"][0]["seconds"], 6);
+}
+
+#[cfg(windows)]
+#[test]
+fn rejected_cycle_can_be_repaired_on_the_same_turn_after_refocus() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let q = host.begin_question(&display(), None, true).unwrap();
+    host.start_scene_stream(&q).unwrap();
+    let mut beat = json!({"version":1,"beatNo":1,"baseRev":0,"ops":[
+        {"type":"create","alias":"water","content":{"type":"spawn_performance",
+            "title":"Water cycle","structure":"cycle",
+            "actors":[{"id":"sea","label":"Sea"},{"id":"air","label":"Cloud"},{"id":"land","label":"Land"}],
+            "cues":[{"caption":"Evaporation","visible":["sea","air"],"routes":[{"from":"sea","to":"air"}]},
+                {"caption":"Precipitation and runoff","visible":["sea","air","land"],
+                 "routes":[{"from":"air","to":"land"},{"from":"land","to":"sea"}]}]}}
+    ]});
+    assert!(matches!(host.stream_beat(&q, &beat), Err(Error::Rejected(_))));
+    beat["ops"][0]["content"]["cues"][0]["visible"] = json!(["sea", "air", "land"]);
+    let clock = host.view_clock();
+    host.observe_focus_change(clock.invalidate(), false);
+    assert!(host.stream_beat(&q, &beat).unwrap().is_none());
+    assert_eq!(host.projection().unwrap()["rev"], 0);
+    host.observe_focus_change(clock.invalidate(), true);
+    let receipt = host.stream_beat(&q, &beat).unwrap().unwrap();
+    assert_eq!(receipt["revision"], 1);
+    let scene = host.projection().unwrap();
+    assert_eq!(scene["nodes"].as_array().unwrap().len(), 1);
+    assert_eq!(scene["nodes"][0]["id"], receipt["refMap"]["water"]);
+}
+
+#[cfg(windows)]
+#[test]
+fn coordinated_states_are_committed_and_replayed_by_identity() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let q = host.begin_question(&display(), None, true).unwrap();
+    host.start_scene_stream(&q).unwrap();
+    let beat = json!({"version":1,"beatNo":1,"baseRev":0,"ops":[
+        {"type":"create","alias":"fork","content":{"type":"spawn_performance",
+            "title":"Signal","structure":"network","actors":[
+              {"id":"a","label":"Switch"},{"id":"b","label":"Left","parts":["filament"]},
+              {"id":"c","label":"Right","parts":["filament"]}],
+            "cues":[{"caption":"Both receive power","visible":["a","b","c"],
+                "routes":[{"from":"a","to":"b","group":1},{"from":"a","to":"c","group":1}],
+                "states":[{"id":"c","activity":"active","value":"Lit"}]}]}}
+    ]});
+    let receipt = host.stream_beat(&q, &beat).unwrap().unwrap();
+    drop(host);
+    let mut reopened = SceneHost::open(dir.path(), &resources()).unwrap();
+    let snapshot = reopened.projection().unwrap();
+    let saved = &snapshot["nodes"][0];
+    assert_eq!(saved["id"], receipt["refMap"]["fork"]);
+    assert_eq!(saved["component"]["componentId"], "performance");
+    assert_eq!(saved["props"]["cues"][0]["states"][0]["value"], "Lit");
 }
 
 #[cfg(windows)]
