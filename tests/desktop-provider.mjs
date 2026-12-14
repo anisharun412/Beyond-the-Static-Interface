@@ -31,6 +31,8 @@ export function offlineProvider(handoff,utterance){
     if (utterance==="How does an eclipse work?" && body.output_config?.effort!=="high")
       throw new Error("High reasoning effort did not reach the provider");
     const results=body.messages.flatMap(m=>Array.isArray(m.content)?m.content:[]).filter(b=>b.type==="tool_result");
+    if (utterance==="How does a CI check work?" && results.length)
+      return new Response(null,{status:429});
     const number=results.length+(handoff.continuation?.nextOrdinal ?? 1);
     if(number===2 && /pause at the first beat/i.test(utterance)){
       await new Promise(resolve=>setTimeout(resolve,6000));

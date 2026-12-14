@@ -9,7 +9,7 @@ const bundle=await build({
     import {LiveStage} from "./apps/desktop/src/LiveStage";
     import {StageGroup} from "./apps/desktop/src/StageGroup";
     const data={title:"Transfer", actors:[
-      {id:"a",label:"Sending station"},{id:"b",label:"Receiving station"}
+      {id:"a",label:"Sending station at the observatory"},{id:"b",label:"Receiving station across the valley"}
     ],cues:[
       {caption:"Begin",rows:[["a","b"]],routes:[{from:"a",to:"b",label:"Data"}]},
       {caption:"Change sides",rows:[["b","a"]],routes:[{from:"b",to:"a",label:"Acknowledgement from receiver"}]},
@@ -69,8 +69,26 @@ try {
   await first.getByText(/Acknowledgement from receiver/).filter({visible:true}).first().waitFor();
   await second.locator(".stage-actor").first().click();
   assert.deepEqual(await state(),[["1","false"],["1","false"],["0","false"]]);
-  await page.emulateMedia({reducedMotion:"reduce"});
   await page.setViewportSize({width:600,height:800});
+  // After reflow, interrupt a transfer on the narrow player. Measure the
+  // actual wrapped labels, including the one underneath the selected actor.
+  await second.getByRole("button",{name:"Play",exact:true}).click();
+  await second.locator(".courier").waitFor();
+  await second.getByRole("button",{name:"Receiving station across the valley"}).click();
+  assert.deepEqual(await state(),[["1","false"],["1","false"],["0","false"]]);
+  const narrow=await second.evaluate(stage=>{
+    const board=stage.querySelector(".stage-board").getBoundingClientRect();
+    const names=[...stage.querySelectorAll(".actor-name")];
+    return names.map(el=>{
+      const r=el.getBoundingClientRect();
+      return {inside:r.left>=board.left-.5 && r.right<=board.right+.5 &&
+        r.top>=board.top-.5 && r.bottom<=board.bottom+.5,
+        font:parseFloat(getComputedStyle(el).fontSize),height:r.height};
+    });
+  });
+  assert.equal(narrow.length,2);
+  assert.ok(narrow.every(n=>n.inside && n.font>=13 && n.height>2*n.font),JSON.stringify(narrow));
+  await page.emulateMedia({reducedMotion:"reduce"});
   await first.getByRole("button",{name:"Cue 3"}).click();
   assert.deepEqual(await state(),[["2","false"],["2","false"],["0","false"]]);
   assert.deepEqual(errors,[]);

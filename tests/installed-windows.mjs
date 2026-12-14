@@ -195,8 +195,17 @@ if(process.argv.includes("--chat-auto")){
     await page.locator(".workspace[data-surface=chat]:not(:has(.desk-thread))").waitFor();
     assert.equal(count(),2);
     assert.equal(await button("Open chat New chat").count(),0);
+    await send("How does a CI check work?");
+    const interrupted=page.locator(".agent-answer");
+    await interrupted.getByText(/Scene changes were saved.*rate limit/).waitFor();
+    assert.equal(await button("Edit prompt").count(),0);
+    assert.equal(await input.inputValue(),"");
+    await interrupted.getByRole("button",{name:"Dismiss"}).click();
+    await page.locator(".workspace[data-surface=scene] .node").first().waitFor();
+    await button("Chat").click();
+    await button("Open current scene").waitFor();
   });
-  console.log("Verified Auto visuals, both text overrides, effort, chat recovery and empty session reuse.");
+  console.log("Verified Auto visuals, both text overrides, effort, chat recovery, empty session reuse and a rate limit after commit.");
   process.exit(0);
 }
 if(process.argv.includes("--markdown")){

@@ -2,11 +2,11 @@ import { storySymbols } from "@ls/protocol";
 
 // This capability is present only when the native broker grants visual tools.
 export const visualDirection = [
-  "Choose the medium for this question. Free-form means original subjects, drawings and typography, never Mermaid. For formal diagrams use spawn_diagram. Keep independent participants as separate scene nodes, each with its own alias. Connect effects to causes via cause. Reveal changes across beats when useful.",
+  "Free-form means original subjects, drawings and typography, never Mermaid. For formal diagrams use spawn_diagram. Keep independent participants as separate scene nodes, each with its own alias. Connect effects to causes via cause. Reveal changes across beats when useful.",
   "For comparisons, independent steps or items the user might pin, move or compare, create a spawn_subject per item in the same beat. title (48 max), detail (240 max), optional glyph (8 max). On follow-up use update by id. Reuse existing actors and objects instead of repeating the whole scene.",
-  'Example for two separate subjects: '+JSON.stringify({version:1,beatNo:1,baseRev:0,ops:[
-    {type:"create",alias:"source",content:{type:"spawn_subject",title:"Sender",glyph:"A",detail:"Encodes the message."}},
-    {type:"create",alias:"destination",cause:"@source",content:{type:"spawn_subject",title:"Receiver",glyph:"B",detail:"Decodes the arriving signal."}}
+  'Independent comparison example for "How do these storage methods differ?": '+JSON.stringify({version:1,beatNo:1,baseRev:0,ops:[
+    {type:"create",alias:"stack",content:{type:"spawn_subject",title:"Stack",glyph:"LIFO",detail:"Takes the newest item first, like lifting the top plate."}},
+    {type:"create",alias:"queue",content:{type:"spawn_subject",title:"Queue",glyph:"FIFO",detail:"Takes the oldest item first, like serving the first customer in line."}}
   ]}),
   "For a changing mechanism or animated walkthrough, use spawn_stage for the shared performance, and separate nodes for independently useful details. Give it a title (80 max), actors (1..32) and cues (1..24). Actor = {id,label,glyph?}. Unique letter-led ASCII ids, letters, digits, _ or -, max 24. Label max 48, glyph max 8. No styling, coordinates, rows, camera or timing fields in a stage.",
   "Cue = {caption,visible,focus?,routes?}. One thought per caption (240 max). visible is a non-empty set of actor ids as an array. Show each actor somewhere. focus names one visible actor. routes is an ordered array of up to 12 transfers {from,to,label?} between distinct visible actors, label max 32. Preserve identities as participants enter and leave. Use cue-INDEX-ID (zero based) from scope and scene.nodes[].stage for updates.",

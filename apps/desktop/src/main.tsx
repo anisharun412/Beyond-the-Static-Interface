@@ -255,6 +255,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
     // Admission follows the durable user message. Consume its draft once,
     // so even a newly typed identical question survives a late reply.
     let admitted=false;
+    let committed=false;
     function acceptPrompt() {
       if(admitted || resume || request.cancelled || questionPending.current!==request)return;
       admitted=true;
@@ -322,6 +323,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
           })().catch(()=>setLoadError("The diagram check could not reach the desktop host."));
           return;
         }
+        if (receipt.revision>request.revision) committed=true;
         if (request.cancelled || receipt.revision<=shownRevision.current) return;
         // The plan and its durable receipt arrive over different channels.
         // Let the witnessed live delivery win before requesting a restore.
@@ -355,9 +357,10 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
       }
     } catch (error) {
       if (!request.cancelled) {
-        if(admitted && shownRevision.current===request.revision)setFailedPrompt(draft);
+        if(admitted && !committed && shownRevision.current===request.revision)setFailedPrompt(draft);
         setAnswerError(true);
-        setAnswer(typeof error === "string" ? error : "The model could not finish this request.");
+        const message=typeof error === "string" ? error : "The model could not finish this request.";
+        setAnswer(committed ? "Scene changes were saved before the interruption. "+message : message);
       }
     } finally {
       questionPending.current = undefined;

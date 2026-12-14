@@ -27,8 +27,9 @@ export function effortLevels(model:string|null, route?:{protocol:string;endpoint
 // Explicit opt-outs remove write tools for this turn. The model handles
 // contextual requests and other languages via its response policy.
 export function textOnlyRequest(prompt:string) {
-  const text=prompt.toLowerCase().replaceAll("’","'").replace(/[\s-]+/g," ");
-  if (/\b(?:text|words|prose) only\b|\b(?:only|just) (?:in )?(?:plain )?(?:text|words|prose)\b|\bin plain text\b/.test(text)) return true;
-  if (/\b(?:don't|do not) (?:visuali[sz]e|animate|draw)\b/.test(text)) return true;
+  const text=prompt.toLowerCase().replaceAll("’","'").replace(/[\s-]+/g," ").trim();
+  if (/\b(?:text|words|prose) only\b|\b(?:only|just) (?:in |using )?(?:plain )?(?:text|words|prose)\b|\bin plain text\b/.test(text)) return true;
+  if (/\b(?:stick|keep (?:it|this|the answer)) to plain text\b|(?:^|[.!?,] )(?:please )?plain text(?: please)?[.!?,]*$/.test(text)) return true;
+  if (/\b(?:don't|do not) (?:visuali[sz]e|animate|draw|illustrate)\b|\bwithout (?:illustrating|drawing|visuali[sz]ing|animating) (?:this|it|anything)\b/.test(text)) return true;
   return /\b(?:no(?: need for)?|without|skip|avoid|(?:don't|do not) (?:want|need|show|include|use|generate|create|add)) (?:me )?(?:(?:a|an|the|any) )?(?:visuals?|visuali[sz]ations?|diagrams?|charts?|animations?|images?|pictures?|graphics?|scenes?)\b/.test(text);
 }

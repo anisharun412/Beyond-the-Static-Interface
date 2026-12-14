@@ -1,5 +1,28 @@
 # Living Scene alignment
 
+## Auto explanations and interruption · 0.3.7
+
+The agent decides what will help the user understand. The composer can remove write tools for a turn, and the controller validates each proposed change before display. The provider receives trusted tool descriptions. No topic list in the renderer selects content or supplies an answer. The instructions distinguish alternatives that benefit from simultaneous inspection from actors participating in a shared event.
+
+On the installed 0.3.5 release, two ordinary questions about water transport in trees and bulb failure in different circuits produced chat replies with zero scene events. On 0.3.6, the tree question produced three cues. The first circuit attempt saved a stage before Groq limited the final answer. A later trial completed with a two-cue scene and text. A calculation and a words-only question stayed in chat. A comparison of three sources of electricity used one shared stage, motivating stronger guidance for independent alternatives.
+
+### Installed release checks on 14 December 2026
+
+These four trials used fresh chats in the installed Windows 0.3.7 release, Auto visuals, Groq `openai/gpt-oss-120b` and Low effort. Each returned an assistant reply. The component count comes from the visible WebView and SQLite events.
+
+| User message | Observed result |
+| --- | --- |
+| How do a hydroelectric dam, a wind turbine and a solar panel differ in how they generate electricity? | Three independent subjects in one beat. The focused object changed from Solar Panel to Hydroelectric Dam and back. |
+| How does a refrigerator move heat from the inside to the room? | One four-cue stage with moving transfers. |
+| How many minutes are in two hours? | 120 minutes in chat, zero scene writes. |
+| How do clouds form? Please keep it to plain text. | Written explanation, zero scene writes. |
+
+The dam occupied 381 CSS pixels in its original field position, 1,020 in focus and 397 after returning to the field. The comparison had zero detected object intersections over 336 sampled frames, including 80 moving frames. The refrigerator probe saw the first two cues during 318 samples, with no detected actor or label intersections. It did not sample the entire loop. These tests establish response choice and interaction for these examples only. They do not verify the scientific completeness of generated captions or predict every model's choices.
+
+The paired-stage regression uses long actor names, reversed positions and a noninteractive copy. At two 300-pixel widths, it checks the wrapped text against board boundaries, a 13 CSS pixel minimum in this fixture and a pause during a transfer. This is a geometry and interaction check. Readability and comprehension still need evaluation with participants.
+
+The isolated Windows test also returned an HTTP 429 from the offline provider after a successful commit. The desktop confirmed the save and retained access through Chat. This regression uses a fixture so CI can exercise the failure without exhausting a live quota. The live profile retained all 21 original session IDs with matching heads and drafts, all 105 original messages and all 30 original event hashes. The 15 synthetic chats across builds were archived and the original active session was restored.
+
 ## 0.2.9 · A live explanation inside a committed scene
 
 The agent can choose a cast, original vector art, a visual hierarchy, the order of exchanges, captions and close-ups. The renderer owns geometry and timing, including a paused state when the user points at an actor. Formal Mermaid and the older drawings remain separate choices. Each actor is addressable within its cue. Pinning, history and independent scene layout still apply to the whole timeline object. The app saves the cue index locally, without frame-exact synchronization across devices.

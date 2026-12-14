@@ -1,12 +1,12 @@
 # DyUI · Dynamic UI with Agents
 
-In 0.3.5, try “Show me how a sundial, a pendulum clock and an atomic clock measure time. Give each a separate object I can select and compare.” Select one to ask a follow-up. Open **Scene objects** to focus, pin, compare or recover it and see who last changed its content. For an animated explanation, try “Show how a bee carries pollen between two flowers in three cues.” Click a moving actor to pause, then press **Play** to resume. Visible interactive stages in one field share playback commands. See the [installed motion checks](docs/motion-comparison.md) for results and limits.
+In 0.3.7, try “How does water get from a tree’s roots to its highest leaves?” in **Chat** with **Auto visuals** selected. DyUI asks the model to illustrate the mechanism as it explains. For a comparison, try “How do wind turbines and solar panels differ?” The model can create separately selectable objects. Open **Scene objects** to focus, pin, compare or recover one. Click a moving actor to pause, then press **Play** to resume. Visible interactive stages in one field share playback commands. See the [installed motion checks](docs/motion-comparison.md) for results and limits.
 
 A Windows-first desktop workspace for Living Scene. The Tauri host starts a private Node controller and restores the active SQLite session. React displays a verified projection of up to 24 live objects, with priority for focus, comparison and pins. Search reaches the full scene. The browser preview works without a profile.
 
 ## Use the installed Windows app
 
-Once DyUI saves a Chat message, the composer clears so you can type your next question. If the provider fails before showing a new scene, **Edit prompt** brings your question back when the composer is empty. The sidebar scrolls with the mouse wheel, trackpad or keyboard even though the scrollbar is hidden.
+Once DyUI saves a Chat message, the composer clears so you can type your next question. If the provider fails before saving a scene change, **Edit prompt** brings your question back when the composer is empty. If a visual was saved before a provider interruption, the notice confirms it. Dismiss the notice to keep exploring. When the service is available, ask for a text-only summary to avoid generating the scene again. The sidebar scrolls with the mouse wheel, trackpad or keyboard even though the scrollbar is hidden.
 
 Open DyUI and type in the centered composer. Offline, Enter saves a local note. With a compatible chat model configured, Enter starts a visual explanation. The model can build related objects over successive beats and update an existing object by identity. Use **Commands** or **Ctrl+K** to choose **Write a local note**, **Create a local flow**, or the interactive blue-hour example. For a flow, enter `Build → Test → Deploy` and choose **Save flow**. Select the test step with the pointer or Tab and Enter before adding a related note.
 

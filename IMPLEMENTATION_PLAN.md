@@ -2,6 +2,15 @@
 
 The reference is the supplied Living Scene record and the [repository revision](docs/design/LIVING-SCENE-RECORD.md), including §§5.13–5.15 for admission, replay and SDK ownership. No separate research.md was present in the project. The [alignment review](docs/living-scene-alignment.md) maps the earlier requirements. The [architecture](ARCHITECTURE.md) and [verification guide](docs/testing-and-deployment.md) cover runtime contracts, commands and deployment.
 
+## Auto explanations · 0.3.7
+
+- [x] Reproduce missed visual explanations on the installed 0.3.5 build using ordinary questions in fresh chats. Check the transcript and committed events separately.
+- [x] Prioritize the teaching goal before Markdown formatting. Keep Auto decisions in the agent and respect explicit read-only requests in the composer. Retain validation of all scene operations in the controller.
+- [x] Measure wrapped actor labels after reflow and interrupt a moving transfer at 300 CSS pixels per player. Check the two active players pause together and the read-only view stays still.
+- [x] Verify the installed release with a new mechanism, an independent comparison, a calculation and a plain-text instruction. Record [results and limitations](docs/living-scene-alignment.md#installed-release-checks-on-14-december-2026).
+- [x] Notify the user when a receipt preceded an error. Verify access to the saved visual after a simulated provider rate limit in the isolated executable.
+- [ ] Repeat the same choice tests on additional model families, languages and follow-ups with a selected region. Record partial responses independently from missing or inappropriate visual choices.
+
 ## Living Scene alignment · 0.3.5
 
 - [x] Restrict new shared stages to semantic cues and cast. Preserve old stage replay and keep vector programs inside drawing portals.
