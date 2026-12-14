@@ -51,6 +51,7 @@ npm ci
 npm run check
 npm run test:scene-ui
 npm run test:live
+npm run test:stage-pair
 npm run test:diagrams
 node --experimental-strip-types tests/evaluate-motion.mjs
 cargo fmt --all -- --check
@@ -65,12 +66,14 @@ The workspace suite covers contracts, deterministic replay, layouts, motion, dat
 
 Run the native host tests serially, as in Windows CI. Concurrent cold starts of private Node runtimes can exhaust the launch deadline. The JavaScript test command also schedules test files serially to avoid competing with the 100 ms guest evaluation deadline. Neither change extends a runtime deadline.
 
-For the 0.3.4 alignment checks, use a separate application identifier and disposable profiles. Run each scenario to completion before launching the next. The first uses a deterministic provider to check selection, updates, history and restart. The second exercises object management and verifies that the content event still points to the original note after pinning and restarting.
+For the alignment checks, use a separate application identifier and disposable profiles. Run each scenario to completion before launching the next. The first uses a deterministic provider to check selection, updates, history and restart. The second exercises object management and verifies that the content event still points to the original note after pinning and restarting. The remaining scenarios check import provenance, selection, refresh and historical values.
 
 ```powershell
 npm run desktop:build -- --debug --no-bundle --config ../../tests/tauri.smoke.json
 node tests/installed-windows.mjs --isolated-build --living
 node tests/installed-windows.mjs --isolated-build --objects
+node tests/installed-windows.mjs --isolated-build --data-origin
+node tests/installed-windows.mjs --isolated-build --csv
 ```
 
 After a release build, repeat the packaged SDK checks against the optimized binary. This starts the executable in bridge mode without loading the desktop profile.

@@ -24,9 +24,37 @@ pub struct CsvSnapshot {
 
 #[derive(Debug)]
 pub struct StoredCsv {
+    pub origin: CsvOrigin,
     pub name: String,
     pub imported_wall: i64,
     pub bytes: Vec<u8>,
+}
+
+/// Classification is bound to the committed import event. Old databases did
+/// not distinguish imported CSV from the normalized actions table.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CsvOrigin {
+    Attachment,
+    Workflow,
+    Legacy,
+}
+
+impl CsvOrigin {
+    pub fn prefix(self) -> &'static str {
+        match self {
+            Self::Attachment => "local-csv",
+            Self::Workflow => "local-workflow",
+            Self::Legacy => "local",
+        }
+    }
+
+    fn from_event(author: &str, correlation: &str) -> Self {
+        match (author, correlation) {
+            ("system", id) if id.starts_with("local-workflow-") => Self::Workflow,
+            ("system", id) if id.starts_with("local-csv-") => Self::Attachment,
+            _ => Self::Legacy,
+        }
+    }
 }
 
 impl CsvSnapshot {
@@ -112,15 +140,18 @@ impl SceneStore {
         reference: &CsvDataRef,
     ) -> Result<Option<StoredCsv>, Error> {
         let row = self.db.query_row(
-            "SELECT d.bytes,d.content_hash,d.locator_hash,o.source_name,o.imported_wall FROM data_snapshot d
+            "SELECT d.bytes,d.content_hash,d.locator_hash,o.source_name,o.imported_wall,e.author,e.correlation_id FROM data_snapshot d
              JOIN csv_origin o ON o.snapshot_id=d.snapshot_id AND o.session_id=?3
-             WHERE d.snapshot_id=?1 AND d.encoding=?2 AND EXISTS(
-               SELECT 1 FROM data_ref r JOIN session s USING(session_id)
-               WHERE r.snapshot_id=d.snapshot_id AND r.session_id=?3 AND r.at_seq<=?4 AND ?4<=s.head_seq)",
+             JOIN data_ref r ON r.snapshot_id=d.snapshot_id AND r.session_id=o.session_id
+             JOIN event e ON e.session_id=r.session_id AND e.seq=r.at_seq
+             JOIN session s ON s.session_id=r.session_id
+             WHERE d.snapshot_id=?1 AND d.encoding=?2 AND r.at_seq<=?4 AND ?4<=s.head_seq
+             ORDER BY r.at_seq DESC LIMIT 1",
              params![reference.snapshot_id,ENCODING,session,revision],
              |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?,
-                  r.get::<_, String>(3)?, r.get::<_, i64>(4)?))).optional()?;
-        let Some((bytes, hash, locator_hash, name, imported_wall)) = row else {
+                  r.get::<_, String>(3)?, r.get::<_, i64>(4)?,
+                  CsvOrigin::from_event(&r.get::<_,String>(5)?,&r.get::<_,String>(6)?)))).optional()?;
+        let Some((bytes, hash, locator_hash, name, imported_wall, origin)) = row else {
             return Ok(None);
         };
         let snapshot = CsvSnapshot::from_bytes(&reference.locator, &name, bytes)?;
@@ -131,6 +162,7 @@ impl SceneStore {
             return Err(Error::Integrity);
         }
         Ok(Some(StoredCsv {
+            origin,
             name,
             imported_wall,
             bytes: snapshot.bytes,

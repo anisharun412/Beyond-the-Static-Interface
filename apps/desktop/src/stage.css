@@ -23,6 +23,9 @@
 .live-stage .panorama span {position:absolute;left:3%;bottom:4%;padding:5px 10px;font-size:14px;background:color-mix(in srgb,var(--paper) 88%,transparent);border-radius:7px}
 .stage-area {flex:1;min-height:172px;overflow:auto;scrollbar-width:thin;outline-offset:-4px}
 .stage-board {position:relative}
+.actor-name,.route-label,.stage-description {overflow-wrap:anywhere}
+.stage-description .route-note {display:block;white-space:normal}
+.stage-description:has(.route-note) {max-height:9em;overflow:auto}
 .stage-controls button:focus-visible {outline-color:var(--ink)}
 .stage-board > svg {position:absolute;inset:0;pointer-events:none}
 .stage-actor,.route-label {position:absolute;transform:translate(-50%,-50%);text-align:center}

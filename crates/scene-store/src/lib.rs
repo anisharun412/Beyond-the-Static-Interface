@@ -8,7 +8,7 @@ mod profile;
 mod questions;
 mod sessions;
 mod writer;
-pub use csv::{CsvDataRef, CsvSnapshot, StoredCsv};
+pub use csv::{CsvDataRef, CsvOrigin, CsvSnapshot, StoredCsv};
 pub use profile::Profile;
 pub use writer::*;
 pub fn canonical_hash(value: &serde_json::Value) -> Result<String, Error> {

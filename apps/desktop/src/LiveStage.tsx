@@ -3,7 +3,8 @@ import type { CSSProperties } from "react";
 import { sampleLayer, type Stage } from "@ls/catalog";
 import { narrate } from "./narration";
 import { compileCue, sampleCue } from "@ls/choreography";
-import { clamp, compose, ease, foreground, transfers } from "./stageLayout";
+import { clamp, compose, ease, foreground, requiresCut, transfers } from "./stageLayout";
+import { useStageControls } from "./StageGroup";
 import "./stage.css";
 
 type Actor=Stage["actors"][number];
@@ -50,8 +51,10 @@ export function LiveStage({stage,interactive,selected,storageKey}:{
   const last=index===stage.cues.length-1;
   const background=stage.background??"#fbfaf4";
   const ink=foreground(background);
-  const layout=useMemo(()=>compose(cue,box.width,box.height),[cue,box]);
-  const previous=useMemo(()=>compose(stage.cues[Math.max(index-1,0)],box.width,box.height),[stage,index,box]);
+  const [labelHeight,setLabelHeight]=useState(36);
+  const layout=useMemo(()=>compose(cue,box.width,box.height,labelHeight),[cue,box,labelHeight]);
+  const previous=useMemo(()=>compose(stage.cues[Math.max(index-1,0)],box.width,box.height,labelHeight),[stage,index,box,labelHeight]);
+  const cut=useMemo(()=>index>0 && requiresCut(previous,layout),[previous,layout,index]);
   const routes=useMemo(()=>transfers(cue,layout),[cue,layout]);
   const timing=useMemo(()=>compileCue(cue),[cue]);
   const elapsed=useRef(progress);
@@ -67,11 +70,18 @@ export function LiveStage({stage,interactive,selected,storageKey}:{
     setIndex(n);
     setRunning(play);
   }
-  function toggle() {
-    if(running) pause();
-    else if(progress===1) seek(last?0:positioned?index:index+1,true);
-    else setRunning(true);
-  }
+  const dispatch=useStageControls(interactive,action=>{
+    if(action.kind==="pause")pause();
+    else if(action.kind==="seek")seek(Math.min(stage.cues.length-1,Math.max(0,action.index)));
+    else if(action.kind==="replay")seek(0,true);
+    else if(!running){
+      if(progress<1)setRunning(true);
+      else if(!last)seek(positioned?index:index+1,true);
+    }
+  });
+  const hold=()=>dispatch({kind:"pause"});
+  const toggle=()=>dispatch({kind:running?"pause":finished?"replay":"play"});
+  const stepTo=(index:number)=>dispatch({kind:"seek",index});
 
   useLayoutEffect(()=>{
     const observer=new ResizeObserver(([{contentRect:{width,height}}])=>setBox({width,height}));
@@ -128,6 +138,29 @@ export function LiveStage({stage,interactive,selected,storageKey}:{
 
   const time=reduced?1:progress;
   const sample=sampleCue(timing,progress,reduced);
+  const arrived=sample.move===1;
+  const [relocated,setRelocated]=useState<number[]>([]);
+  // Measure actual label boxes after layout, outside the animation loop.
+  // A badge that would obscure a target moves into the caption.
+  useLayoutEffect(()=>{
+    const board=area.current?.querySelector<HTMLElement>(".stage-board");
+    if(!board)return;
+    const names=[...board.querySelectorAll<HTMLElement>(".actor-name")];
+    const height=Math.max(36,...names.map(el=>el.offsetHeight));
+    setLabelHeight(height);
+    if(!arrived)return;
+    const occupied=[...board.querySelectorAll(".stage-actor,.actor-name")].map(el=>el.getBoundingClientRect());
+    const bounds=board.getBoundingClientRect();
+    const moveToCaption:number[]=[];
+    for(const badge of board.querySelectorAll<HTMLElement>(".route-label")){
+      const b=badge.getBoundingClientRect();
+      if(b.left<bounds.left || b.right>bounds.right || b.top<bounds.top || b.bottom>bounds.bottom ||
+        occupied.some(a=>b.right>a.left && b.left<a.right && b.top<a.bottom && b.bottom>a.top))
+        moveToCaption.push(Number(badge.dataset.route));
+      else occupied.push(b);
+    }
+    setRelocated(old=>old.join()===moveToCaption.join()?old:moveToCaption);
+  },[layout,arrived]);
   const solo=cue.shot && stage.actors.find(a=>layout.points.has(a.id));
   const prior=stage.cues[index-1];
   const continuing=solo && prior?.shot && previous.points.has(solo.id);
@@ -139,12 +172,13 @@ export function LiveStage({stage,interactive,selected,storageKey}:{
     const viewBox=[Math.max(0,Math.min(160-width,x-width/2)),Math.max(0,Math.min(100-height,y-height/2)),width,height].join(" ");
     const region="cue-"+index+"-"+solo.id;
     panorama=<button className="panorama" type="button" disabled={!interactive} aria-label={solo.label}
-      data-region={region} aria-current={selected===region || undefined} onPointerDown={pause} onClick={pause}>
+      data-region={region} aria-current={selected===region || undefined} onPointerDown={hold} onClick={hold}>
       <Art actor={solo} viewBox={viewBox} time={continuing?1:ease(time*1.25)}/>
       <span>{solo.label}</span>
     </button>;
   }
   const move=ease(sample.move);
+  const travel=cut?Number(move>=.5):move;
   const pulse=sample.pulse;
   const current=routes[Math.min(routes.length-1,Math.floor(pulse))];
   const accent=stage.actors.find(a=>a.id===cue.focus)?.color??(ink==="#ffffff"?"#70eed5":"#107269");
@@ -154,7 +188,7 @@ export function LiveStage({stage,interactive,selected,storageKey}:{
       if(!interactive || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       if(event.key==="ArrowLeft" || event.key==="ArrowRight"){
         event.preventDefault();
-        seek(Math.max(0,Math.min(stage.cues.length-1,index+(event.key==="ArrowLeft"?-1:1))));
+        stepTo(index+(event.key==="ArrowLeft"?-1:1));
       } else if(event.key===" " && !(event.target as HTMLElement).closest("button")) {
         event.preventDefault();toggle();
       }
@@ -180,24 +214,26 @@ export function LiveStage({stage,interactive,selected,storageKey}:{
           })}
         </svg>
         {routes.map(({label,tag,index:i})=>label && tag &&
-          <span key={i} className="route-label" style={{left:tag.x,top:tag.y,width:tag.width,opacity:move*(pulse>=i?1:.5)}}>{label}</span>)}
+          <span key={i} data-route={i} className="route-label" style={{left:tag.x,top:tag.y,width:tag.width,
+            visibility:!arrived || relocated.includes(i)?"hidden":"visible",opacity:pulse>=i?1:.5}}>{label}</span>)}
         {stage.actors.map((actor,i)=>{
           const point=layout.points.get(actor.id);
           if(!point) return null;
           const old=index>0?previous.points.get(actor.id):undefined;
-          const x=point.x+(1-move)*((old?.x??point.x)-point.x);
-          const y=point.y+(1-move)*((old?.y??point.y)-point.y);
-          const size=layout.size+(1-move)*((old?previous.size:layout.size*.65)-layout.size);
+            const x=point.x+(1-travel)*((old?.x??point.x)-point.x);
+            const y=point.y+(1-travel)*((old?.y??point.y)-point.y);
+            const size=layout.size+(1-travel)*((old?previous.size:layout.size*.65)-layout.size);
+            const opacity=cut?(old?Math.abs(2*move-1):Math.max(0,2*move-1)):old?1:move;
           const region="cue-"+index+"-"+actor.id;
           const color=actor.color??palette[i%palette.length];
           const lit=actor.id===cue.focus || current?.to===actor.id || current?.from===actor.id;
           const shape=actor.shape??(actor.layers?"plain":"orb");
-          const paint={left:x,top:y,width:size,height:size,opacity:old?1:move,"--tone":color,"--text":foreground(color),
+            const paint={left:x,top:y,width:size,height:size,opacity,pointerEvents:opacity<.5?"none":undefined,"--tone":color,"--text":foreground(color),
             "--cell":(layout.cell-8)+"px","--label-size":actor.label.length>19?"13px":undefined,
             fontSize:Math.min(56,size*1.35/Math.max(3,actor.glyph?.length??1))} as CSSProperties;
           return <button type="button" key={actor.id} style={paint} aria-label={actor.label} className="stage-actor" data-region={region}
             data-lit={lit} aria-current={selected===region || undefined} disabled={!interactive}
-            onPointerDown={pause} onClick={pause}>
+            onPointerDown={hold} onClick={hold}>
             <span className="actor-art" data-shape={shape}>
               <Art actor={actor} time={old && actor.id!==cue.focus ? 1 : sample.art}/>
             </span>
@@ -208,14 +244,18 @@ export function LiveStage({stage,interactive,selected,storageKey}:{
     </div>
     <div className="stage-description" aria-live={interactive?"polite":"off"}>
       {current && <small>{[current.from,current.to].map(id=>stage.actors.find(a=>a.id===id)?.label).join(" → ")}{current.label && " · "+current.label}</small>}
-      <div data-region={"cue-"+index} onClick={pause}>{cue.caption}</div>
+      <div data-region={"cue-"+index} onClick={hold}>{cue.caption}</div>
+      {arrived && routes.map(r=>r.label && (!r.tag || relocated.includes(r.index)) &&
+        r!==current && <small className="route-note" key={r.index}>
+          {stage.actors.find(a=>a.id===r.from)?.label} → {stage.actors.find(a=>a.id===r.to)?.label} · {r.label}
+        </small>)}
     </div>
     {interactive && <div className="stage-controls" onClick={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()}>
-      <button aria-label="Previous cue" disabled={!index} onClick={()=>seek(index-1)}>‹</button>
+      <button aria-label="Previous cue" disabled={!index} onClick={()=>stepTo(index-1)}>‹</button>
       <button className="stage-play" onClick={toggle}>{running?"Pause":finished?"Replay":"Play"}</button>
-      <button aria-label="Next cue" disabled={last} onClick={()=>seek(index+1)}>›</button>
+      <button aria-label="Next cue" disabled={last} onClick={()=>stepTo(index+1)}>›</button>
       <div className="cue-list">{stage.cues.map((c,i)=><button key={i} title={c.caption} aria-label={"Cue "+(i+1)}
-        aria-current={i===index || undefined} onClick={()=>seek(i)}><i style={{width:(i===index?progress:i<index?1:0)*100+"%"}}/></button>)}</div>
+        aria-current={i===index || undefined} onClick={()=>stepTo(i)}><i style={{width:(i===index?progress:i<index?1:0)*100+"%"}}/></button>)}</div>
       <button aria-pressed={voice} onClick={()=>{setError("");if(!voice && !running && !last) setPositioned(true);setVoice(!voice);}}>Voice {voice?"on":"off"}</button>
     </div>}
     {error && <div role="status">{error}</div>}

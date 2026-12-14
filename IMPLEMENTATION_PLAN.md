@@ -2,7 +2,7 @@
 
 The reference is the supplied Living Scene record and the [repository revision](docs/design/LIVING-SCENE-RECORD.md), including §§5.13–5.15 for admission, replay and SDK ownership. No separate research.md was present in the project. The [alignment review](docs/living-scene-alignment.md) maps the earlier requirements. The [architecture](ARCHITECTURE.md) and [verification guide](docs/testing-and-deployment.md) cover runtime contracts, commands and deployment.
 
-## Living Scene alignment · 0.3.4 development
+## Living Scene alignment · 0.3.5
 
 - [x] Restrict new shared stages to semantic cues and cast. Preserve old stage replay and keep vector programs inside drawing portals.
 - [x] Support addressable subjects with independent IDs, causal links and event recovery. Retain a shared timeline for actors inside a mechanism.
@@ -10,9 +10,11 @@ The reference is the supplied Living Scene record and the [repository revision](
 - [x] Compile stage timing, trace intervals and workflow dwell. Check conflicting outer paths and reproduce the audit's focus switch in [three viewports](docs/motion-comparison.md).
 - [x] Enforce the bounded repair policy for rejected beats in the Windows controller.
 - [x] Verify the isolated Windows executable with an offline timeline, actor selection, scoped update, history, restart and local examples. Separately verify comparison, pinning across restart, dismissal, search, recovery and preservation of the original source event.
-- [ ] Verify generation, selection and recovery through an upgraded production profile. Check real model choices on unfamiliar prompts.
-- [ ] Complete shared pause and seek across stage players. Measure readability during reflow and interruption on narrow displays. Verify internal labels and constrained fallback paths.
-- [ ] Complete typed derivation and simulation provenance, settled-frame critique and recovery during an active turn. Budget deterministic repairs separately from perceptual review.
+- [x] Verify live generation, selection, salience and restart in an upgraded Windows installation. [Recorded checks](docs/motion-comparison.md) cover instruments, clocks and pollination.
+- [x] Share pause, play, replay and seek commands across interactive stage players. Test two stages with a read-only copy, reversed actor order and reduced motion.
+- [x] Check actor paths, measure visible labels, move conflicting transfer labels into captions and distinguish new CSV imports from normalized workflow simulations through native event provenance.
+- [ ] Verify unprompted medium choices across providers. Measure readability during reflow and interruption on narrow displays. Evaluate shared progression when stages differ in length or use speech.
+- [ ] Complete derivation chains, perceptual review and recovery during an active turn. Budget deterministic repairs separately from perceptual review.
 - [ ] Run a counterbalanced user study with static, fixed-duration and adaptive explanations. Record comprehension, pointing accuracy, pointer latency and actual frame time on named hardware.
 
 ## Chat composer and sidebar · 0.3.3

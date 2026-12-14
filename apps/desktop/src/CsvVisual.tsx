@@ -3,7 +3,7 @@ import {invoke} from "@tauri-apps/api/core";
 import type {CsvDataRef} from "@ls/protocol";
 import { workflowDwell } from "@ls/choreography";
 
-interface Page { headers:string[]; rows:string[][]; offset:number; total:number; numericColumns:number[]; column:number|null;
+interface Page { mode:"attachment"|"simulation";headers:string[]; rows:string[][]; offset:number; total:number; numericColumns:number[]; column:number|null;
   values:number[]; minimum:number; maximum:number; name:string; importedAt:number; ref:CsvDataRef }
 export function CsvVisual({reference,view,revision,selected,interactive}:{
   reference:CsvDataRef;view:string;revision:number;selected?:string;interactive:boolean}) {
@@ -18,7 +18,7 @@ export function CsvVisual({reference,view,revision,selected,interactive}:{
     }).catch(()=>{if(current)setError(true);});
     return ()=>{current=false;};
   },[view,revision,reference.snapshotId,offset,column]);
-  const replay = page?.name.startsWith("Simulated · ") &&
+  const replay = page?.mode==="simulation" &&
     page.headers.join(",") === "Actions step,Outcome,Job,Commit,Run ID,Job ID,Step number";
   function seek(index: number) {
     setStep(index);

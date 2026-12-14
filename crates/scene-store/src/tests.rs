@@ -438,6 +438,7 @@ fn csv_versions_share_the_scene_commit_and_resolve_within_their_original_chat() 
         "234d4ba06e7c3f802e8b07fb1abdd5e322b9e55b79b229defaaef77d0c4fdb4a"
     );
     let mut batch = request();
+    batch.correlation = "local-workflow-import01".into();
     batch.ops = vec![json!({"type":"attach","dataRef":first.reference()})];
     let mut first_plan = candidate();
     first_plan.author = Author::System;
@@ -471,6 +472,7 @@ fn csv_versions_share_the_scene_commit_and_resolve_within_their_original_chat() 
         CsvSnapshot::from_bytes(&locator, "regions.csv", b"Region,Total\nA,25".to_vec()).unwrap();
     batch.base_rev = 2;
     batch.agent_beat.turn_id = "refresh".into();
+    batch.correlation = "local-csv-refresh02".into();
     batch.ops = vec![json!({"type":"attach","dataRef":second.reference()})];
     let mut refresh = candidate();
     refresh.author = Author::System;
@@ -491,6 +493,15 @@ fn csv_versions_share_the_scene_commit_and_resolve_within_their_original_chat() 
         .unwrap()
         .unwrap();
     assert_eq!(prior.name, "regions.csv");
+    assert_eq!(prior.origin, crate::CsvOrigin::Workflow);
+    assert_eq!(
+        store
+            .resolve_csv("s", 4, second.reference())
+            .unwrap()
+            .unwrap()
+            .origin,
+        crate::CsvOrigin::Attachment
+    );
     assert_eq!(prior.imported_wall, 4);
     assert_eq!(prior.bytes, bytes);
     assert!(store

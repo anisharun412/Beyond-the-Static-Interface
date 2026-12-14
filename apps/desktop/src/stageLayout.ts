@@ -1,4 +1,5 @@
 import type { Stage } from "@ls/catalog";
+import { crossing } from "@ls/choreography";
 
 type Cue=Stage["cues"][number];
 type Point={x:number;y:number};
@@ -16,16 +17,31 @@ export function foreground(hex:string) {
 
 // Fit the current cast, leaving gutters for transfers. Retain readable
 // dimensions on cramped displays and allow scrolling instead of shrinking text.
-export function compose(cue:Cue,width:number,height:number) {
+export function compose(cue:Cue,width:number,height:number,labelHeight=36) {
   const columns=Math.max(...cue.rows.map(row=>row.length));
   const w=Math.max(width,columns*(width<580 ? 112 : 172));
-  const h=Math.max(height,cue.rows.length*148);
-  const size=Math.min(174,h/cue.rows.length-78,w/columns*.49);
+  const extra=Math.max(0,labelHeight-36);
+  const h=Math.max(height,cue.rows.length*(148+extra));
+  const size=Math.min(174,h/cue.rows.length-78-extra,w/columns*.49);
   const points=new Map<string,Point>();
   cue.rows.forEach((row,j)=>row.forEach((id,i)=>{
-    if (id!=="-") points.set(id,{x:w*(i+.5)/row.length,y:h*(j+.5)/cue.rows.length-12});
+    if (id!=="-") points.set(id,{x:w*(i+.5)/row.length,y:h*(j+.5)/cue.rows.length-12-extra/2});
   }));
-  return {points,w,h,size,cell:w/columns};
+  return {points,w,h,size,cell:w/columns,labelHeight};
+}
+
+// Include the actor name in the swept rectangle. Shared easing keeps both
+// endpoints on one interpolation parameter, as for outer scene tracks.
+export function requiresCut(previous:ReturnType<typeof compose>,next:ReturnType<typeof compose>) {
+  const bounds=(p:Point,layout:typeof next)=>{
+    const w=Math.max(layout.size,Math.min(164,layout.cell-8));
+    return {x:p.x-w/2,y:p.y-layout.size/2,w,h:layout.size+layout.labelHeight+8};
+  };
+  const paths=[...next.points].map(([key,p])=>[
+    previous.points.has(key)?bounds(previous.points.get(key)!,previous):bounds(p,next),
+    bounds(p,next)
+  ]);
+  return paths.some(([a,b],i)=>paths.slice(0,i).some(([c,d])=>crossing(a,b,c,d)));
 }
 
 export function transfers(cue:Cue,layout:ReturnType<typeof compose>) {

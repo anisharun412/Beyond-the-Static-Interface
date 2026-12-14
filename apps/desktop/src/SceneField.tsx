@@ -3,6 +3,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { compile } from "@ls/choreography";
 import type { Request, Sample } from "@ls/choreography";
 import { LiveStage } from "./LiveStage";
+import { StageGroup } from "./StageGroup";
 import { TechnicalDiagram } from "./Diagram";
 import { Drawing } from "./Drawing";
 import { StoryVisual } from "./StoryVisual";
@@ -71,7 +72,8 @@ function body(card: Card, interactive = false, selectedRegion?: string, display?
 
 const face = (card: Card) => card.band === "focus" ? (card.compact ? "focus compact" : "focus") : "summary";
 
-export function SceneField({ onReady, onArrange, target, selection, onSelect, onGround, onCommit, onRestored, onPreview, onHistory }: {
+export function SceneField({ onReady, onArrange, target, selection, onSelect, onGround, onCommit, onRestored, onPreview, onHistory, onInterrupt }: {
+  onInterrupt: () => void;
   onReady: (display?:Target["restoreDisplay"], revision?:number)=>void;
   onArrange?: (node: string, action: "compare" | "bearing", degrees?: number) => void;
   selection?: Pick<RegionContext,"nodeId"|"regionId"|"contentVersion"> | null;
@@ -271,7 +273,9 @@ export function SceneField({ onReady, onArrange, target, selection, onSelect, on
         reported.current=accepted.then(()=>{});
         if(!await accepted)return;
       }
-      onGround(undefined);
+      // Clearing the previous reference here can resize the composer and
+      // invalidate this witnessed frame while native grounding is in flight.
+      onInterrupt();
       await reported.current;
       if (ticket !== request.current || plan.generation !== serial.current) return;
       result = await invoke<RegionContext | undefined>("scene_ground", { hit: input }).catch(() => undefined);
@@ -303,7 +307,7 @@ export function SceneField({ onReady, onArrange, target, selection, onSelect, on
         plan.tracks.some(t=>t.item.id===item.causeOf && t.item.kind==="portal" && t.verb!=="contract") &&
         <g key={item.id} data-child={item.id} data-parent={item.causeOf}><path/><circle r="3.5"/></g>)}
     </svg>
-    <div className="motion-layer" ref={layer}>
+    <StageGroup><div className="motion-layer" ref={layer}>
     {plan?.tracks.map(({item, back, verb, from, to}) => {
       const exiting = verb === "contract";
       const selectedRegion = selection && item.id === selection.nodeId && item.contentVersion === selection.contentVersion
@@ -348,6 +352,6 @@ export function SceneField({ onReady, onArrange, target, selection, onSelect, on
           <div className={"ghost " + face(other)} aria-hidden="true" inert>{body(other)}</div>}
       </div>;
     })}
-    </div>
+    </div></StageGroup>
   </>;
 }

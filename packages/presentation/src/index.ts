@@ -5,6 +5,7 @@ type Catalog = Awaited<ReturnType<typeof createCatalog>>;
 export type SceneItem = Content & {
   id: string;
   source: "Sample" | "Preview" | "Saved";
+  simulation?: boolean;
   anchor?: { x: number; y: number };
   neighbours?: string[];
   causeOf?: string;
@@ -33,15 +34,15 @@ export interface Projection {
   saveCount: number;
   activeMs: number;
   total: number;
-  nodes: { id: string; component: ComponentRef; props: Json; causeOf?: string;reference?:RegionContext;
+  nodes: { id: string; component: ComponentRef; props: Json; causeOf?: string;reference?:RegionContext;simulation?:boolean;
     intentQ: number; intentAtMs: number }[];
 }
 
 export function restore(projection: Projection, catalog: Catalog): SceneItem[] {
-  return projection.nodes.map(({id,component,props,causeOf,intentQ,intentAtMs,reference}) => {
+  return projection.nodes.map(({id,component,props,causeOf,intentQ,intentAtMs,reference,simulation}) => {
     const content = catalog.resolve(component, props) ??
       { kind: "prose" as const, text: "This saved component needs a different version of DyUI." };
-    return { id, ...content, causeOf, intentQ, intentAtMs, ...(reference && {reference}), source: "Saved" };
+    return { id, ...content, causeOf, intentQ, intentAtMs, ...(reference && {reference}), ...(simulation!==undefined && {simulation}), source: "Saved" };
   });
 }
 

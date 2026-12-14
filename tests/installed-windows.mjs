@@ -540,7 +540,7 @@ if (process.argv.includes("--csv-evidence")) {
     for (const [command, amount] of [["Import CSV","-2.75"],["Refresh CSV","9.00"]]) {
       await page.keyboard.press("Control+k");
       const picker = page.waitForEvent("filechooser");
-      await button(command).click();
+      await page.getByRole("dialog").getByRole("button",{name:command,exact:true}).click();
       await (await picker).setFiles({name:"sales.csv",mimeType:"text/csv",
         buffer:Buffer.from("Region,Net\nWest,3\nWest,"+amount+"\n")});
       await button("West · Net · "+amount).click();
@@ -568,12 +568,44 @@ if (process.argv.includes("--csv-evidence")) {
   console.log("The packaged selection tool returned the exact duplicate-label row and a distinct snapshot after refresh.");
   process.exit(0);
 }
+if (process.argv.includes("--data-origin")) {
+  // Even identical filenames and column headers must not grant replay semantics.
+  const sha="b".repeat(40);
+  const contents="Actions step,Outcome,Job,Commit,Run ID,Job ID,Step number\nTest,failure,Linux,"+sha+",19,81,1";
+  async function upload(page,button,command,name,mimeType,text){
+    await page.keyboard.press("Control+k");
+    const picker=page.waitForEvent("filechooser");
+    await page.getByRole("dialog").getByRole("button",{name:command,exact:true}).click();
+    await (await picker).setFiles({name,mimeType,buffer:Buffer.from(text)});
+  }
+  await launch(async({page,button})=>{
+    await upload(page,button,"Import CSV","Simulated · job.json","text/csv",contents);
+    const table=page.getByRole("table",{name:"CSV table"});
+    await table.getByRole("button",{name:"failure",exact:true}).click();
+    await button("Clear reference: Row 1 · Test · Outcome = failure").waitFor();
+    assert.equal(await button("Play simulation").count(),0);
+    await page.keyboard.press("Control+k");
+    await button("Refresh CSV").waitFor();
+    await button("Close").click();
+    const job={id:81,run_id:19,head_sha:sha,name:"Linux",
+      steps:[{name:"Test",number:1,status:"completed",conclusion:"failure"}]};
+    await upload(page,button,"Replay GitHub Actions JSON","job.json","application/json",JSON.stringify(job));
+    await page.locator("article .workflow [data-region=cell-0-1]").click();
+    await page.getByRole("button",{name:/Clear reference: Simulated .*Test .*Outcome = failure/}).waitFor();
+    await button("History").click();
+    await table.waitFor();
+    await button("Back to latest").click();
+    await page.locator("article .workflow").waitFor();
+  });
+  console.log("Imported CSV and simulated workflow remain distinct through selection and history.");
+  process.exit(0);
+}
 if (process.argv.includes("--csv")) {
   const table = page => page.getByRole("table",{name:"CSV table"});
   const upload = async (page,button,command,text) => {
     await page.keyboard.press("Control+k");
     const picker = page.waitForEvent("filechooser");
-    await button(command).click();
+    await page.getByRole("dialog").getByRole("button",{name:command,exact:true}).click();
     await (await picker).setFiles({name:"markets.csv",mimeType:"text/csv",buffer:Buffer.from(text)});
   };
   await launch(async({page,button})=>{

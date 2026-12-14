@@ -1,6 +1,14 @@
 # Living Scene runtime
 
-The [package map](docs/architecture.md) describes the monorepo. The [design record](docs/design/LIVING-SCENE-RECORD.md) defines the intended system. This document describes the 0.3.4 development build. See [release gates](IMPLEMENTATION_PLAN.md) for incomplete capabilities.
+The [package map](docs/architecture.md) describes the monorepo. The [design record](docs/design/LIVING-SCENE-RECORD.md) defines the intended system. This document describes 0.3.5. See [release gates](IMPLEMENTATION_PLAN.md) for incomplete capabilities.
+
+## Interactive stages and evidence in 0.3.5
+
+Each SceneField has its own [playback group](apps/desktop/src/StageGroup.tsx). Visible interactive stages share user pause, play, replay and cue selection. Each stage clamps the requested cue to its own range. Automatic progression still follows individual compiler durations and speech boundaries. A historical view or outgoing visual copy cannot join the group.
+
+For each cue transition, the renderer checks the paths of actor rectangles including space for names. If two trajectories cross, the actors fade through the swap and stop accepting pointer input below half opacity. Clear paths still interpolate. After positioning, the renderer checks actual name and transfer badge bounds, reserves height for wrapped names, and moves obstructing badge text into the description. This deterministic check covers stage targets and labels. A separate perceptual review of meaning remains open.
+
+New local data imports have host-generated correlation IDs beginning with `local-csv-` or `local-workflow-`. The store resolves the snapshot and its originating event within the requested session and revision. Only the system writer can classify an import this way. Grounding and playback use the native classification. Older snapshots retain compatibility with the legacy name and header convention. Historical hashes and the schema remain unchanged.
 
 ## Semantic subjects and timelines
 

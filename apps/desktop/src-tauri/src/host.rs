@@ -745,7 +745,14 @@ impl SceneHost {
             } => {
                 let table = crate::workflow::normalize(&text).ok_or(Error::Denied)?;
                 let source = format!("Simulated · {name}");
-                return self.import_csv(revision, source, table, None, &display);
+                return self.import_csv(
+                    revision,
+                    source,
+                    table,
+                    None,
+                    &display,
+                    dyui_scene_store::CsvOrigin::Workflow,
+                );
             }
             ChatAction::ImportCsv {
                 revision,
@@ -753,7 +760,16 @@ impl SceneHost {
                 text,
                 node,
                 display,
-            } => return self.import_csv(revision, name, text, node, &display),
+            } => {
+                return self.import_csv(
+                    revision,
+                    name,
+                    text,
+                    node,
+                    &display,
+                    dyui_scene_store::CsvOrigin::Attachment,
+                )
+            }
             ChatAction::CsvPage {
                 revision,
                 reference,
@@ -860,6 +876,20 @@ impl SceneHost {
     /// choose a session, pass a database path or send controller instructions.
     pub fn projection(&mut self) -> Result<Value> {
         let mut projection = self.read_replica(Self::read_projection)?;
+        for node in projection["nodes"].as_array_mut().ok_or(Error::Protocol)? {
+            if node["component"]["componentId"] == "csv" {
+                let reference = serde_json::from_value(node["props"]["dataRef"].clone())?;
+                let data = self
+                    .store
+                    .resolve_csv(self.session_id(), self.profile.head, &reference)?
+                    .ok_or(Error::Denied)?;
+                node["simulation"] = json!(match data.origin {
+                    dyui_scene_store::CsvOrigin::Workflow => true,
+                    dyui_scene_store::CsvOrigin::Attachment => false,
+                    dyui_scene_store::CsvOrigin::Legacy => data.name.starts_with("Simulated · "),
+                });
+            }
+        }
         projection["saveCount"] = json!(self.save_ends.len());
         projection["viewId"] = json!(self.view_id);
         projection["playback"] = self.store.playback(self.session_id())?;
@@ -907,14 +937,30 @@ impl SceneHost {
             .resolve_csv(self.session_id(), revision, reference)?
             .ok_or(Error::Denied)?;
         let text = std::str::from_utf8(&data.bytes).map_err(|_| Error::Protocol)?;
-        self.parse_csv(
+        let mut page = self.parse_csv(
             reference,
             &data.name,
             text,
             data.imported_wall,
             offset,
             column,
-        )
+        )?;
+        use dyui_scene_store::CsvOrigin;
+        let simulated = match data.origin {
+            CsvOrigin::Workflow => true,
+            CsvOrigin::Attachment => false,
+            CsvOrigin::Legacy => {
+                data.name.starts_with("Simulated · ")
+                    && page["headers"]
+                        == json!(crate::workflow::HEADERS.split(',').collect::<Vec<_>>())
+            }
+        };
+        page["mode"] = json!(if simulated {
+            "simulation"
+        } else {
+            "attachment"
+        });
+        Ok(page)
     }
 
     fn import_csv(
@@ -924,6 +970,7 @@ impl SceneHost {
         text: String,
         node: Option<String>,
         display: &Value,
+        origin: dyui_scene_store::CsvOrigin,
     ) -> Result<Value> {
         self.check_view(display["epoch"].as_str().unwrap_or(""))?;
         if revision != self.profile.head
@@ -938,7 +985,7 @@ impl SceneHost {
         }
         let source = self.presentations.source(display, revision)?;
         let locator = if let Some(id) = &node {
-            let scene = self.read_replica(Self::read_projection)?;
+            let scene = self.projection()?;
             let previous = scene["nodes"]
                 .as_array()
                 .and_then(|nodes| {
@@ -947,6 +994,9 @@ impl SceneHost {
                         .find(|n| n["id"] == *id && n["component"]["componentId"] == "csv")
                 })
                 .ok_or(Error::Denied)?;
+            if previous["simulation"] == true {
+                return Err(Error::Denied);
+            }
             previous["props"]["dataRef"]["locator"]
                 .as_str()
                 .ok_or(Error::Protocol)?
@@ -964,7 +1014,13 @@ impl SceneHost {
                 json!({"type":"spawn","ref":"item","component":self.components.get("csv").ok_or(Error::Protocol)?,"props":props})
             }
         };
-        self.commit_direct(revision, source, op, Some(snapshot), Author::System)
+        self.commit_direct(
+            revision,
+            source,
+            op,
+            Some((snapshot, origin)),
+            Author::System,
+        )
     }
 
     fn commit_direct(
@@ -972,20 +1028,22 @@ impl SceneHost {
         revision: i64,
         source: Value,
         op: Value,
-        snapshot: Option<dyui_scene_store::CsvSnapshot>,
+        snapshot: Option<(dyui_scene_store::CsvSnapshot, dyui_scene_store::CsvOrigin)>,
         author: Author,
     ) -> Result<Value> {
         let node = op.get("id").cloned();
         self.close_turn();
         let prefix = if author == Author::User {
             "gesture"
+        } else if let Some((_, origin)) = &snapshot {
+            origin.prefix()
         } else {
             "local"
         };
         let turn = format!("{prefix}-{}", id());
         self.turn = Some(turn.clone());
         self.foreground = Some(source);
-        self.importing_csv = snapshot;
+        self.importing_csv = snapshot.map(|(data, _)| data);
         let result = self.submit_as(
             &SubmitBatch {
                 session_id: self.session_id().into(),
@@ -1248,9 +1306,7 @@ impl SceneHost {
             let raw = page["rows"][0].get(col)?.as_str()?;
             let header = page["headers"].get(col)?.as_str()?;
             let label = page["rows"][0][0].as_str()?;
-            let evidence = if page["name"]
-                .as_str()
-                .is_some_and(|name| name.starts_with("Simulated · "))
+            let evidence = if page["mode"] == "simulation"
                 && page["headers"] == json!(crate::workflow::HEADERS.split(',').collect::<Vec<_>>())
             {
                 let cells = page["rows"][0].as_array()?;

@@ -675,7 +675,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
       display: { ...size, epoch, reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches }
     }) : undefined} view={initial.viewId} onSwitch={onSwitch} flush={flushDraft}
     importWorkflow={canImport ? () => pickCsv(undefined, true) : undefined}
-    importCsv={canImport?()=>pickCsv():undefined} refreshCsv={canImport && selected?.kind==="chart" && !selected.name.startsWith("Simulated · ")?()=>pickCsv(selected.id):undefined}
+    importCsv={canImport?()=>pickCsv():undefined} refreshCsv={canImport && selected?.kind==="chart" && selected.simulation===false?()=>pickCsv(selected.id):undefined}
     choose={next=>{
       setWatching(false);setPlaying(false);setHistoryPosition(undefined);
       if(workspace==="work")navigate("chat");
@@ -721,7 +721,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
       {asking && !active && <div className="pending-scene" role="status" aria-label="Preparing the first scene">
         <i/><i/><i/>
       </div>}
-      <SceneField onReady={(display,rev)=>{
+      <SceneField onInterrupt={cancelPending} onReady={(display,rev)=>{
         readyDisplay.current=display && rev!==undefined ? {display,revision:rev} : undefined;
       }} onArrange={objects && canImport ? (node, action, degrees) => {
         void objects.arrange(node, action, degrees).catch(error =>
