@@ -29,6 +29,9 @@ test("gestures require user admission and replay pins, comparison, bearing and d
   await change(a, "recover");
   assert.equal(controller.snapshot().focusId, a);
   assert.equal(controller.snapshot().nodes.get(a).bearing, 210);
+  assert.equal(controller.snapshot().nodes.get(a).touches.length,4);
+  assert.equal(controller.snapshot().nodes.get(a).provenance.seq,1);
+  assert.equal(controller.snapshot().nodes.get(a).provenance.author,"agent");
   assert.deepEqual(await replay(emptyScene("s"), writer.ranges), controller.snapshot());
 });
 
@@ -45,6 +48,8 @@ test("updates retain identity and typed links through replay",async()=>{
   assert.equal(after.bornSeq,before.bornSeq);
   assert.notEqual(after.semanticContentHash,before.semanticContentHash);
   assert.equal(after.contentRev,2);
+  assert.equal(after.provenance.seq,3);
+  assert.equal(after.provenance.author,"agent");
   assert.deepEqual(after.links,[{kind:"trace",source:sun},{kind:"relate",source:sun}]);
   assert.deepEqual(await replay(emptyScene("s"),writer.ranges),state);
 });

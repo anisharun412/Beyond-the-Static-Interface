@@ -14,10 +14,12 @@ export interface NodeRecord {
   readonly bornSeq: number;
   readonly lastSeq: number;
   readonly contentRev: number;
+  /** Derived from the last content event, independent of focus or arrangement. */
+  readonly provenance: { author:AgentEvent["author"]; seq:number; wallMs:number };
   readonly state: "live" | "dormant";
   readonly pinned: boolean;
   readonly bearing?: number;
-  readonly touches: readonly [];
+  readonly touches: readonly {atActiveMs:number;weightQ:number}[];
   readonly intentQ: number;
   readonly intentAtMs: number;
 }
@@ -40,6 +42,7 @@ export function emptyScene(sessionId: string): SceneState {
 // Pure transition shared by preparation and replay. No catalog, clock or I/O.
 function fold(state: SceneState, event: AgentEvent): SceneState {
   const op = event.payload;
+  const provenance = {author:event.author,seq:event.seq,wallMs:event.wallMs};
   const nodes = new Map(state.nodes);
   let aliases = state.aliases;
   let focusId=state.focusId;
@@ -60,7 +63,7 @@ function fold(state: SceneState, event: AgentEvent): SceneState {
       id: op.id, kind: op.component.kind, component: op.component, props: op.props,
       semanticContentHash: op.semanticContentHash, ...(op.cause && { causeOf: op.cause }),
       ...(op.witness && {reference:op.witness}),
-      state: "live", pinned: false, touches: [], contentRev: 1,
+      state: "live", pinned: false, touches: [], contentRev: 1, provenance,
       bornSeq: event.seq, lastSeq: event.seq, intentQ: 0, intentAtMs: event.activeMs,
     });
   } else {
@@ -71,6 +74,10 @@ function fold(state: SceneState, event: AgentEvent): SceneState {
           (op.action === "bearing") !== (op.degrees !== undefined) ||
           (node.state === "dormant" && op.action !== "recover")) throw new SceneError("E7002");
       const updated = { ...node, lastSeq: event.seq };
+      // Gestures already in the log also reconstruct attention on replay.
+      if (["recover","compare","focus","pin","bearing"].includes(op.action)) {
+        updated.touches = [...node.touches.slice(-3),{atActiveMs:event.activeMs,weightQ:650}];
+      }
       switch (op.action) {
         case "dismiss": {
           if (node.pinned) throw new SceneError("PINNED");
@@ -106,7 +113,7 @@ function fold(state: SceneState, event: AgentEvent): SceneState {
     } else if(op.type==="update"){
       focusId=node.id;
       nodes.set(node.id,{...node,props:op.props,semanticContentHash:op.semanticContentHash,
-        contentRev:node.contentRev+1,lastSeq:event.seq});
+        contentRev:node.contentRev+1,lastSeq:event.seq,provenance});
     }else if("source" in op){
       const links=node.links ?? [];
       if(op.source===node.id || !nodes.has(op.source) || links.length>=64 ||

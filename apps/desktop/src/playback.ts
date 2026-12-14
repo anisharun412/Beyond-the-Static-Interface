@@ -53,6 +53,7 @@ export function play(layer: HTMLElement, tracks: Track<Card>[], reduced: boolean
       el.style.transform = 'translate(' + pose.x + 'px,' + pose.y + 'px) scale(' +
         Math.max(.001, pose.w / r.w) + ',' + Math.max(.001, pose.h / r.h) + ')';
       el.style.opacity = String(pose.opacity);
+      el.style.pointerEvents = pose.opacity < .5 ? "none" : "";
       const mix = t.item.band === "focus" ? pose.contentMorph : 1 - pose.contentMorph;
       face.style.opacity = String(back ? mix : 1);
       if (back) back.style.opacity = String(1 - mix);
@@ -99,11 +100,14 @@ export function play(layer: HTMLElement, tracks: Track<Card>[], reduced: boolean
       }
       for (const { key, value } of channels) {
         const pulse = key === "opacity" && t.pulse;
-        if (t.from[key] === t.to[key] && !pulse) continue;
+        const path=t.route?.map(p=>p[key]);
+        if (t.from[key] === t.to[key] && !pulse && !path?.some(v=>v!==t.from[key])) continue;
         const geometry = key !== "opacity" && key !== "contentMorph";
         const timing = { delay: t.start / 1000, duration: t.duration / 1000 };
         value.on("change", () => frame.render(paint));
-        controls.push(geometry && !reduced
+        controls.push(path && (geometry || key==="opacity" && !pulse)
+          ? animate(value,path,{...timing,ease:"easeInOut"})
+          : geometry && !reduced
           ? animate(value, t.to[key], { ...timing, type: "spring", bounce: 0, velocity: t.velocity[key] ?? 0 })
           : animate(value, pulse ? [t.from[key], .78, t.to[key]] : t.to[key], { ...timing, ease: "easeOut" }));
       }

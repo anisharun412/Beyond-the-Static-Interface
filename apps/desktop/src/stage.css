@@ -1,3 +1,6 @@
+.scene-subject {display:grid;align-content:center;justify-items:center;gap:.6em;text-align:center;min-height:100%;overflow-wrap:anywhere}
+.scene-subject .subject-mark {display:grid;place-content:center;color:var(--accent-1);background:color-mix(in srgb,currentColor 10%,transparent);padding:.4em;border-radius:.6em;line-height:1.1;font-size:1.4em;max-width:100%}
+.scene-subject .paragraph {max-width:48ch;line-height:1.45}
 .sky-preview {position:absolute;top:calc(100% + 220px);left:50%;transform:translateX(-50%);white-space:nowrap;font-size:14px;text-decoration:underline;color:var(--accent-1)}
 .live-preview {position:absolute;top:calc(100% + 182px);left:50%;transform:translateX(-50%);white-space:nowrap;font-size:14px;text-decoration:underline;color:var(--accent-1)}
 .moving > :is(.node,.ghost):has(.live-stage) {padding:0;background:none;border:0;overflow:hidden;border-radius:18px}

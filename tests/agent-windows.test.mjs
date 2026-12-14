@@ -108,7 +108,8 @@ test("Send hi reaches Chat Completions with the DyUI prompt and completes withou
   assert.match(prompt, /spawn_visual/);
   assert.match(prompt, /spawn_diagram/);
   assert.match(prompt, /spawn_stage/);
-  assert.match(prompt, /shot:/);
+  assert.match(prompt, /spawn_subject/);
+  assert.doesNotMatch(prompt, /shot:|seconds\?/);
   assert.match(prompt, /mcp__scene__submit_beat/);
   assert.doesNotMatch(prompt, /mcp__scene__read_selection/);
   assert.ok(messages.some(m=>m.role==="user" && m.content.includes('"message":"hi"')));

@@ -10,6 +10,68 @@ fn resources() -> PathBuf {
 }
 
 #[test]
+fn semantic_stage_cannot_control_camera_geometry_or_timing() {
+    let content = json!({"type":"spawn_stage","title":"Signal",
+        "actors":[{"id":"a","label":"Source"},{"id":"b","label":"Sink"}],
+        "cues":[{"caption":"Send","visible":["b","a"],"routes":[{"from":"a","to":"b"}]}]});
+    for key in ["seconds", "shot", "rows", "duration", "easing"] {
+        let mut rejected = content.clone();
+        rejected["cues"][0][key] = json!(1);
+        assert!(serde_json::from_value::<SceneContent>(rejected).is_err());
+    }
+    for key in ["color", "layers", "shape", "x"] {
+        let mut rejected = content.clone();
+        rejected["actors"][0][key] = json!("red");
+        assert!(serde_json::from_value::<SceneContent>(rejected).is_err());
+    }
+    let invalid = json!({"type":"spawn_stage","title":"Test","actors":[{"id":"a","label":"A"}],
+        "cues":[{"caption":"Send","visible":["a","a"]}]});
+    assert!(serde_json::from_value::<SceneContent>(invalid)
+        .unwrap()
+        .into_props()
+        .is_err());
+    let (_, mut props) = serde_json::from_value::<SceneContent>(content)
+        .unwrap()
+        .into_props()
+        .unwrap();
+    assert_eq!(props["cues"][0]["rows"], json!([["a", "b"]]));
+    props["cues"][0]["seconds"] = json!(6);
+    props["actors"][0]["layers"] = json!([{"circle":[1,2,3]}]);
+    let handoff = crate::host::stage_context(&props).unwrap();
+    assert_eq!(handoff["cues"][0]["visible"], json!(["a", "b"]));
+    assert!(handoff["actors"][0].get("layers").is_none());
+    assert!(handoff["cues"][0].get("seconds").is_none());
+    assert_eq!(props["cues"][0]["seconds"], 6);
+}
+
+#[cfg(windows)]
+#[test]
+fn independent_subjects_have_separate_ids_and_replay_their_cause() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let view = display();
+    let q = host.begin_question(&view, None, true).unwrap();
+    host.start_scene_stream(&q).unwrap();
+    let beat = json!({"version":1,"beatNo":1,"baseRev":0,"ops":[
+        {"type":"create","alias":"source","content":{"type":"spawn_subject","title":"Source","detail":"Sends a pulse."}},
+        {"type":"create","alias":"sink","cause":"@source","content":{"type":"spawn_subject","title":"Sink","detail":"Receives it."}}
+    ]});
+    let receipt = host.stream_beat(&q, &beat).unwrap().unwrap();
+    let ids = &receipt["refMap"];
+    assert_ne!(ids["source"], ids["sink"]);
+    drop(host);
+    let mut reopened = SceneHost::open(dir.path(), &resources()).unwrap();
+    let snapshot = reopened.projection().unwrap();
+    let nodes = snapshot["nodes"].as_array().unwrap();
+    assert_eq!(nodes.len(), 2);
+    let sink = nodes.iter().find(|n| n["id"] == ids["sink"]).unwrap();
+    assert_eq!(sink["causeOf"], ids["source"]);
+    assert_eq!(sink["props"]["cues"][0]["caption"], "Receives it.");
+}
+
+#[test]
 fn local_diagram_edits_require_the_focused_diagram_and_replay_by_identity() {
     let dir = tempfile::tempdir().unwrap();
     let mut host = SceneHost::open(dir.path(), &resources()).unwrap();

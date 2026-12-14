@@ -1,8 +1,18 @@
 # Living Scene runtime
 
-The [package map](docs/architecture.md) describes the monorepo. The [design record](docs/design/LIVING-SCENE-RECORD.md) defines the intended system. This document describes the implemented Windows application in 0.3.3. See [release gates](IMPLEMENTATION_PLAN.md) for incomplete capabilities.
+The [package map](docs/architecture.md) describes the monorepo. The [design record](docs/design/LIVING-SCENE-RECORD.md) defines the intended system. This document describes the 0.3.4 development build. See [release gates](IMPLEMENTATION_PLAN.md) for incomplete capabilities.
+
+## Semantic subjects and timelines
+
+The model can create a separate `spawn_subject` for each item that needs its own identity, causal parent, selection, salience and history. The host stores each as a registered single-actor stage. A shared `spawn_stage` contains named participants, visibility sets, focal actors, captions and directed transfers. The native broker rejects presentation fields and derives rows from cast order. It removes old presentation fields from selected stage context. Existing saved stages can still replay local artwork, shots and explicit durations. The vector portal remains a separate drawing surface with bounded local geometry and keyframes.
+
+The event fold reconstructs the last content author, event number and wall time on spawn and update. Gestures preserve those fields. The objects panel reports this source. It identifies the writer of a change and makes no claim that generated statements are verified measurements. Logged gestures contribute up to four attention samples per object. The host separately retains the latest verified selection per object for up to 24 targets in the active session. These selections clear on a chat switch. History does not consume current selection samples.
+
+The layout solver applies graph proximity and decaying attention to the secondary diagram and drawing panels. Previous positions bias their placement within available slots. The choreography compiler schedules transfer traces and caption dwell, and the renderer samples cue progress. Pause, seek and narration still use a local player. For conflicting outer tracks the compiler tests synchronized paths and passing lanes against other rectangles. When it cannot find a lane it fades out before repositioning. [Motion comparison](docs/motion-comparison.md) documents the limits.
 
 ## Written replies
+
+The trusted Windows turn bridge permits the original beat and up to two corrections after host validation failures. Only a successful host receipt replenishes the allowance. After three consecutive rejections further submissions in that turn stay outside the native commit path, and the agent is asked to explain the limitation in text.
 
 The [agent prompt](services/agent-runtime/src/prompt.ts) requests Markdown for substantial written replies and keeps JSON-only proposals separate. [Reply](apps/desktop/src/Reply.tsx) uses the Marked lexer and maps supported tokens to React elements. The WebView never receives a provider-controlled HTML fragment for insertion. URL destinations cannot trigger navigation or downloads. Only the explicit copy action writes a code snippet to the clipboard. The database retains the original text, and saved scene selection offsets still refer to the original component content.
 

@@ -1,5 +1,7 @@
 # DyUI · Dynamic UI with Agents
 
+The 0.3.4 development build lets the assistant make separate objects for a comparison. Try “Compare solar and wind as separate objects, then show how each supplies a home.” Select one to ask a follow-up. Open **Scene objects** to focus, pin, compare or recover it and see who last changed its content. A shared timeline still works for a single moving mechanism. See the [motion comparison](docs/motion-comparison.md) for the measured scope.
+
 A Windows-first desktop workspace for Living Scene. The Tauri host starts a private Node controller and restores the active SQLite session. React displays a verified projection of up to 24 live objects, with priority for focus, comparison and pins. Search reaches the full scene. The browser preview works without a profile.
 
 ## Use the installed Windows app

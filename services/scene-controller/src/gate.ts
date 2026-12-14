@@ -17,6 +17,7 @@ export interface View {
   display: Display;
   focusId?: string;
   exposures?: Record<string, number>;
+  attention?: {now:number;hits:readonly [string,number][]};
   sourceFrame: number;
   rendered: Sample<Card>[];
 }
@@ -53,19 +54,23 @@ export async function verifyPlan(state: SceneState, catalog: Catalog, view: View
   const q: SolveRequest = {
     stamp, solveId: generation, safe: { x: 18, y: 18, w: w-36, h: h-36 },
     exclusions: [{ x: Math.floor((w-boxW)/2), y: h-bottom-boxH, w: boxW, h: boxH }],
-    activeMs: state.activeMs, focus: foci.map((id, index) => ({ id, omegaQ: index ? 850 : 1000 })),
+    activeMs: Math.max(state.activeMs,view.attention?.now ?? 0), focus: foci.map((id, index) => ({ id, omegaQ: index ? 850 : 1000 })),
     previous: Object.fromEntries(rendered.map(({item}) => [item.id, item.rect])),
     links: nodes.flatMap(n => [...(n.causeOf?[n.causeOf]:[]),...(n.links??[]).map(link=>link.source)]
       .map(source=>[source,n.id] as [string,string])),
-    nodes: nodes.map(({id,intentQ,intentAtMs,pinned,bearing}) => {
+    nodes: nodes.map(({id,intentQ,intentAtMs,pinned,bearing,touches}) => {
       const content = contents.get(id)!;
       const lod = catalog.lod(content.kind);
+      const hit = view.attention?.hits.find(([target])=>target===id);
+      const density = Math.min(1, Math.log1p(content.text.length)/Math.log(801));
+      const prior = (content.kind==="prose" ? .26 : .36) + density*.3;
       return { id, intentQ, intentAtMs,
         ...(content.kind==="diagram" && (content.mermaid || content.stage) && {diagram:true}),
         ...(content.kind === "portal" && {visual:true}),
         ...(content.kind === "diagram" && content.story && {preferredFocus:storySize}),
         ...(pinned && { pin: { minLOD: "focus" as const, salienceFloorQ: 700, maxRadiusQ: 1000 } }),
-        ...(bearing !== undefined && { bearing: bearing * Math.PI / 180 }), prior: .5, touches: [],
+        ...(bearing !== undefined && { bearing: bearing * Math.PI / 180 }), prior,
+        touches: hit ? [...touches,{atActiveMs:hit[1],weightQ:1000}] : touches,
         minSize: { focus: lod.focus.minSize, field: lod.field.minSize } };
     }),
   };

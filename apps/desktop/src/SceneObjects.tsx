@@ -9,6 +9,7 @@ type ObjectSummary = {
   primary: boolean;
   comparison: boolean;
   dormant: boolean;
+  provenance: {author:"agent"|"system"|"user";seq:number;wallMs:number};
 };
 
 export interface ObjectControls {
@@ -64,7 +65,11 @@ export function SceneObjects({ view, controls, close }: {
     {page?.total === 0 && <p>No matching objects.</p>}
     {page?.items.map(item => <div className="chat-row" key={item.id}>
       <small>{item.dormant ? "Dormant" : item.primary ? "Focus" : item.comparison ? "Comparison" : "In view"}
-        {item.pinned && " · Pinned"}</small>
+        {item.pinned && " · Pinned"}
+        <span title={new Date(item.provenance.wallMs).toLocaleString()}>
+          {" · "}{item.provenance.author==="agent"?"AI":item.provenance.author==="system"?"Local":"User"}
+          {" · Event "}{item.provenance.seq}
+        </span></small>
       <button type="button" className="object-title" onClick={() => void change(item.id, item.dormant ? "recover" : "focus")}>
         {item.label}
       </button>

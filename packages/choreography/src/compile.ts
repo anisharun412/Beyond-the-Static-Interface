@@ -1,4 +1,5 @@
 import type { Band, Rect, SolveRequest } from "@ls/protocol";
+import { routeChanges } from "./clearance.ts";
 
 export interface Item {
   id: string;
@@ -35,6 +36,7 @@ export interface Track<T extends Item> {
   start: number;
   duration: number;
   pulse: boolean;
+  route?: Pose[];
   // Milliseconds relative to track start. No independent component clock.
   drawingMs?: number;
   reveal?: { start:number; duration:number }[];
@@ -163,13 +165,14 @@ export function compile<T extends Item>(req: Request<T>) {
     const parent = t.verb === "materialize" && t.item.causeOf && byNode.get(t.item.causeOf);
     if (parent && (mode !== "restore" || t.drawingMs) && parent.verb !== "contract") {
       schedule(parent);
-      t.start = parent.start + (t.drawingMs
+      t.start = Math.max(t.start,parent.start + (t.drawingMs
         ? mode==="restore" ? 90 : Math.max(Math.round(parent.duration*.6),Math.round((parent.drawingMs ?? 0)*.34))
-        : Math.round(span(parent) * .6));
+        : Math.round(span(parent) * .6)));
     }
     visiting.delete(t.item.id);
     done.add(t.item.id);
   }
+  routeChanges(tracks,viewport,reducedMotion);
   tracks.forEach(schedule);
   // Independent movement is already parallel. Preserve the causal spine if it alone exceeds budget.
   const duration = Math.max(0, ...tracks.map(t => t.start + span(t)));

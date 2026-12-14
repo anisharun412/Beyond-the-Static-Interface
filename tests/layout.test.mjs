@@ -33,6 +33,30 @@ test("a diagram can share the scene with other diagrams, captions and illustrati
   assert.equal(solve(q).layout[0].id,"1");
 });
 
+test("diagram and drawing panels respond to attention, intent and active-time decay",()=>{
+  for(const kind of ["diagram","drawing"]){
+    const q=scene(3,1400,850);
+    q.exclusions=[{x:350,y:710,w:700,h:140}];
+    if(kind==="diagram")q.nodes[0].diagram=true;
+    else q.nodes.forEach(n=>{n.visual=true;});
+    const sample=()=>{
+      const {layout}=solve(q);
+      assert.ok(validate(q,layout));
+      q.previous=Object.fromEntries(layout.map(p=>[p.id,p.rect]));
+      return layout.find(p=>p.id==="2").rect.w;
+    };
+    const small=sample();
+    q.nodes[2].intentQ=1000;
+    const important=sample();
+    assert.ok(important>small);
+    q.nodes[2].touches=[{atActiveMs:0,weightQ:1000}];
+    const attended=sample();
+    assert.ok(attended>important);
+    q.activeMs=900000;
+    assert.ok(sample()<attended);
+  }
+});
+
 test("drawings span the field in causal order and fit above the composer",()=>{
   for(const [w,h] of [[1390,860],[354,808]]){
     const q=scene(3,w,h);

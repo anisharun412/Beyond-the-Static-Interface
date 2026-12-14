@@ -25,7 +25,7 @@ globalThis.fetch=async (url,request)=>{
   if(++count===1){
     const input={version:1,beatNo:1,baseRev:7,ops:[{type:"create",alias:"harvest",content:{
       type:"spawn_stage",title:"Harvest",actors:[{id:"apple",label:"Apple"}],
-      cues:[{caption:"Apples ripen in September.",rows:[["apple"]]}]}}]};
+      cues:[{caption:"Apples ripen in September.",visible:["apple"]}]}}]};
     wire=JSON.stringify({...input,ops:JSON.stringify(input.ops)});
     return Response.json({choices:[{finish_reason:"stop",message:{role:"assistant",content:null,
       tool_calls:[{id:"google-1",type:"function",function:{name,arguments:wire},extra_content}]}}]});

@@ -2,6 +2,19 @@
 
 The reference is the supplied Living Scene record and the [repository revision](docs/design/LIVING-SCENE-RECORD.md), including §§5.13–5.15 for admission, replay and SDK ownership. No separate research.md was present in the project. The [alignment review](docs/living-scene-alignment.md) maps the earlier requirements. The [architecture](ARCHITECTURE.md) and [verification guide](docs/testing-and-deployment.md) cover runtime contracts, commands and deployment.
 
+## Living Scene alignment · 0.3.4 development
+
+- [x] Restrict new shared stages to semantic cues and cast. Preserve old stage replay and keep vector programs inside drawing portals.
+- [x] Support addressable subjects with independent IDs, causal links and event recovery. Retain a shared timeline for actors inside a mechanism.
+- [x] Apply confirmed selection and gesture activity to layout. Record the content writer separately from arrangement events.
+- [x] Compile stage timing, trace intervals and workflow dwell. Check conflicting outer paths and reproduce the audit's focus switch in [three viewports](docs/motion-comparison.md).
+- [x] Enforce the bounded repair policy for rejected beats in the Windows controller.
+- [x] Verify the isolated Windows executable with an offline timeline, actor selection, scoped update, history, restart and local examples. Separately verify comparison, pinning across restart, dismissal, search, recovery and preservation of the original source event.
+- [ ] Verify generation, selection and recovery through an upgraded production profile. Check real model choices on unfamiliar prompts.
+- [ ] Complete shared pause and seek across stage players. Measure readability during reflow and interruption on narrow displays. Verify internal labels and constrained fallback paths.
+- [ ] Complete typed derivation and simulation provenance, settled-frame critique and recovery during an active turn. Budget deterministic repairs separately from perceptual review.
+- [ ] Run a counterbalanced user study with static, fixed-duration and adaptive explanations. Record comprehension, pointing accuracy, pointer latency and actual frame time on named hardware.
+
 ## Chat composer and sidebar · 0.3.3
 
 - [x] Hide the sidebar scrollbar while retaining scrolling and keyboard access.

@@ -50,13 +50,28 @@ Use Windows x64 with Node 24, npm, stable Rust MSVC, the Windows SDK, Visual C++
 npm ci
 npm run check
 npm run test:scene-ui
+npm run test:live
+npm run test:diagrams
+node --experimental-strip-types tests/evaluate-motion.mjs
 cargo fmt --all -- --check
-cargo test --locked -p dyui-desktop -p dyui-scene-store -- --include-ignored
+cargo +stable test --locked -p dyui-scene-store
+cargo +stable test --locked -p dyui-scene-store controller_round_trip -- --ignored
+cargo +stable test --locked -p dyui-desktop -- --test-threads=1
 cargo build --locked -p dyui-desktop
 node --test tests/agent-windows.test.mjs
 ```
 
 The workspace suite covers contracts, deterministic replay, layouts, motion, data, gateway validation, speech event handling and isolated component descriptions. The speech harness controls browser events, so it cannot confirm audible playback. The native tests use temporary databases, Credential Manager entries, resource integrity checks and restricted workers. The SDK suite runs the packaged CLI with offline responses and a loopback test service. Do not use production keys in these tests. See [component registration](../tools/component-author/README.md) for a manual CLI check.
+
+Run the native host tests serially, as in Windows CI. Concurrent cold starts of private Node runtimes can exhaust the launch deadline. The JavaScript test command also schedules test files serially to avoid competing with the 100 ms guest evaluation deadline. Neither change extends a runtime deadline.
+
+For the 0.3.4 alignment checks, use a separate application identifier and disposable profiles. Run each scenario to completion before launching the next. The first uses a deterministic provider to check selection, updates, history and restart. The second exercises object management and verifies that the content event still points to the original note after pinning and restarting.
+
+```powershell
+npm run desktop:build -- --debug --no-bundle --config ../../tests/tauri.smoke.json
+node tests/installed-windows.mjs --isolated-build --living
+node tests/installed-windows.mjs --isolated-build --objects
+```
 
 After a release build, repeat the packaged SDK checks against the optimized binary. This starts the executable in bridge mode without loading the desktop profile.
 

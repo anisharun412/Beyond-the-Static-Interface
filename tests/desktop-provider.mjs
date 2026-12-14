@@ -57,21 +57,18 @@ export function offlineProvider(handoff,utterance){
     const earlier=handoff.nodes.find(n=>n.id===source)?.stage;
     if(zoom && (!earlier || handoff.scope.regionId!=="cue-1-root")) throw Error("Missing actor and cue");
     const gardenStage={
-      type:"spawn_stage",title:"A growing garden",background:"#f6f5e9",
-      actors:[{id:"seed",label:"Seed",glyph:"S",color:"#ffb475",shape:"diamond"},
-        {id:"root",label:"Roots",layers:[{path:"M50 8V58L28 88M50 55L75 91",stroke:"#76482f",draw:true,width:6}]},
-        {id:"leaf",label:"Leaves",color:"#6dc893",layers:[{path:"M22 84Q4 22 89 14Q98 83 22 84Z",fill:"#399775"},{path:"M10 94L68 37",stroke:"#144338",draw:true,width:4}]},
-        {id:"water",label:"Rain",glyph:"H₂O",shape:"pill",color:"#8ecdfa"},
-        {id:"sun",label:"Sunlight",glyph:"☀",color:"#ffcd54"},
-        {id:"soil",label:"Soil",shape:"tile",glyph:"N",color:"#e6b18f"}],
-      cues:[{caption:"A seed takes up water.",rows:[["seed","water"]],routes:[{from:"water",to:"seed"}]},
-        {caption:"Roots take up water and minerals while leaves capture sunlight.",rows:[["sun","leaf","water"],["seed","root","soil"]],focus:"root",
+      type:"spawn_stage",title:"A growing garden",
+      actors:[{id:"seed",label:"Seed",glyph:"S"},{id:"root",label:"Roots",glyph:"R"},
+        {id:"leaf",label:"Leaves",glyph:"L"},{id:"water",label:"Rain",glyph:"H₂O"},
+        {id:"sun",label:"Sunlight",glyph:"☀"},{id:"soil",label:"Soil",glyph:"N"}],
+      cues:[{caption:"A seed takes up water.",visible:["seed","water"],routes:[{from:"water",to:"seed"}]},
+        {caption:"Roots take up water and minerals while leaves capture sunlight.",visible:["sun","leaf","water","seed","root","soil"],focus:"root",
           routes:[{from:"sun",to:"leaf",label:"Energy"},{from:"soil",to:"root",label:"Minerals"}]},
-        {caption:"Water travels up to the leaves.",rows:[["leaf"],["root"]],routes:[{from:"root",to:"leaf",label:"Water"}]}]};
+        {caption:"Water travels up to the leaves.",visible:["leaf","root"],routes:[{from:"root",to:"leaf",label:"Water"}]}]};
     const block=garden || zoom ? results.length ? {type:"text",text:"Garden ready."} :
       {type:"tool_use",name:"mcp__scene__submit_beat",id:"toolu_garden",input:{version:1,beatNo:1,baseRev:revision,
         ops:[zoom?{type:"update",id:source,content:{type:"spawn_stage",...earlier,title:"Roots in detail",
-          cues:[...earlier.cues,{rows:[["root"]],caption:"Fine root hairs increase the absorbing surface."}]}}:
+          cues:[...earlier.cues,{visible:["root"],caption:"Fine root hairs increase the absorbing surface."}]}}:
           {type:"create",alias:"growth",content:gardenStage}]}}
       : schema || rename ? results.length ? {type:"text",text:"Schema ready."}
       : {type:"tool_use",name:"mcp__scene__submit_beat",id:"toolu_diagram",input:{

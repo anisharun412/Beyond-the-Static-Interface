@@ -2,6 +2,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "rea
 import type { CSSProperties } from "react";
 import { sampleLayer, type Stage } from "@ls/catalog";
 import { narrate } from "./narration";
+import { compileCue, sampleCue } from "@ls/choreography";
 import { clamp, compose, ease, foreground, transfers } from "./stageLayout";
 import "./stage.css";
 
@@ -52,7 +53,7 @@ export function LiveStage({stage,interactive,selected,storageKey}:{
   const layout=useMemo(()=>compose(cue,box.width,box.height),[cue,box]);
   const previous=useMemo(()=>compose(stage.cues[Math.max(index-1,0)],box.width,box.height),[stage,index,box]);
   const routes=useMemo(()=>transfers(cue,layout),[cue,layout]);
-  const seconds=cue.seconds??Math.max(4,1.5+cue.caption.length/14,2+routes.length*1.45);
+  const timing=useMemo(()=>compileCue(cue),[cue]);
   const elapsed=useRef(progress);
   const pause=()=>setRunning(false);
   const finished=last && progress===1 && !running;
@@ -109,7 +110,7 @@ export function LiveStage({stage,interactive,selected,storageKey}:{
     let then=performance.now();
     function tick(now:number) {
       if(now-then>=1000/36){
-        elapsed.current=clamp(elapsed.current+Math.min(140,now-then)/(seconds*1000));
+        elapsed.current=clamp(elapsed.current+Math.min(140,now-then)/timing.duration);
         then=now;
         setProgress(elapsed.current);
       }
@@ -117,7 +118,7 @@ export function LiveStage({stage,interactive,selected,storageKey}:{
     }
     frame=requestAnimationFrame(tick);
     return ()=>cancelAnimationFrame(frame);
-  },[running,interactive,index,seconds,!!box.width]);
+  },[running,interactive,index,timing,!!box.width]);
   useEffect(()=>{
     if(running && progress===1 && (!voice || spoken)) {
       if(last) pause();
@@ -126,10 +127,11 @@ export function LiveStage({stage,interactive,selected,storageKey}:{
   },[progress,voice,spoken,running,index,last]);
 
   const time=reduced?1:progress;
+  const sample=sampleCue(timing,progress,reduced);
   const solo=cue.shot && stage.actors.find(a=>layout.points.has(a.id));
   const prior=stage.cues[index-1];
   const continuing=solo && prior?.shot && previous.points.has(solo.id);
-  const frame=cue.shot?.map((v,i)=>v+((continuing ? prior.shot![i] : v)-v)*(1-ease(time*seconds/1.7)));
+  const frame=cue.shot?.map((v,i)=>v+((continuing ? prior.shot![i] : v)-v)*(1-ease(sample.camera)));
   let panorama;
   if(solo && frame) {
     const [x,y,k]=frame;
@@ -142,8 +144,8 @@ export function LiveStage({stage,interactive,selected,storageKey}:{
       <span>{solo.label}</span>
     </button>;
   }
-  const move=ease(time*seconds/0.85);
-  const pulse=clamp((time*seconds-.85)/(seconds-1.15))*routes.length;
+  const move=ease(sample.move);
+  const pulse=sample.pulse;
   const current=routes[Math.min(routes.length-1,Math.floor(pulse))];
   const accent=stage.actors.find(a=>a.id===cue.focus)?.color??(ink==="#ffffff"?"#70eed5":"#107269");
   const style={backgroundColor:background,color:ink,"--paper":background,"--ink":ink,"--accent":accent} as CSSProperties;
@@ -197,7 +199,7 @@ export function LiveStage({stage,interactive,selected,storageKey}:{
             data-lit={lit} aria-current={selected===region || undefined} disabled={!interactive}
             onPointerDown={pause} onClick={pause}>
             <span className="actor-art" data-shape={shape}>
-              <Art actor={actor} time={old && actor.id!==cue.focus ? 1 : clamp(time*seconds/1.6)}/>
+              <Art actor={actor} time={old && actor.id!==cue.focus ? 1 : sample.art}/>
             </span>
             <span className="actor-name">{actor.label}</span>
           </button>;

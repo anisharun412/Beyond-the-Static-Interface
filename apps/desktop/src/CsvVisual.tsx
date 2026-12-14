@@ -1,6 +1,7 @@
 import {useEffect,useState} from "react";
 import {invoke} from "@tauri-apps/api/core";
 import type {CsvDataRef} from "@ls/protocol";
+import { workflowDwell } from "@ls/choreography";
 
 interface Page { headers:string[]; rows:string[][]; offset:number; total:number; numericColumns:number[]; column:number|null;
   values:number[]; minimum:number; maximum:number; name:string; importedAt:number; ref:CsvDataRef }
@@ -28,7 +29,7 @@ export function CsvVisual({reference,view,revision,selected,interactive}:{
     const timer = setTimeout(() => {
       if (document.hidden || step + 1 >= page.total) setPlaying(false);
       else seek(step + 1);
-    }, 1800);
+    }, workflowDwell(page.rows[step-page.offset]?.[0]??""));
     return () => clearTimeout(timer);
   }, [step, playing, page, replay, interactive]);
   if(!page || page.offset !== offset || page.ref.snapshotId !== reference.snapshotId)return <p role="status">{error?"Could not verify this CSV snapshot.":"Reading CSV…"}</p>;

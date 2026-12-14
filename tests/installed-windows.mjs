@@ -499,6 +499,7 @@ if (process.argv.includes("--objects")) {
       await settled(label);
     }
     const row = await objects(page, button);
+    await row.getByText(/Local · Event 1$/).waitFor();
     await row.getByRole("button", { name: "Compare" }).click();
     await settled("Orchard");
     assert.equal(await page.locator("article").count(), 2);
@@ -510,6 +511,7 @@ if (process.argv.includes("--objects")) {
   await launch(async ({ page, button, settled }) => {
     await settled("Orchard");
     const row = await objects(page, button);
+    await row.getByText(/Local · Event 1$/).waitFor();
     await row.getByRole("button", { name: "Unpin" }).click();
     await page.getByRole("dialog").waitFor({ state: "hidden" });
     await settled("Harvest");

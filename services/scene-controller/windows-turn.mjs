@@ -5,6 +5,20 @@ import { debuglog } from "node:util";
 import { boundedMessages } from "./provider-gateway.mjs";
 const trace = debuglog("dyui-turn");
 
+// Scope retries to this admitted turn. A claimed ordinal change must not
+// refresh the allowance. Only a successful host receipt starts a new beat.
+export function limitBeatRepairs(submit) {
+  let failures=0;
+  const stop="Visual repair limit reached. Explain the limitation in text and finish without further tool calls.";
+  return async beat=>{
+    if(failures>=3) return {error:stop};
+    const receipt=await submit(beat);
+    if(receipt.error===undefined) failures=0;
+    else if(++failures===3) return {...receipt,error:receipt.error+" "+stop};
+    return receipt;
+  };
+}
+
 // One native bridge per turn. The caller owns admission, model selection and
 // the provider credential. The Windows child receives a private environment.
 export async function runWindowsTurn({ executable, resources, handoff, utterance, evidence, createNote = false, submitBeat, model, send, signal, geminiThinking = false }) {
@@ -19,6 +33,7 @@ export async function runWindowsTurn({ executable, resources, handoff, utterance
   }
   let releasedEvidence;
   const beatHistory=submitBeat?[]:undefined;
+  const admitBeat=submitBeat && limitBeatRepairs(submitBeat);
   const bridge = spawn(executable, ["--agent-bridge", resources], {
     windowsHide: true, stdio: ["pipe", "pipe", "ignore"], env: { SystemRoot: process.env.SystemRoot,
       TEMP: process.env.TEMP, TMP: process.env.TMP, LOCALAPPDATA: process.env.LOCALAPPDATA,
@@ -71,9 +86,9 @@ export async function runWindowsTurn({ executable, resources, handoff, utterance
           event.turn === handoff.turn && event.revision === handoff.revision) {
         releasedEvidence = JSON.stringify({ text: evidence.text, truncated: evidence.truncated });
         sdkInput({ kind: "selection", text: releasedEvidence });
-      } else if(spawned && event.kind==="submitBeat" && submitBeat && requests>0 &&
+      } else if(spawned && event.kind==="submitBeat" && admitBeat && requests>0 &&
         event.turn===handoff.turn && beatHistory.length<18 && Buffer.byteLength(JSON.stringify(event.beat))<=32768){
-        const text=JSON.stringify(await submitBeat(event.beat));
+        const text=JSON.stringify(await admitBeat(event.beat));
         beatHistory.push({beat:event.beat,text});
         sdkInput({kind:"beatReceipt",text});
       } else if (spawned && event.kind === "provider") {

@@ -47,8 +47,97 @@ fn story_line(text: &str, max: usize) -> bool {
     !text.trim().is_empty() && text.encode_utf16().count() <= max && !text.contains(['\n', '\r'])
 }
 
-// Both the renderer and the SDK may propose content only. Neither can pick a
-// component version, hash, operation, geometry or executable implementation.
+// Agent input is intentionally narrower than the persisted stage schema.
+// Old recordings keep their local artwork, shots and cue timings on replay.
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Participant {
+    id: String,
+    label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    glyph: Option<String>,
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Transfer {
+    from: String,
+    to: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    label: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SceneCue {
+    caption: String,
+    visible: Vec<String>,
+    focus: Option<String>,
+    #[serde(default)]
+    routes: Vec<Transfer>,
+}
+
+impl SceneCue {
+    fn compile(self, actors: &[Participant]) -> Result<Value> {
+        let cast: std::collections::HashSet<_> = self.visible.iter().collect();
+        let ids: Vec<_> = actors
+            .iter()
+            .filter(|a| cast.contains(&a.id))
+            .map(|a| &a.id)
+            .collect();
+        if ids.is_empty() || ids.len() != self.visible.len() || cast.len() != ids.len() {
+            return Err(Error::Rejected("Use each visible actor ID once".into()));
+        }
+        // Preserve cast order across cues, regardless of set enumeration.
+        // Only the host chooses row breaks. The renderer fits them to the viewport.
+        let columns = ((ids.len() as f64 * 1.6).sqrt().ceil() as usize).min(ids.len());
+        let rows: Vec<_> = ids.chunks(columns).collect();
+        let mut cue = json!({"caption": self.caption, "rows":rows,"routes": self.routes});
+        if let Some(focus) = self.focus {
+            cue["focus"] = json!(focus);
+        }
+        Ok(cue)
+    }
+}
+
+pub(crate) fn stage_context(props: &Value) -> Option<Value> {
+    // Never teach the agent to re-submit legacy renderer fields on update.
+    let select = |value: &Value, keys: &[&str]| {
+        let mut out = json!({});
+        for key in keys {
+            if let Some(v) = value.get(*key) {
+                out[*key] = v.clone();
+            }
+        }
+        out
+    };
+    let actors: Vec<_> = props["actors"]
+        .as_array()?
+        .iter()
+        .map(|a| select(a, &["id", "label", "glyph"]))
+        .collect();
+    let mut cues = Vec::new();
+    for cue in props["cues"].as_array()? {
+        let mut item = select(cue, &["caption", "focus"]);
+        item["visible"] = json!(cue["rows"]
+            .as_array()?
+            .iter()
+            .filter_map(Value::as_array)
+            .flatten()
+            .filter(|id| *id != "-")
+            .collect::<Vec<_>>());
+        if let Some(routes) = cue["routes"].as_array() {
+            item["routes"] = json!(routes
+                .iter()
+                .map(|r| select(r, &["from", "to", "label"]))
+                .collect::<Vec<_>>());
+        }
+        cues.push(item);
+    }
+    Some(json!({"title":props["title"],"actors":actors,"cues":cues}))
+}
+
+// Only the opaque drawing portal accepts local vector geometry.
 #[derive(serde::Deserialize)]
 #[serde(tag = "type", deny_unknown_fields)]
 pub enum SceneContent {
@@ -59,9 +148,14 @@ pub enum SceneContent {
     #[serde(rename = "spawn_stage")]
     Stage {
         title: String,
-        background: Option<String>,
-        actors: Vec<Value>,
-        cues: Vec<Value>,
+        actors: Vec<Participant>,
+        cues: Vec<SceneCue>,
+    },
+    #[serde(rename = "spawn_subject")]
+    Subject {
+        title: String,
+        detail: String,
+        glyph: Option<String>,
     },
     #[serde(rename = "spawn_diagram")]
     Diagram { title: String, code: String },
@@ -80,7 +174,7 @@ pub enum SceneContent {
 }
 
 impl SceneContent {
-    fn into_props(self) -> Result<(&'static str, Value)> {
+    pub(crate) fn into_props(self) -> Result<(&'static str, Value)> {
         match self {
             Self::Prose { text }
                 if !text.trim().is_empty() && text.encode_utf16().count() <= 8192 =>
@@ -89,18 +183,34 @@ impl SceneContent {
             }
             Self::Stage {
                 title,
-                background,
                 actors,
                 cues,
             } if story_line(&title, 80)
                 && (1..=32).contains(&actors.len())
                 && (1..=24).contains(&cues.len()) =>
             {
-                let mut props = json!({"title":title,"actors":actors,"cues":cues});
-                if let Some(color) = background {
-                    props["background"] = json!(color);
-                }
-                Ok(("stage", props))
+                let cues = cues
+                    .into_iter()
+                    .map(|cue| cue.compile(&actors))
+                    .collect::<Result<Vec<_>>>()?;
+                Ok(("stage", json!({"title":title,"actors":actors,"cues":cues})))
+            }
+            Self::Subject {
+                title,
+                detail,
+                glyph,
+            } if story_line(&title, 48) && story_line(&detail, 240) => {
+                // One registered instance per independently addressable subject.
+                let actor = Participant {
+                    id: "subject".into(),
+                    label: title.clone(),
+                    glyph,
+                };
+                Ok((
+                    "stage",
+                    json!({"title":title,"actors":[actor],
+                    "cues":[{"caption":detail,"rows":[["subject"]]}]}),
+                ))
             }
             Self::Diagram { title, code }
                 if story_line(&title, 80)
@@ -240,6 +350,8 @@ impl AdmissionFence for Fence<'_> {
 }
 
 pub struct SceneHost {
+    // Only native-verified selections. View hints never rewrite past folds.
+    attention: std::collections::VecDeque<(String, i64)>,
     importing_csv: Option<dyui_scene_store::CsvSnapshot>,
     last_selection: Option<(Value, String)>,
     cancel_token: Option<String>,
@@ -301,6 +413,7 @@ impl SceneHost {
         Ok(Self {
             importing_csv: None,
             last_selection: None,
+            attention: Default::default(),
             cancel_token: None,
             stream: None,
             view_id: id(),
@@ -723,6 +836,7 @@ impl SceneHost {
         self.delivery = None;
         self.controller = Some(controller);
         self.profile = profile;
+        self.attention.clear();
         self.last_selection = None;
         self.save_ends = ends;
         self.view_id = id();
@@ -1025,7 +1139,7 @@ impl SceneHost {
                 } else if node["component"]["componentId"] == "stage" {
                     item["format"] = json!("stage");
                     if scope.as_ref().is_some_and(|s| s["nodeId"] == node["id"]) {
-                        item["stage"] = props.clone();
+                        item["stage"] = stage_context(props).ok_or(Error::Protocol)?;
                     }
                 } else if node["component"]["componentId"] == "mermaid" {
                     item["format"] = json!("mermaid");
@@ -1033,9 +1147,9 @@ impl SceneHost {
                         item["mermaid"] = props.clone();
                     }
                 }
-                item
+                Ok(item)
             })
-            .collect();
+            .collect::<Result<Vec<_>>>()?;
         let messages = self.store.recent_messages(self.session_id(), None)?;
         let conversation:Vec<_>=messages.iter().skip(messages.len().saturating_sub(8)).map(|message|{
             json!({"role":message["role"],"revision":message["revision"],
@@ -1169,12 +1283,30 @@ impl SceneHost {
                 &Self::agent_scope(&context),
             )
             .ok()?;
+        let selected = context["nodeId"].as_str()?.to_owned();
+        let now = self.active_time();
+        self.attention.retain(|(id, _)| *id != selected);
+        self.attention.push_back((selected, now));
+        if self.attention.len() > 24 {
+            self.attention.pop_front();
+        }
         // An explicit user target supersedes the open scheduler turn.
         self.close_turn();
         // Presentation stamps and native witnesses stay with their verifier.
         self.pending_scope = Some(Self::agent_scope(&context));
         self.last_selection = Some((context.clone(), text));
         Some(context)
+    }
+
+    fn active_time(&self) -> i64 {
+        self.profile.active_ms
+            + self
+                .focused_since
+                .map_or(0, |t| t.elapsed().as_millis() as i64)
+    }
+
+    fn attention_view(&self) -> Value {
+        json!({"now":self.active_time(),"hits":self.attention})
     }
 
     fn selected_text(&self, hit: &Value, revision: i64) -> Option<(Value, String)> {
@@ -1272,6 +1404,7 @@ impl SceneHost {
         let mut view = self
             .presentations
             .restore_source(display, revision, witness);
+        view["attention"] = self.attention_view();
         if let Some(id) = focus {
             view["focusId"] = json!(id);
         }
@@ -1890,6 +2023,7 @@ impl SceneHost {
         if let Some(view) = &self.foreground {
             stamp["view"] = view.clone();
             stamp["view"]["exposures"] = json!(self.store.exposure_snapshot(wall()?)?);
+            stamp["view"]["attention"] = self.attention_view();
             let start = self.focused_since.ok_or(Error::Denied)?;
             stamp["activeMs"] = json!(self.profile.active_ms + start.elapsed().as_millis() as i64);
         }

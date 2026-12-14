@@ -83,6 +83,21 @@ function freeBearing(occupied: number[]) {
 
 // Transparent drawings reserve their actual hit surfaces. A scene of prose
 // or mixed cards still uses the reading-area budget and usual pin solver.
+// Retain distinct packing strategies but score them from the same field.
+function fieldScores(q:SolveRequest) {
+  const foci=paths(q);
+  return new Map(q.nodes.map(node=>[node.id,salience(node,q.activeMs,Math.max(0,
+    ...foci.map(f=>f.weight*.6**(f.hops.get(node.id)??Infinity))))]));
+}
+
+function withinCell(q:SolveRequest,id:string,cell:Rect,w:number,h:number):Rect {
+  const old=q.previous?.[id];
+  const position=(start:number,space:number,prior:number)=>
+    start+Math.max(0,Math.min(space,Math.round(.4*space+.2*(prior-start))));
+  const origin=old && inside(old,q.safe) ? center(old) : center(cell);
+  return {x:position(cell.x,cell.w-w,origin.x-w/2),y:position(cell.y,cell.h-h,origin.y-h/2),w,h};
+}
+
 function diagramField(q:SolveRequest) {
   return q.nodes.length<=6 && q.nodes.some(n=>n.diagram) &&
     q.nodes.every(n=>!n.pin && n.bearing===undefined);
@@ -91,6 +106,7 @@ function diagramField(q:SolveRequest) {
 // Reserve a legible primary panel and pack related drawings, text or other
 // diagrams beside it. Portrait displays put the supporting views below.
 function diagramLayout(q:SolveRequest):Placement[] | undefined {
+  const scores=fieldScores(q);
   const {x,y,w,h}=q.safe;
   const height=Math.min(y+h,...q.exclusions.map(e=>e.y-12))-y;
   const focus=q.focus[0]?.id;
@@ -107,11 +123,17 @@ function diagramLayout(q:SolveRequest):Placement[] | undefined {
       if (count && cols>count) continue;
       const layout=ordered.map((node,i):Placement=>{
         const band=q.focus.some(f=>f.id===node.id)?"focus":"field";
-        const rect=i===0 ? {x,y,w:mainW,h:mainH} : {
+        const cell=i===0 ? {x,y,w:mainW,h:mainH} : {
           x:x+(wide ? mainW+16 : 0)+Math.floor((i-1)%cols*(cellW+16)),
           y:y+(wide ? 0 : mainH+16)+Math.floor(Math.floor((i-1)/cols)*(cellH+16)),
           w:Math.floor(cellW),h:Math.floor(cellH)};
-        return {id:node.id,band,rect,anchor:center(rect),salience:salience(node,q.activeMs,band==="focus"?1:.6)};
+        const score=scores.get(node.id)!;
+        const scale=band==="focus"?1:.8+.2*score;
+        const min=node.minSize[band];
+        const rect=withinCell(q,node.id,cell,
+          Math.min(cell.w,Math.max(min.w,Math.round(cell.w*scale))),
+          Math.min(cell.h,Math.max(min.h,Math.round(cell.h*scale))));
+        return {id:node.id,band,rect,anchor:center(cell),salience:score};
       });
       if(validate(q,layout)) return layout;
     }
@@ -124,6 +146,7 @@ function drawingField(q:SolveRequest) {
 }
 
 function drawingLayout(q:SolveRequest): Placement[] | undefined {
+  const scores=fieldScores(q);
   const ids = new Set(q.nodes.map(n=>n.id));
   const order:LayoutInputNode[] = [];
   while (ids.size) {
@@ -148,13 +171,16 @@ function drawingLayout(q:SolveRequest): Placement[] | undefined {
       const focused=q.focus.some(f=>f.id===node.id);
       const band=focused?"focus":"field";
       const min=node.minSize[band];
-      const scale=focused ? 1 : .82;
+      const score=scores.get(node.id)!;
+      const scale=focused ? 1 : .76+.22*score;
       const width=Math.max(min.w,Math.floor(side*scale));
       const depth=Math.max(min.h,Math.floor(side*scale));
       const cx=x+w*(col+.5)/count;
       const cy=y+ch*(row+.5)+(rows===1 && n>1 ? (focused ? -.10 : .06)*(ch-side) : 0);
-      const rect={x:Math.round(cx-width/2),y:Math.round(cy-depth/2),w:width,h:depth};
-      return {id:node.id,rect,anchor:center(rect),band,salience:salience(node,q.activeMs,focused?1:.6)};
+      const span=Math.max(width,depth,Math.floor(side));
+      const cell={x:Math.round(cx-span/2),y:Math.round(cy-span/2),w:span,h:span};
+      const rect=withinCell(q,node.id,cell,width,depth);
+      return {id:node.id,rect,anchor:center(cell),band,salience:score};
     });
     if (validate(q,layout)) choices.push({score:side*(.9+.1*n/(rows*cols)),layout});
   }

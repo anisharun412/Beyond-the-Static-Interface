@@ -92,7 +92,7 @@ for (;;) {
       if (!label.toLowerCase().includes(query)) continue;
       const dormant = state === "dormant" || !visible.has(id);
       const rank = (1 + intentQ / 1000) / (1 + (scene.rev - lastSeq) / 8);
-      rows.push({ id, pinned, dormant, rank, comparison: scene.comparison === id,
+      rows.push({ id, pinned, dormant, rank, provenance:node.provenance, comparison: scene.comparison === id,
         primary: scene.focusId === id, label: Array.from(label).slice(0, 96).join("") });
     }
     rows.sort((a,b) => Number(b.dormant) - Number(a.dormant) || b.rank - a.rank || a.id.localeCompare(b.id));

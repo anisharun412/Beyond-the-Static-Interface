@@ -4,7 +4,7 @@ import childProcess from "node:child_process";
 import { EventEmitter } from "node:events";
 import { syncBuiltinESMExports } from "node:module";
 import { PassThrough } from "node:stream";
-import { runWindowsTurn } from "../services/scene-controller/windows-turn.mjs";
+import { runWindowsTurn, limitBeatRepairs } from "../services/scene-controller/windows-turn.mjs";
 import { scenePrompt } from "../services/agent-runtime/src/prompt.ts";
 import { effortLevels, textOnlyRequest } from "@ls/protocol";
 import { acknowledgeHandoff } from "../services/agent-runtime/src/index.ts";
@@ -12,6 +12,22 @@ import { anthropicMessages, boundedMessages, withEffort } from "../services/scen
 import { openTurnGateway } from "../services/agent-runtime/ingress.mjs";
 
 import { chatCompletions, geminiEndpoint, usesGeminiThinking } from "../services/scene-controller/chat-completions.mjs";
+
+test("only a host success resets the allowance of two visual repairs",async()=>{
+  const calls=[];
+  const submit=limitBeatRepairs(async beat=>{
+    calls.push(beat.beatNo);
+    return beat.valid?{revision:1}:{error:"Invalid diagram"};
+  });
+  await submit({beatNo:1});
+  await submit({beatNo:1});
+  assert.deepEqual(await submit({beatNo:1,valid:true}),{revision:1});
+  await submit({beatNo:2});
+  await submit({beatNo:3});
+  assert.match((await submit({beatNo:4})).error,/Invalid diagram.*repair limit/);
+  assert.match((await submit({beatNo:5,valid:true})).error,/repair limit/);
+  assert.deepEqual(calls,[1,1,1,2,3,4]);
+});
 
 test("Chat respects explicit text requests and lets the agent decide otherwise",()=>{
   for(const prompt of ["Explain using text only","No visuals, please","Without any diagrams",
@@ -64,6 +80,9 @@ test("the DyUI system prompt describes only the current turn's tools", () => {
   assert.match(visual, /mcp__scene__submit_beat/);
   assert.match(visual, /greeting/);
   assert.match(visual, /spawn_stage/);
+  assert.match(visual,/spawn_subject/);
+  assert.match(visual,/caption,visible/);
+  assert.doesNotMatch(visual,/shot:|seconds\?|"rows":/);
   assert.match(visual, /never Mermaid/);
   assert.doesNotMatch(scenePrompt(false,true,false),/spawn_stage/);
   assert.match(visual, /spawn_story/);
