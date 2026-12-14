@@ -17,7 +17,8 @@ export const Assembly=memo(function Assembly({actor,state,motion,tone}:{
   const color=stopped?"#778395":tone;
   const symbol=actor.glyph?.startsWith("@")?actor.glyph.slice(1):"";
   const picture=Object.hasOwn(pictures,symbol)?pictures[symbol as keyof typeof pictures]:undefined;
-  const parts=actor.parts??(picture?[]:actor.glyph?["ring"]:["plate"]);
+  const glyph=symbol?undefined:actor.glyph;
+  const parts=actor.parts??(picture?[]:glyph?["ring"]:["plate"]);
   const live=state?.activity==="active";
   return <svg viewBox="-55 -55 110 110" aria-hidden="true" fill="none" stroke={color}
     strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -51,9 +52,9 @@ export const Assembly=memo(function Assembly({actor,state,motion,tone}:{
     {picture && <g className="assembly-picture" data-symbol={symbol} stroke="var(--ink)" strokeWidth="3"
       transform={`translate(0 ${stopped?0:state?.activity==="rising"?5-10*motion.level:state?.activity==="falling"?10*motion.level-5:0}) scale(${actor.parts?.length ? .78 : 1}) translate(-50 -50)`}
       opacity={stopped ? .5 : 1} style={{"--reveal":stopped?1:motion.level} as CSSProperties}>{picture}</g>}
-    {!picture && (actor.glyph || !actor.parts) && <text x="0" y="1" fill="var(--ink)" stroke="var(--paper)" strokeWidth="3"
+    {!picture && (glyph || !actor.parts) && <text x="0" y="1" fill="var(--ink)" stroke="var(--paper)" strokeWidth="3"
       paintOrder="stroke" dominantBaseline="central" textAnchor="middle" fontWeight="700"
-      fontSize={Math.min(30,76/Math.max(1,Array.from(actor.glyph??"").length))}>{actor.glyph??Array.from(actor.label)[0]}</text>}
+      fontSize={Math.min(30,76/Math.max(1,Array.from(glyph??"").length))}>{glyph??Array.from(actor.label)[0]}</text>}
     {state?.activity==="blocked" && <path d="M-28 -28L28 28M-28 28L28 -28" stroke="#e36459" strokeWidth="6"/>}
   </svg>;
 });

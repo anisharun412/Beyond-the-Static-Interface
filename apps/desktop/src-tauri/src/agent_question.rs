@@ -14,6 +14,7 @@ use std::{
 };
 
 pub struct Question {
+    pub initial_display: Value,
     pub provider: Option<crate::provider_config::Provider>,
     pub cancel_token: String,
     pub create_note: bool,
@@ -29,6 +30,9 @@ fn provider_message(code: Option<&str>) -> &'static str {
             "The local agent stopped before contacting the provider. Restart DyUI and retry."
         }
         Some("timeout") => "The agent timed out waiting for a reply. Try a shorter request.",
+        Some("groq_tool") => "Groq rejected the generated tool call. Try fewer steps or choose another model with tool support.",
+        Some("groq_size") => "This request exceeds the Groq size limit. Try a shorter question or a fresh chat.",
+        Some("groq_request") => "Groq rejected the request format. Check whether this model supports the selected effort and tools.",
         Some("gemini_model") => "Google AI Studio could not find this model. Check the Gemini model ID and its availability in your project.",
         Some("gemini_length") => "Gemini reached its output limit. Try asking for a smaller diagram or one stage at a time.",
         Some("gemini_filtered") => "Google blocked this response. Try rephrasing the request.",

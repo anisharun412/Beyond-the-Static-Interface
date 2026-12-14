@@ -16,9 +16,10 @@ const bundle=await build({
       {caption:"Complete",rows:[["a","b"]]}
     ]};
     const root=createRoot(document.getElementById("root"));
+    const longer={...data,cues:data.cues.map((cue,i)=>i===1?{...cue,seconds:6}:cue)};
     root.render(<StageGroup>
       <LiveStage stage={data} interactive/>
-      <LiveStage stage={data} interactive/>
+      <LiveStage stage={longer} interactive/>
       <LiveStage stage={data} interactive={false}/>
     </StageGroup>);
   `},
@@ -52,20 +53,23 @@ try {
     const play=stage.querySelector(".stage-play");
     if(play.innerText!=="Play")throw new Error("Cue not ready");
     play.click();
-    let collisions=0,frames=0,changes=new Set();
+    let collisions=0,frames=0,drift=0,changes=new Set();
     const start=performance.now();
     do{
       await new Promise(requestAnimationFrame);
       const rects=[...stage.querySelectorAll(".stage-actor,.route-label")].filter(n=>getComputedStyle(n).visibility==="visible" && Number(getComputedStyle(n).opacity)>.05)
         .flatMap(n=>[n,...n.querySelectorAll(".actor-name")]).map(n=>n.getBoundingClientRect());
       changes.add(stage.querySelector(".stage-actor").style.left);
+      const widths=[...document.querySelectorAll(".cue-list button[aria-current] i")].map(n=>parseFloat(n.style.width));
+      drift=Math.max(drift,Math.abs(widths[0]-widths[1]));
       if(rects.some((a,i)=>rects.slice(i+1).some(b=>a.right>b.left+.5&&a.left<b.right-.5&&a.bottom>b.top+.5&&a.top<b.bottom-.5)))collisions++;
       frames++;
     }while(performance.now()-start<1200);
-    return {collisions,frames,positions:changes.size};
+    return {collisions,frames,positions:changes.size,drift};
   });
   assert.ok(samples.frames>1 && samples.positions>=2);
   assert.equal(samples.collisions,0);
+  assert.equal(samples.drift,0);
   await first.getByText(/Acknowledgement from receiver/).filter({visible:true}).first().waitFor();
   await second.locator(".stage-actor").first().click();
   assert.deepEqual(await state(),[["1","false"],["1","false"],["0","false"]]);
@@ -88,6 +92,24 @@ try {
   });
   assert.equal(narrow.length,2);
   assert.ok(narrow.every(n=>n.inside && n.font>=13 && n.height>2*n.font),JSON.stringify(narrow));
+  // A slow on-device voice holds both players at the same cue boundary.
+  await page.evaluate(()=>{
+    Object.defineProperty(window,"speechSynthesis",{configurable:true,value:{
+      addEventListener(){},removeEventListener(){},getVoices:()=>[{localService:true}],
+      speak(utterance){window.finishSpeech=()=>utterance.onend()},cancel(){}
+    }});
+    window.SpeechSynthesisUtterance=class{};
+  });
+  await first.getByText("Voice off").click();
+  await second.getByText("Voice off").click();
+  assert.equal(await first.getByText("Voice off").count(),1);
+  await second.getByText("Play",{exact:true}).click();
+  await page.waitForFunction(()=>[...document.querySelectorAll(".cue-list button[aria-current] i")]
+    .every(el=>el.style.width==="100%") && window.finishSpeech,null,{timeout:15000});
+  assert.deepEqual(await state(),[["1","true"],["1","true"],["0","false"]]);
+  await page.evaluate(()=>window.finishSpeech());
+  await page.waitForFunction(()=>document.querySelectorAll('.live-stage[data-cue="2"]').length===2);
+  await second.getByText("Voice on").click();
   await page.emulateMedia({reducedMotion:"reduce"});
   await first.getByRole("button",{name:"Cue 3"}).click();
   assert.deepEqual(await state(),[["2","false"],["2","false"],["0","false"]]);

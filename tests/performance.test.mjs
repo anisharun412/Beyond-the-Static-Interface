@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {createCatalog,regionRanges} from "@ls/catalog";
 import {compileCue,sampleCue} from "@ls/choreography";
-import {compose} from "../apps/desktop/src/stageLayout.ts";
+import {compose,displayStage} from "../apps/desktop/src/stageLayout.ts";
 
 const digests="abcdefgh".split("").map(d=>d.charCodeAt(0).toString(16).repeat(32));
 const catalog=await createCatalog(...digests);
@@ -40,6 +40,37 @@ test("branches run together, dependent steps wait, groups override the default a
   const loop=edges("ab bc cd da");
   assert.equal(new Set(compileCue({...current,routes:loop}).traces.map(t=>t.start)).size,4);
   assert.equal(new Set(compileCue({...current,routes:loop.map(r=>({...r,group:1}))}).traces.map(t=>t.start)).size,1);
+});
+
+test("closed processes render as rings without rewriting history or inventing links",()=>{
+  const process=resolve({...plan,structure:"process",cues:edges("ac cb bd da").map(route=>({
+    caption:"Move",visible:ids,routes:[route]
+  }))}).stage;
+  const saved=structuredClone(process);
+  const ring=displayStage(process);
+  assert.equal(ring.structure,"cycle");
+  assert.ok(ring.cues.every(c=>c.rows.flat().join("")==="acbd"));
+  assert.deepEqual(process,saved);
+  assert.equal(displayStage({...process,cues:process.cues.slice(0,-1)}).structure,"process");
+  assert.equal(displayStage({...process,cues:[...process.cues,{...process.cues[0],routes:edges("ad")}]}).structure,"process");
+  assert.equal(displayStage({...process,cues:[...process.cues,{caption:"Detail",rows:[["c"]]}]}).structure,"process");
+});
+
+test("loops use actual route order and reserve readable label space for every cast size",()=>{
+  const base=resolve(plan).stage.cues[0];
+  const loop={...base,structure:"cycle",routes:edges("ac cb bd da")};
+  const board=compose(loop,980,370,52);
+  assert.deepEqual([...board.points.keys()],["a","c","b","d"]);
+  assert.equal(board.h,370);
+  for(let n=3;n<=24;n++)for(const width of [310,980]){
+    const rows=[Array.from({length:n},(_,i)=>"n"+i)];
+    const result=compose({...loop,rows,routes:[]},width,380,58);
+    const points=[...result.points.values()];
+    assert.ok(Number.isFinite(result.w+result.h));
+    for(const [i,p] of points.entries())for(const q of points.slice(i+1)){
+      assert.ok(Math.abs(p.x-q.x)>=result.cell-1 || Math.abs(p.y-q.y)>=result.size+66);
+    }
+  }
 });
 
 test("the same cast gets topology-specific positions with disjoint label slots",()=>{

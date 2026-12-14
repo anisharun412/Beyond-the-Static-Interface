@@ -3,8 +3,8 @@ import type { CSSProperties } from "react";
 import { sampleLayer, type Stage } from "@ls/catalog";
 import { narrate } from "./narration";
 import { compileCue, sampleCue } from "@ls/choreography";
-import { clamp, compose, ease, foreground, requiresCut, transfers } from "./stageLayout";
-import { useStageControls } from "./StageGroup";
+import { clamp, compose, displayStage, ease, foreground, requiresCut, transfers } from "./stageLayout";
+import { useStageClock, useStageControls } from "./StageGroup";
 import { Assembly } from "./Assembly";
 import "./stage.css";
 
@@ -39,9 +39,10 @@ function recalled(key:string|undefined,total:number) {
   } catch { /* Storage is optional in preview and private windows. */ }
 }
 
-export function LiveStage({stage,interactive,selected,storageKey}:{
+export function LiveStage({stage:program,interactive,selected,storageKey}:{
   stage:Stage;interactive:boolean;selected?:string;storageKey?:string;
 }) {
+  const stage=useMemo(()=>displayStage(program),[program]);
   const area=useRef<HTMLDivElement>(null);
   const [box,setBox]=useState({width:0,height:0});
   const [reduced,setReduced]=useState(()=>matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -68,10 +69,13 @@ export function LiveStage({stage,interactive,selected,storageKey}:{
   const cut=useMemo(()=>index>0 && requiresCut(previous,layout),[previous,layout,index]);
   const routes=useMemo(()=>transfers(cue,layout),[cue,layout]);
   const inactive=useMemo(()=>{
-    if(!topology || (stage.structure!=="network" && stage.structure!=="comparison"))return [];
+    if(!topology || (stage.structure!=="network" && stage.structure!=="comparison" && stage.structure!=="cycle"))return [];
     const seen=stage.cues.slice(0,index).flatMap(c=>c.routes??[]);
-    return transfers({...cue,routes:topology.filter(e=>seen.some(s=>s.from===e.from && s.to===e.to) && layout.points.has(e.from) && layout.points.has(e.to) &&
-      !cue.routes?.some(r=>r.from===e.from && r.to===e.to))},layout);
+    const passed=(e:{from:string;to:string})=>seen.some(s=>s.from===e.from && s.to===e.to);
+    return transfers({...cue,routes:topology.filter(e=>(stage.structure==="cycle" || passed(e)) &&
+      layout.points.has(e.from) && layout.points.has(e.to) &&
+      !cue.routes?.some(r=>r.from===e.from && r.to===e.to))},layout).map(edge=>({...edge,
+        completed:stage.structure==="cycle" && passed(edge)}));
   },[cue,layout,stage,index,topology]);
   const timing=useMemo(()=>compileCue(cue),[cue]);
   const elapsed=useRef(progress);
@@ -88,7 +92,8 @@ export function LiveStage({stage,interactive,selected,storageKey}:{
     setRunning(play);
   }
   const dispatch=useStageControls(interactive,action=>{
-    if(action.kind==="pause")pause();
+    if(action.kind==="mute")setVoice(false);
+    else if(action.kind==="pause")pause();
     else if(action.kind==="seek")seek(Math.min(stage.cues.length-1,Math.max(0,action.index)));
     else if(action.kind==="replay")seek(0,true);
     else if(!running){
@@ -138,27 +143,20 @@ export function LiveStage({stage,interactive,selected,storageKey}:{
       setSpoken(true);
     });
   },[running,interactive,index,voice,cue.caption]);
-  useEffect(()=>{
-    if(!running || !interactive || !box.width) return;
-    let frame:number;
-    let then=performance.now();
-    function tick(now:number) {
-      if(now-then>=1000/36){
-        elapsed.current=clamp(elapsed.current+Math.min(140,now-then)/timing.duration);
-        then=now;
+  useStageClock(running && interactive && !!box.width,index,{
+    duration:timing.duration,
+    advance(delta){
+      if(elapsed.current<1){
+        elapsed.current=clamp(elapsed.current+delta);
         setProgress(elapsed.current);
       }
-      if(elapsed.current<1) frame=requestAnimationFrame(tick);
-    }
-    frame=requestAnimationFrame(tick);
-    return ()=>cancelAnimationFrame(frame);
-  },[running,interactive,index,timing,!!box.width]);
-  useEffect(()=>{
-    if(running && progress===1 && (!voice || spoken)) {
+      return elapsed.current===1 && (!voice || spoken);
+    },
+    finish(){
       if(last) pause();
       else seek(index+1,true);
     }
-  },[progress,voice,spoken,running,index,last]);
+  });
 
   const time=reduced?1:progress;
   const sample=sampleCue(timing,progress,reduced);
@@ -223,7 +221,11 @@ export function LiveStage({stage,interactive,selected,storageKey}:{
     <div className="stage-area" ref={area} tabIndex={interactive?0:undefined} role="group" aria-label="Live explanation">
       {panorama ?? <div className="stage-board" style={{width:layout.w,height:layout.h}}>
         <svg width={layout.w} height={layout.h} aria-hidden="true">
-          {inactive.map(({d},i)=><path key={i} d={d} fill="none" stroke={ink} strokeOpacity=".18" strokeDasharray="3 6"/>)}
+          {inactive.map(({d,completed,end,angle},i)=><g key={i}>
+            <path d={d} fill="none" stroke={completed?accent:ink} strokeOpacity={completed?.5:.18}
+              strokeWidth={completed?2:1} strokeDasharray={completed?undefined:"3 6"}/>
+            {completed && <path d="M-8 -4L1 0L-8 4Z" transform={`translate(${end.x} ${end.y}) rotate(${angle})`} fill={accent} opacity=".6"/>}
+          </g>)}
           {routes.map(({index:i,d,at,end,angle,color},j)=>{
             const t=ease(sample.transfers[i]);
             const flowing=t>0 && t<1;
@@ -291,7 +293,15 @@ export function LiveStage({stage,interactive,selected,storageKey}:{
       <button aria-label="Next cue" disabled={last} onClick={()=>stepTo(index+1)}>›</button>
       <div className="cue-list">{stage.cues.map((c,i)=><button key={i} title={c.caption} aria-label={"Cue "+(i+1)}
         aria-current={i===index || undefined} onClick={()=>stepTo(i)}><i style={{width:(i===index?progress:i<index?1:0)*100+"%"}}/></button>)}</div>
-      <button aria-pressed={voice} onClick={()=>{setError("");if(!voice && !running && !last) setPositioned(true);setVoice(!voice);}}>Voice {voice?"on":"off"}</button>
+      <button aria-pressed={voice} onClick={()=>{
+        setError("");
+        if(!voice){
+          dispatch({kind:"mute"});
+          setSpoken(false);
+          if(!running && !last)setPositioned(true);
+        }
+        setVoice(!voice);
+      }}>Voice {voice?"on":"off"}</button>
     </div>}
     {error && <div role="status">{error}</div>}
   </div>;

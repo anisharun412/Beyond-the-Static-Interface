@@ -1,5 +1,17 @@
 # Living Scene runtime
 
+## Topology on replay · 0.4.5
+
+[Stage layout](apps/desktop/src/stageLayout.ts) uses the union of the transfers across cues to identify an unambiguous directed loop. A process with at least three actors, identical cue membership and exactly one successor per actor that returns through all participants can use a ring. The display derives a new layout without editing the saved program or its component reference. Completed transfers keep their arrows and remaining paths use dashed lines. Pairwise spacing reserves a slot for labels on at least one axis. Very dense or narrow scenes may scroll.
+
+## Display recovery and shared playback · 0.4.4
+
+The host still owns admission. An unfocused window, unavailable viewport, pending window generation, missing presentation and unsettled presentation each produce a distinct wait reason. For a committed revision the renderer can request one fresh native plan after a missing frame (2 seconds) or a stalled acknowledgement (12 seconds). Only the current request and displayed revision can initiate that redraw. The same beat waits up to 45 seconds. Changing chats or resizing revokes the old request. At revision zero an admitted empty view needs no prior object frame. No redraw submits a second model request.
+
+The [field transport](apps/desktop/src/StageGroup.tsx) samples running, visible players together. A cue advances at the pace of the longest active duration. At the boundary every player waits for the selected on-device voice. History and inactive copies stay outside the transport. This coordinates playback across separate players. The compiler still derives route dependencies inside each program. It does not infer causal links between separate programs.
+
+The [Groq adapter](services/scene-controller/groq-animation.mjs) can advertise a shorter animation tool on an initial visual turn. The provider supplies actors, states and cues. The adapter derives the revision from the native handoff, translates the result to one create operation and keeps the original call in memory for replay. The SDK sees the existing scene tool. Its repair budget, checks and transaction rules still apply. A continuation or text-only request cannot start this shortcut. Groq rejections use a bounded classification of the error body. Rejected generations are never executed or stored.
+
 ## Coordinated explanations · 0.4.2
 
 The native broker accepts `spawn_performance` in the existing version 1 beat envelope. A separate component identity and digest protect replay of the older stage programs. The [schema and verifier](packages/catalog/src/performance.ts) bound actor count, cue count, visual parts, relations, labels and state targets. The controller validates before commit. The host returns the selected performance program on follow-up. The renderer binds selection to the cue, stable actor ID and content version. A state value is included in the region text.

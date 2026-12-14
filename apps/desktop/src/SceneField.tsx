@@ -91,6 +91,7 @@ export function SceneField({ onReady, onArrange, target, selection, onSelect, on
   const serial = useRef(0);
   const [blocked, setBlocked] = useState(false);
   const [restoreAttempt, setRestoreAttempt] = useState(0);
+  const consumedRelease = useRef<Target["live"]>(undefined);
   const [plan, setPlan] = useState<Plan>();
   const [settled, setSettled] = useState(0);
   const stop = useRef<(() => void) | undefined>(undefined);
@@ -107,8 +108,9 @@ export function SceneField({ onReady, onArrange, target, selection, onSelect, on
         return;
       }
       setBlocked(false);
-      if (target.live && target.live.plan.sourceFrame === frameId.current &&
+      if (target.live && target.live !== consumedRelease.current && target.live.plan.sourceFrame === frameId.current &&
         target.live.plan.reducedMotion === query.matches) {
+        consumedRelease.current = target.live;
         setPlan({ ...target.live.plan, viewport: target.viewport, revision: target.live.revision, generation });
         return;
       }

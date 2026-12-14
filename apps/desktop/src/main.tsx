@@ -313,7 +313,19 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
         }
         return;
       }
-      const beats=new Channel<SceneReceipt | {check:string;codes:string[]}>(receipt=>{
+      const beats=new Channel<SceneReceipt | {check:string;codes:string[]} |
+        {waiting:string;revision:number;redraw:boolean}>(receipt=>{
+        if("waiting" in receipt){
+          if(request.cancelled || questionPending.current!==request)return;
+          setProgress(receipt.waiting==="focus" ? "Return to DyUI to continue…" :
+            receipt.waiting==="viewport" ? "Restore the window to continue…" :
+            "Waiting for the current scene to finish displaying…");
+          if(receipt.redraw && receipt.revision===shownRevision.current && receipt.revision>0){
+            setRelease(undefined);
+            setSelectionGeneration(n=>n+1);
+          }
+          return;
+        }
         if("check" in receipt){
           void (async()=>{
             let error:string|null=null;

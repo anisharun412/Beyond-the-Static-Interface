@@ -1,6 +1,6 @@
 import { createInterface } from "node:readline";
 import { runWindowsTurn } from "./windows-turn.mjs";
-import { chatCompletions, geminiEndpoint, GeminiResponseError, usesGeminiThinking } from "./chat-completions.mjs";
+import { chatCompletions, geminiEndpoint, GeminiResponseError, GroqResponseError, usesGeminiThinking } from "./chat-completions.mjs";
 import { anthropicMessages, withEffort } from "./provider-gateway.mjs";
 import { offlineProvider } from "../../tests/desktop-provider.mjs";
 
@@ -33,7 +33,9 @@ try {
   const protocol=process.env.DYUI_PROVIDER_PROTOCOL, endpoint=process.env.DYUI_PROVIDER_ENDPOINT;
   const model=process.env.DYUI_AGENT_MODEL, key=process.env.DYUI_ANTHROPIC_API_KEY;
   const upstream=DYUI_DEBUG_BUILD && process.env.DYUI_OFFLINE_SCENE_SMOKE==="1"
-    ? offlineProvider(handoff,utterance) : protocol==="openai" ? chatCompletions(endpoint,key,model) : anthropicMessages(key,endpoint,model);
+    ? offlineProvider(handoff,utterance) : protocol==="openai"
+      ? chatCompletions(endpoint,key,model,fetch,sceneTurn && !handoff.continuation ? handoff.revision : undefined)
+      : anthropicMessages(key,endpoint,model);
   // Expose only a local, bounded error class. An upstream body may contain private data.
   function progress(phase) {
     if (reportProgress) process.stdout.write(JSON.stringify({kind:"progress",phase})+"\n");
@@ -45,7 +47,7 @@ try {
     try {
       response = await upstream(withEffort(message,model,protocol?{protocol,endpoint}:undefined,effort), signal);
     } catch (error) {
-      failure = error instanceof GeminiResponseError ? error.code
+      failure = error instanceof GeminiResponseError || error instanceof GroqResponseError ? error.code
         : error instanceof TypeError ? "connection" : endpoint===geminiEndpoint ? "gemini_format" : "response";
       throw error;
     }

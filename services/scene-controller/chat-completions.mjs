@@ -1,10 +1,36 @@
 // Only the trusted provider runner translates validated scene tools and evidence.
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import { animationTool, animationHint, animationBeat } from "./groq-animation.mjs";
 
 import { geminiEndpoint, usesGeminiThinking } from "@ls/protocol";
 export { geminiEndpoint, usesGeminiThinking };
 const beatName="mcp__scene__submit_beat";
+const groqEndpoint="https://api.groq.com/openai/v1/chat/completions";
+
+// Do not forward failed_generation, provider text, parser exceptions or headers.
+// Only the exact Groq route has this error contract. Never execute a rejected call.
+export async function groqRejection(response) {
+  if(response.status===413) return "groq_size";
+  if(response.status!==400 && response.status!==422)return;
+  try {
+    let size=0;
+    const chunks=[];
+    for await(const chunk of response.body){
+      size+=chunk.byteLength;
+      if(size>65536)return "groq_request";
+      chunks.push(chunk);
+    }
+    const error=JSON.parse(Buffer.concat(chunks).toString("utf8"))?.error;
+    if(error?.code==="tool_use_failed" || typeof error?.failed_generation==="string")return "groq_tool";
+    if(error?.code==="context_length_exceeded")return "groq_size";
+  }catch{ /* Preserve the bounded category even for a malformed error document. */ }
+  return "groq_request";
+}
+
+export class GroqResponseError extends Error {
+  constructor(code){super(code);this.code=code;}
+}
 
 // Send only locally assigned categories to the host. Provider text, signatures
 // and JSON parser errors may contain private scene data.
@@ -105,15 +131,19 @@ function googleParameters(tool) {
   return parameters;
 }
 function text(value) { return typeof value==="string"?value:(value??[]).filter(b=>b.type==="text").map(b=>b.text).join("\n"); }
-export function chatCompletions(endpoint,key,model,request=fetch) {
+export function chatCompletions(endpoint,key,model,request=fetch,firstRevision) {
   const google=endpoint===geminiEndpoint ? geminiTurn() : undefined;
+  const animations=new Map();
   return async (message,signal)=>{
     const messages=[];
+    const animate=endpoint===groqEndpoint && Number.isSafeInteger(firstRevision) && firstRevision>=0 &&
+      message.tools?.some(t=>t.name===beatName) &&
+      !message.messages.some(m=>Array.isArray(m.content) && m.content.some(b=>b.type==="tool_use" && b.name===beatName));
     if(message.system){
       const transport=google && message.tools?.some(tool=>tool.name===beatName)
         ? "\nFor Gemini function calls only, keep version, beatNo and baseRev as integers. Serialize the ops array shown in examples to one JSON string in the ops argument. Call one tool at a time and wait for its result. For large requests, submit a compact, complete first scene, then add detail in subsequent beats. Reuse actor IDs across cues. Keep the final summary brief."
         : "";
-      messages.push({role:"system",content:text(message.system)+transport});
+      messages.push({role:"system",content:text(message.system)+transport+(animate?animationHint:"")});
     }
     for(const item of message.messages){
       const blocks=Array.isArray(item.content)?item.content:[];
@@ -121,17 +151,35 @@ export function chatCompletions(endpoint,key,model,request=fetch) {
       const result=blocks.find(b=>b.type==="tool_result");
       if(result)messages.push(google ? google.result(result) : {role:"tool",tool_call_id:result.tool_use_id,content:text(result.content)});
       else messages.push({role:item.role,content:text(item.content)||null,...(calls.length && {
-        tool_calls:calls.map(b=>google ? google.replay(b) : ({id:b.id,type:"function",function:{name:b.name,arguments:JSON.stringify(b.input)}}))
+        tool_calls:calls.map(b=>{
+          if(google)return google.replay(b);
+          const animation=animations.get(b.id);
+          if(animation){
+            if(b.name!==beatName || !isDeepStrictEqual(b.input,animation.beat))throw Error("Animation changed");
+            return {id:animation.id,type:"function",function:animation.fn};
+          }
+          return {id:b.id,type:"function",function:{name:b.name,arguments:JSON.stringify(b.input)}};
+        })
       })});
     }
     const tools=message.tools?.map(t=>({type:"function",function:{name:t.name,description:t.description,parameters:google ? googleParameters(t) : t.input_schema}}));
+    if(animate)tools.unshift(animationTool);
     const effort=message.reasoning_effort ?? (usesGeminiThinking(endpoint,model) ? "low" : undefined);
     const body={model,messages,...(effort && {reasoning_effort:effort}),
       ...(google ? {max_tokens:message.max_tokens} : {max_completion_tokens:message.max_tokens}),
       ...(tools?.length && {tools,...(!google && {parallel_tool_calls:false})})};
     const response=await request(endpoint,{method:"POST",signal,redirect:"error",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
       body:JSON.stringify(body)});
-    if(!response.ok)return response;
+    if(!response.ok){
+      if(endpoint===groqEndpoint){
+        const code=await groqRejection(response);
+        if(code){
+          if(!response.bodyUsed)await response.body?.cancel();
+          throw new GroqResponseError(code);
+        }
+      }
+      return response;
+    }
     let size=0;const chunks=[];
     for await(const chunk of response.body){size+=chunk.length;if(size>1024*1024)throw new Error("Provider response too large");chunks.push(chunk);}
     let choice;
@@ -163,6 +211,13 @@ export function chatCompletions(endpoint,key,model,request=fetch) {
       }
       const input = google ? googleInput(call) : JSON.parse(call.function.arguments);
       if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Invalid tool arguments");
+      if(animate && call.function.name===animationTool.function.name){
+        if(animations.has(call.id))throw Error("Duplicate animation call");
+        const beat=animationBeat(input,firstRevision);
+        animations.set(call.id,{id:call.id,fn:{name:call.function.name,arguments:call.function.arguments},beat});
+        content.push({type:"tool_use",id:call.id,name:beatName,input:beat});
+        continue;
+      }
       content.push({type:"tool_use",id:google ? google.remember(call,input) : call.id,name:call.function.name,input});
     }
     if (!content.length && google)throw new GeminiResponseError("gemini_empty");

@@ -339,13 +339,18 @@ fn submit_visual_beat(
     if let Some(problem) = diagram_check::preflight(beat, beats)? {
         return Ok(json!({"error":problem}));
     }
-    let until = Instant::now() + Duration::from_secs(45);
+    use host::DisplayWait;
+    let began = Instant::now();
+    let mut previous = None;
+    let mut repaired = false;
     loop {
         // The window needs the host lock to regain focus and settle a new frame.
-        let result = state
-            .lock()
-            .map_err(|_| Error::Denied)?
-            .stream_beat(question, beat);
+        let (result, wait, revision) = {
+            let mut host = state.lock().map_err(|_| Error::Denied)?;
+            let result = host.stream_beat(question, beat);
+            let wait = if matches!(result, Ok(None)) { host.display_wait() } else { None };
+            (result, wait, host.head_revision())
+        };
         match result {
             Ok(Some(receipt)) => {
                 beats
@@ -354,11 +359,33 @@ fn submit_visual_beat(
                     .map_err(|_| Error::Denied)?;
                 return Ok(receipt);
             }
-            Ok(None) if Instant::now() < until => std::thread::sleep(Duration::from_millis(32)),
             Ok(None) => {
-                return Err(Error::Provider(
-                    "Visual update paused too long. Return to the scene and retry.",
-                ))
+                let reason = wait.ok_or(Error::Denied)?;
+                let (code, message) = match reason {
+                    DisplayWait::Focus => ("focus", "DyUI was out of focus. Return to the window and retry."),
+                    DisplayWait::Viewport => ("viewport", "The window was minimized or unavailable. Restore it and retry."),
+                    DisplayWait::Window => ("window", "The window changed during display verification. Retry once the view is stable."),
+                    DisplayWait::Restore => ("restore", "The saved scene could not be restored. Reopen this chat and retry."),
+                    DisplayWait::Settlement => ("settlement", "The scene did not finish displaying. Reopen this chat and retry."),
+                };
+                if began.elapsed() >= Duration::from_secs(45) {
+                    return Err(Error::Provider(message));
+                }
+                // Recovery redraws only a committed revision. Never resend a
+                // provider request or commit against a guessed source frame.
+                let redraw = !repaired && revision > 0 && match reason {
+                    DisplayWait::Restore => began.elapsed() >= Duration::from_secs(2),
+                    DisplayWait::Settlement => began.elapsed() >= Duration::from_secs(12),
+                    _ => false,
+                };
+                if previous != wait || redraw {
+                    beats.ok_or(Error::Denied)?.send(json!({
+                        "waiting":code, "revision":revision, "redraw":redraw
+                    })).map_err(|_| Error::Denied)?;
+                    previous = wait;
+                    repaired |= redraw;
+                }
+                std::thread::sleep(Duration::from_millis(32));
             }
             Err(Error::Rejected(code)) => return Ok(json!({"error":code})),
             Err(Error::Store(dyui_scene_store::Error::Ordinal(expected))) => {

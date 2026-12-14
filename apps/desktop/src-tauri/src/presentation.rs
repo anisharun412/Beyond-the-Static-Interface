@@ -13,6 +13,13 @@ pub struct Verified {
     witnessed_hit: Option<(u64, String)>,
 }
 
+#[cfg(windows)]
+impl Verified {
+    pub(crate) fn is_settled(&self) -> bool {
+        self.settled.is_some()
+    }
+}
+
 pub struct Binding<'a> {
     pub session: &'a str,
     pub candidate: &'a Value,

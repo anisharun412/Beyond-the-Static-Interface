@@ -21,8 +21,10 @@ fn a_short_cycle_keeps_its_cast_and_orientation() {
         assert!(matches!(plan.into_props(), Err(Error::Rejected(_))));
     }
     content["cues"][0]["focus"] = json!("a");
-    let plan = serde_json::from_value::<SceneContent>(content).unwrap();
-    assert!(plan.into_props().is_ok());
+    let mut implicit = content.clone();
+    implicit["cues"][0].as_object_mut().unwrap().remove("visible");
+    let resolved = |v| serde_json::from_value::<SceneContent>(v).unwrap().into_props().unwrap();
+    assert_eq!(resolved(content), resolved(implicit));
 }
 
 #[test]
@@ -620,6 +622,7 @@ fn explicit_note_turn_commits_one_valid_proposal_and_recovers_it_on_reopen() {
 
 #[test]
 fn successive_sdk_beats_wait_for_the_display_and_cancel_on_switch() {
+    use crate::host::DisplayWait;
     use crate::host::ChatAction;
     let dir = tempfile::tempdir().unwrap();
     let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
@@ -635,6 +638,7 @@ fn successive_sdk_beats_wait_for_the_display_and_cancel_on_switch() {
     let second = json!({"version":1,"baseRev":1,"beatNo":2,"ops":[{"type":"update","id":"@pipeline",
         "content":{"type":"spawn_flow","steps":["Commit","Test failed"]}}]});
     assert!(host.stream_beat(&q, &second).unwrap().is_none());
+    assert_eq!(host.display_wait(), Some(DisplayWait::Settlement));
     let plan = host.restore_plan(&display, 1, Some(id), None).unwrap();
     for (phase, frame) in [("started", 1), ("settled", 2)] {
         assert!(host.acknowledge(
@@ -644,9 +648,13 @@ fn successive_sdk_beats_wait_for_the_display_and_cancel_on_switch() {
     // Even after a settled frame, changing window focus requires a new witness
     // before the next mutation. The same agent still owns the logical turn.
     let clock = host.view_clock();
-    host.observe_focus_change(clock.invalidate(), false);
+    let generation = clock.invalidate();
+    assert_eq!(host.display_wait(), Some(DisplayWait::Window));
+    host.observe_focus_change(generation, false);
+    assert_eq!(host.display_wait(), Some(DisplayWait::Focus));
     assert!(host.stream_beat(&q, &second).unwrap().is_none());
     host.observe_focus_change(clock.invalidate(), true);
+    assert_eq!(host.display_wait(), Some(DisplayWait::Restore));
     assert!(host.stream_beat(&q, &second).unwrap().is_none());
     let fresh = host.restore_plan(&display, 1, Some(id), None).unwrap();
     for (phase, frame) in [("started", 3), ("settled", 4)] {

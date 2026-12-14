@@ -31,6 +31,32 @@ export function compose(cue:Cue,width:number,height:number,labelHeight=36,links=
   return {points,w,h,size,cell:w/columns,labelHeight};
 }
 
+// Only a complete, unambiguous directed ring can override a process layout.
+// Keep the stored structure, actor IDs and cue membership intact.
+function cycleOrder(ids:string[],edges:NonNullable<Cue["routes"]>){
+  const next=new Map<string,string>();
+  for(const {from,to} of edges){
+    if(next.has(from) && next.get(from)!==to)return;
+    next.set(from,to);
+  }
+  const visited=new Set<string>();
+  let id:string|undefined=ids[0];
+  while(id && !visited.has(id)){
+    visited.add(id);
+    id=next.get(id);
+  }
+  if(id===ids[0] && visited.size===ids.length)return [...visited];
+}
+
+export function displayStage(stage:Stage):Stage {
+  if(stage.structure!=="process" || stage.actors.length<3)return stage;
+  const ids=stage.actors.map(a=>a.id);
+  if(!stage.cues.every(c=>c.rows.flat().length===ids.length))return stage;
+  const order=cycleOrder(ids,stage.cues.flatMap(c=>c.routes??[]));
+  if(!order)return stage;
+  return {...stage,structure:"cycle",cues:stage.cues.map(c=>({...c,structure:"cycle",rows:[order]}))};
+}
+
 // Keep an entire level on a common axis. Compact displays can scroll
 // internally, preserving the readable minimum instead of shrinking labels.
 function arrange(cue:Cue,width:number,height:number,labelHeight:number,links:Cue["routes"]) {
@@ -39,15 +65,22 @@ function arrange(cue:Cue,width:number,height:number,labelHeight:number,links:Cue
   const points=new Map<string,Point>();
   const step=width<580?132:174, row=94+labelHeight;
   if(cue.structure==="cycle" && n>=3){
-    // Adjacent centers on the unit circle are 2 sin(pi/n) apart. Scale
-    // each axis to leave at least a full slot on one of the two axes.
-    const factor=Math.SQRT1_2/Math.sin(Math.PI/n);
-    const w=Math.max(width,step*(1+2*factor)),h=Math.max(height,row*(1+2*factor));
-    const size=Math.min(row-labelHeight-10,step*.57,(h-labelHeight*2)/4);
-    ids.forEach((id,i)=>{
+    const ring=(cycleOrder(ids,edges)??ids).map((id,i)=>{
       const a=i*2*Math.PI/n-Math.PI/2;
-      points.set(id,{x:w/2+(w-step)/2*Math.cos(a),y:h/2+(h-row)/2*Math.sin(a)-labelHeight/2});
+      return {id,x:Math.cos(a),y:Math.sin(a)};
     });
+    const top=Math.min(...ring.map(p=>p.y)), bottom=Math.max(...ring.map(p=>p.y));
+    // Widen the diagram for actors in the same row. Only vertically separate
+    // those pairs that cannot already fit side-by-side, including their labels.
+    const pairs=ring.flatMap((p,i)=>ring.slice(0,i).map(q=>({
+      dx:Math.abs(p.x-q.x),dy:Math.abs(p.y-q.y)
+    })));
+    const rx=Math.max((width-step)/2,step*.65,...pairs.filter(p=>p.dy<1e-6).map(p=>step/p.dx));
+    const ry=Math.max((height-row)/(bottom-top),row/2,...pairs
+      .filter(p=>p.dy>=1e-6 && rx*p.dx<step-1e-6).map(p=>row/p.dy));
+    const w=2*rx+step,h=ry*(bottom-top)+row;
+    const size=Math.min(row-labelHeight-10,step*.57);
+    for(const p of ring)points.set(p.id,{x:w/2+rx*p.x,y:(row-labelHeight)/2+ry*(p.y-top)});
     return {points,w,h,size,cell:step,labelHeight};
   }
   // Disconnected mechanisms keep separate lanes, including when some

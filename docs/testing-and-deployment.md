@@ -1,5 +1,13 @@
 # Testing and deploying the Windows app
 
+## Coordinated playback and display recovery
+
+Run `npm run check`, `npm run test:stage-pair`, `npm run test:performance`, `npm run test:live` and `npm run test:scene-ui`. The paired test runs two unequal timelines with a read-only copy. It checks frame progress, the speech boundary with a simulated local voice, selection, narrow labels and reduced motion. It cannot verify physical audio or a particular installed voice.
+
+Run `cargo +stable test --locked -p dyui-desktop -- --test-threads=1` on Windows. Let it finish before running `npm run desktop:build`. Debug and release builds place different resources in the same controller folder. Check that the packaged files match the installed resources before rebuilding in another profile.
+
+With explicit authorization for live use, ask “How does the water cycle move water from the sea through the atmosphere and back?” in an empty Auto chat. Check for an actual saved beat, a complete assistant message, visible actors, an ordered return path, pause on selection and a working Play button. Inspect the staged view and saved transcript independently. A synthetic fixture or a provider response alone cannot satisfy this check. To test lost focus, switch away during an admitted question and return to the same chat. A saved scene needs a fresh verified display before accepting a new write. The redraw must never trigger a second model request. Keep provider rejection bodies, raw credentials and real conversations out of test artifacts.
+
 ## Formatted replies
 
 After building the isolated executable described below, run `node tests/installed-windows.mjs --isolated-build --markdown`. This scenario checks the Chat transcript, history dialog and Work result with the same Markdown fixture. It exercises code copying with a test clipboard, literal HTML, inert images and links, restart and a 390-pixel viewport. The separate `--shell-scenes` and `--desktop` scenarios check scene switching and session recovery. No live credentials are required.

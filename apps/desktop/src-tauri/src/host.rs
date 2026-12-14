@@ -194,11 +194,21 @@ impl SceneContent {
                 title,
                 structure,
                 actors,
-                cues,
+                mut cues,
             } if story_line(&title, 80)
                 && (1..=24).contains(&actors.len())
                 && (1..=24).contains(&cues.len()) =>
             {
+                // Resolve implicit visibility before validation and persistence. Explicit
+                // partial casts still need a repair, and old recordings remain unchanged.
+                if structure == "comparison" || (structure == "cycle" && (3..=6).contains(&actors.len())) {
+                    let cast = Value::Array(actors.iter().map(|a| a["id"].clone()).collect());
+                    for cue in &mut cues {
+                        if let Some(fields) = cue.as_object_mut() {
+                            fields.entry("visible").or_insert_with(|| cast.clone());
+                        }
+                    }
+                }
                 // Keep a short loop spatially legible when the active path changes.
                 if structure == "cycle" && (3..=6).contains(&actors.len()) {
                     let order: Vec<_> = actors.iter().map(|a| &a["id"]).collect();
@@ -1732,6 +1742,7 @@ impl SceneHost {
         let cancel_token = id();
         self.cancel_token = Some(cancel_token.clone());
         Ok(crate::agent_question::Question {
+            initial_display: display.clone(),
             provider: crate::provider_config::load(),
             cancel_token,
             create_note,
@@ -2017,6 +2028,31 @@ impl SceneHost {
         )
     }
 
+    #[cfg(windows)]
+    pub(crate) fn head_revision(&self) -> i64 {
+        self.profile.head
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn display_wait(&self) -> Option<DisplayWait> {
+        if self.clock.read() != self.admitted_at {
+            Some(DisplayWait::Window)
+        } else if !self.usable_view {
+            Some(DisplayWait::Viewport)
+        } else if self.focused_since.is_none() {
+            Some(DisplayWait::Focus)
+        } else if self.profile.head == 0 || self.foreground.is_some() {
+            None
+        } else {
+            match self.presentations.current.as_ref() {
+                Some(p) if p.revision == self.profile.head => {
+                    (!p.is_settled()).then_some(DisplayWait::Settlement)
+                }
+                _ => Some(DisplayWait::Restore),
+            }
+        }
+    }
+
     /// A subsequent beat must start at a settled, witnessed frame of the
     /// previous commit. The caller releases the mutex while waiting for it.
     #[cfg(windows)]
@@ -2035,10 +2071,8 @@ impl SceneHost {
         {
             return Err(Error::Denied);
         }
-        if self.clock.read() != self.admitted_at
-            || self.focused_since.is_none()
-            || !self.usable_view
-        {
+        let wait = self.display_wait();
+        if matches!(wait, Some(DisplayWait::Focus | DisplayWait::Window | DisplayWait::Viewport)) {
             return Ok(None);
         }
         let beat: SemanticBeat = serde_json::from_value(input.clone())?;
@@ -2056,17 +2090,16 @@ impl SceneHost {
             return Err(Error::Denied);
         }
         if beat.base_rev == self.profile.head && self.foreground.is_none() {
-            let Some(display) = self
-                .presentations
-                .current
-                .as_ref()
-                .map(|p| p.display.clone())
-            else {
+            if wait.is_some() {
                 return Ok(None);
+            }
+            // A blank document has no prior frame. Resizing and switching
+            // chats revoke the question, so only its own blank view qualifies.
+            let display = match self.profile.head {
+                0 if revision == 0 => &q.initial_display,
+                _ => &self.presentations.current.as_ref().ok_or(Error::Denied)?.display,
             };
-            let Ok(source) = self.presentations.source(&display, self.profile.head) else {
-                return Ok(None);
-            };
+            let source = self.presentations.source(display, self.profile.head)?;
             self.turn = Some(turn.into());
             self.foreground = Some(source);
         }
@@ -2211,6 +2244,16 @@ impl SceneHost {
         }
         Ok(receipt)
     }
+}
+
+#[cfg(windows)]
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub(crate) enum DisplayWait {
+    Focus,
+    Window,
+    Viewport,
+    Restore,
+    Settlement,
 }
 
 struct SceneStream {

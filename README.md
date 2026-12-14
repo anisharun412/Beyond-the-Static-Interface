@@ -1,5 +1,11 @@
 # DyUI · Dynamic UI with Agents
 
+## Try a closed loop in 0.4.5
+
+With a provider connected, leave **Chat** in **Auto** and ask “How does the water cycle move water from the sea through the atmosphere and back?” Select a moving participant to pause and choose **Play** to continue. When transfers form one complete loop across the same actors, DyUI can draw the return path even if the model describes the scene as a process. A branching network or an open path keeps its original layout. The exact answer and illustration depend on the model.
+
+Independent players now advance together and wait for enabled local narration at cue boundaries. If a scene stalls while loading, return to the DyUI window. The host can request one redraw of a committed scene. A redraw incurs no model call.
+
 ## Try a coordinated explanation in 0.4.2
 
 Press **Ctrl+K** and choose **Compare two circuits**. The arrows indicate active paths. Select a bulb to pause, use **Play** to continue, or jump to the second cue to see which branch survives. This local example works without a provider. With a connected model, leave Chat in **Auto** and ask “After I push a commit, how can lint and tests run at the same time before a build starts?” The model can combine illustrated actors, simultaneous transfers and changing states in one interactive explanation. Exact choices vary by model.

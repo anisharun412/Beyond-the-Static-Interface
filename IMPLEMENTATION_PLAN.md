@@ -2,6 +2,15 @@
 
 The reference is the supplied Living Scene record and the [repository revision](docs/design/LIVING-SCENE-RECORD.md), including §§5.13–5.15 for admission, replay and SDK ownership. No separate research.md was present in the project. The [alignment review](docs/living-scene-alignment.md) maps the earlier requirements. The [architecture](ARCHITECTURE.md) and [verification guide](docs/testing-and-deployment.md) cover runtime contracts, commands and deployment.
 
+## Display recovery and coordinated playback · 0.4.5
+
+- [x] Identify Groq tool validation failures separately from unavailable models, response limits and missing foreground frames. Keep raw errors and credentials out of the UI.
+- [x] Provide one bounded, revision-checked display recovery attempt. Retain cancellation on chat switches and the ban on committing while unfocused.
+- [x] Map a compact animation call to one verified performance creation. Keep visual tools out of text-only calls and verify replay of original arguments.
+- [x] Synchronize separate players with unequal cue lengths and one speaker. Verify the boundary with a simulated speech engine in Edge and keep read-only history isolated.
+- [x] Lay out simple loops in transfer order and check actor spacing for 3–24 actors across two viewport widths.
+- [ ] Verify hardware speech timing, restart midway through a coordinated group and causal constraints between separate programs.
+
 ## Coordinated explanations · 0.4.2
 
 - [x] Register a separate content-hashed semantic plan with stateful actors, validated references and backward-compatible replay. Test native save and reopen.
@@ -12,8 +21,8 @@ The reference is the supplied Living Scene record and the [repository revision](
 - [x] Add an opt-in randomized offline review and test local preference export without collecting participant records.
 - [x] Verify Auto with an ordinary parallel CI question in the installed 0.4.2 app and compare the original profile with the pre-upgrade backup. See [Windows results](docs/living-scene-alignment.md#windows-and-provider-observations-on-14-december-2026).
 - [x] Check same-turn repair after rejecting a partial water cycle. A native regression verifies no write while unfocused and one committed object after refocus.
-- [ ] Resolve the two provider rejections and one display timeout in the live water-cycle trials. Distinguish safe provider error codes, focus, display generation, viewport and settlement without logging provider payloads. Require both a saved cycle and a complete answer.
-- [ ] Complete independent generated component registration with addressable subparts, synchronized clocks across separate scene objects, and perceptual review before display.
+- [x] Repeat the formerly failing question after isolating tool validation and display readiness. The live 0.4.4 trial returned a saved five-step explanation with a return path and an assistant reply. See the current alignment review for remaining limits.
+- [ ] Complete independent generated component registration with addressable subparts and perceptual review before display.
 - [ ] Compare models on consented, held-out prompts and run a counterbalanced human study before considering preference training.
 
 ## Auto explanations · 0.3.7

@@ -13,6 +13,58 @@ import { openTurnGateway } from "../services/agent-runtime/ingress.mjs";
 
 import { chatCompletions, geminiEndpoint, usesGeminiThinking } from "../services/scene-controller/chat-completions.mjs";
 
+test("Groq shorthand is scoped to first visual admission and replays its exact call",async()=>{
+  const endpoint="https://api.groq.com/openai/v1/chat/completions";
+  const name="mcp__scene__submit_beat";
+  const message=boundedMessages({model:"local",messages:[{role:"user",content:"Explain a loop"}],
+    tools:[{name}]},"local",false,undefined,[]);
+  const args={title:"Loop",structure:"cycle",actors:["a","b","c"].map(id=>({id,label:id})),
+    cues:[{caption:"Transfer",routes:[{from:"a",to:"b"}]}]};
+  const call={id:"call_1",type:"function",function:{name:"animate_scene",arguments:JSON.stringify(args)}};
+  const responses=[];
+  const reply=async(_,options)=>{
+    responses.push(JSON.parse(options.body));
+    return Response.json({choices:[responses.length===1 ?
+      {finish_reason:"tool_calls",message:{tool_calls:[call]}}:{finish_reason:"stop",message:{content:"Done"}}]});
+  };
+  const send=chatCompletions(endpoint,"fixture","model",reply,7);
+  const block=(await (await send(message)).json()).content[0];
+  assert.equal(responses[0].tools[0].function.name,"animate_scene");
+  assert.equal(block.name,name);
+  assert.equal(block.input.baseRev,7);
+  assert.equal(block.input.ops[0].content.type,"spawn_performance");
+  assert.deepEqual(block.input.ops[0].content.cues[0].visible,["a","b","c"]);
+  const transcript={...message,messages:[...message.messages,{role:"assistant",content:[block]},
+    {role:"user",content:[{type:"tool_result",tool_use_id:block.id,content:"receipt"}]}]};
+  await send(transcript);
+  assert.deepEqual(responses[1].messages.at(-2).tool_calls,[call]);
+  block.input.baseRev=99;
+  await assert.rejects(send(transcript),/Animation changed/);
+  await send({...message,tools:[]});
+  await chatCompletions(endpoint,"fixture","model",reply)(message);
+  await chatCompletions("https://example.org","fixture","model",reply,7)(message);
+  assert.ok(responses.slice(1).every(body=>!body.tools?.some(t=>t.function.name==="animate_scene")));
+});
+
+test("Groq failures stay bounded, private and single-attempt",async()=>{
+  const endpoint="https://api.groq.com/openai/v1/chat/completions";
+  for(const [status,body,code] of [
+    [400,JSON.stringify({error:{code:"tool_use_failed",failed_generation:"PRIVATE"}}),"groq_tool"],
+    [422,JSON.stringify({error:{failed_generation:"PRIVATE"}}),"groq_tool"],
+    [400,JSON.stringify({error:{code:"context_length_exceeded"}}),"groq_size"],
+    [413,"PRIVATE","groq_size"],[400,"PRIVATE".repeat(12000),"groq_request"],[400,"PRIVATE","groq_request"]
+  ]){
+    let calls=0;
+    const send=chatCompletions(endpoint,"fixture","m",async()=>{calls++;return new Response(body,{status})});
+    await assert.rejects(send({messages:[]}),e=>e.code===code && e.message===code && !JSON.stringify(e).includes("PRIVATE"));
+    assert.equal(calls,1);
+  }
+  for(const [url,status] of [[endpoint,429],["https://example.org/v1/chat/completions",400]]){
+    const send=chatCompletions(url,"fixture","m",async()=>new Response("error",{status}));
+    assert.equal((await send({messages:[]})).status,status);
+  }
+});
+
 test("only a host success resets the allowance of two visual repairs",async()=>{
   const calls=[];
   const submit=limitBeatRepairs(async beat=>{
@@ -110,6 +162,8 @@ test("the DyUI system prompt describes only the current turn's tools", () => {
   assert.match(visual, /greeting/);
   assert.match(visual, /spawn_stage/);
   assert.match(visual, /spawn_performance/);
+  assert.doesNotMatch(visual, /call spawn_performance/);
+  assert.match(visual, /names are content.type values, never functions/);
   assert.doesNotMatch(scenePrompt(false,true,false),/spawn_performance/);
   assert.match(visual,/spawn_subject/);
   assert.match(visual,/caption,visible/);

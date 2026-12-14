@@ -1,5 +1,32 @@
 # Living Scene alignment
 
+## Display recovery, Groq and coordinated motion · 0.4.5
+
+### Checks against the research record
+
+| Requirement | Change | Evidence and boundary |
+| --- | --- | --- |
+| A1, A3, §5.2a | A shorter Groq animation call maps to a single admitted performance beat. Provider error bodies are discarded after bounded classification. | Adapter tests check first-turn scope, exact argument replay, tampering, failure redaction and isolation from text-only calls. This still uses the approved component vocabulary. |
+| A2, §5.6 | Players in one field sample the same clock. Cue boundaries respect the slowest active timeline and one speech owner. | Two unequal durations stayed synchronized over 73 sampled frames. A simulated speech completion held both players until release. This measures browser behavior, not physical audio latency. |
+| A4–A6, §§5.5–5.8 | Route order determines ring placement. A simple closed process can use the ring layout on replay. | Tests cover 3–24 actors at two widths and reject ring inference on branches, missing participants and open paths. The installed replay reached all five cues in order. |
+| §5.9 | Runtime distinguishes display readiness conditions and can request a single fresh verified plan for a stalled committed revision. | Native tests cover focus loss, unsatisfied frames, repaired beats and cancellation. The earlier 45-second failure did not recur. Its exact original cause remains unproven. A live stalled-frame redraw and automatic perceptual review remain unverified. |
+
+### Installed trials on 14 December 2026
+
+The live trials used fresh Auto chats with Groq `openai/gpt-oss-120b` at Low effort. Each asked “How does the water cycle move water from the sea through the atmosphere and back?”
+
+- **0.4.3** identified rejection of a generated tool call while the display remained focused. This establishes the cause of that attempt only.
+- **0.4.4** returned five illustrated steps and a written answer. Selection paused playback and Play resumed it. The final transfer connected runoff to the starting sea. The agent labeled the diagram a process, which the original player displayed as a row.
+- **0.4.5 replay** opened that saved answer from Chat History, without contacting the provider. The renderer recognized the return path, kept all five actors in place and completed the loop. The probe found no actor or label intersections across 1,241 frames. The scene fit the view without scrolling and its event hash was unchanged. Evaporation and condensation shared a cloud illustration in this result, so their labels and captions carried the distinction.
+
+- **0.4.5 fresh turn** returned a different five-cue explanation and a written response. Its eight actors included separate runoff and infiltration paths. The process layout retained those branches. It fit without scrolling in the tested 1536 × 960 WebView. Selection paused playback and Play continued. The first probe did not see a selection reference after 600 ms. No actor or label intersections were detected over 487 sampled frames.
+
+- **0.4.5 branch replay** confirmed the selection reference “Sea” at cue 2. Both transfers ran together, all five cues played and the actor positions remained stable. The probe recorded no label or actor intersections over 1,104 frames. The initial 600 ms result remains inconclusive about selection latency during the original turn.
+
+Type checking, 99 unit tests and the four browser suites passed. The full Windows suite passed 38 tests on the recovery implementation in 0.4.3. Six focused native tests passed again on the 0.4.5 source. The installed 0.4.5 controller matched all 15 packaged files. These results do not establish provider reliability across topics or an improvement in learning.
+
+After archiving the three synthetic chats and restoring the original active chat, the SQLite comparison found unchanged session IDs, heads and drafts for the original 44 sessions. All 162 prior messages and 44 event hashes matched. The trials added seven messages and two scene events.
+
 ## Coordinated explanations · 0.4.2
 
 The [architecture decision](design/ADR-001-interactive-explanations.md) is being implemented incrementally. The tests below exercise a bounded set of reference plans. A passing render does not establish that a generated explanation is scientifically accurate.
