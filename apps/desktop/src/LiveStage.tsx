@@ -2,7 +2,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "rea
 import type { CSSProperties } from "react";
 import { sampleLayer, type Stage } from "@ls/catalog";
 import { narrate } from "./narration";
-import { compileCue, sampleCue } from "@ls/choreography";
+import { arrival, cameraAt, compileCue, frameShot, sampleCue } from "@ls/choreography";
 import { clamp, composeStage, displayStage, ease, foreground, requiresCut, transfers } from "./stageLayout";
 import {designStage,waterMark,waterRole} from "./stageDesign";
 import {StageArt,WaterMark} from "./StageArt";
@@ -13,10 +13,17 @@ import "./stage.css";
 type Actor=Stage["actors"][number];
 export const palette=["#41cfc2","#ff9b63","#82abff","#ca96ff","#f8ce53","#7be097"];
 
+// A drawing can be reused as an actor, an environmental plane or the
+// object carried along a causal path. No SVG markup comes from the agent.
 export const Art=memo(function Art({actor,time,viewBox="0 0 100 100"}:{actor:Actor;time:number;viewBox?:string}) {
   if(!actor.layers) return <span aria-hidden="true">{actor.glyph ?? actor.label.slice(0,1)}</span>;
   return <svg viewBox={viewBox} aria-hidden="true" strokeLinecap="round" strokeLinejoin="round">
-    {actor.layers.map((l,i)=>{
+    <Layers layers={actor.layers} time={time}/>
+  </svg>;
+});
+
+export function Layers({layers,time}:{layers:NonNullable<Actor["layers"]>;time:number}){
+  return <g strokeLinecap="round" strokeLinejoin="round">{layers.map((l,i)=>{
       const delay=(l.delay??0)/100;
       const t=clamp((time-delay)/(1-delay));
       const [x,y,angle,scale,opacity]=sampleLayer(l.frames??[],t);
@@ -25,9 +32,32 @@ export const Art=memo(function Art({actor,time,viewBox="0 0 100 100"}:{actor:Act
         strokeDasharray={l.draw?"1 1":undefined} strokeDashoffset={l.draw?1-t:undefined}>
         {l.circle ? <circle cx={l.circle[0]} cy={l.circle[1]} r={l.circle[2]} pathLength="1"/> : <path d={l.path} pathLength="1"/>}
       </g>;
-    })}
-  </svg>;
-});
+    })}</g>;
+}
+
+// Tiny particles are often drawn at their physical size inside the local
+// square. Fit a static cluster to the courier window, preserving proportions.
+// Paths and keyframes retain the whole authored motion envelope.
+function cargoBox(layers:NonNullable<Actor["layers"]>){
+  const full="0 0 100 100";
+  if(layers.some(l=>!l.circle || l.frames))return full;
+  const bounds=layers.map(l=>{
+    const [x,y,r]=l.circle!;
+    const pad=r+(l.stroke?(l.width??1.5)/2:0);
+    return [x-pad,y-pad,x+pad,y+pad];
+  });
+  const [x,y,r,b]=[0,1,2,3].map(i=>(i<2?Math.min:Math.max)(...bounds.map(a=>a[i])));
+  const extent=Math.max(16,(r-x)*1.55,(b-y)*1.55);
+  return extent>=100?full:[(x+r-extent)/2,(y+b-extent)/2,extent,extent].join(" ");
+}
+
+export function artworkAt(stage:Stage,actor:Actor,index:number){
+  for(let i=index;i>=0;i--){
+    const change=stage.cues[i].changes?.find(c=>c.id===actor.id);
+    if(change)return {...actor,layers:change.layers};
+  }
+  return actor;
+}
 
 function recalled(key:string|undefined,total:number) {
   if(key) try {
@@ -74,6 +104,7 @@ export function LiveStage({stage:program,interactive,selected,storageKey}:{
   const previous=useMemo(()=>composeStage(stage,design,stage.cues[Math.max(index-1,0)],box.width,box.height,labelHeight,topology),[stage,design,index,box,labelHeight,topology]);
   const cut=useMemo(()=>index>0 && requiresCut(previous,layout),[previous,layout,index]);
   const routes=useMemo(()=>transfers(cue,layout),[cue,layout]);
+  const cargoBoxes=useMemo(()=>cue.routes?.map(r=>r.cargo && cargoBox(r.cargo)),[cue]);
   const inactive=useMemo(()=>{
     if(!topology || (stage.structure!=="network" && stage.structure!=="comparison" && stage.structure!=="cycle"))return [];
     const seen=stage.cues.slice(0,index).flatMap(c=>c.routes??[]);
@@ -188,8 +219,13 @@ export function LiveStage({stage:program,interactive,selected,storageKey}:{
     }
     setRelocated(old=>old.join()===moveToCaption.join()?old:moveToCaption);
   },[layout,arrived]);
-  const solo=cue.shot && stage.actors.find(a=>layout.points.has(a.id));
   const prior=stage.cues[index-1];
+  const camera=stage.cinema?cameraAt(
+    prior && frameShot(prior,previous,[]),frameShot(cue,layout,sample.transfers),
+    // Interpolate between safe end frames on the same easing clock as
+    // changes in blocking. A collision cut swaps its lens at the same time.
+    prior && (layout.size!==previous.size || cut)?(cut?Number(sample.move>=.5):sample.move):sample.camera,reduced):undefined;
+  const solo=cue.shot && stage.actors.find(a=>layout.points.has(a.id));
   const continuing=solo && prior?.shot && previous.points.has(solo.id);
   const frame=cue.shot?.map((v,i)=>v+((continuing ? prior.shot![i] : v)-v)*(1-ease(sample.camera)));
   let panorama;
@@ -208,11 +244,11 @@ export function LiveStage({stage:program,interactive,selected,storageKey}:{
   const travel=cut?Number(move>=.5):move;
   const active=routes.filter(r=>sample.transfers[r.index]>0 && sample.transfers[r.index]<1);
   const current=active[0]??(!stage.structure?routes[Math.min(routes.length-1,Math.floor(sample.pulse))]:undefined);
-  const accent=design?.accent??stage.actors.find(a=>a.id===cue.focus)?.color??(ink==="#ffffff"?"#70eed5":"#107269");
+  const accent=stage.cinema?ink:design?.accent??stage.actors.find(a=>a.id===cue.focus)?.color??(ink==="#ffffff"?"#70eed5":"#107269");
   const clock=reduced?1:(index+progress)/stage.cues.length;
   const water=design?.name==="watershed";
   const style={backgroundColor:background,color:ink,"--paper":background,"--ink":ink,"--accent":accent} as CSSProperties;
-  return <div className="live-stage" data-structure={stage.structure} data-look={design?.name} style={style} data-cue={index} data-running={running}
+  return <div className="live-stage" data-structure={stage.structure} data-look={stage.cinema?"cinema":design?.name} data-camera={cue.camera} style={style} data-cue={index} data-running={running}
     onKeyDown={event=>{
       if(!interactive || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       if(event.key==="ArrowLeft" || event.key==="ArrowRight"){
@@ -227,6 +263,12 @@ export function LiveStage({stage:program,interactive,selected,storageKey}:{
       <span>{String(index+1).padStart(2,"0")} / {String(stage.cues.length).padStart(2,"0")}</span></div>
     <div className="stage-area" ref={area} tabIndex={interactive?0:undefined} role="group" aria-label="Live explanation">
       {panorama ?? <div className="stage-board" style={{width:layout.w,height:layout.h}}>
+        {stage.scenery && camera && <svg width={layout.w} height={layout.h} viewBox="0 0 100 100"
+          data-scenery="" preserveAspectRatio="none" aria-hidden="true"
+          style={{transformOrigin:"0 0",transform:`translate(${camera.x*.45}px,${camera.y*.45}px) scale(${1+(camera.zoom-1)*.45})`}}>
+          <Layers layers={stage.scenery} time={clock}/>
+        </svg>}
+        <div className="stage-world" style={camera?{transform:`translate(${camera.x}px,${camera.y}px) scale(${camera.zoom})`}:undefined}>
         <svg width={layout.w} height={layout.h} aria-hidden="true">
           {design && <StageArt look={design.name} w={layout.w} h={layout.h} time={water?clock:1} points={layout.points} hasSun={design.hasSun}/>}
           {inactive.map(({d,completed,end,angle},i)=><g key={i}>
@@ -238,18 +280,21 @@ export function LiveStage({stage:program,interactive,selected,storageKey}:{
             const t=ease(sample.transfers[i]);
             const flowing=t>0 && t<1;
             const point=at(t);
+            const cargo=cue.routes?.[i].cargo;
             return <g key={j} opacity={move} color={color??accent}>
               {water && <path d={d} stroke="white" strokeOpacity=".85" strokeWidth="6" fill="none"/>}
-              <path d={d} fill="none" stroke={ink} strokeOpacity=".28" strokeDasharray="3 6"/>
+              {!cargo && <><path d={d} fill="none" stroke={ink} strokeOpacity=".28" strokeDasharray="3 6"/>
               <path d={d} fill="none" pathLength="1" strokeDasharray="1" strokeDashoffset={1-t}
                 stroke="currentColor" strokeWidth="2.3" opacity={flowing?1:.55}/>
-              <path d="M-9 -5L1 0L-9 5Z" transform={`translate(${end.x} ${end.y}) rotate(${angle})`} fill={t>0?"currentColor":ink} opacity={t>0?1:.3}/>
-              {flowing && design && [1,2,3].map(n=>{
+              <path d="M-9 -5L1 0L-9 5Z" transform={`translate(${end.x} ${end.y}) rotate(${angle})`} fill={t>0?"currentColor":ink} opacity={t>0?1:.3}/></>}
+              {flowing && (design || stage.cinema && !cargo) && [1,2,3].map(n=>{
                 const trail=at(Math.max(0,t-.035*n));
                 return <circle key={n} cx={trail.x} cy={trail.y} r={6-n} fill="currentColor" opacity={1-n*.22}/>;
               })}
               {t>0 && t<1 && <g className="courier" transform={`translate(${point.x} ${point.y})`}>
-                {water && stage.actors.some(a=>a.id===routes[j].from && waterRole(a)==="sun")?
+                {cargo?<svg x="-23" y="-23" width="46" height="46" viewBox={cargoBoxes?.[i]} data-cargo="">
+                  <Layers layers={cargo} time={t}/>
+                </svg>:water && stage.actors.some(a=>a.id===routes[j].from && waterRole(a)==="sun")?
                   <circle r="9" fill="#ffbd3d" stroke="#fff" strokeWidth="2"/>:
                   water?<path d="M0-14Q-19 10 0 11Q19 10 0-14Z" fill="#0d83c6" stroke="white" strokeWidth="2"/>:<>
                 <circle r="14" fill="currentColor" opacity=".2"/><circle r="5.5" fill="currentColor" stroke={background} strokeWidth="2"/>
@@ -282,6 +327,8 @@ export function LiveStage({stage:program,interactive,selected,storageKey}:{
             const phase=r.from===actor.id?sample.transfers[r.index]:r.to===actor.id?1-sample.transfers[r.index]:1;
             return Math.max(strength,phase<.33?Math.sin(phase/.33*Math.PI):0);
           },0);
+          const replacement=cue.changes?.find(c=>c.id===actor.id);
+          const blend=replacement?arrival(cue,actor.id,sample.transfers,sample.motion.level):0;
           const shape=actor.shape??(actor.layers?"plain":"orb");
             const paint={left:x,top:y,width:size,height:size,opacity,pointerEvents:opacity<.5?"none":undefined,"--tone":color,"--text":foreground(color),
             "--cell":(layout.cell-8)+"px","--label-size":actor.label.length>19?"13px":undefined,
@@ -289,8 +336,13 @@ export function LiveStage({stage:program,interactive,selected,storageKey}:{
           return <button type="button" key={actor.id} style={paint} aria-label={state?actor.label+" · "+state.value:actor.label} data-activity={state?.activity} className="stage-actor" data-region={region}
             data-lit={lit} aria-current={selected===region || undefined} disabled={!interactive}
             onPointerDown={hold} onClick={hold}>
-            <span className="actor-art" data-shape={shape} style={design && impact?{transform:`scale(${1-impact*.10})`}:undefined}>
-              {water && waterMark(actor)?
+            <span className="actor-art" data-shape={shape} style={(design || stage.cinema) && impact?{transform:`scale(${1-impact*.10})`}:undefined}>
+              {stage.cinema?<>{blend<1 && <span className="assembly-layer" style={{opacity:1-blend}}>
+                <Art actor={artworkAt(stage,actor,index-1)} time={old?Math.abs(2*sample.motion.level-1):sample.motion.level}/>
+              </span>}
+              {replacement && <span className="assembly-layer" data-replacement="" style={{opacity:blend}}>
+                <Art actor={{...actor,layers:replacement.layers}} time={blend}/>
+              </span>}</>:water && waterMark(actor)?
                 <WaterMark actor={actor} time={clock}/>:
               stage.structure?<>{transition && <span className="assembly-layer" style={{opacity:1-move}}>
                 <Assembly actor={actor} state={former} motion={sample.motion} tone={color}/>
@@ -303,13 +355,14 @@ export function LiveStage({stage:program,interactive,selected,storageKey}:{
             <span className="actor-name">{actor.label}{state && <span className="actor-state" style={{opacity:transition?move:1}}>{state.value}</span>}</span>
           </button>;
         })}
+        </div>
       </div>}
     </div>
     <div className="stage-description" aria-live={interactive?"polite":"off"}>
-      {current && !stage.structure && <small>{[current.from,current.to].map(id=>stage.actors.find(a=>a.id===id)?.label).join(" → ")}{current.label && " · "+current.label}</small>}
+      {current && !stage.structure && !stage.cinema && <small>{[current.from,current.to].map(id=>stage.actors.find(a=>a.id===id)?.label).join(" → ")}{current.label && " · "+current.label}</small>}
       <div data-region={"cue-"+index} onClick={hold}>{cue.caption}</div>
       {arrived && routes.map(r=>r.label && (!r.tag || relocated.includes(r.index)) &&
-        (stage.structure || r!==current) && <small className="route-note" key={r.index}>
+        (stage.structure || stage.cinema || r!==current) && <small className="route-note" key={r.index}>
           {stage.actors.find(a=>a.id===r.from)?.label} → {stage.actors.find(a=>a.id===r.to)?.label} · {r.label}
         </small>)}
     </div>

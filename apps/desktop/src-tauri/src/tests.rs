@@ -319,6 +319,33 @@ fn rejected_cycle_can_be_repaired_on_the_same_turn_after_refocus() {
 
 #[cfg(windows)]
 #[test]
+fn cinematic_art_and_camera_survive_commit_and_reopen() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let q = host.begin_question(&display(), None, true).unwrap();
+    host.start_scene_stream(&q).unwrap();
+    let props = json!({"type":"spawn_cinema","title":"Pollination","background":"#123",
+        "actors":[{"id":"bee","label":"Bee","layers":[{"circle":[42,51,30],"fill":"#ff0"}]},
+                  {"id":"bud","label":"Flower","layers":[{"path":"M10 50 H90 L50 90 Z","fill":"#f0f"}]}],
+        "cues":[{"caption":"Pollen reaches the stigma","camera":"track",
+            "routes":[{"from":"bee","to":"bud","cargo":[{"circle":[50,50,34],"fill":"#fa0"}]}]}]});
+    let beat = json!({"version":1,"beatNo":1,"baseRev":0,"ops":[
+        {"type":"create","alias":"garden","content":props}]});
+    let receipt = host.stream_beat(&q, &beat).unwrap().unwrap();
+    drop(host);
+    let mut reopened = SceneHost::open(dir.path(), &resources()).unwrap();
+    let snapshot = reopened.projection().unwrap();
+    let saved = &snapshot["nodes"][0];
+    assert_eq!(saved["id"], receipt["refMap"]["garden"]);
+    assert_eq!(saved["component"]["componentId"], "cinema");
+    assert_eq!(saved["props"]["actors"], props["actors"]);
+    assert_eq!(saved["props"]["cues"], props["cues"]);
+}
+
+#[cfg(windows)]
+#[test]
 fn coordinated_states_are_committed_and_replayed_by_identity() {
     let dir = tempfile::tempdir().unwrap();
     let mut host = SceneHost::open(dir.path(), &resources()).unwrap();

@@ -1,5 +1,11 @@
 # Living Scene alignment
 
+## Cinematic direction · 0.5.2
+
+The agent can choose local illustrations, relative staging, transformations and the subject of camera motion. The solver retains placement and the compiler retains timing under [§5.6](design/LIVING-SCENE-RECORD.md). A scene now has two kinds of identity. A saved node has a revision, history and salience. Each actor inside the node has a stable ID, its own artwork and a cue-specific hit region. Selecting it pauses the shared clock. Actors cannot yet be pinned or moved as independent top-level nodes inside a common camera view.
+
+The critic checks the drawing language and references before publication. For eligible Groq turns, off-screen review can see the final transformed artwork. DeepSeek uses local checks and repair hints. These checks cannot prove that a drawing faithfully depicts an object, measure visual understanding, or certify all intermediate frames. Human evaluation and calibration remain open.
+
 ## Semantic planning and stage artwork · 0.4.21
 
 The [record](design/LIVING-SCENE-RECORD.md) assigns content and sequence to the agent, layout to the solver and timing to the compiler. Short Groq round trips now compile ordered participants and their outgoing transfers into one saved performance. All cues retain the same IDs. Interactive targets, backdrop details and traveling markers follow the same sampled time. Decorations cannot create new selections. Direction criticism for a stage must name a real edge, while a drawing can still be rejected for a reversed shape without an edge.

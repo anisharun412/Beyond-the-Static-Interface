@@ -1,11 +1,56 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {createCatalog,regionRanges} from "@ls/catalog";
-import {compileCue,sampleCue} from "@ls/choreography";
+import {cinema} from "./cinema-fixture.mjs";
+import {composeStage,requiresCut} from "../apps/desktop/src/stageLayout.ts";
+import {compileCue,sampleCue,arrival,cameraAt,frameShot} from "@ls/choreography";
 import {compose,displayStage} from "../apps/desktop/src/stageLayout.ts";
 
 const digests="abcdefgh".split("").map(d=>d.charCodeAt(0).toString(16).repeat(32));
 const catalog=await createCatalog(...digests);
+const filmCatalog=await createCatalog(...digests,"a".repeat(64),"b".repeat(64),"c".repeat(64));
+const film=p=>filmCatalog.resolve(filmCatalog.cinemaRef,p);
+test("cinema is versioned separately and validates all art, cast, camera and route references",()=>{
+  assert.deepEqual(filmCatalog.performanceRef,catalog.performanceRef);
+  assert.deepEqual(filmCatalog.stageRef,catalog.stageRef);
+  assert.equal(filmCatalog.resolve(catalog.stageRef,cinema),undefined);
+  const item=film(cinema);
+  assert.equal(regionRanges(item,"focus").filter(r=>r.id.endsWith("-lamp")).length,3);
+  const invalid={path:"M0 0 L100 0 L10 90 Z",fill:"url(https://fixture.invalid)"};
+  for(const layer of [invalid,{...invalid,fill:"#000",path:"M0 0 l30 0"},{circle:[2,3,4],fill:"#fff",html:"no"}])
+    assert.equal(film({...cinema,scenery:[layer]}),undefined);
+  for(const change of [{camera:"push"},{focus:"missing"},{camera:"track",routes:undefined},
+    {rows:[["arc","arc"]]},{seconds:1},{changes:[{id:"other",layers:cinema.scenery}]},
+    {routes:[{from:"arc",to:"lamp",cargo:[invalid]}]}])
+    assert.equal(film({...cinema,cues:[{...cinema.cues[0],...change}]}),undefined);
+});
+
+test("cinematic tracks stay bounded, settle on arrival and cut on crossings",()=>{
+  const s=film(cinema).stage;
+  const [cue,,swap]=s.cues;
+  for(const w of [320,820,1040,1220]){
+    const board=composeStage(s,undefined,cue,w,440,40,[]);
+    assert.ok(requiresCut(board,composeStage(s,undefined,swap,w,440,40,[])));
+    const first=frameShot(cue,board,[0]),last=frameShot(cue,board,[1]);
+    if(w>400)assert.ok(first.x>last.x);
+    const close=frameShot(s.cues[1],board,[]);
+    for(const p of board.points.values()){
+      assert.ok((p.x-board.size/2)*close.zoom+close.x>=0 && (p.x+board.size/2)*close.zoom+close.x<=board.w);
+    }
+    assert.deepEqual(cameraAt(first,last,.5,true),{zoom:1,x:0,y:0});
+    for(let i=0;i<=20;i++){
+      const lens=cameraAt(first,last,i/20,false);
+      for(const p of board.points.values()){
+        const rad=board.size/2;
+        assert.ok((p.x-rad)*lens.zoom+lens.x>=0 && (p.x+rad)*lens.zoom+lens.x<=board.w);
+        assert.ok((p.y-rad)*lens.zoom+lens.y>=0 && (p.y+rad+40)*lens.zoom+lens.y<=board.h);
+      }
+    }
+  }
+  assert.equal(arrival(cue,"lamp",[.5],.9),0);
+  assert.equal(arrival(cue,"lamp",[1],.9),1);
+});
+
 const ids=["a","b","c","d"];
 const actors=ids.map(id=>({id,label:id,parts:["core","ring"]}));
 const edges=s=>s.split(" ").map(([from,to])=>({from,to}));

@@ -1,5 +1,11 @@
 # DyUI · Dynamic UI with Agents
 
+## Original animated scenes in 0.5.2
+
+Try “How does a bee carry pollen from one flower to another in a meadow?” in **Auto**. The agent can draw a setting, animate separate subjects, guide the camera and change an object as it receives something. Select a subject to pause at its current cue. Use Play to continue or select a cue to inspect the settled drawing. With reduced motion enabled, cue changes show their final frames with a fixed wide view.
+
+The model chooses the format. Ask for an original animated scene with a tracking shot to request this mode explicitly. For a schematic network, formal diagram or short written answer, the earlier formats remain available. Artwork is validated vector data. Its quality and factual accuracy still depend on the model.
+
 ## Animated explanations in 0.4.21
 
 In a fresh chat with **Auto** selected, try “How does water travel from the sea into clouds and return to the ocean?” Click a participant to pause, inspect its label and ask a follow-up. Use the playback controls to continue. Water, electrical and computing systems, space, natural cycles and general processes use different artwork and typography. Locally drawn scenery follows the same playback clock as the actors.

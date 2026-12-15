@@ -5,6 +5,7 @@ import { EventEmitter } from "node:events";
 import { syncBuiltinESMExports } from "node:module";
 import { PassThrough } from "node:stream";
 import { runWindowsTurn, limitBeatRepairs } from "../services/scene-controller/windows-turn.mjs";
+import {cinema} from "./cinema-fixture.mjs";
 import { scenePrompt } from "../services/agent-runtime/src/prompt.ts";
 import { effortLevels, textOnlyRequest } from "@ls/protocol";
 import { acknowledgeHandoff } from "../services/agent-runtime/src/index.ts";
@@ -149,6 +150,61 @@ test("a refused fresh cycle may request one new strict plan, never replay failed
   assert.equal(response.content[0].input.ops[0].content.cues.length,2);
   await assert.rejects(send(message),/groq_tool/);
   assert.equal(bodies.length,3);
+});
+
+test("DeepSeek can direct one movie and finish only after a matching native receipt",async()=>{
+  const name="mcp__scene__submit_beat",args=JSON.stringify(cinema);
+  const call={id:"calls.0:film",type:"function",function:{name:"direct_scene",arguments:args}};
+  const message=boundedMessages({model:"local",messages:[{role:"user",content:"Explain light"}],
+    tools:[{name}]},"local",false,undefined,[]);
+  const bodies=[];
+  const reply=async(_,options)=>{
+    bodies.push(JSON.parse(options.body));
+    return Response.json({choices:[{finish_reason:"tool_calls",message:{tool_calls:[call]}}]});
+  };
+  const send=chatCompletions("https://example.org","fixture","deepseek-v4.1-flash:free",reply,0);
+  const block=(await (await send(message)).json()).content[0];
+  assert.equal(block.name,name);
+  assert.equal(block.input.ops[0].content.type,"spawn_cinema");
+  assert.equal(bodies[0].tools[0].function.parameters.properties.actors.type,"array");
+  assert.equal(send.completeBeat(block.input,{error:"E2003"}),undefined);
+  const retry={...message,messages:[...message.messages,{role:"assistant",content:[block]},
+    {role:"user",content:[{type:"tool_result",tool_use_id:block.id,content:'{"error":"E2003"}'}]}]};
+  const next=(await (await send(retry)).json()).content[0];
+  assert.equal(bodies[1].messages.at(-1).tool_call_id,call.id);
+  assert.equal(bodies[1].messages.at(-2).tool_calls[0].function.arguments,args);
+  const receipt={nodeId:"film",revision:1,beatNo:1};
+  assert.equal(send.completeBeat(next.input,receipt),cinema.cues.map(c=>c.caption).join(" "));
+  assert.equal(send.completeBeat(next.input,receipt),undefined);
+  await assert.rejects(chatCompletions("https://example.org","fixture","deepseek-v4",reply,1)(message));
+  assert.ok(!bodies.at(-1).tools.some(t=>t.function.name==="direct_scene"));
+});
+
+test("a malformed first DeepSeek scene gets one clean generation, no execution or parser echo",async()=>{
+  const message={model:"local",system:"Illustrate",tools:[{name:"mcp__scene__submit_beat"}],
+    messages:[{role:"user",content:"Explain a process"}]};
+  for(const valid of [true,false]){
+    let attempts=0;
+    const send=chatCompletions("https://example.org","fixture","deepseek-v4",async(_,options)=>{
+      assert.doesNotMatch(options.body,/private-fragment/);
+      const args=++attempts===2 && valid?JSON.stringify(cinema):'{"private-fragment":';
+      return Response.json({choices:[{finish_reason:"tool_calls",message:{tool_calls:[
+        {id:"c1",function:{name:"direct_scene",arguments:args}}]}}]});
+    },0);
+    if(valid)assert.equal((await (await send(message)).json()).content[0].input.ops[0].content.title,cinema.title);
+    else await assert.rejects(send(message),/provider_tool_arguments/);
+    assert.equal(attempts,2);
+  }
+});
+
+test("cinema repair advice identifies invalid fields and malformed layers without echoing their contents",async()=>{
+  const submit=limitBeatRepairs(async()=>({error:"E2003"}));
+  const beat=scenery=>({ops:[{content:{...cinema,type:"spawn_cinema",scenery}}]});
+  const bad=await submit(beat([{path:"private",fill:"red"}]));
+  assert.match(bad.error,/scenery\[0\].fill/);
+  assert.doesNotMatch(bad.error,/private|red\b/);
+  assert.match((await submit(beat([{path:"M5 2 L300 400",fill:"#123"}]))).error,/Fix scenery\[0\]/);
+  assert.match((await submit(beat([]))).error,/limit reached/);
 });
 
 test("Groq shorthand is scoped to first visual admission and replays its exact call",async()=>{
@@ -378,6 +434,8 @@ test("the DyUI system prompt describes only the current turn's tools", () => {
   assert.match(visual, /mcp__scene__submit_beat/);
   assert.match(visual, /greeting/);
   assert.match(visual, /spawn_stage/);
+  assert.match(visual,/spawn_cinema/);
+  assert.doesNotMatch(scenePrompt(false,true,false),/spawn_cinema/);
   assert.match(visual, /spawn_performance/);
   assert.doesNotMatch(visual, /call spawn_performance/);
   assert.match(visual, /names are content.type values, never functions/);

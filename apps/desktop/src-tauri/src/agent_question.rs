@@ -30,6 +30,11 @@ fn provider_message(code: Option<&str>) -> &'static str {
             "The local agent stopped before contacting the provider. Restart DyUI and retry."
         }
         Some("timeout") => "The agent timed out waiting for a reply. Try a shorter request.",
+        Some("provider_length") => "The model ran out of output space while composing the scene. Try a shorter sequence.",
+        Some("provider_tool_sequence") => "The model returned conflicting or parallel tool calls. Try one scene at a time.",
+        Some("provider_tool") => "The model returned an unavailable or incomplete tool call. Try a model with function calling.",
+        Some("provider_tool_arguments") => "The model returned malformed tool data. Try a simpler scene.",
+        Some("provider_empty") => "The model returned no text or scene. Try again or choose another model.",
         Some("groq_tool") => "Groq rejected the generated tool call. Try fewer steps or choose another model with tool support.",
         Some("groq_size") => "This request exceeds the Groq size limit. Try a shorter question or a fresh chat.",
         Some("groq_request") => "Groq rejected the request format. Check whether this model supports the selected effort and tools.",

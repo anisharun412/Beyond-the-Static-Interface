@@ -6,8 +6,10 @@ export type {Figure,Member} from "./assembly.ts";
 export {partTree,assemblyRegions} from "./assembly.ts";
 export { validFigurePath } from "./figure.ts";
 import { performanceProps, resolvePerformance, performanceRegions, type Performance, type PerformanceCue } from "./performance.ts";
+import {cinemaProps,resolveCinema,type Cinema} from "./cinema.ts";
 import { stageRegions, verifyStage } from "./stage.ts";
 import { verifyPortal } from "./portal.ts";
+export {cinemaIssue,cinemaParameters} from "./cinemaGuide.ts";
 export { sampleLayer } from "./portal.ts";
 import { describeStory, verifyStory, storySymbols, type Story } from "./story.ts";
 export type { Story } from "./story.ts";
@@ -120,12 +122,16 @@ const stageProps=z.strictObject({
 });
 type LegacyStage=z.infer<typeof stageProps>;
 export type Stage=Omit<LegacyStage,"actors"|"cues"> & {
+  cinema?:true;
+  scenery?:Cinema["scenery"];
   structure?:Performance["structure"];
   actors:(LegacyStage["actors"][number] & Pick<Performance["actors"][number],"parts">)[];
   cues:(Omit<LegacyStage["cues"][number],"routes"> & {
     structure?:Performance["structure"];
+    camera?:Cinema["cues"][number]["camera"];
+    changes?:Cinema["cues"][number]["changes"];
     states?:PerformanceCue["states"];
-    routes?:({from:string;to:string;label?:string;color?:string;group?:number})[];
+    routes?:({from:string;to:string;label?:string;color?:string;group?:number;cargo?:Visual["layers"]})[];
   })[];
 };
 
@@ -180,7 +186,7 @@ function flowDefinition(buildDigest: string) {
 }
 
 // Only bundled definitions can be registered. Look up identity before reading props.
-export async function createCatalog(buildDigest: string, flowDigest: string, csvDigest?:string, storyDigest?:string, portalDigest?:string, mermaidDigest?:string, stageDigest?:string, performanceDigest?:string, figureDigest?:string, assemblyDigest?:string) {
+export async function createCatalog(buildDigest: string, flowDigest: string, csvDigest?:string, storyDigest?:string, portalDigest?:string, mermaidDigest?:string, stageDigest?:string, performanceDigest?:string, figureDigest?:string, assemblyDigest?:string, cinemaDigest?:string) {
   const prose = definition(buildDigest), flow = flowDefinition(flowDigest);
   const theme = defaultTheme();
   for (const band of ["focus", "field"] as const) {
@@ -234,11 +240,19 @@ export async function createCatalog(buildDigest: string, flowDigest: string, csv
   const assembly={...figure,componentId:"assembly",displayName:"Articulated illustration",
     propSchema:z.toJSONSchema(assemblyProps),verify:"resolveAssembly",
     implementation:{lane:"native",entry:"assembly",buildDigest:assemblyDigest??""}};
-  const definitions = [...(assemblyDigest?[assembly]:[]),...(figureDigest?[figure]:[]),...(performanceDigest?[performance]:[]),...(stageDigest ? [stage] : []), ...(mermaidDigest ? [mermaid] : []), ...(portalDigest ? [portal] : []), ...(storyDigest ? [story] : []), prose, flow, ...(csvDigest ? [{ ...flow, componentId:"csv",kind:"chart" as const,displayName:"CSV table and bar chart",purpose:"Inspect measured CSV values",propSchema:z.toJSONSchema(csvProps),subRegions:[{id:"cells",label:"Data cells",kind:"cell",rect:{fn:"cellBounds"}}],a11y:{role:"table",describe:"describeCsv"},implementation:{lane:"native",entry:"csv",buildDigest:csvDigest} }] : [])];
+  if(cinemaDigest!==undefined && !/^[0-9a-f]{64}$/.test(cinemaDigest))throw Error("Missing cinema digest");
+  const cinema={...stage,componentId:"cinema",displayName:"Cinematic scene",
+    propSchema:z.toJSONSchema(cinemaProps),verify:"resolveCinema",
+    implementation:{lane:"native",entry:"cinema",buildDigest:cinemaDigest??""}};
+  const definitions = [...(cinemaDigest?[cinema]:[]),...(assemblyDigest?[assembly]:[]),...(figureDigest?[figure]:[]),...(performanceDigest?[performance]:[]),...(stageDigest ? [stage] : []), ...(mermaidDigest ? [mermaid] : []), ...(portalDigest ? [portal] : []), ...(storyDigest ? [story] : []), prose, flow, ...(csvDigest ? [{ ...flow, componentId:"csv",kind:"chart" as const,displayName:"CSV table and bar chart",purpose:"Inspect measured CSV values",propSchema:z.toJSONSchema(csvProps),subRegions:[{id:"cells",label:"Data cells",kind:"cell",rect:{fn:"cellBounds"}}],a11y:{role:"table",describe:"describeCsv"},implementation:{lane:"native",entry:"csv",buildDigest:csvDigest} }] : [])];
   const components = await Promise.all(definitions.map(async def =>
     ({ ...def, hash: await digest(def, def.implementation.buildDigest) })));
   const seed = { components, theme: { ...theme, hash: await digest(theme) } };
-  const entries = new Map(components.filter(c=>c.componentId !== "story" && c.componentId !== "mermaid" && c.componentId !== "stage" && c.componentId !== "performance" && c.componentId !== "figure" && c.componentId !== "assembly").map(def => [def.kind, def]));
+  const entries = new Map(components.filter(c=>c.componentId !== "cinema" && c.componentId !== "story" && c.componentId !== "mermaid" && c.componentId !== "stage" && c.componentId !== "performance" && c.componentId !== "figure" && c.componentId !== "assembly").map(def => [def.kind, def]));
+  const movie=components.find(c=>c.componentId==="cinema");
+  const cinemaRef:ComponentRef|undefined=movie && Object.freeze({
+    kind:movie.kind,componentId:movie.componentId,version:movie.version,hash:movie.hash,
+  });
   const articulated=components.find(c=>c.componentId==="assembly");
   const assemblyRef:ComponentRef|undefined=articulated && Object.freeze({
     kind:articulated.kind,componentId:articulated.componentId,version:articulated.version,hash:articulated.hash,
@@ -270,6 +284,12 @@ export async function createCatalog(buildDigest: string, flowDigest: string, csv
   function resolve(identity: ComponentRef, props: Json): Content | undefined {
     const { kind, componentId, version, hash } = identity;
     if ((kind !== "diagram" && kind !== "prose" && kind !== "chart" && kind !== "portal") || !entries.has(kind)) return;
+    if(componentId==="cinema"){
+      if(!cinemaRef || kind!=="diagram" || version!==cinemaRef.version || hash!==cinemaRef.hash)return;
+      const stage=resolveCinema(props);
+      if(!stage)return;
+      return {kind,stage,steps:[],text:stageRegions(stage).map(r=>r.text).join("\n")};
+    }
     if(componentId==="assembly"){
       if(!assemblyRef || kind!=="diagram" || version!==assemblyRef.version || hash!==assemblyRef.hash)return;
       const figure=resolveAssembly(props);
@@ -327,7 +347,7 @@ export async function createCatalog(buildDigest: string, flowDigest: string, csv
     }
   }
   return {
-    ref: refFor("prose"), storyRef, mermaidRef, stageRef, performanceRef, figureRef, assemblyRef, refFor, resolve, hash: await digest(seed),
+    ref: refFor("prose"), storyRef, mermaidRef, stageRef, performanceRef, figureRef, assemblyRef, cinemaRef, refFor, resolve, hash: await digest(seed),
     manifest: () => structuredClone(seed),
     lod: (kind: Content["kind"]) => structuredClone(entries.get(kind)!.lod),
     accepts: (identity: ComponentRef, props: Json) => !!resolve(identity, props),

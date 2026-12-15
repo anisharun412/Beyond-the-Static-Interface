@@ -2,6 +2,18 @@
 
 The reference is the supplied Living Scene record and the [repository revision](docs/design/LIVING-SCENE-RECORD.md), including §§5.13–5.15 for admission, replay and SDK ownership. No separate research.md was present in the project. The [alignment review](docs/living-scene-alignment.md) maps the earlier requirements. The [architecture](ARCHITECTURE.md) and [verification guide](docs/testing-and-deployment.md) cover runtime contracts, commands and deployment.
 
+## Cinematic scene direction · 0.5.2
+
+- [x] Admit original scenery, independent actor layers, cargo and persistent transformations through a versioned component and the existing trusted commit path.
+- [x] Compile bounded camera movement, sample activation and arrival on the shared clock, and preserve selection, reduced motion, playback and history.
+- [x] Add an optional single-scene DeepSeek tool with verified receipt completion and field-specific repair guidance.
+- [x] Discard malformed first-call DeepSeek scene JSON and allow one fresh generation. Fit small static particle clusters to their moving viewport.
+- [x] Test schema rejection, actor grounding, delivery, camera constraints, private frame construction and SQLite replay.
+- [x] Install 0.5.2 and test the saved DeepSeek connection on pollination and a lighthouse in fog. Both scenes recovered on restart. One pollination attempt failed with malformed JSON. See [installed evidence](docs/testing-and-deployment.md).
+- [ ] Improve first-attempt generation reliability and first-motion latency. Measure whether visible contact and direction match the captions.
+- [ ] Evaluate visual accuracy on a larger prompt set. Measure text contrast against artwork, actor silhouette quality and camera continuity throughout motion.
+- [ ] Extend selection to arbitrary generated sublayers and independent pinning within a shared camera view. Separate scene nodes retain their existing pin controls.
+
 ## Directed motion and semantic planning · 0.4.21
 
 - [x] Compile compact Groq cycle proposals into typed causal transfers and bind completion to the exact committed proposal.

@@ -180,6 +180,14 @@ pub enum SceneContent {
     Flow { steps: Vec<String> },
     // The registered performance module validates the nested semantic schema
     // before any of these fields can be persisted or enter a display plan.
+    #[serde(rename = "spawn_cinema")]
+    Cinema {
+        title: String,
+        background: String,
+        scenery: Option<Vec<Value>>,
+        actors: Vec<Value>,
+        cues: Vec<Value>,
+    },
     #[serde(rename = "spawn_performance")]
     Performance {
         title: String,
@@ -255,6 +263,17 @@ impl SceneContent {
                 if !text.trim().is_empty() && text.encode_utf16().count() <= 8192 =>
             {
                 Ok(("prose", json!({"text":text})))
+            }
+            Self::Cinema { title, background, scenery, actors, cues }
+                if story_line(&title, 80)
+                    && (1..=12).contains(&actors.len())
+                    && (1..=12).contains(&cues.len()) =>
+            {
+                let mut props = json!({"title":title,"background":background,"actors":actors,"cues":cues});
+                if let Some(layers) = scenery {
+                    props["scenery"] = json!(layers);
+                }
+                Ok(("cinema", props))
             }
             Self::Performance {
                 title,
@@ -1322,6 +1341,11 @@ impl SceneHost {
                         .iter().map(|p| json!({"id":p["id"],"label":p["label"]})).collect::<Vec<_>>());
                     if scope.as_ref().is_some_and(|s| s["nodeId"] == node["id"]) {
                         item["figure"] = props.clone();
+                    }
+                } else if node["component"]["componentId"] == "cinema" {
+                    item["format"] = json!("cinema");
+                    if scope.as_ref().is_some_and(|s| s["nodeId"] == node["id"]) {
+                        item["cinema"] = props.clone();
                     }
                 } else if node["component"]["componentId"] == "performance" {
                     item["format"] = json!("performance");

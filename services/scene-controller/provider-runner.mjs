@@ -1,7 +1,7 @@
 import { createInterface } from "node:readline";
 import { runWindowsTurn } from "./windows-turn.mjs";
 import {reviewPreview,reviewedTurnSender} from "./vision-review.mjs";
-import { chatCompletions, geminiEndpoint, GeminiResponseError, GroqResponseError, usesGeminiThinking } from "./chat-completions.mjs";
+import { ChatResponseError, chatCompletions, geminiEndpoint, GeminiResponseError, GroqResponseError, usesGeminiThinking } from "./chat-completions.mjs";
 import { anthropicMessages, withEffort } from "./provider-gateway.mjs";
 import { offlineProvider } from "../../tests/desktop-provider.mjs";
 
@@ -68,7 +68,7 @@ try {
         endpoint==="https://api.groq.com/openai/v1/chat/completions");
       response = await generate(withEffort(message,model,protocol?{protocol,endpoint}:undefined,effort), signal, afterCheck);
     } catch (error) {
-      failure = error instanceof GeminiResponseError || error instanceof GroqResponseError ? error.code
+      failure = error instanceof ChatResponseError || error instanceof GeminiResponseError || error instanceof GroqResponseError ? error.code
         : error instanceof TypeError ? "connection" : endpoint===geminiEndpoint ? "gemini_format" : "response";
       throw error;
     }

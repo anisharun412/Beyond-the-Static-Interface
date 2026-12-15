@@ -1,5 +1,22 @@
 # Living Scene runtime
 
+## Single-scene generation · 0.5.2
+
+For a new revision-zero chat on a DeepSeek model through the general Chat Completions adapter, the broker can additionally advertise `direct_scene`. The only other tool must be the admitted beat tool. Selection, continuation, Groq and Gemini use their established paths. The optional shortcut uses the catalog's JSON Schema and wraps a single response in a create operation. On rejection the provider sees the original call ID and arguments and a bounded correction. The catalog checks the complete candidate again at commit.
+
+If the first DeepSeek `direct_scene` call has malformed JSON, the adapter can discard it and ask once for a fresh generation. The retry carries the original admitted request and fixed guidance. No broken JSON is logged, replayed or executed. The turn deadline and cancellation signal still apply. A second parse failure surfaces a tool-data error. This transport retry precedes native admission.
+
+A matching first-beat receipt with the expected revision and node permits the turn to finish with the model's captions. Other scene operations use the ordinary SDK loop. An invalid call cannot trigger the shortcut or bypass the two-repair allowance. The [guide](packages/catalog/src/cinemaGuide.ts) exposes field paths and predefined hints without returning private input or parser messages.
+
+## Cinematic scenes · 0.5.0
+
+The existing beat tool admits `spawn_cinema` as a content type. The native broker supplies the registered identity. A [separate catalog module](packages/catalog/src/cinema.ts) verifies each drawing and cue under a dedicated digest. Older stage and performance identities are unchanged. The same controller preflight, SQLite transaction, revision checks and selection grants apply. A selected cinema node projects its full program for identity-preserving edits.
+
+- A program contains a title, background, optional scenery, 1–12 actors and 1–12 cues. Validation caps the resolved stage at 24 KiB. Local layers use absolute paths or circles, literal hex paint and optional numeric poses. No script, markup, remote assets, viewport pixels or model-selected timing enter the player.
+- Actors have stable IDs and independent drawings. Relative rows persist until changed. A route can carry custom artwork between two visible participants. A change replaces the target drawing as the last incoming transfer arrives. The replacement persists across seeking and replay. Regions identify the cue and actor within one saved node. Separate nodes still use create operations and causal links.
+- The [camera compiler](packages/choreography/src/camera.ts) fits the cast and labels to the solved stage. Wide and pull end at unit scale. Push moves toward a focus. Track follows the centroid of transfer paths. Scenery moves at a fraction of the camera speed. Layer motion, delivery, changes and lens share the pauseable cue clock. Reduced motion settles the cue at unit scale.
+- The private rasterizer uses the same final artwork and framing. Remote review remains restricted to the configured, opted-in Groq route. Structural checks do not assess artistic quality.
+
 ## Ordered explanations and stage artwork · 0.4.21
 
 The [Groq adapter](services/scene-controller/chat-completions.mjs) recognizes a narrow English request for a closed transfer or cycle in a new scene. This path requires an admitted scene tool without a selection or continuation, revision zero, and GPT-OSS 120B, GPT-OSS 20B or Qwen 3.8 27B on the saved Groq endpoint. Recognized written-format preferences and custom drawings keep their existing paths. A [required tool call](https://console.groq.com/docs/api-reference) uses a shorter task-specific system instruction and a single ordered list. Each participant names the transfer to its successor and supplies a caption. A repeated intermediary reuses the original actor in a network layout. The shorthand handles short loops, not arbitrary branching.

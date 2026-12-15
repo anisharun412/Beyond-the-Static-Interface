@@ -5,7 +5,8 @@ import {chromium} from "playwright-core";
 import {mkdir,writeFile} from "node:fs/promises";
 import {createCatalog} from "@ls/catalog";
 
-const catalog=await createCatalog(..."abcdefgh".split("").map(c=>c.charCodeAt(0).toString(16).repeat(32)));
+import {cinema} from "./cinema-fixture.mjs";
+const catalog=await createCatalog(..."abcdefghijk".split("").map(c=>c.charCodeAt(0).toString(16).repeat(32)));
 import {circuit} from "../apps/desktop/src/circuitSample.ts";
 const loop={title:"From ocean to atmosphere and back",structure:"cycle",
   actors:[["o","Ocean","@water"],["v","Vapor","@sun"],["c","Cloud","@cloud"],["r","Rain","@rain"]]
@@ -34,8 +35,8 @@ try{
     if(f.path.endsWith(".css"))await page.addStyleTag({content:f.text});
     else await page.addScriptTag({content:f.text});
   }
-  for(const [name,plan] of [["cycle",loop],["circuit",circuit]]){
-    const {stage}=catalog.resolve(catalog.performanceRef,plan);
+  for(const [name,plan] of [["cycle",loop],["circuit",circuit],["cinema",cinema]]){
+    const {stage}=catalog.resolve(plan===cinema?catalog.cinemaRef:catalog.performanceRef,plan);
     const image=await page.evaluate(stage=>window.reviewFrame({width:1040,height:630,
       objects:[{op:1,band:"focus",rect:{x:0,y:0,w:1040,h:630},stage}]}),stage);
     assert.match(image,/^data:image\/png;base64,iVBOR/);
@@ -143,6 +144,34 @@ try{
     assert.equal(await page.locator(".live-stage").getAttribute("data-look"),name);
     await inspect(name);
   }
+  const {stage}=catalog.resolve(catalog.cinemaRef,cinema);
+  await page.setViewportSize({width:1040,height:630});
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  await page.evaluate(s=>window.loadStage(s,"film"),stage);
+  const world=page.locator(".stage-world");
+  await page.locator("[data-cargo]").waitFor();
+  assert.ok(await page.locator("[data-cargo] circle").evaluate(el=>el.getBoundingClientRect().width>=20));
+  const lens=()=>world.evaluate(el=>el.style.transform);
+  const start=await lens();
+  await page.waitForFunction(t=>document.querySelector(".stage-world").style.transform!==t,start);
+  await page.locator('[data-region="cue-0-arc"]').click();
+  assert.equal(await page.locator(".live-stage").getAttribute("data-running"),"false");
+  const held=await lens();
+  await page.waitForTimeout(160);
+  assert.equal(await lens(),held);
+  await inspect("film-transfer");
+  await page.locator(".stage-play").click();
+  await page.locator('[data-camera="push"]').waitFor();
+  assert.equal(await page.locator('[data-region="cue-1-lamp"] circle').evaluate(el=>getComputedStyle(el).fill),"rgb(255, 239, 176)");
+  await page.locator(".cue-list button").nth(1).click();
+  await inspect("film-push");
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.locator(".cue-list button").last().click();
+  assert.equal(await page.locator("[data-cargo]").count(),0);
+  assert.ok((await lens()).endsWith("scale(1)"));
+  await page.setViewportSize({width:340,height:500});
+  await page.waitForFunction(()=>document.querySelector(".stage-board").offsetWidth<400);
+  await inspect("film-narrow");
   assert.deepEqual(errors,[]);
   await writeFile(output+"/report.json",JSON.stringify(report,null,2));
   console.log(report);

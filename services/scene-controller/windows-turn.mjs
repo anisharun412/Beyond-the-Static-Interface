@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { debuglog } from "node:util";
+import {cinemaIssue} from "@ls/catalog";
 import { boundedMessages } from "./provider-gateway.mjs";
 const trace = debuglog("dyui-turn");
 
@@ -12,7 +13,18 @@ export function limitBeatRepairs(submit) {
   const stop="Visual repair limit reached. Explain the limitation in text and finish without further tool calls.";
   return async beat=>{
     if(failures>=3) return {error:stop};
-    const receipt=await submit(beat);
+    let receipt=await submit(beat);
+    if(receipt.error && Array.isArray(beat?.ops)){
+      for(const op of beat.ops){
+        if(op?.content?.type!=="spawn_cinema")continue;
+        const {type,...props}=op.content;
+        const issue=cinemaIssue(props);
+        if(issue){
+          receipt={...receipt,error:receipt.error+" "+issue+" Keep all essential subjects and resubmit the complete scene."};
+          break;
+        }
+      }
+    }
     if(receipt.error===undefined) failures=0;
     else if(++failures===3) return {...receipt,error:receipt.error+" "+stop};
     return receipt;

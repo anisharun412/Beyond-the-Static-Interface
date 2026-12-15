@@ -1,14 +1,14 @@
 import {partTree,type Figure,type Member,type Stage} from "@ls/catalog";
 import type {Rect} from "@ls/protocol";
-import {composeStage,displayStage,transfers} from "./stageLayout";
+import {composeStage,displayStage,foreground,transfers} from "./stageLayout";
 import {createElement,type ReactElement} from "react";
 import {StageArt,WaterMark} from "./StageArt";
 import {designStage,waterMark} from "./stageDesign";
 import {createRoot} from "react-dom/client";
 import {flushSync} from "react-dom";
 import {Assembly} from "./Assembly";
-import {Art,palette as tones} from "./LiveStage";
-import {compileCue,sampleCue} from "@ls/choreography";
+import {Art,artworkAt,Layers,palette as tones} from "./LiveStage";
+import {compileCue,frameShot,sampleCue} from "@ls/choreography";
 
 type Point={x:number;y:number};
 type Subject={op:number;rect:Rect;figure?:Figure;viewBox?:string;stage?:Stage;band:string;
@@ -56,7 +56,8 @@ function paintFigure(ctx:Ink,figure:Figure,viewBox:string|undefined,w:number,h:n
 async function paintStage(ctx:Ink,program:Stage,w:number,h:number){
   const stage=displayStage(program),cue=stage.cues.at(-1)!;
   const design=designStage(stage);
-  const paper=design?.paper??"#ffffff",ink=design?.ink??"#183832",accent=design?.accent??"#11796b";
+  const paper=design?.paper??stage.background??"#ffffff";
+  const ink=design?.ink??foreground(paper),accent=design?.accent??(stage.cinema?ink:"#11796b");
   async function raster(element:ReactElement,width:number,height:number){
     const surface=document.createElement("div"),root=createRoot(surface);
     try{
@@ -78,6 +79,20 @@ async function paintStage(ctx:Ink,program:Stage,w:number,h:number){
     ?topology.filter(e=>layout.points.has(e.from) && layout.points.has(e.to)):cue.routes;
   ctx.save();ctx.scale(w/layout.w,(h-40)/layout.h);
   ctx.fillStyle=paper;ctx.fillRect(0,0,layout.w,layout.h);
+  const lens=frameShot(cue,layout,[]);
+  if(stage.cinema){
+    ctx.beginPath();ctx.rect(0,0,layout.w,layout.h);ctx.clip();
+  }
+  if(stage.scenery){
+    const element=createElement("svg",{viewBox:"0 0 100 100",preserveAspectRatio:"none"},
+      createElement(Layers,{layers:stage.scenery,time:1}));
+    const depth=1+(lens.zoom-1)*.45;
+    ctx.drawImage(await raster(element,layout.w,layout.h),lens.x*.45,lens.y*.45,layout.w*depth,layout.h*depth);
+  }
+  if(stage.cinema){
+    ctx.translate(lens.x,lens.y);
+    ctx.scale(lens.zoom,lens.zoom);
+  }
   if(design){
     const {w,h,points}=layout;
     const element=createElement("svg",{},createElement(StageArt,{look:design.name,w,h,points,time:1,hasSun:design.hasSun}));
@@ -85,6 +100,7 @@ async function paintStage(ctx:Ink,program:Stage,w:number,h:number){
   }
   ctx.strokeStyle=accent;ctx.lineWidth=2;
   for(const edge of transfers({...cue,routes},layout)){
+    if(cue.routes?.[edge.index]?.cargo)continue;
     ctx.stroke(new Path2D(edge.d));arrow(ctx,edge.end,edge.angle*Math.PI/180,accent);
     if(edge.tag && edge.label){
       ctx.fillStyle=paper;ctx.fillRect(edge.tag.x-edge.tag.width/2,edge.tag.y-15,edge.tag.width,21);
@@ -106,7 +122,7 @@ async function paintStage(ctx:Ink,program:Stage,w:number,h:number){
       // components rendered here accept catalog-validated shape properties.
       const mark=design?.name==="watershed" && waterMark(actor)
         ?createElement(WaterMark,{actor,time:1}):stage.structure?createElement(Assembly,{actor,state,motion,tone}):
-          createElement(Art,{actor,time:1});
+          createElement(Art,{actor:artworkAt(stage,actor,stage.cues.length-1),time:1});
       ctx.drawImage(await raster(mark,240,240),p.x-size/2,p.y-size/2,size,size);
     }else{
       ctx.fillStyle="#183832";ctx.font="bold "+Math.max(14,size*.35)+"px Segoe UI";

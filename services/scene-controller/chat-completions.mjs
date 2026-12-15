@@ -1,4 +1,5 @@
 // Only the trusted provider runner translates validated scene tools and evidence.
+import {cinemaParameters} from "@ls/catalog";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { animationTool, animationHint, animationBeat, figureTool, figureBeat, cycleTool, cycleHint, cycleBeat, cycleFormat } from "./groq-animation.mjs";
@@ -26,6 +27,10 @@ export async function groqRejection(response) {
     if(error?.code==="context_length_exceeded")return "groq_size";
   }catch{ /* Preserve the bounded category even for a malformed error document. */ }
   return "groq_request";
+}
+
+export class ChatResponseError extends Error {
+  constructor(code){super(code);this.code=code;}
 }
 
 export class GroqResponseError extends Error {
@@ -147,10 +152,11 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
   const animations=new Map();
   const groq=endpoint===groqEndpoint;
   const wireIds=new Map();
-  let proposedCycle;
+  let proposedSummary;
   let triedFormat=false;
+  let retriedCinema=false;
   const send=async (message,signal)=>{
-    proposedCycle=undefined;
+    proposedSummary=undefined;
     const messages=[];
     // The gateway builds tool results from actual host receipts. Only failed
     // attempts at beat one may reuse its shorthand and original base revision.
@@ -158,6 +164,15 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
     const previous=history.filter(b=>b.type==="tool_use" && b.name===beatName);
     const animate=groq && Number.isSafeInteger(firstRevision) && firstRevision>=0 &&
       message.tools?.some(t=>t.name===beatName) && previous.length<3 && previous.every(call=>{
+        const result=history.find(b=>b.type==="tool_result" && b.tool_use_id===call.id);
+        try{return typeof JSON.parse(text(result?.content))?.error==="string";}
+        catch{return false;}
+      });
+    // A first-turn shorthand for a self-contained scene. Never substitute
+    // this for a selection, continuation, update or multi-node request.
+    const direct=!google && !groq && /(?:^|\/)deepseek[-/]/i.test(model) && firstRevision===0 &&
+      message.tools?.length===1 && message.tools[0].name===beatName &&
+      previous.length<3 && previous.every(call=>{
         const result=history.find(b=>b.type==="tool_result" && b.tool_use_id===call.id);
         try{return typeof JSON.parse(text(result?.content))?.error==="string";}
         catch{return false;}
@@ -177,7 +192,9 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
         ? "\nFor Gemini function calls only, keep version, beatNo and baseRev as integers. Serialize the ops array shown in examples to one JSON string in the ops argument. Call one tool at a time and wait for its result. For large requests, submit a compact, complete first scene, then add detail in subsequent beats. Reuse actor IDs across cues. Keep the final summary brief."
         : "";
       const status=saved?"\nThe first visual tool succeeded. Its scene is saved. animate_scene and illustrate_parts are first-beat shortcuts, so they disappear after success. Do not recreate the scene, retry a success, or claim the tool was unsupported. Answer the original question in plain language now unless more distinct visuals are needed.":"";
-      messages.push({role:"system",content:text(message.system)+transport+(animate?animationHint:"")+status});
+      const direction=direct?"\nFor a single complete animated explanation of a physical event, call direct_scene once, before text. Pass the cinema fields directly without type, ops, IDs for the outer node or a beat envelope. Include each subject named in the question as recognizable artwork. Draw what actually travels in cargo, never replace the moving subject with an unlabeled dot. Use simple filled silhouettes, uppercase paths and 3 short cues. Your captions together must answer the question. This tool finishes the answer on success. Keep other formats and written-only replies on their normal path.":"";
+      messages.push({role:"system",content:text(message.system)+transport+(animate?animationHint:"")+status+direction+
+        (direct && retriedCinema && !previous.length?"\nGenerate a fresh direct_scene call with valid JSON. Use 2 or 3 actors, 2 short shots and simple path silhouettes. Keep it compact.":"")});
     }
     for(const item of message.messages){
       const blocks=Array.isArray(item.content)?item.content:[];
@@ -204,6 +221,9 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
       })});
     }
     const tools=message.tools?.map(t=>({type:"function",function:{name:t.name,description:t.description,parameters:google ? googleParameters(t) : t.input_schema}}));
+    if(direct)tools.unshift({type:"function",function:{name:"direct_scene",
+      description:"Complete one original cinematic explanation with illustrated actors, changing scenery, camera and meaningful transformations. Submit all cues at once.",
+      parameters:cinemaParameters()}});
     if(requireVisual)tools.splice(0,tools.length,cycleTool);
     else if(animate)tools.unshift(animationTool,figureTool);
     const effort=message.reasoning_effort ?? (usesGeminiThinking(endpoint,model) ? "low" : undefined);
@@ -256,12 +276,14 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
       name:cycleTool.function.name,arguments:reply.content}}] : reply.tool_calls ?? [];
     if(endpoint===groqEndpoint && choice.finish_reason==="length")
       throw new GroqResponseError("groq_length");
+    if(!google && !groq && choice.finish_reason==="length" && (calls.length || !reply.content))
+      throw new ChatResponseError("provider_length");
     const figures=animate && Array.isArray(calls) && calls.length>=1 && calls.length<=6 &&
       calls.every(c=>c?.function?.name===figureTool.function.name);
     if (!google && (!Array.isArray(calls) || (calls.length > 1 && !figures) ||
         (structured || choice.finish_reason === "tool_calls") !== (calls.length > 0))) {
       if(endpoint===groqEndpoint)throw new GroqResponseError("groq_sequence");
-      throw new Error("Expected a single sequential tool call or a chat answer");
+      throw new ChatResponseError("provider_tool_sequence");
     }
     const content=[];
     const answer=google && Array.isArray(reply.content)
@@ -273,19 +295,34 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
     for(const call of calls){
       if (!tools?.some(t=>t.function.name===call?.function?.name) ||
           (call.type!==undefined && call.type!=="function") ||
-          (!google && (typeof call.id !== "string" || !(groq?/^[!-~]{1,256}$/:/^[\w-]{1,128}$/).test(call.id) ||
+          (!google && (typeof call.id !== "string" || !(groq || direct?/^[!-~]{1,256}$/:/^[\w-]{1,128}$/).test(call.id) ||
           typeof call.function.arguments !== "string"))) {
         if(google)throw new GeminiResponseError("gemini_tool");
         if(groq)throw new GroqResponseError("groq_call");
-        throw new Error("Invalid provider tool call");
+        throw new ChatResponseError("provider_tool");
       }
       let input;
       try { input = google ? googleInput(call) : JSON.parse(call.function.arguments); }
       catch(error){
+        // Discard malformed JSON entirely. There is no tool receipt to replay
+        // and no model text, key or raw parse error in the correction.
+        if(direct && call.function.name==="direct_scene" && !previous.length && !retriedCinema && !signal?.aborted){
+          retriedCinema=true;
+          return send(message,signal);
+        }
         if(endpoint===groqEndpoint)throw new GroqResponseError("groq_arguments");
+        if(!google)throw new ChatResponseError("provider_tool_arguments");
         throw error;
       }
       if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Invalid tool arguments");
+      if(direct && call.function.name==="direct_scene"){
+        const beat={version:1,beatNo:1,baseRev:0,ops:[{type:"create",alias:"film",content:{...input,type:"spawn_cinema"}}]};
+        const id="toolu_"+randomUUID().replaceAll("-","");
+        animations.set(id,{calls:[{id:call.id,type:"function",function:{name:"direct_scene",arguments:call.function.arguments}}],beat});
+        proposedSummary=structuredClone(beat);
+        content.push({type:"tool_use",id,name:beatName,input:beat});
+        continue;
+      }
       if(requireVisual || figures || (animate && call.function.name===animationTool.function.name)){
         if(ids.has(call.id) || animations.has(call.id))throw new GroqResponseError("groq_sequence");
         ids.add(call.id);
@@ -300,7 +337,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
           }
           beat=requireVisual ? cycleBeat(input,firstRevision) :
             figures ? figureBeat({drawings},firstRevision) : animationBeat(input,firstRevision);
-          if(requireVisual)proposedCycle=structuredClone(beat);
+          if(requireVisual)proposedSummary=structuredClone(beat);
         }catch{throw new GroqResponseError("groq_arguments");}
         const id="toolu_"+randomUUID().replaceAll("-","");
         animations.set(id,{calls:calls.map(c=>({id:c.id,type:"function",
@@ -308,13 +345,13 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
         content.push({type:"tool_use",id,name:beatName,input:beat});
         continue;
       }
-      const id=google ? google.remember(call,input) : groq ? "toolu_"+randomUUID().replaceAll("-","") : call.id;
-      if(groq)wireIds.set(id,call.id);
+      const id=google ? google.remember(call,input) : groq || direct ? "toolu_"+randomUUID().replaceAll("-","") : call.id;
+      if(groq || direct)wireIds.set(id,call.id);
       content.push({type:"tool_use",id,name:call.function.name,input});
     }
     if (!content.length && google)throw new GeminiResponseError("gemini_empty");
     if (!content.length && groq)throw new GroqResponseError("groq_empty");
-    if (!content.length) throw new Error("Empty provider response");
+    if (!content.length) throw new ChatResponseError("provider_empty");
     const stop_reason=calls.length?"tool_use":choice.finish_reason==="length"?"max_tokens":"end_turn";
     const base={id:"msg_"+randomUUID(),type:"message",role:"assistant",model:message.model,usage:{input_tokens:0,output_tokens:0}};
     if(!message.stream)return Response.json({...base,content,stop_reason,stop_sequence:null});
@@ -328,8 +365,8 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
   // A verified receipt for this exact model proposal is the only point at
   // which its captions can finish the turn without another generation call.
   send.completeBeat=(beat,receipt)=>{
-    const proposal=proposedCycle;
-    proposedCycle=undefined;
+    const proposal=proposedSummary;
+    proposedSummary=undefined;
     if(!proposal || !isDeepStrictEqual(proposal,beat) || receipt?.error!==undefined ||
       receipt?.beatNo!==1 || receipt.revision!==firstRevision+1 || !receipt.nodeId)return;
     return proposal.ops[0].content.cues.map(cue=>cue.caption).join(" ");

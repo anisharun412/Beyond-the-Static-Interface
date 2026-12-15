@@ -33,6 +33,7 @@ declare const CSV_DIGEST: string;
 declare const STAGE_DIGEST: string;
 declare const PERFORMANCE_DIGEST: string;
 declare const FIGURE_DIGEST: string;
+declare const CINEMA_DIGEST: string;
 declare const ASSEMBLY_DIGEST: string;
 declare const MERMAID_DIGEST: string;
 declare const PORTAL_DIGEST: string;
@@ -951,7 +952,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
 }
 
 async function start() {
-  const catalog = await createCatalog(PROSE_DIGEST, FLOW_DIGEST, CSV_DIGEST, STORY_DIGEST, PORTAL_DIGEST, MERMAID_DIGEST, STAGE_DIGEST, PERFORMANCE_DIGEST, FIGURE_DIGEST, ASSEMBLY_DIGEST);
+  const catalog = await createCatalog(PROSE_DIGEST, FLOW_DIGEST, CSV_DIGEST, STORY_DIGEST, PORTAL_DIGEST, MERMAID_DIGEST, STAGE_DIGEST, PERFORMANCE_DIGEST, FIGURE_DIGEST, ASSEMBLY_DIGEST, CINEMA_DIGEST);
   const { color } = catalog.manifest().theme;
   for (const [key,token] of Object.entries(color)) document.documentElement.style.setProperty("--"+key.replace(".", "-"),token);
   let projection: Projection = { rev: 0, saveCount: 0, activeMs: 0, nodes: [], total: 0 };

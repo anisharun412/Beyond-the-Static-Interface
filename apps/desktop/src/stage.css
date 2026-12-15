@@ -41,7 +41,16 @@
 .stage-description .route-note {display:block;white-space:normal}
 .stage-description:has(.route-note) {max-height:9em;overflow:auto}
 .stage-controls button:focus-visible {outline-color:var(--ink)}
-.stage-board > svg {position:absolute;inset:0;pointer-events:none}
+.stage-world {position:absolute;inset:0;transform-origin:0 0}
+.live-stage[data-look="cinema"] {background-image:none}
+.live-stage[data-look="cinema"] .stage-board {overflow:hidden}
+.live-stage[data-look="cinema"] .actor-art svg {overflow:hidden}
+.live-stage[data-look="cinema"] .actor-name {padding:3px 7px;border-radius:5px;background:var(--paper);box-sizing:border-box}
+.live-stage[data-look="cinema"] .stage-actor {padding:0;background:none;border:0}
+.live-stage[data-look="cinema"] .stage-actor .actor-art {filter:none}
+.live-stage[data-look="cinema"] .stage-actor:is([data-lit=true],:hover,:focus-visible) .actor-name {background:var(--ink);color:var(--paper)}
+.live-stage[data-look="cinema"] .stage-title strong {font-weight:550}
+.stage-board > svg,.stage-world > svg {position:absolute;inset:0;pointer-events:none}
 .stage-actor,.route-label {position:absolute;transform:translate(-50%,-50%);text-align:center}
 .stage-actor {border-radius:18%;color:inherit;line-height:1;font-weight:700;user-select:none}
 .live-stage .stage-actor:focus-visible,.live-stage .stage-actor[aria-current=true] {outline:2px solid var(--ink);outline-offset:4px}

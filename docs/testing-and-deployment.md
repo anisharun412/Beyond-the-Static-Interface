@@ -1,5 +1,21 @@
 # Testing and deploying the Windows app
 
+## Cinematic scenes · 0.5.2
+
+Run `npm.cmd run typecheck`, `npm.cmd test` and `npm.cmd run build`. Once the web build finishes, run `npm.cmd run test:performance`. The Edge fixture renders an original spark and lamp, tracks a small particle, pauses the camera on selection, verifies the receiving lamp changes color, then checks reduced motion and narrow layout. Images and measurements are written under `target/performance`. The fixture is independent of live model quality.
+
+Run `cargo +stable test --locked -p dyui-desktop -- --test-threads=1` before `npm.cmd run desktop:build`. Finish one before starting the other. Native tests and packaging use the same generated controller directory, and both check the hashes of their own build. A release build during native tests caused six resource failures in the first run. All 47 passed on a separate 0.5.0 rerun. Four directly affected native tests passed again on 0.5.1.
+
+For a live check with an authorized connection, start an empty Auto chat. Ask how a bee carries pollen between flowers, then use a separate fresh chat for a lighthouse guiding a boat in fog. Check that the subject is actually drawn, that the camera moves with the action, and that clicking an actor holds the frame. Seek to the end and back, reopen the chat and verify the recorded drawing. Never infer generation success from an HTTP response alone.
+
+### Installed results · 15 December 2026
+
+The 0.5.2 x64 NSIS package built with the local zlib override. SHA-256 was `8E92ED7CCEE721758F07BE610479E14FB92249C8214C1604DB18EA4F63EBE5BA`. The installed version and all 18 controller resources matched before the separate native test run. TypeScript and 116 repository tests passed. All seven Edge suites passed. The performance suite found zero overlap or out-of-bounds targets across 12 sampled layouts. The four targeted Windows tests passed on 0.5.2. Vite retained its production chunk size warning.
+
+The saved DeepSeek V4.1 Flash Free connection generated both scenes in Auto without an explicit visual request. The lighthouse had 16 actor shapes and eight scenery layers. A bee attempt failed with malformed tool JSON. A fresh chat with the same prompt produced 32 actor shapes and nine scenery layers. Each successful scene used wide, push and track, with three different settled camera transforms. Selection held playback and Play advanced it. Sampled labels and targets were inside the board and separate. Reopening each scene reproduced its title, cue captions and scenery paths. The successful requests reached first presentation in about 57 and 33 seconds respectively. These observations do not imply guaranteed generation, immediate streaming or physically precise animation.
+
+The test harness used isolated WebView data with the installed native profile. The pre-upgrade SQLite backup verified all 81 original session IDs, heads and drafts, 258 messages and 69 event hashes after testing. The seven synthetic test chats were archived and the original active chat restored.
+
 ## Motion and semantic planning
 
 ### Installed check · 0.4.21

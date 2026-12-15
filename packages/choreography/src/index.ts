@@ -1,4 +1,5 @@
 export * from "./compile.ts";
+export {cameraAt,frameShot,arrival} from "./camera.ts";
 export {compileMechanism,samplePart,type Mechanism,type PartTrack} from "./mechanism.ts";
 export {sampleSignal} from "./signals.ts";
 export { frontiers } from "./dependencies.ts";

@@ -61,6 +61,19 @@ export function displayStage(stage:Stage):Stage {
 // Give a hydrologic loop altitude. The same positions drive the live board
 // and the off-screen critic. Fall back to the ring for dense or partial casts.
 export function composeStage(stage:Stage,design:Design,cue:Cue,width:number,height:number,labelHeight:number,links:Cue["routes"]){
+  if(stage.cinema){
+    // Reserve camera travel without sacrificing minimum label or hit sizes.
+    const cols=Math.max(...cue.rows.map(r=>r.length)),rows=cue.rows.length;
+    const w=Math.max(width,cols*120+24),h=Math.max(height,rows*(labelHeight+96)+20);
+    const cell=Math.max(120,w*.8/cols),step=Math.max(labelHeight+96,h*.82/rows);
+    const size=Math.min(238,cell*.71,step-labelHeight-22);
+    const points=new Map<string,Point>();
+    cue.rows.forEach((row,j)=>row.forEach((id,i)=>{
+      if(id!=="-")points.set(id,{x:w/2+cell*cols*((i+.5)/row.length-.5),
+        y:h/2+step*(j+.5-rows/2)-labelHeight/2});
+    }));
+    return {w,h,cell,size,points,labelHeight};
+  }
   const ids=cue.rows.flat();
   // A source such as sunlight can supply energy without being part of the
   // material loop. Place a fully understood cast by role without rewiring it.

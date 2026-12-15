@@ -23,7 +23,7 @@ const selectionTool = {
 };
 
 const beatTool={
-  name:"mcp__scene__submit_beat",description:"Use first for explanations of processes, transfers, spatial relationships and contrasting outcomes, even without an explicit visual request. Skip for text-only requests and quick answers. Commit one beat. Use separate spawn_subject nodes for independent alternatives or spawn_performance (title, structure, actors with parts, cues with visible ids, states and routes) for mechanisms and simultaneous changes. Use spawn_diagram (title, code) for Mermaid, spawn_visual (title, layers) for artwork or spawn_story for compact diagrams. Use the revision in its receipt for the next beat.",
+  name:"mcp__scene__submit_beat",description:"Use first for explanations of processes, transfers, spatial relationships and contrasting outcomes, even without an explicit visual request. Skip for text-only requests and quick answers. Commit one beat. Prefer spawn_cinema for moving physical subjects with original drawings, scenery, cameras and transformations. Use separate spawn_subject nodes for independent alternatives or spawn_performance (title, structure, actors with parts, cues with visible ids, states and routes) for mechanisms and simultaneous changes. Use spawn_diagram (title, code) for Mermaid, spawn_visual (title, layers) for artwork or spawn_story for compact diagrams. Use the revision in its receipt for the next beat.",
   input_schema:{type:"object",properties:{version:{type:"integer",const:1},beatNo:{type:"integer",minimum:1,maximum:16},
     baseRev:{type:"integer",minimum:0},ops:{type:"array",minItems:1,maxItems:12,items:{type:"object"}}},
     required:["version","beatNo","baseRev","ops"],additionalProperties:false},

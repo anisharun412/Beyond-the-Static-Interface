@@ -1,9 +1,9 @@
 /** Logical time belongs to the compiler. A player samples it and may wait
  * for local speech at the boundary. Only recorded v1 cues carry seconds. */
 import {scheduleRoutes} from "./dependencies.ts";
-type Cue = { caption:string; structure?:string; routes?:readonly {from:string;to:string;group?:number}[]; seconds?:number };
+type Cue = { caption:string; camera?:string; structure?:string; routes?:readonly {from:string;to:string;group?:number}[]; seconds?:number };
 export function compileCue(cue:Cue) {
-  const groups=scheduleRoutes(cue.routes??[],cue.structure);
+  const groups=scheduleRoutes(cue.routes??[],cue.structure??(cue.camera?"network":undefined));
   const count=Math.max(-1,...groups)+1;
   const duration=cue.seconds===undefined
     ? Math.max(4000,1500+Math.ceil([...cue.caption].length*1000/14),2000+count*1450)

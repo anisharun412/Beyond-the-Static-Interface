@@ -369,7 +369,7 @@ fn submit_visual_beat(
                 frame["objects"].as_array_mut().ok_or(Error::Protocol)?.retain(|o|{
                     o["op"].as_u64().is_some_and(|n| n>0 && matches!(
                         beat["ops"][n as usize-1]["content"]["type"].as_str(),
-                        Some("spawn_component" | "spawn_performance" | "spawn_stage")))
+                        Some("spawn_component" | "spawn_cinema" | "spawn_performance" | "spawn_stage")))
                 });
                 if let Some(problem)=visual_review::inspect(frame,beats.ok_or(Error::Denied)?,question,reviewer)? {
                     return Ok(json!({"error":problem}));

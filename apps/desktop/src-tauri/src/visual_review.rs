@@ -72,7 +72,7 @@ pub mod live {
                             p.len() >= 4 || p.iter().any(|i| i["motion"].is_string())
                         })
                 }
-                Some("spawn_performance" | "spawn_stage") => {
+                Some("spawn_cinema" | "spawn_performance" | "spawn_stage") => {
                     mode == Some("always")
                         || ops.len() > 1
                         || c["actors"].as_array().is_some_and(|p| p.len() >= 3)
