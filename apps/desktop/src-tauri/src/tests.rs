@@ -10,6 +10,37 @@ fn resources() -> PathBuf {
 }
 
 #[test]
+fn repaired_layer_order_is_hashed_once_and_replays_with_the_original_ids() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let view = display();
+    let q = host.begin_question(&view, None, true).unwrap();
+    host.start_scene_stream(&q).unwrap();
+    let mut beat = json!({"version":1,"beatNo":1,"baseRev":0,"ops":[
+        {"type":"create","alias":"panel","content":{"type":"spawn_component","title":"Panel",
+            "parts":[{"id":"lamp","label":"Indicator","path":"M40 40 H60 V60 H40 Z","motion":"glow","detail":"On"},
+                     {"id":"case","label":"Case","path":"M10 10 H90 V90 H10 Z","detail":"Housing"}]}}
+    ]});
+    crate::diagram_check::apply_orders(&mut beat,vec![vec![1,0]],2).unwrap();
+    let saved = host.stream_beat(&q,&beat).unwrap().unwrap();
+    assert_eq!(host.stream_beat(&q,&beat).unwrap().unwrap(),saved);
+    drop(host);
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let id = saved["refMap"]["panel"].as_str().unwrap();
+    let plan = host.restore_plan(&view,1,Some(id),None).unwrap();
+    let figure = &plan["tracks"][0]["item"]["figure"];
+    assert_eq!(figure["design"]["parts"][0]["id"],"case");
+    assert_eq!(figure["design"]["parts"][1]["id"],"lamp");
+    assert_eq!(figure["values"][1]["detail"],"On");
+    assert_eq!(figure["designHash"],dyui_scene_store::canonical_hash(&figure["design"]).unwrap());
+    assert_eq!(host.projection().unwrap()["rev"],1);
+}
+
+#[test]
 fn nested_parts_replay_their_causal_order_and_ground_the_child() {
     let dir = tempfile::tempdir().unwrap();
     let mut host = SceneHost::open(dir.path(), &resources()).unwrap();

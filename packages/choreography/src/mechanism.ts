@@ -77,7 +77,7 @@ export function samplePart(track:PartTrack,time:number){
   const turn=progress*progress*(3-2*progress);
   const cycle=active?Math.sin(2*Math.PI*progress):0;
   const motion=track.motion;
-  const transform=active && track.joint?transformAt(track.joint,motion,turn,cycle,envelope):"none";
-  return {active,progress,transform,glow:motion==="glow"?envelope:0,
+  const pose=active && track.joint?transformAt(track.joint,motion,turn,cycle,envelope):undefined;
+  return {active,progress,transform:pose?.transform??"none",matrix:pose?.matrix,glow:motion==="glow"?envelope:0,
     flow:motion==="flow" && active?1-turn:0};
 }

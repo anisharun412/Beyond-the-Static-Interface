@@ -2,13 +2,21 @@
 
 The reference is the supplied Living Scene record and the [repository revision](docs/design/LIVING-SCENE-RECORD.md), including §§5.13–5.15 for admission, replay and SDK ownership. No separate research.md was present in the project. The [alignment review](docs/living-scene-alignment.md) maps the earlier requirements. The [architecture](ARCHITECTURE.md) and [verification guide](docs/testing-and-deployment.md) cover runtime contracts, commands and deployment.
 
+## Automatic visual review · 0.4.11
+
+- [x] Test the settled drawing and sampled nested motion off-screen before admitting a new illustration. Distinguish one-sample crossings from sustained masking.
+- [x] Repair paint order locally and recheck each candidate. Validate the permutation, dependencies and move count in the native host. Return a targeted error to the agent when the drawing cannot be fixed locally.
+- [x] Verify a real moving occlusion in the installed application. Select the corrected part, restart, resume an interrupted agent reply and check for duplicate commits.
+- [ ] Evaluate more subjects without prescribing paths. Measure missed occlusion and unnecessary corrections, especially with thin paths and transient crossings. Calibrate the mask against physical target sizes.
+- [ ] Extend review to the complete settled scene. Verify measured data against its snapshot and add targeted perceptual review for low-confidence explanations with appropriate provider and privacy controls.
+
 ## Motion clearance · 0.4.10
 
 - [x] Route the moving signal around every visible object and the composer. Use sequential endpoint highlights when all corridors are blocked.
 - [x] Use the moving part's own geometry as the pivot. Compute a conservative drawing frame that includes all descendants at every phase of rotation, scale, swing and translation.
 - [x] Check 240 seeded layouts, pointer selection, interruption, narrow passages and a completely blocked corridor. Verify the rendered hinge at 49 positions in Edge.
 - [x] Upgrade 0.4.9 to 0.4.10. Replay a saved assembly and verify the original session states, messages and event hashes against a backup.
-- [ ] Evaluate whether moving parts remain individually distinguishable and reachable throughout motion. Distinguish intentional layering from complete masking. Add bounded, targeted repair for failures.
+- [x] Detect sustained masking at sampled poses and provide bounded targeted repair in 0.4.11. Continuous visibility and human legibility still need evaluation.
 - [ ] Compare fresh automatic explanations against still and text baselines. Record user preference, comprehension and grounding separately.
 
 ## Articulated illustrations · 0.4.9

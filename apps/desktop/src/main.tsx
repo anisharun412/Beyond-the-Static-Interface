@@ -12,7 +12,7 @@ import type { SceneItem, Projection, ExplanationPlayback } from "@ls/presentatio
 import type { RegionContext, SolveRequest, SolveResult } from "@ls/protocol";
 import {DiagramEditor} from "./Diagram";
 import {renderDiagram} from "./diagramEngine";
-import {checkFigure} from "./figureCheck";
+import {reviewDrawings} from "./figureCheck";
 import { SceneField } from "./SceneField";
 import { narrate } from "./narration";
 import { HistoryBar } from "./HistoryBar";
@@ -316,7 +316,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
         }
         return;
       }
-      const beats=new Channel<SceneReceipt | {check:string;codes:string[];figures:unknown[]} |
+      const beats=new Channel<SceneReceipt | {check:string;codes:string[];figures:unknown[];limit:number} |
         {waiting:string;revision:number;redraw:boolean}>(receipt=>{
         if("waiting" in receipt){
           if(request.cancelled || questionPending.current!==request)return;
@@ -332,12 +332,27 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
         if("check" in receipt){
           void (async()=>{
             let error:string|null=null;
+            let orders:number[][]=[];
+            const cancelled=()=>request.cancelled || questionPending.current!==request;
             try {
-              if(request.cancelled) throw Error("Cancelled");
-              for(const parts of receipt.figures)checkFigure(parts);
+              if(cancelled())throw Error("Cancelled");
+              if(receipt.figures.length){
+                setProgress("Checking illustrated parts…");
+                const review=await reviewDrawings(receipt.figures,receipt.limit,cancelled);
+                orders=review.orders;
+                if(review.repairs)setProgress("Corrected hidden parts. Verifying scene…");
+                performance.mark("dyui:visual-review",{detail:{drawings:orders.length,repairs:review.repairs}});
+              }
               for(const code of receipt.codes) await renderDiagram(code);
-            } catch(e) {error=e instanceof Error ? e.message : "Check diagram syntax.";}
-            await invoke("scene_diagram_check",{token:receipt.check,error});
+              if(cancelled())throw Error("Cancelled");
+            } catch(e) {
+              error=e instanceof Error ? e.message : "Check diagram syntax.";
+              if(!cancelled() && receipt.figures.length){
+                performance.mark("dyui:visual-rejection");
+                setProgress(receipt.limit?"Requesting a corrected drawing…":"Drawing could not be verified.");
+              }
+            }
+            await invoke("scene_diagram_check",{token:receipt.check,error,orders});
           })().catch(()=>setLoadError("The diagram check could not reach the desktop host."));
           return;
         }

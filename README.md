@@ -1,6 +1,8 @@
 # DyUI · Dynamic UI with Agents
 
-## Try an animated mechanism in 0.4.10
+## Try an animated mechanism in 0.4.11
+
+Before a new illustration appears, DyUI checks whether its parts are visible at rest and during movement. If a larger shape hides a smaller one, DyUI can change the drawing order locally. If that cannot fix the drawing, it asks the connected model to revise the rejected beat. A revision can use another provider request. The local check never uploads a screenshot.
 
 In **Chat → Auto**, ask “Draw two separate animated cutaways. Press a switch, then send a signal that starts a fan. Nest the blades in a rotating hub and put a pulsing mark on one blade.” A connected model can draw both objects in one turn. The result depends on its choice of tools and relationships.
 

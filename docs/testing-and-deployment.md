@@ -1,5 +1,13 @@
 # Testing and deploying the Windows app
 
+## Visual review
+
+Run `npm run test:figures` to check a hidden status lamp, a rotating tip behind a shield, transient contact, duplicate shapes, timing dependencies, cancellation, multi-drawing rejection and the repair limit. Run `npm run test:mechanism` for selection and playback. Finish the web build before starting `npm run test:scene-ui`, which reloads the built assets.
+
+On Windows run `cargo +stable test --locked -p dyui-desktop -- --test-threads=1 diagram_check repaired_layer nested_parts generated_figure`. This includes rejection of invalid permutations, one saved revision on duplicate delivery, and reconstruction of the repaired design hash after restart.
+
+In an authorized live test, check the `dyui:visual-review` performance mark. Its detail records the drawing count and maximum local passes used. A zero means no correction was necessary. A `dyui:visual-rejection` mark records an unsuccessful check. These marks contain no drawing content or credentials. Check the actual saved order and verify pointer selection at the previously hidden pose before reporting a repair.
+
 ## Nested components
 
 The choreography tests in `npm test` check the moving marker's full bounds against the composer and a third object, narrow gaps and an impassable wall. In `npm run test:mechanism`, inspect `target/motion/clearance.png` for a signal passing above a sensor. The test also measures the moving arm at 49 playhead positions and checks the highlight fallback when the corridor closes.

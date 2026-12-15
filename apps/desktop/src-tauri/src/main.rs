@@ -329,14 +329,15 @@ async fn scene_create_content(
 fn submit_visual_beat(
     state: &std::sync::Mutex<host::SceneHost>,
     question: &agent_question::Question,
-    beat: &serde_json::Value,
+    mut beat: serde_json::Value,
     beats: Option<&tauri::ipc::Channel<serde_json::Value>>,
+    repair_limit: u8,
 ) -> host::Result<serde_json::Value> {
     use host::Error;
     use serde_json::json;
     use std::time::{Duration, Instant};
 
-    if let Some(problem) = diagram_check::preflight(beat, beats)? {
+    if let Some(problem) = diagram_check::preflight(&mut beat, beats, repair_limit)? {
         return Ok(json!({"error":problem}));
     }
     use host::DisplayWait;
@@ -347,7 +348,7 @@ fn submit_visual_beat(
         // The window needs the host lock to regain focus and settle a new frame.
         let (result, wait, revision) = {
             let mut host = state.lock().map_err(|_| Error::Denied)?;
-            let result = host.stream_beat(question, beat);
+            let result = host.stream_beat(question, &beat);
             let wait = if matches!(result, Ok(None)) { host.display_wait() } else { None };
             (result, wait, host.head_revision())
         };
@@ -457,6 +458,7 @@ async fn run_agent(
         let turn = question.handoff["turn"]
             .as_str()
             .ok_or("Scene unavailable")?;
+        let mut remaining_repairs = 2u8;
         let result = started
             .send(question.cancel_token.clone())
             .map_err(|_| "Question cancelled")
@@ -466,7 +468,14 @@ async fn run_agent(
                         utterance,
                         effort,
                         |phase| { let _ = started.send(phase.into()); },
-                        |beat| submit_visual_beat(&state, &question, &beat, beats.as_ref()),
+                        |beat| {
+                            let receipt = submit_visual_beat(&state, &question, beat, beats.as_ref(), remaining_repairs)?;
+                            // Changing the proposed ordinal cannot refresh the allowance.
+                            remaining_repairs = if receipt.get("error").is_some() {
+                                remaining_repairs.saturating_sub(1)
+                            } else { 2 };
+                            Ok(receipt)
+                        },
                     )
                     .map_err(|error| match error {
                         host::Error::Provider(message) => message,

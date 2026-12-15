@@ -1,5 +1,21 @@
 # Living Scene alignment
 
+## Automatic visual review · 0.4.11
+
+The [research record](design/LIVING-SCENE-RECORD.md) calls for inexpensive deterministic checks before presentation, a maximum of two repair iterations, and protection of interactive targets in §5.9 and A6. For new generated illustrations the app now inspects an off-screen part mask before admission, checks sampled motion for loss of addressability and can correct occlusion by reordering layers. Unresolved drawings produce specific feedback for the existing bounded agent loop. The [architecture](../ARCHITECTURE.md) describes the separate local search and agent retry budgets.
+
+This is a deterministic check of individual illustrations. It does not judge how well a drawing teaches a subject, inspect a full settled scene with a vision model or verify numerical claims against source data. Sampling can miss short intervals. The visual criteria need calibration against human use.
+
+### Installed verification on 15 December 2026
+
+The 0.4.11 installer upgraded 0.4.10. All 17 installed controller resources matched. Installer SHA-256 was `F0D5750378E176365A93AFB3DC0ADB449848A4F44BA06D33C0494AE382F6EA6B`. TypeScript, 106 repository tests, six focused Windows tests and six browser suites passed. The scene smoke test first failed to reload during the production rebuild and passed against the completed files. The other 38 native tests were not run in this cycle. Vite reported the existing large chunk warning.
+
+The installed app used the saved Groq connection with `openai/gpt-oss-120b`, Auto and Medium effort. A controlled prompt specified three paths and a deliberately flawed input order. The rotating indicator would pass behind a shield. The WebView recorded one local repair and no rejected beat. The committed order was shield, axle, indicator. A pointer click at 1.2 seconds into the 2.4-second rotation selected “Axle › Indicator” over the shield. Resume reached the end.
+
+Groq rate-limited the subsequent summary request after the scene committed. Restart restored the corrected scene without another review. The midpoint selection worked again. **Resume explanation** completed the agent reply and stored the assistant message without duplicating the drawing. The test demonstrates a local correction on a prescribed shape. It did not exercise a live model redraw after rejection or measure unconstrained creative quality.
+
+The single synthetic chat was archived and the original active chat restored. All 56 prior session IDs, statuses, heads and drafts, 186 prior messages and 51 prior event hashes matched the SQLite backup. The test added one event and three messages.
+
 ## Motion clearance · 0.4.10
 
 The [research record](design/LIVING-SCENE-RECORD.md) places movement under the choreography compiler in §5.6, calls for deterministic geometry checks in §5.9 and protects interactive targets in A6 and §6. The controller now supplies the same composer exclusion used for layout when compiling a transfer. The signal uses a route around occupied space or sequential emphasis on the two objects. The controller computes the drawing frame from the full sweep of nested paths. Rotating a parent now pivots around that parent's own shape.

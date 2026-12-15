@@ -76,10 +76,20 @@ export function articulate(parts:readonly Member[]){
   return {joints,viewBox:[left,top,width,height].join(" ")};
 }
 
+// Both the SVG player and the off-screen critic sample this same joint.
 export function transformAt(joint:Joint,motion:string,turn:number,cycle:number,envelope:number){
   const {x,y,travel}=joint;
-  if(motion==="press" || motion==="lift")return "translate(0 "+travel*envelope+")";
-  if(motion==="pulse")return "translate("+x+" "+y+") scale("+(1+amplitudes.pulse*envelope)+") translate("+(-x)+" "+(-y)+")";
+  if(motion==="press" || motion==="lift"){
+    const dy=travel*envelope;
+    return {transform:"translate(0 "+dy+")",matrix:[1,0,0,1,0,dy] as const};
+  }
+  if(motion==="pulse"){
+    const k=1+amplitudes.pulse;
+    return {transform:"translate("+x+" "+y+") scale("+k+") translate("+(-x)+" "+(-y)+")",
+      matrix:[k,0,0,k,x*(1-k),y*(1-k)] as const};
+  }
   const angle=motion==="swing"?cycle*amplitudes.swing:motion==="spin"?360*turn:motion==="reverse"?-360*turn:0;
-  return angle?"rotate("+angle+" "+x+" "+y+")":"none";
+  if(!angle)return;
+  const c=Math.cos(angle*Math.PI/180),s=Math.sin(angle*Math.PI/180);
+  return {transform:"rotate("+angle+" "+x+" "+y+")",matrix:[c,s,-s,c,x-c*x+s*y,y-s*x-c*y] as const};
 }

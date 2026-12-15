@@ -34,7 +34,7 @@ assert.equal(catalog.resolve({...catalog.figureRef,hash:"0".repeat(64)},props),u
 const bundle=await build({stdin:{resolveDir:process.cwd(),loader:"tsx",contents:`
   import {createRoot} from "react-dom/client";
   import {GeneratedFigure} from "./apps/desktop/src/GeneratedFigure";
-  import {checkFigure} from "./apps/desktop/src/figureCheck";
+  import {checkFigure,reviewDrawings} from "./apps/desktop/src/figureCheck";
   import {readHit} from "./apps/desktop/src/proseInput";
   const root=createRoot(document.querySelector("main"));
   const render=(selected,interactive=true)=>root.render(<article onClick={e=>{
@@ -44,6 +44,7 @@ const bundle=await build({stdin:{resolveDir:process.cwd(),loader:"tsx",contents:
   }}><GeneratedFigure figure={window.fixture} interactive={interactive} focus selected={selected}/></article>);
   window.show=(figure,interactive=true)=>{checkFigure(figure.design.parts);window.fixture=figure;render(undefined,interactive)};
   window.check=checkFigure;
+  window.review=(figures,limit=2,cancel=false)=>reviewDrawings(figures,limit,()=>cancel);
 `},jsx:"automatic",bundle:true,write:false,outdir:"out",define:{"process.env.NODE_ENV":'"production"'}});
 const browser=await chromium.launch({channel:"msedge",headless:true});
 try{
@@ -74,6 +75,30 @@ try{
     await assert.rejects(page.evaluate(parts=>window.check(parts),[{id:"bad",path},design.parts[1]]),/Part 1/);
   }
   await assert.rejects(page.evaluate(p=>window.check([p,{...p,id:"copy"}]),design.parts[0]),/hidden/);
+  const lamp={id:"lamp",path:"M40 40H60V60H40Z",motion:"glow"};
+  const panel={id:"panel",path:"M10 10H90V90H10Z"};
+  const misplaced=[lamp,panel];
+  const review=(figures,limit=2,cancel=false)=>page.evaluate(args=>window.review(...args),[figures,limit,cancel]);
+  assert.deepEqual(await review([misplaced,design.parts]),{orders:[[1,0],[0,1,2,3]],repairs:1});
+  await assert.rejects(review([misplaced],0),/Drawing 1. Part 1 is hidden by part 2 at rest/);
+  await assert.rejects(review([misplaced],2,true),/Cancelled/);
+  await assert.rejects(review([misplaced,[lamp,{...panel,after:"lamp"}]]),/Drawing 2. Part 1 is hidden/);
+  await assert.rejects(review([[panel,{...panel,id:"copy"}]]),/Part 1 is hidden by part 2 at rest/);
+  const stack=[lamp,{id:"rim",path:"M30 30H70V70H30Z"},panel];
+  assert.deepEqual(await review([stack]),{orders:[[2,1,0]],repairs:2});
+  await assert.rejects(review([stack],1),/hidden/);
+  const hub={id:"hub",path:"M46 46H54V54H46Z",motion:"spin"};
+  const tip={id:"tip",parent:"hub",path:"M80 48H84V52H80Z"};
+  const shield={id:"shield",path:"M8 8H44V92H8Z"};
+  // All three parts are visible at rest. A rotating tip disappears under
+  // the shield across multiple samples. Move the shield behind the hub.
+  await assert.rejects(review([[hub,tip,shield]],0),/Part 2 is hidden by part 3 during motion/);
+  assert.deepEqual(await review([[hub,tip,shield]]),{orders:[[2,0,1]],repairs:1});
+  // Contact lasting only one sampled pose must not trigger a reorder.
+  assert.deepEqual(await review([[hub,tip,{...shield,path:"M12 44H24V56H12Z"}]]),
+    {orders:[[0,1,2]],repairs:0});
+  assert.equal(await page.locator("canvas").count(),0);
+  console.log("Settled and moving occlusion, legal reordering, transient overlap, cancellation and repair cap passed");
   assert.deepEqual(errors,[]);
   console.log("Part hit testing, keyboard grounding, occlusion, read-only and narrow views passed");
 }finally{await browser.close()}

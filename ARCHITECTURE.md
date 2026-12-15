@@ -1,5 +1,15 @@
 # Living Scene runtime
 
+## Visual review and repair · 0.4.11
+
+New `spawn_component` drawings enter the [figure critic](apps/desktop/src/figureCritic.ts) through the existing native preview channel before the beat is admitted. It validates the paths and graph, then renders a private 300 × 300 Canvas identity mask in the same hierarchical paint order as the SVG. Each pixel identifies the uppermost part. A second pass over a failing part alone estimates which layer covers it. This is a local geometry test. It does not send a screenshot, interpret the subject, or estimate human comprehension.
+
+The critic and player share the same motion samples. It tests rest and eight subdivisions of each geometric track. A resting part needs 12 fully painted pixels. During motion, fewer than three pixels across consecutive samples spanning at least 100 ms signals sustained masking. These thresholds are provisional. The mask approximates opaque fills and strokes, omitting glow, dashed stroke gaps and text. Narrow targets, very brief crossings and semantic errors still need independent evaluation.
+
+The repair moves a covering branch behind the obscured branch at their nearest common parent. A candidate must retain every parent and timing dependency and pass the entire check again. The WebView returns only index permutations. [Native admission](apps/desktop/src-tauri/src/diagram_check.rs) validates the whole batch, including the minimum number of layer moves, before reconstructing the beat from the original parts. Reordering can change palette assignment and legend order. IDs, paths, labels, details, timing and parentage travel together. Hashing and persistence use the accepted design. Older receipts and historical scenes bypass this check.
+
+The initial proposal allows up to two local repair passes per drawing. Failed local alternatives never enter the scene. If a drawing still fails, a bounded diagnostic names its original drawing and part positions. The agent may resubmit the failed beat at most twice under the existing SDK limit. The host reduces the remaining local allowance by one per rejected submission. A successful receipt resets the allowance. These are bounded searches within each proposal and a separate cap on agent retries.
+
 ## Motion clearance · 0.4.10
 
 The controller and local preview pass the layout solver's composer exclusion to the [signal router](packages/choreography/src/signals.ts). The router inflates every visible rectangle and tests straight segments between candidate corners and four docking points per drawing. Dijkstra's algorithm chooses a short visible path for the selected clearance. The margin includes the marker stroke. Narrow gaps get a smaller marker. Playback samples distance along the polyline over the existing 850 ms interval. If no candidate fits, the source and receiver highlight in sequence. Timing dependencies remain intact. Multiple simultaneous traces can still cross each other.
