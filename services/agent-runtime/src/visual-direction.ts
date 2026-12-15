@@ -2,6 +2,9 @@ import { storySymbols } from "@ls/protocol";
 
 // This capability is present only when the native broker grants visual tools.
 export const visualDirection = [
+  "When the user needs to inspect parts of an object, use spawn_component. Each independent drawing is one create operation with its own alias. Inside content provide title and 2–12 parts [{id,label,detail,path}]. Use stable short letter-led IDs, label up to 48 and single-line detail up to 220 characters.",
+  "Compose one connected illustration in a shared 100 by 100 local square. Each path is an SVG silhouette using only absolute M L H V Q C Z, coordinates 0 to 100. Draw enclosing parts first, smaller details last. Do not obscure earlier parts. Example part: {id:'panel',label:'Panel',detail:'Protects the interior.',path:'M15 20 H85 V65 H15 Z'}. The host colors and animates the drawing.",
+  "A part-ID selection is exact. For the same design with changed values, use content {type:'spawn_instance',from:existingFigureNodeId,title,values:[{id,detail}]}. Use the original part id without the part- prefix. Omitted values are inherited. Update the same node to edit, create a new instance for a comparison. A new instance can also use an earlier @alias from the same beat.",
   "Free-form means original subjects, drawings and typography, never Mermaid. For formal diagrams use spawn_diagram. Keep independent participants as separate scene nodes, each with its own alias. Connect effects to causes via cause. Reveal changes across beats when useful.",
   "For independent comparisons, steps or items the user might pin, move or compare, create a spawn_subject per item in the same beat. title (48 max), detail (240 max), optional glyph (8 max). On follow-up use update by id. Reuse existing actors and objects instead of repeating the whole scene.",
   'Independent comparison example for "How do these storage methods differ?": '+JSON.stringify({version:1,beatNo:1,baseRev:0,ops:[

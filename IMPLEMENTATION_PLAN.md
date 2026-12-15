@@ -2,6 +2,18 @@
 
 The reference is the supplied Living Scene record and the [repository revision](docs/design/LIVING-SCENE-RECORD.md), including §§5.13–5.15 for admission, replay and SDK ownership. No separate research.md was present in the project. The [alignment review](docs/living-scene-alignment.md) maps the earlier requirements. The [architecture](ARCHITECTURE.md) and [verification guide](docs/testing-and-deployment.md) cover runtime contracts, commands and deployment.
 
+## Independently generated figures · 0.4.8
+
+- [x] Add a dedicated, hash-pinned renderer for model-authored local paths and named properties. Verify both code and design identity, including after restart.
+- [x] Expose each drawing as a scene node. Ground pointer and keyboard input on the same part and include the selected definition in the next handoff.
+- [x] Reuse a design in a second instance with independent property values and preserve the reference to the original part.
+- [x] Reject off-canvas geometry and sample visible paths before admission. Keep colors and reveal timing in the app.
+- [x] Exercise the installed cutaway and a live follow-up without naming the selected part. Check atomic batching of separate drawings through the provider adapter.
+- [x] Verify two independently generated drawings in the installed 0.4.8 application. Switch focus, select a part with the pointer and select a second part by keyboard. Record the earlier failed trials in the [alignment review](docs/living-scene-alignment.md).
+- [ ] Extend the current part IDs to nested assemblies and independently timed state changes inside one drawing.
+- [ ] Expand reusable definitions beyond the active chat. Review version migration, data bindings, provenance and cross-project authorization first.
+- [ ] Add perceptual evaluation of shape accuracy, visual relationships and explanatory quality.
+
 ## Display recovery and coordinated playback · 0.4.5
 
 - [x] Identify Groq tool validation failures separately from unavailable models, response limits and missing foreground frames. Keep raw errors and credentials out of the UI.
@@ -22,7 +34,7 @@ The reference is the supplied Living Scene record and the [repository revision](
 - [x] Verify Auto with an ordinary parallel CI question in the installed 0.4.2 app and compare the original profile with the pre-upgrade backup. See [Windows results](docs/living-scene-alignment.md#windows-and-provider-observations-on-14-december-2026).
 - [x] Check same-turn repair after rejecting a partial water cycle. A native regression verifies no write while unfocused and one committed object after refocus.
 - [x] Repeat the formerly failing question after isolating tool validation and display readiness. The live 0.4.4 trial returned a saved five-step explanation with a return path and an assistant reply. See the current alignment review for remaining limits.
-- [ ] Complete independent generated component registration with addressable subparts and perceptual review before display.
+- [x] Introduce independently generated vector figures and named subparts. See the 0.4.8 scope above for current limits.
 - [ ] Compare models on consented, held-out prompts and run a counterbalanced human study before considering preference training.
 
 ## Auto explanations · 0.3.7

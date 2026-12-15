@@ -46,6 +46,63 @@ test("Groq shorthand is scoped to first visual admission and replays its exact c
   assert.ok(responses.slice(1).every(body=>!body.tools?.some(t=>t.function.name==="animate_scene")));
 });
 
+test("illustrate_parts gives each drawing its own alias within one admitted beat",async()=>{
+  const name="mcp__scene__submit_beat";
+  const prompt=scenePrompt(true,false,true);
+  assert.match(prompt,/spawn_component/);
+  assert.match(prompt,/spawn_instance/);
+  const message=boundedMessages({model:"local",messages:[{role:"user",content:"Compare designs"}],
+    tools:[{name}]},"local",false,undefined,[]);
+  const parts=[{id:"top",label:"Top",path:"M25 5 H75 V45 H25 Z",detail:"Cover"},
+    {id:"base",label:"Base",path:"M20 45 H80 V90 H20 Z",detail:"Platform"}];
+  const args={drawings:[{title:"First",parts},{title:"Second",parts}]};
+  const call={id:"figure_call",type:"function",function:{name:"illustrate_parts",arguments:JSON.stringify(args)}};
+  const send=chatCompletions("https://api.groq.com/openai/v1/chat/completions","fixture","model",async()=>{
+    return Response.json({choices:[{finish_reason:"tool_calls",message:{tool_calls:[call]}}]});
+  },8);
+  const block=(await (await send(message)).json()).content[0];
+  assert.equal(block.name,name);
+  assert.equal(block.input.baseRev,8);
+  assert.deepEqual(block.input.ops.map(op=>op.alias),["figure1","figure2"]);
+  assert.deepEqual(block.input.ops.map(op=>op.content),args.drawings.map(d=>({type:"spawn_component",...d})));
+  await assert.rejects(send({...message,tools:[]}),/groq_call/);
+});
+
+test("parallel drawing calls form one atomic beat and receive its actual receipt",async()=>{
+  const name="mcp__scene__submit_beat";
+  const message=boundedMessages({model:"local",messages:[{role:"user",content:"Two illustrations"}],
+    tools:[{name}]},"local",false,undefined,[]);
+  const calls=["function.one:0","function.two:1"].map(id=>({id,type:"function",function:{name:"illustrate_parts",
+    arguments:JSON.stringify({drawings:[{title:id.split(".")[1].split(":")[0],parts:[{id:"base"},{id:"top"}]}]})}}));
+  const requests=[];
+  function adapter(tool_calls){
+    return chatCompletions("https://api.groq.com/openai/v1/chat/completions","fixture","model",async(_,options)=>{
+      requests.push(JSON.parse(options.body));
+      return Response.json({choices:[requests.length===1 ? {finish_reason:"tool_calls",message:{tool_calls}}
+        :{finish_reason:"stop",message:{content:"Done"}}]});
+    },2);
+  }
+  const send=adapter(calls);
+  const {content}=await (await send(message)).json();
+  assert.equal(content.length,1);
+  const [block]=content;
+  assert.deepEqual(block.input.ops.map(op=>op.content.title),["one","two"]);
+  const receipt='{"revision":4,"beatNo":1}';
+  await send({...message,messages:[...message.messages,{role:"assistant",content},
+    {role:"user",content:[{type:"tool_result",tool_use_id:block.id,content:receipt}]}]});
+  assert.deepEqual(requests[1].messages.at(-3).tool_calls,calls);
+  assert.deepEqual(requests[1].messages.slice(-2),calls.map(c=>({role:"tool",tool_call_id:c.id,content:receipt})));
+  assert.match(block.id,/^toolu_[a-f0-9]+$/);
+  assert.equal(requests[1].tools.some(t=>t.function.name==="illustrate_parts"),false);
+  await send({...message,messages:[...message.messages,{role:"assistant",content},
+    {role:"user",content:[{type:"tool_result",tool_use_id:block.id,content:'{"error":"Part 1 is hidden"}'}]}]});
+  assert.ok(requests[2].tools.some(t=>t.function.name==="illustrate_parts"));
+  for(const invalid of [[calls[0],calls[0]],[calls[0],{...calls[1],function:{name}}]]){
+    requests.length=0;
+    await assert.rejects(adapter(invalid)(message),/groq_sequence/);
+  }
+});
+
 test("Groq failures stay bounded, private and single-attempt",async()=>{
   const endpoint="https://api.groq.com/openai/v1/chat/completions";
   for(const [status,body,code] of [

@@ -1,5 +1,11 @@
 # Testing and deploying the Windows app
 
+## Generated figures
+
+Run `npm run test:figures` with Edge installed. The test exercises the catalog, overlap masking, invalid paths, pointer and keyboard selection, inactive controls and a narrow viewport. Inspect `target/figures/keyboard.png`. Run `cargo +stable test --locked -p dyui-desktop generated_figure` on Windows to exercise native admission, replay, a witnessed reference and reuse after restart.
+
+For an authorized live check use a blank chat and a synthetic object. Verify that its illustrated paths and keyboard controls select matching regions. Ask about the part without naming it. Inspect the response for the name and function of the selected part. In another chat request two independent illustrations. Verify separate identities and a complete receipt, then switch focus and inspect the second drawing. Neither test belongs in automatic CI with real credentials.
+
 ## Coordinated playback and display recovery
 
 Run `npm run check`, `npm run test:stage-pair`, `npm run test:performance`, `npm run test:live` and `npm run test:scene-ui`. The paired test runs two unequal timelines with a read-only copy. It checks frame progress, the speech boundary with a simulated local voice, selection, narrow labels and reduced motion. It cannot verify physical audio or a particular installed voice.

@@ -6,6 +6,7 @@ import { LiveStage } from "./LiveStage";
 import { StageGroup } from "./StageGroup";
 import { TechnicalDiagram } from "./Diagram";
 import { Drawing } from "./Drawing";
+import { GeneratedFigure } from "./GeneratedFigure";
 import { StoryVisual } from "./StoryVisual";
 import { CsvVisual } from "./CsvVisual";
 import { regionsFor } from "@ls/catalog";
@@ -28,6 +29,8 @@ function body(card: Card, interactive = false, selectedRegion?: string, display?
   if(card.kind==="portal") return <Drawing visual={card.visual} selected={selectedRegion==="visual"}/>;
   if(card.kind==="chart")return <><span className="heading" data-region="dataset">{card.name}</span>{card.band==="focus" && display && <CsvVisual key={card.dataRef.snapshotId} reference={card.dataRef} selected={selectedRegion} interactive={interactive} {...display}/>}</>;
   if (card.kind === "diagram") {
+    if(card.figure)return <GeneratedFigure figure={card.figure} focus={card.band==="focus"}
+      interactive={interactive} selected={selectedRegion}/>;
     if (card.stage) {
       const subject=card.stage.actors[0];
       if (!card.stage.structure && card.stage.actors.length===1 && subject.id==="subject" && card.stage.cues.length===1 &&

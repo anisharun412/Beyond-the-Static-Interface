@@ -43,6 +43,9 @@ export async function verifyPlan(state: SceneState, catalog: Catalog, view: View
     if (!content ||
       await sha256({ component: n.component, props: n.props }) !== n.semanticContentHash)
       throw new SceneError("CONTENT_MISMATCH");
+    if(content.kind==="diagram" && content.figure &&
+        await sha256(content.figure.design)!==content.figure.designHash)
+      throw new SceneError("FIGURE_HASH_MISMATCH");
     contents.set(n.id, content);
   }
   const focusId = restore && view.focusId !== undefined ? view.focusId :
@@ -65,7 +68,7 @@ export async function verifyPlan(state: SceneState, catalog: Catalog, view: View
       const density = Math.min(1, Math.log1p(content.text.length)/Math.log(801));
       const prior = (content.kind==="prose" ? .26 : .36) + density*.3;
       return { id, intentQ, intentAtMs,
-        ...(content.kind==="diagram" && (content.mermaid || content.stage) && {diagram:true}),
+        ...(content.kind==="diagram" && (content.mermaid || content.stage || content.figure) && {diagram:true}),
         ...(content.kind === "portal" && {visual:true}),
         ...(content.kind === "diagram" && content.story && {preferredFocus:storySize}),
         ...(pinned && { pin: { minLOD: "focus" as const, salienceFloorQ: 700, maxRadiusQ: 1000 } }),

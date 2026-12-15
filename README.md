@@ -1,5 +1,13 @@
 # DyUI · Dynamic UI with Agents
 
+## Try selectable illustrations in 0.4.8
+
+Open a fresh Chat in **Auto** with a model that supports tools. Try “Draw a labeled cutaway of a pocket flashlight. Make the barrel, battery, switch, reflector and lens separately selectable.” Select the lens on the drawing or use Tab and Enter on a part name. Check the selected reference in the composer, then ask “What does this part do?” The reference tells the agent which part you saw.
+
+The model draws the shapes and writes the labels. DyUI checks the drawing, controls the reveal and saves it with the chat. You can reopen saved illustrations offline. Use **Scene objects** to return a different drawing to focus. Results vary by provider.
+
+For two independent objects, try “Draw a house and a sailboat as two independent selectable illustrations. Submit both drawings in one call. Give the house walls, roof and door. Give the boat a hull, mast and sail. Use simple polygons. Keep each part description very short.” Choose the smaller drawing to focus it and reveal its part controls.
+
 ## Try a closed loop in 0.4.5
 
 With a provider connected, leave **Chat** in **Auto** and ask “How does the water cycle move water from the sea through the atmosphere and back?” Select a moving participant to pause and choose **Play** to continue. When transfers form one complete loop across the same actors, DyUI can draw the return path even if the model describes the scene as a process. A branching network or an open path keeps its original layout. The exact answer and illustration depend on the model.

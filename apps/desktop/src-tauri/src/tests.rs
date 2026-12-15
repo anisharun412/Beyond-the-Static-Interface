@@ -10,6 +10,96 @@ fn resources() -> PathBuf {
 }
 
 #[test]
+fn generated_figure_reopens_and_binds_a_witnessed_part_to_a_new_instance() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let view = display();
+    let q = host.begin_question(&view,None,true).unwrap();
+    host.start_scene_stream(&q).unwrap();
+    let mut beat = json!({"version":1,"beatNo":1,"baseRev":0,"ops":[
+        {"type":"create","alias":"lens","content":{"type":"spawn_component","title":"Optics",
+            "parts":[{"id":"glass","label":"Lens","path":"M40 5 Q75 50 40 95 Q5 50 40 5 Z","detail":"Bends light"},
+                     {"id":"screen","label":"Screen","path":"M81 12 H88 V88 H81 Z","detail":"Receives light"}]}}
+    ]});
+    let valid = beat.clone();
+    beat["ops"][0]["content"]["parts"][0]["path"] = json!("<script/>");
+    assert!(host.stream_beat(&q,&beat).is_err());
+    assert_eq!(host.projection().unwrap()["rev"],0);
+    let receipt = host.stream_beat(&q,&valid).unwrap().unwrap();
+    let id = &receipt["refMap"]["lens"];
+    drop(host);
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let plan = host.restore_plan(&view,1,None,None).unwrap();
+    let figure = &plan["tracks"][0]["item"]["figure"];
+    assert_eq!(figure["designHash"],dyui_scene_store::canonical_hash(&figure["design"]).unwrap());
+    for (phase,frame) in [("started",1),("settled",2)] {
+        assert!(host.acknowledge(&json!({"stamp":plan["stamp"],"revision":1,"phase":phase,"frameId":frame})));
+    }
+    let hit=json!({"nodeId":id,"stamp":plan["stamp"],"frameId":2,"revision":1,
+        "modality":"keyboard","regionId":"part-glass"});
+    let reference = host.ground(&hit).unwrap();
+    assert_eq!(reference["excerpt"],"Lens\nBends light");
+    let next=host.begin_question(&view,Some(&reference),true).unwrap();
+    assert_eq!(next.handoff["scope"]["regionId"],"part-glass");
+    assert_eq!(next.handoff["nodes"][0]["figure"],*figure);
+    host.start_scene_stream(&next).unwrap();
+    let mut second=json!({"version":1,"beatNo":1,"baseRev":1,"ops":[
+        {"type":"create","alias":"variant","content":{"type":"spawn_instance","title":"Variant",
+            "from":id,"values":[{"id":"missing","detail":"Focuses the rays"}]}}]});
+    assert!(host.stream_beat(&next,&second).is_err());
+    second["ops"][0]["content"]["values"][0]["id"]=json!("glass");
+    let result=host.stream_beat(&next,&second).unwrap().unwrap();
+    let copy=&result["refMap"]["variant"];
+    assert_ne!(id,copy);
+    drop(host);
+    let mut host=SceneHost::open(dir.path(), &resources()).unwrap();
+    let scene=host.projection().unwrap();
+    let nodes=scene["nodes"].as_array().unwrap();
+    assert_eq!(nodes.len(),2);
+    let instance=nodes.iter().find(|n| n["id"]==*copy).unwrap();
+    assert_eq!(instance["props"]["designHash"],figure["designHash"]);
+    assert_eq!(instance["props"]["values"][0]["detail"],"Focuses the rays");
+    assert_eq!(instance["reference"]["regionId"],"part-glass");
+    assert_eq!(nodes.iter().find(|n|n["id"]==*id).unwrap()["props"],*figure);
+}
+
+#[test]
+fn generated_figures_share_an_immutable_design_but_commit_as_distinct_nodes() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let q = host.begin_question(&display(), None, true).unwrap();
+    host.start_scene_stream(&q).unwrap();
+    let mut beat = json!({"version":1,"beatNo":1,"baseRev":0,"ops":[
+        {"type":"create","alias":"left","content":{"type":"spawn_component","title":"Open",
+            "parts":[{"id":"lid","label":"Lid","path":"M10 10 H90 V20 H10 Z","detail":"Released"},
+                     {"id":"bin","label":"Bin","path":"M15 25 H85 V90 H15 Z","detail":"Empty"}]}},
+        {"type":"create","alias":"right","content":{"type":"spawn_instance","from":"@missing","title":"Closed",
+            "values":[{"id":"lid","detail":"Sealed"}]}}
+    ]});
+    assert!(host.stream_beat(&q, &beat).is_err());
+    assert_eq!(host.projection().unwrap()["rev"], 0);
+    beat["ops"][1]["content"]["from"] = json!("@left");
+    let receipt = host.stream_beat(&q, &beat).unwrap().unwrap();
+    assert_ne!(receipt["refMap"]["left"], receipt["refMap"]["right"]);
+    let projection = host.projection().unwrap();
+    let nodes = projection["nodes"].as_array().unwrap();
+    assert_eq!(nodes.len(), 2);
+    let by_name = |name: &str| nodes.iter().find(|n| n["id"] == receipt["refMap"][name]).unwrap();
+    let left = &by_name("left")["props"];
+    let right = &by_name("right")["props"];
+    assert_eq!(left["designHash"], right["designHash"]);
+    assert_eq!(left["values"][0]["detail"], "Released");
+    assert_eq!(right["values"][0]["detail"], "Sealed");
+    assert_eq!(left["values"][1], right["values"][1]);
+}
+
+#[test]
 fn a_short_cycle_keeps_its_cast_and_orientation() {
     let mut content = json!({"type":"spawn_performance","structure":"cycle",
         "title":"Loop","actors":[{"id":"a","label":"One"},{"id":"b","label":"Two"},{"id":"c","label":"Three"}],

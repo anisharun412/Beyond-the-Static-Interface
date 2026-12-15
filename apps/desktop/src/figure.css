@@ -1,0 +1,43 @@
+.part-figure {
+  --part-0:#16796f; --part-1:#c25c2c; --part-2:#4167b2;
+  --part-3:#90509b; --part-4:#508041; --part-5:#a47b16;
+  container-type:inline-size; color:#183832; display:flex; flex-direction:column;
+  height:100%; min-height:0; gap:16px; text-align:left;
+}
+.part-figure h2 {
+  font:650 clamp(20px,3cqi,32px)/1.15 "Segoe UI",sans-serif;
+  margin:0; letter-spacing:-.025em; overflow-wrap:anywhere;
+}
+.figure-body {display:grid; grid-template-columns:minmax(0,1.5fr) minmax(230px,1fr); gap:clamp(14px,3cqi,36px); min-height:0;flex:1}
+.figure-canvas {
+  display:grid; place-items:center; min-height:0; border-radius:20px;
+  background:radial-gradient(circle,#d8e9e4 1px,transparent 1px) center/19px 19px,#f6faf8;
+  border:1px solid #dbe8e2; padding:10px;
+}
+.figure-art {width:100%;height:100%;min-height:0;display:block;overflow:visible}
+.figure-art path {
+  fill:color-mix(in srgb,var(--part) 24%,white); stroke:var(--part); stroke-width:.8;
+  fill-opacity:var(--figure-progress,1); stroke-linejoin:round; stroke-linecap:round;
+  stroke-dasharray:1; stroke-dashoffset:calc(1 - var(--figure-progress,1));
+  pointer-events:visiblePainted; cursor:pointer;
+}
+.figure-art path[data-highlight=true] {fill:color-mix(in srgb,var(--part) 64%,white);stroke-width:1.45}
+.figure-key {display:flex; flex-direction:column; gap:6px; overflow:auto;scrollbar-width:thin; padding:4px}
+.figure-key button {
+  flex:none;display:block; text-align:left; padding:11px 13px;
+  background:transparent; border:0; border-left:4px solid var(--part); border-radius:0 9px 9px 0;
+  color:inherit; line-height:1.4; white-space:normal; overflow-wrap:anywhere;
+}
+.figure-key button strong {display:block; font-size:16px}
+.figure-key button span {font-size:14px; color:#405550}
+.figure-key button[data-highlight=true] {background:color-mix(in srgb,var(--part) 11%,white)}
+.figure-key button:focus-visible {outline:2px solid #173e37;outline-offset:1px}
+.part-figure.thumbnail {gap:4px; font-weight:600;align-items:center;text-align:center;font-size:14px}
+.thumbnail .figure-art {min-height:0;flex:1}
+.thumbnail .figure-art path {pointer-events:none}
+.thumbnail span {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+@container (max-width:520px) {
+  .figure-body {display:flex; flex-direction:column; flex:none}
+  .figure-canvas {height:clamp(170px,70cqi,310px)}
+  .figure-key {overflow:visible}
+}

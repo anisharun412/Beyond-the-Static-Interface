@@ -12,6 +12,7 @@ import type { SceneItem, Projection, ExplanationPlayback } from "@ls/presentatio
 import type { RegionContext, SolveRequest, SolveResult } from "@ls/protocol";
 import {DiagramEditor} from "./Diagram";
 import {renderDiagram} from "./diagramEngine";
+import {checkFigure} from "./figureCheck";
 import { SceneField } from "./SceneField";
 import { narrate } from "./narration";
 import { HistoryBar } from "./HistoryBar";
@@ -30,6 +31,7 @@ declare const PROSE_DIGEST: string;
 declare const CSV_DIGEST: string;
 declare const STAGE_DIGEST: string;
 declare const PERFORMANCE_DIGEST: string;
+declare const FIGURE_DIGEST: string;
 declare const MERMAID_DIGEST: string;
 declare const PORTAL_DIGEST: string;
 declare const STORY_DIGEST: string;
@@ -313,7 +315,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
         }
         return;
       }
-      const beats=new Channel<SceneReceipt | {check:string;codes:string[]} |
+      const beats=new Channel<SceneReceipt | {check:string;codes:string[];figures:unknown[]} |
         {waiting:string;revision:number;redraw:boolean}>(receipt=>{
         if("waiting" in receipt){
           if(request.cancelled || questionPending.current!==request)return;
@@ -331,6 +333,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
             let error:string|null=null;
             try {
               if(request.cancelled) throw Error("Cancelled");
+              for(const parts of receipt.figures)checkFigure(parts);
               for(const code of receipt.codes) await renderDiagram(code);
             } catch(e) {error=e instanceof Error ? e.message : "Check diagram syntax.";}
             await invoke("scene_diagram_check",{token:receipt.check,error});
@@ -897,7 +900,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
 }
 
 async function start() {
-  const catalog = await createCatalog(PROSE_DIGEST, FLOW_DIGEST, CSV_DIGEST, STORY_DIGEST, PORTAL_DIGEST, MERMAID_DIGEST, STAGE_DIGEST, PERFORMANCE_DIGEST);
+  const catalog = await createCatalog(PROSE_DIGEST, FLOW_DIGEST, CSV_DIGEST, STORY_DIGEST, PORTAL_DIGEST, MERMAID_DIGEST, STAGE_DIGEST, PERFORMANCE_DIGEST, FIGURE_DIGEST);
   const { color } = catalog.manifest().theme;
   for (const [key,token] of Object.entries(color)) document.documentElement.style.setProperty("--"+key.replace(".", "-"),token);
   let projection: Projection = { rev: 0, saveCount: 0, activeMs: 0, nodes: [], total: 0 };

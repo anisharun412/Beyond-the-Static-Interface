@@ -1,7 +1,7 @@
 // Only the trusted provider runner translates validated scene tools and evidence.
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { animationTool, animationHint, animationBeat } from "./groq-animation.mjs";
+import { animationTool, animationHint, animationBeat, figureTool, figureBeat } from "./groq-animation.mjs";
 
 import { geminiEndpoint, usesGeminiThinking } from "@ls/protocol";
 export { geminiEndpoint, usesGeminiThinking };
@@ -134,11 +134,20 @@ function text(value) { return typeof value==="string"?value:(value??[]).filter(b
 export function chatCompletions(endpoint,key,model,request=fetch,firstRevision) {
   const google=endpoint===geminiEndpoint ? geminiTurn() : undefined;
   const animations=new Map();
+  const groq=endpoint===groqEndpoint;
+  const wireIds=new Map();
   return async (message,signal)=>{
     const messages=[];
-    const animate=endpoint===groqEndpoint && Number.isSafeInteger(firstRevision) && firstRevision>=0 &&
-      message.tools?.some(t=>t.name===beatName) &&
-      !message.messages.some(m=>Array.isArray(m.content) && m.content.some(b=>b.type==="tool_use" && b.name===beatName));
+    // The gateway builds tool results from actual host receipts. Only failed
+    // attempts at beat one may reuse its shorthand and original base revision.
+    const history=message.messages.flatMap(m=>Array.isArray(m.content)?m.content:[]);
+    const previous=history.filter(b=>b.type==="tool_use" && b.name===beatName);
+    const animate=groq && Number.isSafeInteger(firstRevision) && firstRevision>=0 &&
+      message.tools?.some(t=>t.name===beatName) && previous.length<3 && previous.every(call=>{
+        const result=history.find(b=>b.type==="tool_result" && b.tool_use_id===call.id);
+        try{return typeof JSON.parse(text(result?.content))?.error==="string";}
+        catch{return false;}
+      });
     if(message.system){
       const transport=google && message.tools?.some(tool=>tool.name===beatName)
         ? "\nFor Gemini function calls only, keep version, beatNo and baseRev as integers. Serialize the ops array shown in examples to one JSON string in the ops argument. Call one tool at a time and wait for its result. For large requests, submit a compact, complete first scene, then add detail in subsequent beats. Reuse actor IDs across cues. Keep the final summary brief."
@@ -149,21 +158,28 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision) 
       const blocks=Array.isArray(item.content)?item.content:[];
       const calls=blocks.filter(b=>b.type==="tool_use");
       const result=blocks.find(b=>b.type==="tool_result");
-      if(result)messages.push(google ? google.result(result) : {role:"tool",tool_call_id:result.tool_use_id,content:text(result.content)});
+      if(result){
+        const batch=animations.get(result.tool_use_id);
+        if(batch){
+          // One transaction covers every member. They all receive the same
+          // genuine receipt, including a rejection if any part failed.
+          for(const {id} of batch.calls)messages.push({role:"tool",tool_call_id:id,content:text(result.content)});
+        }else messages.push(google ? google.result(result) : {role:"tool",tool_call_id:wireIds.get(result.tool_use_id)??result.tool_use_id,content:text(result.content)});
+      }
       else messages.push({role:item.role,content:text(item.content)||null,...(calls.length && {
-        tool_calls:calls.map(b=>{
+        tool_calls:calls.flatMap(b=>{
           if(google)return google.replay(b);
           const animation=animations.get(b.id);
           if(animation){
             if(b.name!==beatName || !isDeepStrictEqual(b.input,animation.beat))throw Error("Animation changed");
-            return {id:animation.id,type:"function",function:animation.fn};
+            return animation.calls;
           }
-          return {id:b.id,type:"function",function:{name:b.name,arguments:JSON.stringify(b.input)}};
+          return {id:wireIds.get(b.id)??b.id,type:"function",function:{name:b.name,arguments:JSON.stringify(b.input)}};
         })
       })});
     }
     const tools=message.tools?.map(t=>({type:"function",function:{name:t.name,description:t.description,parameters:google ? googleParameters(t) : t.input_schema}}));
-    if(animate)tools.unshift(animationTool);
+    if(animate)tools.unshift(animationTool,figureTool);
     const effort=message.reasoning_effort ?? (usesGeminiThinking(endpoint,model) ? "low" : undefined);
     const body={model,messages,...(effort && {reasoning_effort:effort}),
       ...(google ? {max_tokens:message.max_tokens} : {max_completion_tokens:message.max_tokens}),
@@ -187,13 +203,21 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision) 
       choice=JSON.parse(Buffer.concat(chunks).toString("utf8"))?.choices?.[0];
     } catch(error) {
       if(google)throw new GeminiResponseError("gemini_format");
+      if(groq)throw new GroqResponseError("groq_format");
       throw error;
     }
     const reply=google ? googleReply(choice) : choice?.message;
+    if(groq && (!reply || !["stop","tool_calls","length"].includes(choice.finish_reason)))
+      throw new GroqResponseError("groq_format");
     if(!google && (!reply || !["stop","tool_calls","length"].includes(choice.finish_reason)))throw new Error("Provider returned no chat response");
     const calls = reply.tool_calls ?? [];
-    if (!google && (!Array.isArray(calls) || calls.length > 1 ||
-        (choice.finish_reason === "tool_calls") !== (calls.length === 1))) {
+    if(endpoint===groqEndpoint && choice.finish_reason==="length")
+      throw new GroqResponseError("groq_length");
+    const figures=animate && Array.isArray(calls) && calls.length>=1 && calls.length<=6 &&
+      calls.every(c=>c?.function?.name===figureTool.function.name);
+    if (!google && (!Array.isArray(calls) || (calls.length > 1 && !figures) ||
+        (choice.finish_reason === "tool_calls") !== (calls.length > 0))) {
+      if(endpoint===groqEndpoint)throw new GroqResponseError("groq_sequence");
       throw new Error("Expected a single sequential tool call or a chat answer");
     }
     const content=[];
@@ -201,26 +225,48 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision) 
       ? reply.content.filter(b=>b?.type==="text" && typeof b.text==="string").map(b=>b.text).join("\n")
       : reply.content;
     if(typeof answer==="string" && answer.trim())content.push({type:"text",text:answer});
+    const drawings=[];
+    const ids=new Set();
     for(const call of calls){
       if (!tools?.some(t=>t.function.name===call?.function?.name) ||
           (call.type!==undefined && call.type!=="function") ||
-          (!google && (typeof call.id !== "string" || !/^[\w-]{1,128}$/.test(call.id) ||
+          (!google && (typeof call.id !== "string" || !(groq?/^[!-~]{1,256}$/:/^[\w-]{1,128}$/).test(call.id) ||
           typeof call.function.arguments !== "string"))) {
         if(google)throw new GeminiResponseError("gemini_tool");
+        if(groq)throw new GroqResponseError("groq_call");
         throw new Error("Invalid provider tool call");
       }
-      const input = google ? googleInput(call) : JSON.parse(call.function.arguments);
+      let input;
+      try { input = google ? googleInput(call) : JSON.parse(call.function.arguments); }
+      catch(error){
+        if(endpoint===groqEndpoint)throw new GroqResponseError("groq_arguments");
+        throw error;
+      }
       if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Invalid tool arguments");
-      if(animate && call.function.name===animationTool.function.name){
-        if(animations.has(call.id))throw Error("Duplicate animation call");
-        const beat=animationBeat(input,firstRevision);
-        animations.set(call.id,{id:call.id,fn:{name:call.function.name,arguments:call.function.arguments},beat});
-        content.push({type:"tool_use",id:call.id,name:beatName,input:beat});
+      if(figures || (animate && call.function.name===animationTool.function.name)){
+        if(ids.has(call.id) || animations.has(call.id))throw new GroqResponseError("groq_sequence");
+        ids.add(call.id);
+        let beat;
+        try{
+          if(figures){
+            const group=figureBeat(input,firstRevision);
+            drawings.push(...group.ops.map(o=>({title:o.content.title,parts:o.content.parts})));
+            if(ids.size<calls.length)continue;
+          }
+          beat=figures ? figureBeat({drawings},firstRevision) : animationBeat(input,firstRevision);
+        }catch{throw new GroqResponseError("groq_arguments");}
+        const id="toolu_"+randomUUID().replaceAll("-","");
+        animations.set(id,{calls:calls.map(c=>({id:c.id,type:"function",
+          function:{name:c.function.name,arguments:c.function.arguments}})),beat});
+        content.push({type:"tool_use",id,name:beatName,input:beat});
         continue;
       }
-      content.push({type:"tool_use",id:google ? google.remember(call,input) : call.id,name:call.function.name,input});
+      const id=google ? google.remember(call,input) : groq ? "toolu_"+randomUUID().replaceAll("-","") : call.id;
+      if(groq)wireIds.set(id,call.id);
+      content.push({type:"tool_use",id,name:call.function.name,input});
     }
     if (!content.length && google)throw new GeminiResponseError("gemini_empty");
+    if (!content.length && groq)throw new GroqResponseError("groq_empty");
     if (!content.length) throw new Error("Empty provider response");
     const stop_reason=reply.tool_calls?.length?"tool_use":choice.finish_reason==="length"?"max_tokens":"end_turn";
     const base={id:"msg_"+randomUUID(),type:"message",role:"assistant",model:message.model,usage:{input_tokens:0,output_tokens:0}};

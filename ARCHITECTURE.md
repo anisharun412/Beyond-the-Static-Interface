@@ -1,5 +1,18 @@
 # Living Scene runtime
 
+## Generated figures · 0.4.8
+
+The agent can draw an object in a 100 × 100 local coordinate system. Each named part has an ID, a label, a path and a short description. The [figure contract](packages/catalog/src/figure.ts) allows 2–12 parts. Paths accept only absolute M, L, H, V, Q, C and Z commands with bounded coordinates. DyUI chooses colors and motion. Scripts, links, arbitrary SVG elements and layout coordinates are excluded.
+
+The native host separates the drawing from its instance values. Each drawing is a versioned definition whose SHA-256 covers the ordered IDs, labels and paths. The catalog pins the renderer with a second hash. The event includes the definition and instance data, so replay requires no external file. A separate semantic content hash binds the whole instance. A changed description therefore invalidates old selections even if the path is unchanged.
+
+- `spawn_component` creates one independent scene node per drawing. Use multiple create operations in a beat for related objects.
+- `spawn_instance` takes a title, a source node ID from the current chat or an earlier `@alias` in the same beat, and description overrides by part ID. The host checks the source hash, rejects duplicate or unknown bindings and retains untouched values. Creation gives the instance a new node ID. Updating an existing node retains its ID.
+- The [preflight check](apps/desktop/src/figureCheck.ts) samples the visible surface of the paths in paint order before committing. It rejects a path with fewer than four visible samples and supplies a bounded repair hint. The controller validates props and component hashes separately. This check does not judge subject accuracy.
+- Focus shows the drawing and accessible controls. Field shows its title and thumbnail. Each path and its matching control carry the same region ID. A witnessed selection carries the node, region, frame, revision and content version into the next turn. Older one-off portals retain container-level selection.
+
+Groq may supply several drawings in one function call. The adapter also groups compatible first-turn drawing calls into one transaction with a maximum of six drawings. It preserves the original call IDs for the provider and returns the actual shared transaction result to each. Other tools retain their sequential contract. No raw model code runs in the WebView. General guest-code registration and a cross-chat component library remain separate work.
+
 ## Topology on replay · 0.4.5
 
 [Stage layout](apps/desktop/src/stageLayout.ts) uses the union of the transfers across cues to identify an unambiguous directed loop. A process with at least three actors, identical cue membership and exactly one successor per actor that returns through all participants can use a ring. The display derives a new layout without editing the saved program or its component reference. Completed transfers keep their arrows and remaining paths use dashed lines. Pairwise spacing reserves a slot for labels on at least one axis. Very dense or narrow scenes may scroll.

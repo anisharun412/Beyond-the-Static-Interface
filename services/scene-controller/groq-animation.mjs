@@ -7,6 +7,26 @@ const actor=record({id:string,label:string,glyph:string,parts:list(string)},["id
 const state=record({id:string,value:string,activity:string},["id","value"]);
 const route=record({from:string,to:string,label:string,group:{type:"integer"}},["from","to"]);
 const cue=record({caption:string,focus:string,visible:list(string),routes:list(route),states:list(state)},["caption"]);
+const part=record({id:string,label:string,detail:string,path:{
+  type:"string",description:"One SVG path using absolute M L H V Q C Z only. All coordinates 0 to 100 in the same drawing."
+}},["id","label","detail","path"]);
+const drawing=record({title:string,parts:list(part)},["title","parts"]);
+export const figureTool={type:"function",function:{
+  name:"illustrate_parts",
+  description:"Draw all independent objects in ONE call. Each object in the drawings array is one illustration with selectable internal parts. Use for cutaways, anatomy and labeled cross sections.",
+  parameters:record({drawings:list(drawing)},["drawings"])
+}};
+
+export function figureBeat(input,revision){
+  if(!Number.isSafeInteger(revision) || revision<0 || Object.keys(input).length!==1 ||
+    !Array.isArray(input.drawings) || input.drawings.length<1 || input.drawings.length>6)
+    throw Error("Invalid figure envelope");
+  return {version:1,beatNo:1,baseRev:revision,ops:input.drawings.map((item,i)=>{
+    if(!item || typeof item.title!=="string" || !Array.isArray(item.parts) ||
+      Object.keys(item).some(k=>k!=="title" && k!=="parts"))throw Error("Invalid drawing");
+    return {type:"create",alias:"figure"+(i+1),content:{type:"spawn_component",title:item.title,parts:item.parts}};
+  })};
+}
 
 export const animationTool={type:"function",function:{
   name:"animate_scene",
@@ -17,7 +37,7 @@ export const animationTool={type:"function",function:{
   },["title","structure","actors","cues"])
 }};
 
-export const animationHint="\nFor a new mechanism, process or cycle use the animate_scene shorthand for the first beat. Pass title, structure, actors and cues directly. Use short IDs and a few illustrated actors. Put the transfers in routes. Omit visible to keep all actors on screen. Call once, wait for confirmation, then answer in text. For other scene operations use mcp__scene__submit_beat.";
+export const animationHint="\nFor custom illustrations with selectable parts, call illustrate_parts exactly once with all objects in the drawings array, one {title,parts} per object. Each drawing uses its own local 0 to 100 square. Draw simple bold silhouettes from back to front. Keep each part's path and explanation concise. Do not create text comparison cards for this request. For a process or cycle use animate_scene with title, structure, actors and cues directly. Use short IDs and a few illustrated actors. Put transfers in routes. Omit visible to keep all actors on screen. Wait for confirmation before answering. For other operations use mcp__scene__submit_beat.";
 
 export function animationBeat(input,revision){
   if(!Number.isSafeInteger(revision) || revision<0 || !Array.isArray(input.actors) ||

@@ -1,5 +1,8 @@
 import { diagramError, diagramRegions, grammar, type Diagram } from "./mermaid.ts";
 export { diagramError, diagramRegions, type Diagram };
+import { figureProps, figureRegions, resolveFigure, type Figure } from "./figure.ts";
+export type { Figure } from "./figure.ts";
+export { validFigurePath } from "./figure.ts";
 import { performanceProps, resolvePerformance, performanceRegions, type Performance, type PerformanceCue } from "./performance.ts";
 import { stageRegions, verifyStage } from "./stage.ts";
 import { verifyPortal } from "./portal.ts";
@@ -131,10 +134,11 @@ const storyProps = z.strictObject({
 });
 
 const csvProps = z.strictObject({name:z.string().min(1).max(255), dataRef:z.strictObject({source:z.literal("filesystem"),schemaId:z.literal("csv.v1"),locator:z.string().regex(/^attachment:[0-9a-f]{32}$/),snapshotId:z.string().regex(/^[0-9a-f]{64}$/)})});
-export type Content = {kind:"portal";text:string;visual:Visual} | ({kind:"chart";text:string} & CsvCardProps) | ({ kind: "prose" } & ProseProps) | ({ kind: "diagram"; text: string; story?:Story; mermaid?:Diagram; stage?:Stage } & FlowProps);
+export type Content = {kind:"portal";text:string;visual:Visual} | ({kind:"chart";text:string} & CsvCardProps) | ({ kind: "prose" } & ProseProps) | ({ kind: "diagram"; text: string; story?:Story; mermaid?:Diagram; stage?:Stage; figure?:Figure } & FlowProps);
 export function regionsFor(content: Content, band: "focus" | "field") {
   if (content.kind === "portal") return [{id:"visual",role:"img",text:content.text}];
   if (content.kind === "chart") return describeCsv(content);
+  if (content.kind === "diagram" && content.figure) return figureRegions(content.figure,band);
   if (content.kind === "diagram" && content.stage) return content.stage.structure?performanceRegions(content.stage):stageRegions(content.stage);
   if (content.kind === "diagram" && content.mermaid) return diagramRegions(content.mermaid);
   if (content.kind === "diagram" && content.story) return describeStory(content.story, band);
@@ -174,7 +178,7 @@ function flowDefinition(buildDigest: string) {
 }
 
 // Only bundled definitions can be registered. Look up identity before reading props.
-export async function createCatalog(buildDigest: string, flowDigest: string, csvDigest?:string, storyDigest?:string, portalDigest?:string, mermaidDigest?:string, stageDigest?:string, performanceDigest?:string) {
+export async function createCatalog(buildDigest: string, flowDigest: string, csvDigest?:string, storyDigest?:string, portalDigest?:string, mermaidDigest?:string, stageDigest?:string, performanceDigest?:string, figureDigest?:string) {
   const prose = definition(buildDigest), flow = flowDefinition(flowDigest);
   const theme = defaultTheme();
   for (const band of ["focus", "field"] as const) {
@@ -218,11 +222,21 @@ export async function createCatalog(buildDigest: string, flowDigest: string, csv
   const performance={...stage,componentId:"performance",displayName:"Coordinated explanation",
     propSchema:z.toJSONSchema(performanceProps),verify:"resolvePerformance",
     implementation:{lane:"native",entry:"performance",buildDigest:performanceDigest??""}};
-  const definitions = [...(performanceDigest?[performance]:[]),...(stageDigest ? [stage] : []), ...(mermaidDigest ? [mermaid] : []), ...(portalDigest ? [portal] : []), ...(storyDigest ? [story] : []), prose, flow, ...(csvDigest ? [{ ...flow, componentId:"csv",kind:"chart" as const,displayName:"CSV table and bar chart",purpose:"Inspect measured CSV values",propSchema:z.toJSONSchema(csvProps),subRegions:[{id:"cells",label:"Data cells",kind:"cell",rect:{fn:"cellBounds"}}],a11y:{role:"table",describe:"describeCsv"},implementation:{lane:"native",entry:"csv",buildDigest:csvDigest} }] : [])];
+  if(figureDigest!==undefined && !/^[0-9a-f]{64}$/.test(figureDigest))throw Error("Missing figure digest");
+  const figure={...flow,componentId:"figure",displayName:"Generated illustration",
+    purpose:"Inspect named parts of a reusable drawing",propSchema:z.toJSONSchema(figureProps),
+    subRegions:[{id:"parts",label:"Named parts",kind:"step",rect:{fn:"figureRegions"}}],
+    a11y:{role:"figure",describe:"figureRegions"},verify:"resolveFigure",
+    implementation:{lane:"native",entry:"figure",buildDigest:figureDigest??""}};
+  const definitions = [...(figureDigest?[figure]:[]),...(performanceDigest?[performance]:[]),...(stageDigest ? [stage] : []), ...(mermaidDigest ? [mermaid] : []), ...(portalDigest ? [portal] : []), ...(storyDigest ? [story] : []), prose, flow, ...(csvDigest ? [{ ...flow, componentId:"csv",kind:"chart" as const,displayName:"CSV table and bar chart",purpose:"Inspect measured CSV values",propSchema:z.toJSONSchema(csvProps),subRegions:[{id:"cells",label:"Data cells",kind:"cell",rect:{fn:"cellBounds"}}],a11y:{role:"table",describe:"describeCsv"},implementation:{lane:"native",entry:"csv",buildDigest:csvDigest} }] : [])];
   const components = await Promise.all(definitions.map(async def =>
     ({ ...def, hash: await digest(def, def.implementation.buildDigest) })));
   const seed = { components, theme: { ...theme, hash: await digest(theme) } };
-  const entries = new Map(components.filter(c=>c.componentId !== "story" && c.componentId !== "mermaid" && c.componentId !== "stage" && c.componentId !== "performance").map(def => [def.kind, def]));
+  const entries = new Map(components.filter(c=>c.componentId !== "story" && c.componentId !== "mermaid" && c.componentId !== "stage" && c.componentId !== "performance" && c.componentId !== "figure").map(def => [def.kind, def]));
+  const drawn=components.find(c=>c.componentId==="figure");
+  const figureRef:ComponentRef|undefined=drawn && Object.freeze({
+    kind:drawn.kind,componentId:drawn.componentId,version:drawn.version,hash:drawn.hash,
+  });
   const directed=components.find(c=>c.componentId==="performance");
   const performanceRef:ComponentRef|undefined=directed && Object.freeze({
     kind:directed.kind,componentId:directed.componentId,version:directed.version,hash:directed.hash,
@@ -246,6 +260,12 @@ export async function createCatalog(buildDigest: string, flowDigest: string, csv
   function resolve(identity: ComponentRef, props: Json): Content | undefined {
     const { kind, componentId, version, hash } = identity;
     if ((kind !== "diagram" && kind !== "prose" && kind !== "chart" && kind !== "portal") || !entries.has(kind)) return;
+    if(componentId==="figure"){
+      if(!figureRef || kind!=="diagram" || version!==figureRef.version || hash!==figureRef.hash)return;
+      const figure=resolveFigure(props);
+      if(!figure)return;
+      return {kind,figure,steps:[],text:figureRegions(figure,"focus").map(r=>r.text).join("\n")};
+    }
     if(componentId==="performance"){
       if(!performanceRef || kind!=="diagram" || version!==performanceRef.version || hash!==performanceRef.hash)return;
       const stage=resolvePerformance(props);
@@ -291,7 +311,7 @@ export async function createCatalog(buildDigest: string, flowDigest: string, csv
     }
   }
   return {
-    ref: refFor("prose"), storyRef, mermaidRef, stageRef, performanceRef, refFor, resolve, hash: await digest(seed),
+    ref: refFor("prose"), storyRef, mermaidRef, stageRef, performanceRef, figureRef, refFor, resolve, hash: await digest(seed),
     manifest: () => structuredClone(seed),
     lod: (kind: Content["kind"]) => structuredClone(entries.get(kind)!.lod),
     accepts: (identity: ComponentRef, props: Json) => !!resolve(identity, props),

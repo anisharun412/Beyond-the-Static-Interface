@@ -1,5 +1,28 @@
 # Living Scene alignment
 
+## Independently generated components · 0.4.8
+
+### Research checks
+
+| Requirement | Implementation | Verification |
+| --- | --- | --- |
+| A1, §5.2a | A model authors the interior as a bounded vector drawing and declares each part. The host supplies paint, motion, selection and layout. | The catalog rejects markup, external references, undeclared fields, out-of-range coordinates, invalid versions and unknown bindings. No arbitrary JavaScript executes in the WebView. |
+| A2, §5.6 | The drawing reveal samples the scene compiler's drawing track. Field displays the title and a thumbnail. Focus exposes all named parts. | Browser tests cover read-only controls, a narrow layout, path hit testing and keyboard access. Individual parts have no separate motion tracks yet. |
+| A3, A4, §5.8 | A SHA-256 identifies a versioned design embedded in each saved instance. Instances retain distinct node IDs and text values. | A native test creates two instances atomically. A missing source prevents either write. A second test recovers a selection, creates an instance and reopens both with the original values intact. |
+| §5.9, §12.13 | The preview samples the topmost painted path to detect missing and hidden parts. The selected region and excerpt pass through the witnessed frame and content version. | The Edge fixture rejects occluded paths. Selecting the flashlight barrel reached the live model with the correct part. The visibility check cannot assess physical accuracy. |
+
+### Windows and live provider checks
+
+The installed 0.4.6 application used the saved Groq connection with `openai/gpt-oss-120b` at Low effort in Auto. The flashlight cutaway produced five named parts. A pointer selected the lens and Enter selected the barrel. In response to “What does this selected part do? Name it in one sentence. Text only.” the assistant named the barrel and described its function. The saved drawing opened on 0.4.7 and both selections returned the same labels. This is a schematic illustration.
+
+Four attempts at the shorter sailboat and house prompt across builds ended with an unsupported response or a provider rate limit. No partial nodes were saved. Adapter tests cover separate calls sharing one native transaction and replaying the original Groq identifiers. The earlier response category did not establish the exact failure cause.
+
+On 15 December 2026, the installed 0.4.8 build reopened the five-part flashlight with the same references. A fresh live prompt that named the parts and requested both drawings in one call saved two separate figure events and a complete assistant response. The sailboat appeared in Focus. Choosing the house brought its three parts into Focus. Clicking the door returned `part-door` and pressing Enter on the walls returned `part-walls`. This is evidence for that explicit prompt. The model drew a stylized, unusually shaped hull. Geometric checks establish selectability, not physical accuracy or general prompt reliability.
+
+The final profile check matched all 47 pre-upgrade session IDs, heads and drafts, 169 original messages and 46 original event hashes. The original chat was active and all six test chats were archived. The test chats added 12 messages and three scene events. The installed 0.4.8 controller matched all 16 packaged files.
+
+The full native suite passed 39 tests on 0.4.6. Six focused Windows tests passed on 0.4.7 and the additional atomic instance test passed separately. The five browser suites passed, including the new figure suite. All 101 unit tests passed on 0.4.8. See the [verification guide](testing-and-deployment.md) and [runtime contract](../ARCHITECTURE.md).
+
 ## Display recovery, Groq and coordinated motion · 0.4.5
 
 ### Checks against the research record

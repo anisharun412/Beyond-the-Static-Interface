@@ -137,10 +137,31 @@ pub(crate) fn stage_context(props: &Value) -> Option<Value> {
     Some(json!({"title":props["title"],"actors":actors,"cues":cues}))
 }
 
-// Only the opaque drawing portal accepts local vector geometry.
+// Generated drawings have local geometry only. Scene layout and presentation
+// remain host responsibilities. An instance can replace text, never code.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FigurePart {
+    id: String,
+    label: String,
+    path: String,
+    detail: String,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PartValue {
+    id: String,
+    detail: String,
+}
+
 #[derive(serde::Deserialize)]
 #[serde(tag = "type", deny_unknown_fields)]
 pub enum SceneContent {
+    #[serde(rename = "spawn_component")]
+    Figure { title: String, parts: Vec<FigurePart> },
+    #[serde(rename = "spawn_instance")]
+    Instance { title: String, from: String, values: Vec<PartValue> },
     #[serde(rename = "spawn_prose")]
     Prose { text: String },
     #[serde(rename = "spawn_flow")]
@@ -185,6 +206,20 @@ pub enum SceneContent {
 impl SceneContent {
     pub(crate) fn into_props(self) -> Result<(&'static str, Value)> {
         match self {
+            Self::Figure { title, parts } => {
+                if !(2..=12).contains(&parts.len()) || !story_line(&title,80) {
+                    return Err(Error::Rejected("Use 2 to 12 named parts and a short title.".into()));
+                }
+                let mut slots = Vec::new();
+                let mut values = Vec::new();
+                for part in parts {
+                    slots.push(json!({"id":part.id,"label":part.label,"path":part.path}));
+                    values.push(json!({"id":part.id,"detail":part.detail}));
+                }
+                let design = json!({"version":1,"parts":slots});
+                let hash = dyui_scene_store::canonical_hash(&design)?;
+                Ok(("figure",json!({"title":title,"design":design,"designHash":hash,"values":values})))
+            }
             Self::Prose { text }
                 if !text.trim().is_empty() && text.encode_utf16().count() <= 8192 =>
             {
@@ -1249,6 +1284,14 @@ impl SceneHost {
                     && scope.as_ref().is_some_and(|s| s["nodeId"] == node["id"])
                 {
                     item["visual"] = props.clone();
+                } else if node["component"]["componentId"] == "figure" {
+                    item["format"] = json!("figure");
+                    item["designHash"] = props["designHash"].clone();
+                    item["parts"] = json!(props["design"]["parts"].as_array().ok_or(Error::Protocol)?
+                        .iter().map(|p| json!({"id":p["id"],"label":p["label"]})).collect::<Vec<_>>());
+                    if scope.as_ref().is_some_and(|s| s["nodeId"] == node["id"]) {
+                        item["figure"] = props.clone();
+                    }
                 } else if node["component"]["componentId"] == "performance" {
                     item["format"] = json!("performance");
                     if scope.as_ref().is_some_and(|s| s["nodeId"] == node["id"]) {
@@ -1954,6 +1997,36 @@ impl SceneHost {
         )
     }
 
+    fn resolve_content(&mut self, content: SceneContent, earlier: &[Value]) -> Result<(&'static str, Value)> {
+        let SceneContent::Instance {title,from,values} = content else {
+            return content.into_props();
+        };
+        // Resolve against admitted nodes in this session, or an earlier
+        // create in this same atomic beat. No filesystem or URL lookup.
+        let snapshot;
+        let source = if let Some(alias) = from.strip_prefix('@') {
+            earlier.iter().find(|op| op["type"]=="spawn" && op["ref"]==alias)
+        } else {
+            snapshot = self.read_projection()?;
+            snapshot["nodes"].as_array().ok_or(Error::Protocol)?.iter().find(|node| node["id"]==from)
+        }.filter(|node| node["component"]["componentId"]=="figure")
+            .ok_or_else(|| Error::Rejected("Use a current figure node ID or an earlier @alias.".into()))?;
+        let mut props = source["props"].clone();
+        if dyui_scene_store::canonical_hash(&props["design"])? != props["designHash"] {
+            return Err(Error::Protocol);
+        }
+        props["title"] = json!(title);
+        let bindings = props["values"].as_array_mut().ok_or(Error::Protocol)?;
+        let mut seen = std::collections::HashSet::new();
+        for value in values {
+            let binding = bindings.iter_mut().find(|v| v["id"]==value.id)
+                .filter(|_| seen.insert(value.id))
+                .ok_or_else(|| Error::Rejected("Use each declared part ID at most once.".into()))?;
+            binding["detail"] = json!(value.detail);
+        }
+        Ok(("figure",props))
+    }
+
     fn submit_semantic(
         &mut self,
         turn: &str,
@@ -1974,7 +2047,7 @@ impl SceneHost {
                     content,
                     cause,
                 } => {
-                    let (kind, props) = content.into_props()?;
+                    let (kind, props) = self.resolve_content(content,&operations)?;
                     let component = self.components.get(kind).ok_or(Error::Denied)?;
                     let mut op =
                         json!({"type":"spawn","component":component,"ref":alias,"props":props});
@@ -1989,7 +2062,7 @@ impl SceneHost {
                     op
                 }
                 SemanticOp::Update { id, content } => {
-                    let (_, props) = content.into_props()?;
+                    let (_, props) = self.resolve_content(content,&operations)?;
                     json!({"type":"update","id":target(&id)?,"props":props})
                 }
                 SemanticOp::Focus { id } => {

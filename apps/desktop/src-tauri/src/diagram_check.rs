@@ -43,7 +43,15 @@ pub fn preflight(beat: &Value, beats: Option<&Channel<Value>>) -> Result<Option<
         .filter(|content| content["type"] == "spawn_diagram")
         .map(|content| &content["code"])
         .collect();
-    if codes.is_empty() {
+    let figures: Vec<_> = beat["ops"]
+        .as_array().into_iter().flatten()
+        .map(|op| &op["content"])
+        .filter(|content| content["type"] == "spawn_component")
+        .map(|content| &content["parts"]).collect();
+    if figures.len() > 6 {
+        return Ok(Some("Use up to six drawings per beat.".into()));
+    }
+    if codes.is_empty() && figures.is_empty() {
         return Ok(None);
     }
     if codes.len() > 4
@@ -64,7 +72,7 @@ pub fn preflight(beat: &Value, beats: Option<&Channel<Value>>) -> Result<Option<
         reply,
     });
     let result = channel
-        .send(json!({"check":token,"codes":codes}))
+        .send(json!({"check":token,"codes":codes,"figures":figures}))
         .map_err(|_| Error::Denied)
         .and_then(|_| {
             rx.recv_timeout(std::time::Duration::from_secs(25))
