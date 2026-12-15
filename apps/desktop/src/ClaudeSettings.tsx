@@ -7,6 +7,12 @@ const geminiModel="gemini-3.8-flash";
 const endpoints={gemini:"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",groq:"https://api.groq.com/openai/v1/chat/completions",openai:"https://api.openai.com/v1/chat/completions"};
 export const specialistModel=(id:string|null)=>/^(whisper-|canopylabs\/orpheus|meta-llama\/llama-prompt-guard)/i.test(id ?? "");
 export type ProviderStatus = { source: "offline" | "environment" | "windows" | "fixture"; model: string | null; route?: Route };
+const reviewKey=(status:ProviderStatus)=>"dyui.review.groq."+status.model;
+export function reviewPolicy(status:ProviderStatus){
+  if(status.route?.endpoint!==endpoints.groq || status.route.protocol!=="openai")return "off";
+  const saved=localStorage.getItem(reviewKey(status));
+  return saved==="auto" || saved==="always"?saved:"off";
+}
 const models = [
   ["claude-sonnet-5-5", "Claude Sonnet 5.5"],
   ["claude-haiku-5-5", "Claude Haiku 5.5"],
@@ -162,6 +168,18 @@ export function ClaudeSettings({ status, onChange, disabled }: {
             </span>
           </div>
           <p>Choose the service that hosts your model. Scene generation uses a chat model that supports function calling.</p>
+          {status.route?.endpoint===endpoints.groq && status.route.protocol==="openai" &&
+            <div className="prefs-info">
+              <label>Visual review
+                <select aria-label="Visual review" key={reviewKey(status)} defaultValue={reviewPolicy(status)}
+                  disabled={disabled || pending} onChange={e=>localStorage.setItem(reviewKey(status),e.currentTarget.value)}>
+                  <option value="off">Local checks only</option>
+                  <option value="auto">Review complex visuals</option>
+                  <option value="always">Review all eligible visuals</option>
+                </select>
+              </label>
+              <p>Applies immediately to {status.model}. Review sends your prompt, proposed drawing or stage preview and labels to Groq’s Qwen 3.8 27B. Up to three additional paid requests per turn. If unavailable, local checks still apply.</p>
+            </div>}
           {managed ? <div className="prefs-info"><b>{status.model}</b>
             <p>Your launch environment supplies the model and API key. Remove both DyUI environment variables and restart to manage them here.</p>
           </div> : confirm ? <div className="prefs-info">

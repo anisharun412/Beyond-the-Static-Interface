@@ -9,9 +9,9 @@ import { Assembly } from "./Assembly";
 import "./stage.css";
 
 type Actor=Stage["actors"][number];
-const palette=["#41cfc2","#ff9b63","#82abff","#ca96ff","#f8ce53","#7be097"];
+export const palette=["#41cfc2","#ff9b63","#82abff","#ca96ff","#f8ce53","#7be097"];
 
-const Art=memo(function Art({actor,time,viewBox="0 0 100 100"}:{actor:Actor;time:number;viewBox?:string}) {
+export const Art=memo(function Art({actor,time,viewBox="0 0 100 100"}:{actor:Actor;time:number;viewBox?:string}) {
   if(!actor.layers) return <span aria-hidden="true">{actor.glyph ?? actor.label.slice(0,1)}</span>;
   return <svg viewBox={viewBox} aria-hidden="true" strokeLinecap="round" strokeLinejoin="round">
     {actor.layers.map((l,i)=>{

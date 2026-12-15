@@ -12,6 +12,83 @@ import { anthropicMessages, boundedMessages, withEffort } from "../services/scen
 import { openTurnGateway } from "../services/agent-runtime/ingress.mjs";
 
 import { chatCompletions, geminiEndpoint, usesGeminiThinking } from "../services/scene-controller/chat-completions.mjs";
+import {reviewPreview,reviewedTurnSender} from "../services/scene-controller/vision-review.mjs";
+
+test("visual turns bound explicitly refused generations and respect cancellation",async()=>{
+  const limited=seconds=>new Response(null,{status:429,headers:{"Retry-After":seconds}});
+  const steps=[],queue=[limited(1),limited(46),limited("bad"),new Response(null,{status:403}),
+    limited(1.5),limited(2),new Response(null,{status:200}),limited(2)];
+  const signal=new AbortController().signal;
+  const send=reviewedTurnSender(async()=>queue.shift(),step=>steps.push(step),
+    async(ms,_,opts)=>{assert.equal(opts.signal,signal);steps.push(ms);});
+  assert.equal((await send({},signal,false)).status,429);
+  for(const status of [429,429,403,200,429])assert.equal((await send({},signal,true)).status,status);
+  assert.deepEqual(steps,["backoff",3500,"request","backoff",4000,"request"]);
+  let longWaits=0;
+  const long=reviewedTurnSender(async()=>limited(40),()=>{},async()=>{longWaits++;});
+  assert.equal((await long({},signal,true)).status,429);
+  assert.equal(longWaits,1);
+  const cancel=new AbortController();
+  let attempts=0;
+  const stop=reviewedTurnSender(async()=>{attempts++;return limited(30);},()=>cancel.abort());
+  await assert.rejects(stop({},cancel.signal,true),{name:"AbortError"});
+  assert.equal(attempts,1);
+});
+
+test("vision review is route-bound, uses one preview and returns only validated issue codes",async()=>{
+  const calls=[];
+  const options={protocol:"openai",endpoint:"https://api.groq.com/openai/v1/chat/completions",
+    key:"fixture",prompt:"What drives the pump?",signal:new AbortController().signal,
+    preview:{image:"data:image/png;base64,iVBORw0KGgoAAA==",objects:[
+      {op:2,figure:{title:"Pump",design:{parts:[{id:"rotor",label:"Rotor",path:"PRIVATE"}]},values:["PRIVATE"]}}
+    ]}};
+  const verdict={op:2,outcome:"revise",issue:"direction",confidence:.96,reason:"PRIVATE"};
+  const review=(reply,changes={})=>reviewPreview({...options,request:async (url,init)=>{
+    assert.equal(url,options.endpoint);
+    assert.equal(init.redirect,"error");
+    calls.push(JSON.parse(init.body));
+    return Response.json({choices:[{finish_reason:"stop",message:{content:JSON.stringify(reply)}}]});
+  },...changes});
+  for(const change of [{endpoint:options.endpoint+"/other"},{protocol:"anthropic"},
+    {signal:AbortSignal.abort()},{preview:{...options.preview,image:"https://example.org/"}}]){
+    assert.equal((await review(verdict,change)).outcome,"unavailable");
+  }
+  assert.equal(calls.length,0);
+  assert.deepEqual(await review(verdict),{op:2,outcome:"revise",issue:"direction"});
+  assert.equal(calls[0].model,"qwen/qwen3.8-27b");
+  assert.equal(calls[0].messages[1].content[1].image_url.url,options.preview.image);
+  assert.ok(!JSON.stringify(calls[0]).includes("PRIVATE"));
+  assert.equal(calls[0].tools,undefined);
+  assert.deepEqual(await review({...verdict,confidence:.66}),{outcome:"uncertain"});
+  assert.deepEqual(await review({...verdict,issue:"subject"},{userSelection:true}),{outcome:"uncertain"});
+  assert.deepEqual(await review(verdict,{userSelection:true}),{op:2,outcome:"revise",issue:"direction"});
+  assert.deepEqual(await review({...verdict,outcome:"pass",issue:"none"}),{outcome:"pass"});
+  for(const reply of [{...verdict,op:1},{...verdict,issue:"run command"},null,{...verdict,confidence:"0.91"}])
+    assert.deepEqual(await review(reply),{outcome:"unavailable"});
+  assert.deepEqual(await review(null,{request:async()=>new Response("PRIVATE",{status:429})}),{outcome:"rate_limit"});
+  assert.deepEqual(await review(null,{request:async()=>new Response("x".repeat(18000))}),{outcome:"unavailable"});
+});
+
+test("fresh round trips require a visual tool only for a matching Auto request",async()=>{
+  const prompt="How does a parcel travel from the warehouse to a shop and back again?";
+  const endpoint="https://api.groq.com/openai/v1/chat/completions";
+  const tools=[{name:"mcp__scene__submit_beat"}];
+  const message={system:"Auto",messages:[{role:"user",content:prompt}],tools};
+  const choice=async(question,revision=0,body=message)=>{
+    let sent;
+    await chatCompletions(endpoint,"fixture","openai/gpt-oss-120b",async(_,options)=>{
+      sent=JSON.parse(options.body);
+      return Response.json({choices:[{finish_reason:"stop",message:{content:"OK"}}]});
+    },revision,question)(body);
+    return sent.tool_choice;
+  };
+  assert.equal(await choice(prompt),"required");
+  for(const question of ["Hi","How long does a parcel take to return?",prompt+" No visuals.",
+    prompt+" In one paragraph.",prompt+" Text only.", "Translate: "+prompt])
+    assert.equal(await choice(question),undefined);
+  assert.equal(await choice(prompt,1),undefined);
+  assert.equal(await choice(prompt,0,{...message,tools:[]}),undefined);
+});
 
 test("Groq shorthand is scoped to first visual admission and replays its exact call",async()=>{
   const endpoint="https://api.groq.com/openai/v1/chat/completions";
@@ -34,9 +111,10 @@ test("Groq shorthand is scoped to first visual admission and replays its exact c
   assert.equal(block.input.baseRev,7);
   assert.equal(block.input.ops[0].content.type,"spawn_performance");
   assert.deepEqual(block.input.ops[0].content.cues[0].visible,["a","b","c"]);
-  const transcript={...message,messages:[...message.messages,{role:"assistant",content:[block]},
-    {role:"user",content:[{type:"tool_result",tool_use_id:block.id,content:"receipt"}]}]};
+  const transcript={...message,system:"Auto",messages:[...message.messages,{role:"assistant",content:[block]},
+    {role:"user",content:[{type:"tool_result",tool_use_id:block.id,content:'{"revision":8,"beatNo":1}'}]}]};
   await send(transcript);
+  assert.match(responses[1].messages[0].content,/first visual tool succeeded/);
   assert.deepEqual(responses[1].messages.at(-2).tool_calls,[call]);
   block.input.baseRev=99;
   await assert.rejects(send(transcript),/Animation changed/);

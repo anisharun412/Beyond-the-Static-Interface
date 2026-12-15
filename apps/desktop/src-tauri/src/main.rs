@@ -7,6 +7,7 @@ mod agent_process;
 #[cfg(windows)]
 mod agent_question;
 mod diagram_check;
+mod visual_review;
 pub mod host;
 mod presentation;
 #[cfg(windows)]
@@ -296,7 +297,7 @@ async fn scene_ask(
     effort: Option<ReasoningEffort>,
 ) -> Result<serde_json::Value, &'static str> {
     run_agent(
-        window, display, utterance, reference, started, effort, None, None,
+        window, display, utterance, reference, started, effort, None, None, None,
     )
     .await
 }
@@ -311,6 +312,7 @@ async fn scene_create_content(
     effort: Option<ReasoningEffort>,
     beats: tauri::ipc::Channel<serde_json::Value>,
     resume: Option<String>,
+    visual_review: Option<String>,
 ) -> Result<serde_json::Value, &'static str> {
     run_agent(
         window,
@@ -321,6 +323,7 @@ async fn scene_create_content(
         effort,
         Some(beats),
         resume,
+        visual_review,
     )
     .await
 }
@@ -332,6 +335,8 @@ fn submit_visual_beat(
     mut beat: serde_json::Value,
     beats: Option<&tauri::ipc::Channel<serde_json::Value>>,
     repair_limit: u8,
+    vision: bool,
+    reviewer: &mut dyn FnMut(serde_json::Value)->host::Result<serde_json::Value>,
 ) -> host::Result<serde_json::Value> {
     use host::Error;
     use serde_json::json;
@@ -344,15 +349,33 @@ fn submit_visual_beat(
     let began = Instant::now();
     let mut previous = None;
     let mut repaired = false;
+    let mut pass=vision.then(host::VisualPass::default);
     loop {
         // The window needs the host lock to regain focus and settle a new frame.
         let (result, wait, revision) = {
             let mut host = state.lock().map_err(|_| Error::Denied)?;
-            let result = host.stream_beat(question, &beat);
+            let result = match pass.as_mut() {
+                Some(pass)=>host.reviewed_beat(question,&beat,Some(pass)),
+                None=>host.stream_beat(question,&beat)
+            };
             let wait = if matches!(result, Ok(None)) { host.display_wait() } else { None };
             (result, wait, host.head_revision())
         };
         match result {
+            Ok(Some(value)) if value.is_null() => {
+                let mut frame=pass.as_mut().and_then(|p|p.frame.take()).ok_or(Error::Protocol)?;
+                // Instances can reference private drawings from earlier turns.
+                // Only include original designs authored in this proposal.
+                frame["objects"].as_array_mut().ok_or(Error::Protocol)?.retain(|o|{
+                    o["op"].as_u64().is_some_and(|n| n>0 && matches!(
+                        beat["ops"][n as usize-1]["content"]["type"].as_str(),
+                        Some("spawn_component" | "spawn_performance" | "spawn_stage")))
+                });
+                if let Some(problem)=visual_review::inspect(frame,beats.ok_or(Error::Denied)?,question,reviewer)? {
+                    return Ok(json!({"error":problem}));
+                }
+                continue;
+            }
             Ok(Some(receipt)) => {
                 beats
                     .ok_or(Error::Denied)?
@@ -411,6 +434,7 @@ async fn run_agent(
     effort: Option<ReasoningEffort>,
     beats: Option<tauri::ipc::Channel<serde_json::Value>>,
     resume: Option<String>,
+    visual_review: Option<String>,
 ) -> Result<serde_json::Value, &'static str> {
     let create_note = beats.is_some();
     if window.label() != "main"
@@ -459,6 +483,7 @@ async fn run_agent(
             .as_str()
             .ok_or("Scene unavailable")?;
         let mut remaining_repairs = 2u8;
+        let mut reviews_left=3u8;
         let result = started
             .send(question.cancel_token.clone())
             .map_err(|_| "Question cancelled")
@@ -468,8 +493,10 @@ async fn run_agent(
                         utterance,
                         effort,
                         |phase| { let _ = started.send(phase.into()); },
-                        |beat| {
-                            let receipt = submit_visual_beat(&state, &question, beat, beats.as_ref(), remaining_repairs)?;
+                        |beat,reviewer| {
+                            let vision=reviews_left>0 && visual_review::eligible(&question,visual_review.as_deref(),&beat);
+                            let receipt = submit_visual_beat(&state, &question, beat, beats.as_ref(), remaining_repairs,vision,
+                                &mut |frame| {reviews_left-=1;reviewer(frame)})?;
                             // Changing the proposed ordinal cannot refresh the allowance.
                             remaining_repairs = if receipt.get("error").is_some() {
                                 remaining_repairs.saturating_sub(1)
@@ -544,7 +571,7 @@ async fn scene_background_question(
                 _ => "Could not start this task. Check the active chat and try again.",
             })?;
         tauri::async_runtime::spawn_blocking(move || {
-            let answer = question.run(prompt, None, |_| {}, |_| Err(host::Error::Denied));
+            let answer = question.run(prompt, None, |_| {}, |_,_| Err(host::Error::Denied));
             let text = answer
                 .as_ref()
                 .ok()
@@ -610,6 +637,8 @@ fn main() {
             scene_history_plan,
             scene_presentation,
             diagram_check::scene_diagram_check,
+            #[cfg(windows)]
+            visual_review::live::scene_review_frame,
             scene_ground,
             scene_agent_status,
             scene_save_provider,

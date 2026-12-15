@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {build} from "esbuild";
 import {chromium} from "playwright-core";
-import {mkdir} from "node:fs/promises";
+import {mkdir,writeFile} from "node:fs/promises";
 import {createCatalog,regionRanges} from "@ls/catalog";
 import {sha256} from "@ls/core";
 
@@ -35,6 +35,8 @@ const bundle=await build({stdin:{resolveDir:process.cwd(),loader:"tsx",contents:
   import {createRoot} from "react-dom/client";
   import {GeneratedFigure} from "./apps/desktop/src/GeneratedFigure";
   import {checkFigure,reviewDrawings} from "./apps/desktop/src/figureCheck";
+  import {reviewFrame} from "./apps/desktop/src/reviewFrame";
+  window.reviewFrame=reviewFrame;
   import {readHit} from "./apps/desktop/src/proseInput";
   const root=createRoot(document.querySelector("main"));
   const render=(selected,interactive=true)=>root.render(<article onClick={e=>{
@@ -98,6 +100,24 @@ try{
   assert.deepEqual(await review([[hub,tip,{...shield,path:"M12 44H24V56H12Z"}]]),
     {orders:[[0,1,2]],repairs:0});
   assert.equal(await page.locator("canvas").count(),0);
+  const stage={title:"Power transfer",structure:"process",actors:[
+    {id:"s",label:"Source",parts:["plate","signal"]},{id:"f",label:"Fan",parts:["blades"]}],
+    cues:[{structure:"process",caption:"The supply drives the fan.",rows:[["s","f"]],
+      routes:[{from:"s",to:"f",label:"Power"}],states:[{id:"f",activity:"active",value:"Turning"}]}]};
+  for(const [name,content] of [["lamp",{figure:props}],["fan",{stage}]]){
+    const frame={width:1100,height:720,objects:[{op:1,rect:{x:50,y:50,w:1000,h:620},band:"focus",...content}]};
+    const png=await page.evaluate(frame=>window.reviewFrame(frame),frame);
+    assert.match(png,/^data:image\/png;base64,iVBOR/);
+    assert.ok(png.length<524288);
+    await writeFile("target/figures/review-"+name+".png",Buffer.from(png.split(",")[1],"base64"));
+    const unchanged=await page.evaluate(async f=>{
+      document.body.style.background="red";
+      document.body.insertAdjacentText("afterbegin","Unrelated private text");
+      return window.reviewFrame(f);
+    },frame);
+    assert.equal(unchanged,png);
+    assert.equal(await page.locator("canvas").count(),0);
+  }
   console.log("Settled and moving occlusion, legal reordering, transient overlap, cancellation and repair cap passed");
   assert.deepEqual(errors,[]);
   console.log("Part hit testing, keyboard grounding, occlusion, read-only and narrow views passed");

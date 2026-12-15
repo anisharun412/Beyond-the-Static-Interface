@@ -2,6 +2,17 @@
 
 The reference is the supplied Living Scene record and the [repository revision](docs/design/LIVING-SCENE-RECORD.md), including §§5.13–5.15 for admission, replay and SDK ownership. No separate research.md was present in the project. The [alignment review](docs/living-scene-alignment.md) maps the earlier requirements. The [architecture](ARCHITECTURE.md) and [verification guide](docs/testing-and-deployment.md) cover runtime contracts, commands and deployment.
 
+## Semantic and perceptual review · 0.4.15
+
+- [x] Add opt-in Groq review of verified new drawing and stage proposals. Bound the private PNG, metadata, response, deadline and number of calls.
+- [x] Roll back the preview, release the host lock during review and revalidate the same transaction before publication. Keep playback and local edits offline.
+- [x] Translate high-confidence objections into fixed repair requests. Test invalid results, limited availability, cancellation and the retry budget.
+- [x] Check an accepted drawing, selection and playback in the installed app. Confirm a deliberately defective proposal can be rejected without a saved event.
+- [x] Verify the complete direction correction with a paid live review. Confirm only the accepted right-facing arrow is saved. Bound retry waits after local rejection and remote review.
+- [x] Cover first-turn Groq tool choice and successful shortcut retirement with adapter tests. Observe visual review in two unprompted round-trip explanations.
+- [ ] Verify a complete automatic water-cycle explanation and an accurate closing response under the saved provider quota. Investigate direction false positives with a consented fixture set before changing the rejection threshold.
+- [ ] Calibrate confidence, false positives, missed defects and latency against human judgments across representative topics and layouts. Test more providers before enabling them.
+
 ## Automatic visual review · 0.4.11
 
 - [x] Test the settled drawing and sampled nested motion off-screen before admitting a new illustration. Distinguish one-sample crossings from sustained masking.

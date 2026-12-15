@@ -1,5 +1,17 @@
 # Living Scene alignment
 
+## Semantic and perceptual review · 0.4.15
+
+[§5.9 of the record](design/LIVING-SCENE-RECORD.md) places perceptual review after deterministic checks and before presentation. A foreground Groq turn can now submit an off-screen projection of verified new drawings and stages to Qwen. The reviewer receives the prompt, a selection flag and limited proposal metadata. It can identify incorrect subjects, missing relationships, direction, label mismatches and legibility problems. A subject objection cannot override a user selection. The host accepts only specific issues on known operations and converts them to bounded feedback. Rejected drafts produce no scene events.
+
+This is partial Tier 2 coverage. Review is optional and defaults to local checks. Complexity is a provisional proxy for uncertainty. The projection approximates the final layout and omits unrelated objects, existing designs, text panels and intermediate motion. It cannot certify factual correctness, measure learning, or find every cross-object defect. The confidence cutoff is uncalibrated. Data verification and ambiguity handling remain separate work.
+
+In an installed 0.4.13 test, GPT-OSS 120B was asked for a right-facing arrow but given a reversed initial path. Qwen returned a direction objection, then passed the corrected frame. The saved scene had one event. The arrow was selectable and resumed after pausing. The closing sentence hit a Groq rate limit. Another drawing was refused locally before review and a brief water-cycle question elicited prose only. Version 0.4.14 extends bounded backoff to local rejections and clarifies the Auto policy for brief process explanations. The model still chooses whether to use a visual tool.
+
+On 0.4.14 an explicit three-actor water cycle passed review, saved once and allowed Cloud selection. Its final answer incorrectly described the first-beat shortcut as unsupported. The 0.4.15 adapter now explains its removal after a successful receipt. A regression test verifies the added context. The revised closing sentence still needs live verification.
+
+In the installed 0.4.15 build two fresh questions about water traveling out and back reached generation and review without requesting a diagram. The reviewer flagged direction once at Medium effort and twice at Low. Both turns exhausted the bounded waits and ended in HTTP 429 with zero events. The correctness of these objections is unknown. Rejected frames are ephemeral. Treat the automatic water-cycle demonstration as unfinished. Do not infer success from an activity indicator or a reviewer label.
+
 ## Automatic visual review · 0.4.11
 
 The [research record](design/LIVING-SCENE-RECORD.md) calls for inexpensive deterministic checks before presentation, a maximum of two repair iterations, and protection of interactive targets in §5.9 and A6. For new generated illustrations the app now inspects an off-screen part mask before admission, checks sampled motion for loss of addressability and can correct occlusion by reordering layers. Unresolved drawings produce specific feedback for the existing bounded agent loop. The [architecture](../ARCHITECTURE.md) describes the separate local search and agent retry budgets.

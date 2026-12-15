@@ -1,5 +1,19 @@
 # Testing and deploying the Windows app
 
+## Semantic and perceptual review
+
+Use `npm run test:performance` to render the settled circuit and cycle previews under `target/performance`. Compare them with the visible fixtures. Check arrow direction, labels, the two failed lamps and the lit parallel lamp. The native review command accepts one reply token per frame. Test aborting a turn during review or during the cancellable Groq wait. A stale or cancelled result must never produce a new scene event.
+
+Run `npm test` for model isolation, endpoint and verdict checks. Run `npm run test:figures` in Edge to generate `target/figures/review-lamp.png` and `target/figures/review-fan.png`. The test modifies page content and verifies identical output bytes. Use `cargo +stable test --locked -p dyui-desktop -- --test-threads=1 vision_preview diagram_check repaired_layer nested_parts generated_figure` for native preview rollback, substitution, repair and restart checks.
+
+For an authorized live check, choose a fresh chat, enable visual review in Models and submit a synthetic illustration. Inspect the `dyui:vision` performance marks and the actual saved geometry. Check that a rejected draft produced no event. A correct result on the first try demonstrates a successful review only when a review verdict was actually observed. Treat rate limits, uncertain results and unsupported providers separately. Restore the prior review preference after testing.
+
+### Windows release check · 0.4.15
+
+Built with `npm run desktop:build -- --config ../../target/local049.json`. The optional local config selected zlib NSIS compression only. The x64 installer SHA-256 was `F16616E220AA276D41704356151DC4FE916256BA80189DFC30FB5C8FAB6C6F61`. Installed version and hashes of 17 controller resources matched. The final JavaScript suite passed 109 tests. The six Edge suites for figures, scene UI, mechanisms, performance, stage pairs and live stages passed. TypeScript checking and all 46 Windows desktop tests passed during this upgrade before the last provider adapter changes. An initial guest execution timeout under compiler load cleared on rerun with no change to the budget.
+
+The SQLite comparison preserved all original drafts, session heads, statuses, 189 messages and 52 event hashes across 57 sessions. The ten new synthetic chats were archived and the prior active session restored. The [alignment review](living-scene-alignment.md) records both successful and rate-limited live runs.
+
 ## Visual review
 
 Run `npm run test:figures` to check a hidden status lamp, a rotating tip behind a shield, transient contact, duplicate shapes, timing dependencies, cancellation, multi-drawing rejection and the repair limit. Run `npm run test:mechanism` for selection and playback. Finish the web build before starting `npm run test:scene-ui`, which reloads the built assets.

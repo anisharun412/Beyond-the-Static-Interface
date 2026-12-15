@@ -15,6 +15,8 @@ const loop={title:"From ocean to atmosphere and back",structure:"cycle",
 const bundle=await build({stdin:{resolveDir:process.cwd(),loader:"tsx",contents:`
   import {createRoot} from "react-dom/client";
   import {LiveStage} from "./apps/desktop/src/LiveStage";
+  import {reviewFrame} from "./apps/desktop/src/reviewFrame";
+  window.reviewFrame=reviewFrame;
   const root=createRoot(document.querySelector("main"));
   window.loadStage=(stage,key)=>root.render(<LiveStage key={key} stage={stage} interactive storageKey={key}/>);
 `},jsx:"automatic",bundle:true,write:false,outdir:"out",define:{"process.env.NODE_ENV":'"production"'}});
@@ -31,6 +33,16 @@ try{
   for(const f of bundle.outputFiles){
     if(f.path.endsWith(".css"))await page.addStyleTag({content:f.text});
     else await page.addScriptTag({content:f.text});
+  }
+  for(const [name,plan] of [["cycle",loop],["circuit",circuit]]){
+    const {stage}=catalog.resolve(catalog.performanceRef,plan);
+    const image=await page.evaluate(stage=>window.reviewFrame({width:1040,height:630,
+      objects:[{op:1,band:"focus",rect:{x:0,y:0,w:1040,h:630},stage}]}),stage);
+    assert.match(image,/^data:image\/png;base64,iVBOR/);
+    const pixels=Buffer.from(image.split(",")[1],"base64");
+    assert.equal(pixels.readUInt32BE(16),1040);
+    assert.equal(pixels.readUInt32BE(20),630);
+    await writeFile(output+"/review-"+name+".png",pixels);
   }
   const show=async(plan,key)=>{
     const {stage}=catalog.resolve(catalog.performanceRef,plan);

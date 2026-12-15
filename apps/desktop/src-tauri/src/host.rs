@@ -34,6 +34,15 @@ pub enum Error {
 }
 pub type Result<T> = std::result::Result<T, Error>;
 
+// Exists only on the stack of one admitted foreground submission. A preview
+// is rolled back before releasing the mutex for rasterization and model I/O.
+#[derive(Default)]
+pub(crate) struct VisualPass {
+    stamp: Option<Value>,
+    proof: Option<Value>,
+    pub frame: Option<Value>,
+}
+
 #[derive(serde::Deserialize, serde::Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct StoryStage {
@@ -1898,7 +1907,7 @@ impl SceneHost {
         let proposal: Value = serde_json::from_str(text)?;
         if proposal.get("version").is_some() {
             let beat: SemanticBeat = serde_json::from_value(proposal)?;
-            return self.submit_semantic(turn, beat, question.reference.as_ref());
+            return self.submit_semantic(turn, beat, question.reference.as_ref(), None);
         }
         self.commit_content(
             turn,
@@ -2054,6 +2063,7 @@ impl SceneHost {
         turn: &str,
         beat: SemanticBeat,
         reference: Option<&Value>,
+        review: Option<&mut VisualPass>,
     ) -> Result<Value> {
         if beat.version != 1
             || !(1..=16).contains(&beat.beat_no)
@@ -2102,7 +2112,7 @@ impl SceneHost {
             };
             operations.push(operation);
         }
-        let receipt = self.submit(&SubmitBatch {
+        let receipt = self.submit_checked(&SubmitBatch {
             session_id: self.session_id().into(),
             correlation: turn.into(),
             alias_scope: Some(turn.into()),
@@ -2114,7 +2124,10 @@ impl SceneHost {
                 beat_no: beat.beat_no,
             },
             ops: operations,
-        })?;
+        }, Author::Agent, review)?;
+        if receipt.is_null() {
+            return Ok(Value::Null);
+        }
         // Derive the result entirely from the committed receipt so an identical
         // retry returns the same bytes even after the display has moved on.
         Ok(
@@ -2155,6 +2168,16 @@ impl SceneHost {
         &mut self,
         q: &crate::agent_question::Question,
         input: &Value,
+    ) -> Result<Option<Value>> {
+        self.reviewed_beat(q, input, None)
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn reviewed_beat(
+        &mut self,
+        q: &crate::agent_question::Question,
+        input: &Value,
+        review: Option<&mut VisualPass>,
     ) -> Result<Option<Value>> {
         let turn = q.handoff["turn"].as_str().ok_or(Error::Protocol)?;
         let revision = q.handoff["revision"].as_i64().ok_or(Error::Protocol)?;
@@ -2199,7 +2222,7 @@ impl SceneHost {
             self.foreground = Some(source);
         }
         let before = self.profile.head;
-        let receipt = self.submit_semantic(turn, beat, q.reference.as_ref())?;
+        let receipt = self.submit_semantic(turn, beat, q.reference.as_ref(), review)?;
         if self.profile.head > before {
             self.stream.as_mut().ok_or(Error::Denied)?.last = receipt.clone();
         }
@@ -2211,6 +2234,10 @@ impl SceneHost {
     }
 
     fn submit_as(&mut self, request: &SubmitBatch, author: Author) -> Result<Value> {
+        self.submit_checked(request, author, None)
+    }
+
+    fn submit_checked(&mut self, request: &SubmitBatch, author: Author, review: Option<&mut VisualPass>) -> Result<Value> {
         if request.session_id != self.profile.session_id {
             return Err(Error::Denied);
         }
@@ -2225,7 +2252,7 @@ impl SceneHost {
             return Err(Error::Denied);
         }
         let mut channel = self.controller.take().ok_or(Error::Denied)?;
-        let result = self.send(&mut channel, request, author);
+        let result = self.send(&mut channel, request, author, review);
         // A broken protocol cannot reuse the old turn or a partially advanced replica.
         if matches!(
             result,
@@ -2250,6 +2277,7 @@ impl SceneHost {
         channel: &mut Controller,
         request: &SubmitBatch,
         author: Author,
+        review: Option<&mut VisualPass>,
     ) -> Result<Value> {
         let mut stamp = json!({"author":author.name(),"generation":self.generation,"candidateId":id(),"txn":id(),
             "eventIds":request.ops.iter().map(|_|id()).collect::<Vec<_>>(),
@@ -2260,6 +2288,15 @@ impl SceneHost {
             stamp["view"]["attention"] = self.attention_view();
             let start = self.focused_since.ok_or(Error::Denied)?;
             stamp["activeMs"] = json!(self.profile.active_ms + start.elapsed().as_millis() as i64);
+        }
+        if let Some(original) = review.as_ref().and_then(|r| r.stamp.as_ref()) {
+            if original["generation"] != self.generation || self.foreground.is_none()
+                || original["view"]["display"] != stamp["view"]["display"]
+                || original["view"]["sourceFrame"] != stamp["view"]["sourceFrame"] {
+                return Err(Error::Denied);
+            }
+            // Reproduce the original transaction IDs, timestamps and view.
+            stamp = original.clone();
         }
         let response = channel.call(json!({"type":"submit","batch":request,"admission":stamp}))?;
         if response["type"] == "rejected" {
@@ -2284,6 +2321,22 @@ impl SceneHost {
         } else {
             None
         };
+        if let Some(pass) = review {
+            let verified = verified.as_ref().ok_or(Error::Denied)?;
+            if pass.stamp.is_none() {
+                let ack = channel.call(json!({"type":"rollback"}))?;
+                if ack["type"] != "rejected" || ack["code"] != "ROLLED_BACK" {
+                    return Err(Error::Protocol);
+                }
+                pass.frame = Some(crate::visual_review::projection(&verified.plan, &response["events"], &verified.display));
+                pass.proof = Some(response["gate"]["proof"].clone());
+                pass.stamp = Some(stamp);
+                return Ok(Value::Null);
+            }
+            if pass.frame.is_some() || pass.proof.as_ref() != Some(&response["gate"]["proof"]) {
+                return Err(Error::Protocol);
+            }
+        }
         let guard = Fence {
             clock: &self.clock,
             admitted_at: self.admitted_at,

@@ -73,7 +73,7 @@ impl Question {
         utterance: String,
         effort: Option<crate::ReasoningEffort>,
         mut progress: impl FnMut(&'static str),
-        mut submit: impl FnMut(Value) -> Result<Value>,
+        mut submit: impl FnMut(Value, &mut dyn FnMut(Value)->Result<Value>) -> Result<Value>,
     ) -> Result<Value> {
         let checks: Value =
             serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/checksums.json")))?;
@@ -184,6 +184,7 @@ impl Question {
                 match frames.recv_timeout(Duration::from_millis(50)) {
                     Ok(frame) if frame["kind"] == "progress" => match frame["phase"].as_str() {
                         Some("request") => progress("provider_request"),
+                        Some("backoff") => progress("provider_backoff"),
                         Some("response") => progress("provider_response"),
                         _ => return Err(Error::Protocol),
                     },
@@ -191,7 +192,22 @@ impl Question {
                         return Err(Error::Provider(provider_message(frame["code"].as_str())));
                     }
                     Ok(frame) if self.create_note && frame["kind"] == "beat" => {
-                        let receipt = submit(frame["beat"].clone())?;
+                        let receipt = submit(frame["beat"].clone(), &mut |preview|{
+                            serde_json::to_writer(&mut *pipe,&json!({"kind":"review","preview":preview}))?;
+                            pipe.write_all(b"\n")?;
+                            let waiting=Instant::now();
+                            loop {
+                                if self.stale() { return Err(Error::Denied); }
+                                if waiting.elapsed()>=Duration::from_secs(20) {
+                                    return Err(Error::Provider("The visual reviewer did not respond in time."));
+                                }
+                                match frames.recv_timeout(Duration::from_millis(50)){
+                                    Ok(reply) if reply["kind"]=="verdict"=>return Ok(reply["verdict"].clone()),
+                                    Err(RecvTimeoutError::Timeout)=>continue,
+                                    _=>return Err(Error::Protocol),
+                                }
+                            }
+                        })?;
                         serde_json::to_writer(
                             &mut *pipe,
                             &json!({"kind":"receipt","receipt":receipt}),

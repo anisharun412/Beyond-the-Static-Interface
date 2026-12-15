@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { animationTool, animationHint, animationBeat, figureTool, figureBeat } from "./groq-animation.mjs";
 
-import { geminiEndpoint, usesGeminiThinking } from "@ls/protocol";
+import { geminiEndpoint, usesGeminiThinking, textOnlyRequest } from "@ls/protocol";
 export { geminiEndpoint, usesGeminiThinking };
 const beatName="mcp__scene__submit_beat";
 const groqEndpoint="https://api.groq.com/openai/v1/chat/completions";
@@ -131,7 +131,16 @@ function googleParameters(tool) {
   return parameters;
 }
 function text(value) { return typeof value==="string"?value:(value??[]).filter(b=>b.type==="text").map(b=>b.text).join("\n"); }
-export function chatCompletions(endpoint,key,model,request=fetch,firstRevision) {
+// A narrowly scoped Auto hint for a fresh, unselected closed transfer.
+// Only the current utterance is eligible, never history, quoted data or tool output.
+function closedTransfer(prompt){
+  if(!prompt || prompt.length>320 || textOnlyRequest(prompt) ||
+    /\b(?:no|not|never|without|avoid|skip|only|instead|don't|text|words?|list|code|markdown|essay|paragraph|sentences?|bullets?|table|write|translate|describe in|poem|format)\b/i.test(prompt))return false;
+  return /^\s*(?:please )?(?:how (?:do|does)|explain (?:how|the))\b/i.test(prompt) &&
+    /\b(?:move|moves|flow|flows|travel|travels|pass|passes|transfer|transfers|circulate|circulates)\b[^?!.]*\b(?:to|into|through|between)\b[^?!.]*\b(?:back|return|returns|again)\b/i.test(prompt);
+}
+
+export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,utterance) {
   const google=endpoint===geminiEndpoint ? geminiTurn() : undefined;
   const animations=new Map();
   const groq=endpoint===groqEndpoint;
@@ -148,11 +157,21 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision) 
         try{return typeof JSON.parse(text(result?.content))?.error==="string";}
         catch{return false;}
       });
+    const requireVisual=animate && firstRevision===0 && !previous.length &&
+      model==="openai/gpt-oss-120b" && message.tools.length===1 && closedTransfer(utterance);
+    const saved=groq && history.some(block=>{
+      if(block.type!=="tool_result" || !animations.has(block.tool_use_id))return false;
+      try{
+        const receipt=JSON.parse(text(block.content));
+        return !receipt.error && Number.isSafeInteger(receipt.revision) && receipt.revision>firstRevision;
+      }catch{return false;}
+    });
     if(message.system){
       const transport=google && message.tools?.some(tool=>tool.name===beatName)
         ? "\nFor Gemini function calls only, keep version, beatNo and baseRev as integers. Serialize the ops array shown in examples to one JSON string in the ops argument. Call one tool at a time and wait for its result. For large requests, submit a compact, complete first scene, then add detail in subsequent beats. Reuse actor IDs across cues. Keep the final summary brief."
         : "";
-      messages.push({role:"system",content:text(message.system)+transport+(animate?animationHint:"")});
+      const status=saved?"\nThe first visual tool succeeded. Its scene is saved. animate_scene and illustrate_parts are first-beat shortcuts, so they disappear after success. Do not recreate the scene, retry a success, or claim the tool was unsupported. Answer the original question in plain language now unless more distinct visuals are needed.":"";
+      messages.push({role:"system",content:text(message.system)+transport+(animate?animationHint:"")+status});
     }
     for(const item of message.messages){
       const blocks=Array.isArray(item.content)?item.content:[];
@@ -182,6 +201,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision) 
     if(animate)tools.unshift(animationTool,figureTool);
     const effort=message.reasoning_effort ?? (usesGeminiThinking(endpoint,model) ? "low" : undefined);
     const body={model,messages,...(effort && {reasoning_effort:effort}),
+      ...(requireVisual && {tool_choice:"required"}),
       ...(google ? {max_tokens:message.max_tokens} : {max_completion_tokens:message.max_tokens}),
       ...(tools?.length && {tools,...(!google && {parallel_tool_calls:false})})};
     const response=await request(endpoint,{method:"POST",signal,redirect:"error",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},

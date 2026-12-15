@@ -10,6 +10,50 @@ fn resources() -> PathBuf {
 }
 
 #[test]
+fn vision_preview_rolls_back_then_commits_only_the_reviewed_frame() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let view = display();
+    let q = host.begin_question(&view, None, true).unwrap();
+    host.start_scene_stream(&q).unwrap();
+    let beat = json!({"version":1,"beatNo":1,"baseRev":0,"ops":[
+        {"type":"create","alias":"panel","content":{"type":"spawn_component","title":"Panel",
+            "parts":[{"id":"case","label":"Case","path":"M10 10 H90 V90 H10 Z","detail":"Housing"},
+                     {"id":"lamp","label":"Indicator","path":"M40 40 H60 V60 H40 Z","motion":"glow","detail":"On"}]}}
+    ]});
+    let mut pass=crate::host::VisualPass::default();
+    assert_eq!(host.reviewed_beat(&q,&beat,Some(&mut pass)).unwrap(),Some(serde_json::Value::Null));
+    assert_eq!(host.projection().unwrap()["rev"],0);
+    let frame=pass.frame.take().unwrap();
+    assert_eq!(frame["objects"][0]["figure"]["title"],"Panel");
+    assert!(frame["objects"][0]["figure"]["design"]["parts"].is_array());
+    assert!(!frame.to_string().contains("viewEpoch"));
+    assert_eq!(host.reviewed_beat(&q,&beat,Some(&mut pass)).unwrap().unwrap()["revision"],1);
+    assert_eq!(host.projection().unwrap()["rev"],1);
+}
+
+#[test]
+fn vision_preview_cannot_authorize_a_substitute() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let q = host.begin_question(&display(), None, true).unwrap();
+    host.start_scene_stream(&q).unwrap();
+    let mut beat=json!({"version":1,"beatNo":1,"baseRev":0,"ops":[
+        {"type":"create","alias":"one","content":{"type":"spawn_prose","text":"Private text"}}]});
+    let mut pass=crate::host::VisualPass::default();
+    host.reviewed_beat(&q,&beat,Some(&mut pass)).unwrap();
+    let frame=pass.frame.take().unwrap();
+    assert_eq!(frame["objects"],json!([]));
+    beat["ops"][0]["content"]["text"]=json!("Different text");
+    assert!(host.reviewed_beat(&q,&beat,Some(&mut pass)).is_err());
+    assert_eq!(host.projection().unwrap()["rev"],0);
+}
+
+#[test]
 fn repaired_layer_order_is_hashed_once_and_replays_with_the_original_ids() {
     let dir = tempfile::tempdir().unwrap();
     let mut host = SceneHost::open(dir.path(), &resources()).unwrap();

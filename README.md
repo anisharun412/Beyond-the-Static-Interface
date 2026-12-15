@@ -1,5 +1,13 @@
 # DyUI · Dynamic UI with Agents
 
+## Visual review in 0.4.15
+
+With a saved Groq connection, open **Settings → Models → Visual review**. Choose **Review complex visuals** for animated or multi-part proposals or **Review all eligible visuals** for every supported proposal within the turn budget. The choice takes effect immediately for the current chat model on this device. **Local checks only** is the default.
+
+The selected model still creates the scene. Groq's Qwen 3.8 27B reviews a private rendering of proposed drawings and stages against the prompt. It can flag an incorrect subject, an omission, reversed causality, misleading labels or poor legibility. A high-confidence finding sends the proposal back for correction before saving. Inconclusive and unavailable reviews are reported alongside the local result.
+
+Enabling review sends the prompt, a PNG of the proposed visuals and their descriptive metadata to Groq. Up to three additional paid reviews can run per turn. Redraws also use the chat model. Review excludes existing chat history, the desktop, settings and unrelated scene objects. It does not run on history playback, local edits or text-only responses.
+
 ## Try an animated mechanism in 0.4.11
 
 Before a new illustration appears, DyUI checks whether its parts are visible at rest and during movement. If a larger shape hides a smaller one, DyUI can change the drawing order locally. If that cannot fix the drawing, it asks the connected model to revise the rejected beat. A revision can use another provider request. The local check never uploads a screenshot.

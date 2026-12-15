@@ -1,5 +1,6 @@
 import { createInterface } from "node:readline";
 import { runWindowsTurn } from "./windows-turn.mjs";
+import {reviewPreview,reviewedTurnSender} from "./vision-review.mjs";
 import { chatCompletions, geminiEndpoint, GeminiResponseError, GroqResponseError, usesGeminiThinking } from "./chat-completions.mjs";
 import { anthropicMessages, withEffort } from "./provider-gateway.mjs";
 import { offlineProvider } from "../../tests/desktop-provider.mjs";
@@ -12,6 +13,9 @@ const first = await lines.next();
 if (first.done) process.exit(1);
 const controller = new AbortController();
 let pending;
+let review;
+let reviews=0;
+let localRejection=false;
 let failure = "startup";
 function submitBeat(beat){
   if(pending)throw new Error("Unexpected concurrent beat");
@@ -22,7 +26,18 @@ function submitBeat(beat){
 void (async()=>{
   for await(const line of { [Symbol.asyncIterator]:()=>lines }){
     const reply=JSON.parse(line);
+    if(pending && reply.kind==="review" && review && ++reviews<=3 && !pending.reviewing){
+      const turn=pending;
+      turn.reviewing=true;
+      // Keep reading stdin so cancellation by EOF aborts the vision call too.
+      void review(reply.preview).then(verdict=>{
+        if(pending===turn && !controller.signal.aborted)
+          process.stdout.write(JSON.stringify({kind:"verdict",verdict})+"\n");
+      });
+      continue;
+    }
     if(!pending || reply.kind!=="receipt")throw new Error("Unexpected host reply");
+    localRejection=typeof reply.receipt?.error==="string";
     const waiting=pending;pending=undefined;waiting.resolve(reply.receipt);
   }
 })().catch(()=>{}).finally(()=>{
@@ -32,20 +47,26 @@ try {
   const { handoff, utterance, evidence, createNote,sceneTurn,reportProgress,effort } = JSON.parse(first.value);
   const protocol=process.env.DYUI_PROVIDER_PROTOCOL, endpoint=process.env.DYUI_PROVIDER_ENDPOINT;
   const model=process.env.DYUI_AGENT_MODEL, key=process.env.DYUI_ANTHROPIC_API_KEY;
+  if(sceneTurn && !(DYUI_DEBUG_BUILD && process.env.DYUI_OFFLINE_SCENE_SMOKE==="1"))
+    review=preview=>reviewPreview({protocol,endpoint,key,prompt:handoff.continuation?.originalPrompt??utterance,
+      preview,userSelection:!!handoff.scope,signal:controller.signal});
   const upstream=DYUI_DEBUG_BUILD && process.env.DYUI_OFFLINE_SCENE_SMOKE==="1"
     ? offlineProvider(handoff,utterance) : protocol==="openai"
-      ? chatCompletions(endpoint,key,model,fetch,sceneTurn && !handoff.continuation ? handoff.revision : undefined)
+      ? chatCompletions(endpoint,key,model,fetch,sceneTurn && !handoff.continuation ? handoff.revision : undefined,utterance)
       : anthropicMessages(key,endpoint,model);
   // Expose only a local, bounded error class. An upstream body may contain private data.
   function progress(phase) {
     if (reportProgress) process.stdout.write(JSON.stringify({kind:"progress",phase})+"\n");
   }
+  const generate=reviewedTurnSender(upstream,progress);
   async function send(message, signal) {
     failure = "worker";
     progress("request");
     let response;
     try {
-      response = await upstream(withEffort(message,model,protocol?{protocol,endpoint}:undefined,effort), signal);
+      const afterCheck=reviews>0 || (localRejection && protocol==="openai" &&
+        endpoint==="https://api.groq.com/openai/v1/chat/completions");
+      response = await generate(withEffort(message,model,protocol?{protocol,endpoint}:undefined,effort), signal, afterCheck);
     } catch (error) {
       failure = error instanceof GeminiResponseError || error instanceof GroqResponseError ? error.code
         : error instanceof TypeError ? "connection" : endpoint===geminiEndpoint ? "gemini_format" : "response";

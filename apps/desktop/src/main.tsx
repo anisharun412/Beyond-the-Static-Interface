@@ -19,7 +19,8 @@ import { HistoryBar } from "./HistoryBar";
 import type { ObjectControls } from "./SceneObjects";
 import { ChatControls, type Mode } from "./ChatControls";
 import { effortLevels, textOnlyRequest } from "@ls/protocol";
-import { ClaudeSettings, specialistModel, type ProviderStatus } from "./ClaudeSettings";
+import { ClaudeSettings, reviewPolicy, specialistModel, type ProviderStatus } from "./ClaudeSettings";
+import {reviewFrame,type ReviewFrame} from "./reviewFrame";
 import type { Release, Target } from "./SceneField";
 import "./style.css";
 import { Glyph, Mark, type Surface } from "./Desktop";
@@ -122,6 +123,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
   const steps = draft.trim().split(/->|→|\r?\n/).map(s => s.trim());
   const invalidFlow = flow && !!draft.trim() && !catalog.accepts(catalog.refFor("diagram"), { steps });
   const [provider, setProvider] = useState<ProviderStatus>({ source: "offline", model: null });
+  const [reviewNotice,setReviewNotice]=useState("");
   const [textOnly,setTextOnly]=useState(false);
   const levels=effortLevels(provider.model,provider.route);
   const effortKey="dyui.effort."+provider.model;
@@ -249,6 +251,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
 
   async function ask(createItem = false,resume?:string) {
     if (questionPending.current || (!resume && !draft.trim())) return;
+    setReviewNotice("");
     viewIntent.current++;
     const request = { revision, cancelled: false, turn: "" };
     questionPending.current = request;
@@ -268,9 +271,10 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
     }
     const started = new Channel<string>();
     started.onmessage = turn => {
-      if (turn === "provider_request" || turn === "provider_response") {
+      if (turn === "provider_request" || turn === "provider_response" || turn === "provider_backoff") {
         if (questionPending.current === request && !request.cancelled) {
-          setProgress(turn === "provider_request" ? "Contacting the provider…" : "Provider responded. Preparing your answer…");
+          setProgress(turn === "provider_backoff" ? "Groq is busy. Waiting for its retry window…" :
+            turn === "provider_request" ? "Contacting the provider…" : "Provider responded. Preparing your answer…");
         }
         return;
       }
@@ -316,8 +320,34 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
         }
         return;
       }
-      const beats=new Channel<SceneReceipt | {check:string;codes:string[];figures:unknown[];limit:number} |
+      const policy=reviewPolicy(provider);
+      const beats=new Channel<SceneReceipt | {raster:string;frame:ReviewFrame} | {vision:string;issue?:string} |
+        {check:string;codes:string[];figures:unknown[];limit:number} |
         {waiting:string;revision:number;redraw:boolean}>(receipt=>{
+        if("raster" in receipt){
+          void (async()=>{
+          let image:string|null=null;
+          if(policy!=="off" && !request.cancelled && questionPending.current===request){
+            setProgress("Reviewing the visual with Qwen…");
+            try{image=await reviewFrame(receipt.frame);}
+            catch{setReviewNotice("Preview unavailable. Using local checks.");}
+          }
+          if(request.cancelled || questionPending.current!==request)image=null;
+          await invoke("scene_review_frame",{token:receipt.raster,image});
+          })().catch(()=>setLoadError("Visual review could not reach the desktop host."));
+          return;
+        }
+        if("vision" in receipt){
+          if(!request.cancelled && questionPending.current===request){
+            const result=receipt.vision;
+            performance.mark("dyui:vision",{detail:{result,issue:receipt.issue}});
+            setReviewNotice(result==="pass"?"Qwen reviewed the visual.":
+              result==="revise"?"Visual review flagged a problem.":result==="uncertain"?"Visual review was inconclusive. Local checks applied.":
+              result==="rate_limit"?"Visual review reached Groq’s rate limit. Local checks applied.":"Visual review unavailable. Local checks applied.");
+            if(result==="revise")setProgress("Requesting a revised visual…");
+          }
+          return;
+        }
         if("waiting" in receipt){
           if(request.cancelled || questionPending.current!==request)return;
           setProgress(receipt.waiting==="focus" ? "Return to DyUI to continue…" :
@@ -367,7 +397,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
         }));
       });
       const receipt = await invoke<SceneReceipt | {conversational:true; revision:number; answer:string}>(
-        "scene_create_content", {...args,beats,resume:resume ?? null});
+        "scene_create_content", {...args,beats,resume:resume ?? null,visualReview:policy});
       // A commit can win the race with Cancel. Keep its recovery control
       // even if we have stopped displaying the answer for this request.
       if (!("conversational" in receipt) && shownRevision.current < receipt.revision) {
@@ -834,6 +864,8 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
         </button>}
       </nav>}
       <form data-activity={asking || saving ? "working" : "ready"} onSubmit={e => { e.preventDefault(); add(); }}>
+        {reviewNotice && !asking && <div className="notice" role="status">{reviewNotice}
+          <button type="button" onClick={()=>setReviewNotice("")}>Dismiss</button></div>}
         {(asking || saving) && <span role="status" className="activity-state">{asking?progress:"Saving on this device…"}</span>}
         {undisplayed && <div className="notice" role="status">Scene saved.
           {(!active || savedView) && <button type="button" disabled={asking || restoring || saving}
