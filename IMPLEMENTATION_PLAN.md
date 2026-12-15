@@ -2,6 +2,15 @@
 
 The reference is the supplied Living Scene record and the [repository revision](docs/design/LIVING-SCENE-RECORD.md), including §§5.13–5.15 for admission, replay and SDK ownership. No separate research.md was present in the project. The [alignment review](docs/living-scene-alignment.md) maps the earlier requirements. The [architecture](ARCHITECTURE.md) and [verification guide](docs/testing-and-deployment.md) cover runtime contracts, commands and deployment.
 
+## Articulated illustrations · 0.4.9
+
+- [x] Add a separately hashed version 2 assembly definition. Keep flat figures readable. Validate IDs, parent depth, timing predecessors and supported motions.
+- [x] Schedule independent and sequential part motion and transmit a signal between separate objects connected by a causal edge.
+- [x] Share the field clock. Pause on a moving part, ground its full parent path, scrub, resume and replay. Keep history and reduced motion still.
+- [x] Verify native recovery of the causal link, browser selection during motion, compile-time rejection of cycles and the Groq shorthand for cross-object references.
+- [ ] Extend direct connectors to route around intervening objects in dense scenes. Check articulated bounds throughout playback and support pivots beyond the default group center.
+- [ ] Compare grounded follow-ups and comprehension across fresh prompts, motion policies and hardware.
+
 ## Independently generated figures · 0.4.8
 
 - [x] Add a dedicated, hash-pinned renderer for model-authored local paths and named properties. Verify both code and design identity, including after restart.
@@ -10,7 +19,7 @@ The reference is the supplied Living Scene record and the [repository revision](
 - [x] Reject off-canvas geometry and sample visible paths before admission. Keep colors and reveal timing in the app.
 - [x] Exercise the installed cutaway and a live follow-up without naming the selected part. Check atomic batching of separate drawings through the provider adapter.
 - [x] Verify two independently generated drawings in the installed 0.4.8 application. Switch focus, select a part with the pointer and select a second part by keyboard. Record the earlier failed trials in the [alignment review](docs/living-scene-alignment.md).
-- [ ] Extend the current part IDs to nested assemblies and independently timed state changes inside one drawing.
+- [x] Extend the current part IDs to nested assemblies and independently timed motion inside one drawing.
 - [ ] Expand reusable definitions beyond the active chat. Review version migration, data bindings, provenance and cross-project authorization first.
 - [ ] Add perceptual evaluation of shape accuracy, visual relationships and explanatory quality.
 

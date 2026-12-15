@@ -249,8 +249,10 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision) 
         let beat;
         try{
           if(figures){
-            const group=figureBeat(input,firstRevision);
-            drawings.push(...group.ops.map(o=>({title:o.content.title,parts:o.content.parts})));
+            figureBeat(input,firstRevision);
+            const offset=drawings.length;
+            for(const item of input.drawings)drawings.push(item.afterDrawing===undefined?item:
+              {...item,afterDrawing:item.afterDrawing+offset});
             if(ids.size<calls.length)continue;
           }
           beat=figures ? figureBeat({drawings},firstRevision) : animationBeat(input,firstRevision);

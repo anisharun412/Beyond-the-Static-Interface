@@ -1,5 +1,15 @@
 # Living Scene runtime
 
+## Nested components and causal motion · 0.4.9
+
+The [assembly schema](packages/catalog/src/assembly.ts) extends the drawing language while retaining the original figure module and its digest. The native host stores a version 2 design when a part declares parentage, a timing dependency or motion. The hash covers those declarations together with the named paths. A drawing can have up to 12 parts at four levels, all in the same local coordinate system. Children inherit group transforms. Selecting one returns its own ID and a breadcrumb such as “Hub › Blade” with its description.
+
+Parentage and timing are independent. Both `parent` and `after` reference earlier part IDs within the same drawing. A child moves with its parent and can run its own motion simultaneously. An explicit `after` waits for a preceding track to finish. The agent chooses intent from spin, reverse, swing, pulse, press, lift, flow and glow. The [compiler](packages/choreography/src/mechanism.ts) determines durations and samples. Motion ends at the authored rest geometry.
+
+Across drawings the existing `cause` in a create operation identifies the producer. The Groq drawing adapter converts `afterDrawing`, a one-based earlier drawing index, to the corresponding beat alias. The controller resolves the alias to a persistent node ID. The compiler schedules a signal between the two layout rectangles after the producer finishes. A receiver waits for arrival. Independent receivers may run in parallel. The signed plan includes these tracks separately from the outer placement budget. Playback starts once that placement settles. A missing or dormant producer is outside the visible timeline.
+
+The [player](apps/desktop/src/MechanismPlayer.tsx) uses the field clock and saves an optional local checkpoint keyed by the visible participants and content versions. Choosing a moving part pauses the group. Repositioning the playhead does not change SQLite history. Reduced motion and historical inspection show the resting illustration with static relationship arrows. Checkpoints are local to the WebView profile. The preview checks the resting composition. It does not prove visibility at every angle of a generated rotation.
+
 ## Generated figures · 0.4.8
 
 The agent can draw an object in a 100 × 100 local coordinate system. Each named part has an ID, a label, a path and a short description. The [figure contract](packages/catalog/src/figure.ts) allows 2–12 parts. Paths accept only absolute M, L, H, V, Q, C and Z commands with bounded coordinates. DyUI chooses colors and motion. Scripts, links, arbitrary SVG elements and layout coordinates are excluded.

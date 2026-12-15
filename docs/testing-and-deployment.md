@@ -1,5 +1,11 @@
 # Testing and deploying the Windows app
 
+## Nested components
+
+Run `npm run test:mechanism` for the deterministic switch and fan test in Edge. It checks a three-level tree, concurrent parent and child motion, a delayed indicator, a cross-object transfer, transformed hit testing, pause, resume, replay and static historical and reduced-motion views. It writes the transfer screenshot to `target/motion/transfer.png`. Run `cargo +stable test --locked -p dyui-desktop nested_parts` on Windows for the native save, reopen and selection test.
+
+For an authorized live check, ask for two separate animated illustrations with a clear cause and effect. Verify the saved node IDs, parent links and transfer, then select a moving child. A diagram with arrows alone does not pass this check. Keep provider credentials and user profiles out of fixtures.
+
 ## Generated figures
 
 Run `npm run test:figures` with Edge installed. The test exercises the catalog, overlap masking, invalid paths, pointer and keyboard selection, inactive controls and a narrow viewport. Inspect `target/figures/keyboard.png`. Run `cargo +stable test --locked -p dyui-desktop generated_figure` on Windows to exercise native admission, replay, a witnessed reference and reuse after restart.

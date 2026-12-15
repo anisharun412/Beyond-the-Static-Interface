@@ -146,6 +146,9 @@ pub struct FigurePart {
     label: String,
     path: String,
     detail: String,
+    parent: Option<String>,
+    after: Option<String>,
+    motion: Option<String>,
 }
 
 #[derive(serde::Deserialize)]
@@ -212,13 +215,32 @@ impl SceneContent {
                 }
                 let mut slots = Vec::new();
                 let mut values = Vec::new();
+                let mut seen = std::collections::HashSet::new();
+                let mut articulated = false;
                 for part in parts {
-                    slots.push(json!({"id":part.id,"label":part.label,"path":part.path}));
+                    let mut slot = json!({"id":part.id,"label":part.label,"path":part.path});
+                    for (key, link) in [("parent",part.parent),("after",part.after)] {
+                        if let Some(id) = link {
+                            if !seen.contains(&id) {
+                                return Err(Error::Rejected("Use only earlier part IDs for parent and after.".into()));
+                            }
+                            slot[key] = json!(id);
+                            articulated = true;
+                        }
+                    }
+                    if !seen.insert(part.id.clone()) {
+                        return Err(Error::Rejected("Use unique part IDs per drawing.".into()));
+                    }
+                    if let Some(motion) = part.motion {
+                        slot["motion"] = json!(motion);
+                        articulated = true;
+                    }
+                    slots.push(slot);
                     values.push(json!({"id":part.id,"detail":part.detail}));
                 }
-                let design = json!({"version":1,"parts":slots});
+                let design = json!({"version":if articulated {2} else {1},"parts":slots});
                 let hash = dyui_scene_store::canonical_hash(&design)?;
-                Ok(("figure",json!({"title":title,"design":design,"designHash":hash,"values":values})))
+                Ok((if articulated {"assembly"} else {"figure"},json!({"title":title,"design":design,"designHash":hash,"values":values})))
             }
             Self::Prose { text }
                 if !text.trim().is_empty() && text.encode_utf16().count() <= 8192 =>
@@ -1284,8 +1306,8 @@ impl SceneHost {
                     && scope.as_ref().is_some_and(|s| s["nodeId"] == node["id"])
                 {
                     item["visual"] = props.clone();
-                } else if node["component"]["componentId"] == "figure" {
-                    item["format"] = json!("figure");
+                } else if matches!(node["component"]["componentId"].as_str(),Some("figure" | "assembly")) {
+                    item["format"] = node["component"]["componentId"].clone();
                     item["designHash"] = props["designHash"].clone();
                     item["parts"] = json!(props["design"]["parts"].as_array().ok_or(Error::Protocol)?
                         .iter().map(|p| json!({"id":p["id"],"label":p["label"]})).collect::<Vec<_>>());
@@ -2009,7 +2031,7 @@ impl SceneHost {
         } else {
             snapshot = self.read_projection()?;
             snapshot["nodes"].as_array().ok_or(Error::Protocol)?.iter().find(|node| node["id"]==from)
-        }.filter(|node| node["component"]["componentId"]=="figure")
+        }.filter(|node| matches!(node["component"]["componentId"].as_str(),Some("figure" | "assembly")))
             .ok_or_else(|| Error::Rejected("Use a current figure node ID or an earlier @alias.".into()))?;
         let mut props = source["props"].clone();
         if dyui_scene_store::canonical_hash(&props["design"])? != props["designHash"] {
@@ -2024,7 +2046,7 @@ impl SceneHost {
                 .ok_or_else(|| Error::Rejected("Use each declared part ID at most once.".into()))?;
             binding["detail"] = json!(value.detail);
         }
-        Ok(("figure",props))
+        Ok((if props["design"]["version"]==2 {"assembly"} else {"figure"},props))
     }
 
     fn submit_semantic(

@@ -1,12 +1,13 @@
 import type { Band, Rect, SolveRequest } from "@ls/protocol";
 import { routeChanges } from "./clearance.ts";
+import {compileMechanism,type Drawing} from "./mechanism.ts";
 
 export interface Item {
   id: string;
   text: string;
   kind?: string;
   mermaid?: {title:string;code:string};
-  figure?: {designHash:string};
+  figure?: Drawing;
   story?: { relation: "sequence" | "cycle" | "compare"; stages: readonly unknown[] };
   contentVersion?: string;
   headingLevel?: number;
@@ -177,6 +178,8 @@ export function compile<T extends Item>(req: Request<T>) {
   tracks.forEach(schedule);
   // Independent movement is already parallel. Preserve the causal spine if it alone exceeds budget.
   const duration = Math.max(0, ...tracks.map(t => t.start + span(t)));
+  const mechanism=mode==="scrub" || mode==="step" ? undefined : compileMechanism(next);
   return { stamp: req.stamp, sourceFrame: req.sourceFrame, tracks, duration,
+    ...(mechanism && {mechanism}),
     overBudget: duration > budgets[mode], reducedMotion, mode };
 }

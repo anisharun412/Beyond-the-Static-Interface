@@ -7,13 +7,17 @@ const actor=record({id:string,label:string,glyph:string,parts:list(string)},["id
 const state=record({id:string,value:string,activity:string},["id","value"]);
 const route=record({from:string,to:string,label:string,group:{type:"integer"}},["from","to"]);
 const cue=record({caption:string,focus:string,visible:list(string),routes:list(route),states:list(state)},["caption"]);
-const part=record({id:string,label:string,detail:string,path:{
+const part=record({id:string,label:string,detail:string,
+  parent:{type:"string",description:"Earlier part ID whose movement carries this part."},
+  after:{type:"string",description:"Wait for this earlier part ID to finish moving."},
+  motion:{type:"string",enum:["spin","reverse","swing","press","lift","pulse","flow","glow"]},path:{
   type:"string",description:"One SVG path using absolute M L H V Q C Z only. All coordinates 0 to 100 in the same drawing."
 }},["id","label","detail","path"]);
-const drawing=record({title:string,parts:list(part)},["title","parts"]);
+const drawing=record({title:string,parts:list(part),afterDrawing:{type:"integer",minimum:1,maximum:5,
+  description:"One-based index of the preceding drawing which triggers this object. Omit for independent objects."}},["title","parts"]);
 export const figureTool={type:"function",function:{
   name:"illustrate_parts",
-  description:"Draw all independent objects in ONE call. Each object in the drawings array is one illustration with selectable internal parts. Use for cutaways, anatomy and labeled cross sections.",
+  description:"Draw all objects in ONE call. Use for cutaways, clickable parts, nested moving mechanisms and causal motion across drawings. Set parent, motion and after on individual parts. Use afterDrawing for a signal between objects.",
   parameters:record({drawings:list(drawing)},["drawings"])
 }};
 
@@ -23,8 +27,11 @@ export function figureBeat(input,revision){
     throw Error("Invalid figure envelope");
   return {version:1,beatNo:1,baseRev:revision,ops:input.drawings.map((item,i)=>{
     if(!item || typeof item.title!=="string" || !Array.isArray(item.parts) ||
-      Object.keys(item).some(k=>k!=="title" && k!=="parts"))throw Error("Invalid drawing");
-    return {type:"create",alias:"figure"+(i+1),content:{type:"spawn_component",title:item.title,parts:item.parts}};
+      Object.keys(item).some(k=>!["title","parts","afterDrawing"].includes(k)))throw Error("Invalid drawing");
+    const cause=item.afterDrawing;
+    if(cause!==undefined && (!Number.isSafeInteger(cause)||cause<1||cause>i))throw Error("Invalid predecessor");
+    return {type:"create",alias:"figure"+(i+1),...(cause!==undefined && {cause:"@figure"+cause}),
+      content:{type:"spawn_component",title:item.title,parts:item.parts}};
   })};
 }
 
@@ -37,7 +44,7 @@ export const animationTool={type:"function",function:{
   },["title","structure","actors","cues"])
 }};
 
-export const animationHint="\nFor custom illustrations with selectable parts, call illustrate_parts exactly once with all objects in the drawings array, one {title,parts} per object. Each drawing uses its own local 0 to 100 square. Draw simple bold silhouettes from back to front. Keep each part's path and explanation concise. Do not create text comparison cards for this request. For a process or cycle use animate_scene with title, structure, actors and cues directly. Use short IDs and a few illustrated actors. Put transfers in routes. Omit visible to keep all actors on screen. Wait for confirmation before answering. For other operations use mcp__scene__submit_beat.";
+export const animationHint="\nFor custom illustrations, nested moving parts and interactions between drawn objects, call illustrate_parts once with all drawings. Put parent, motion and after on parts. Set afterDrawing:1 on the second drawing if triggered by the first. Omit unused fields. Draw bold silhouettes back to front in a local 0 to 100 square. Use animate_scene for abstract processes or cycles. Wait for confirmation before answering. For other operations use mcp__scene__submit_beat.";
 
 export function animationBeat(input,revision){
   if(!Number.isSafeInteger(revision) || revision<0 || !Array.isArray(input.actors) ||

@@ -25,6 +25,7 @@
     "review:motion": "node --experimental-strip-types tests/review-motion.mjs",
     "test:performance": "node --experimental-strip-types tests/performance-ui.mjs",
     "test:figures": "node --experimental-strip-types tests/figures-ui.mjs",
+    "test:mechanism": "node --experimental-strip-types tests/mechanism-ui.mjs",
     "test:stage-pair": "node tests/stage-pair-ui.mjs",
     "test:diagrams": "node tests/diagrams-ui.mjs",
     "test:scene-ui": "node --experimental-strip-types tests/scene-ui.mjs",

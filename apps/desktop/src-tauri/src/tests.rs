@@ -10,6 +10,52 @@ fn resources() -> PathBuf {
 }
 
 #[test]
+fn nested_parts_replay_their_causal_order_and_ground_the_child() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let view = display();
+    let q = host.begin_question(&view, None, true).unwrap();
+    host.start_scene_stream(&q).unwrap();
+    let mut beat = json!({"version":1,"beatNo":1,"baseRev":0,"ops":[
+        {"type":"create","alias":"source","content":{"type":"spawn_component","title":"Switch",
+            "parts":[{"id":"pad","label":"Plate","path":"M20 20 H80 V80 H20 Z","detail":"Housing"},
+                     {"id":"key","parent":"pad","label":"Key","path":"M40 35 H60 V65 H40 Z","motion":"press","detail":"Starts the fan"}]}},
+        {"type":"create","alias":"fan","cause":"@source","content":{"type":"spawn_component","title":"Fan",
+            "parts":[{"id":"hub","label":"Hub","path":"M38 38 H62 V62 H38 Z","motion":"spin","detail":"Rotates"},
+                     {"id":"blade","label":"Blade","path":"M44 10 H56 V38 H44 Z","parent":"hub","motion":"pulse","detail":"Moves air"},
+                     {"id":"lamp","label":"Lamp","path":"M6 8 H12 V15 H6 Z","after":"hub","motion":"glow","detail":"Signals completion"}]}}
+    ]});
+    beat["ops"][1]["content"]["parts"][1]["parent"] = json!("blade");
+    assert!(host.stream_beat(&q,&beat).is_err());
+    assert_eq!(host.projection().unwrap()["rev"],0);
+    beat["ops"][1]["content"]["parts"][1]["parent"] = json!("hub");
+    let receipt = host.stream_beat(&q, &beat).unwrap().unwrap();
+    let fan = &receipt["refMap"]["fan"];
+    drop(host);
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let plan = host.restore_plan(&view,2,fan.as_str(),None).unwrap();
+    let motion = &plan["mechanism"];
+    assert_eq!(motion["links"][0]["from"],receipt["refMap"]["source"]);
+    assert_eq!(motion["links"][0]["to"],*fan);
+    let receiver = motion["objects"].as_array().unwrap().iter().find(|item|item["id"]==*fan).unwrap();
+    assert_eq!(receiver["start"],motion["links"][0]["end"]);
+    assert_eq!(receiver["parts"][2]["start"],receiver["parts"][0]["end"]);
+    for (phase,frame) in [("started",1),("settled",2)] {
+        assert!(host.acknowledge(&json!({"stamp":plan["stamp"],"revision":2,"phase":phase,"frameId":frame})));
+    }
+    let hit=json!({"nodeId":fan,"stamp":plan["stamp"],"frameId":2,"revision":2,
+        "modality":"keyboard","regionId":"part-blade"});
+    let reference=host.ground(&hit).unwrap();
+    assert_eq!(reference["excerpt"],"Hub › Blade\nMoves air");
+    let next=host.begin_question(&view,Some(&reference),true).unwrap();
+    assert_eq!(next.handoff["scope"]["regionId"],"part-blade");
+}
+
+#[test]
 fn generated_figure_reopens_and_binds_a_witnessed_part_to_a_new_instance() {
     let dir = tempfile::tempdir().unwrap();
     let mut host = SceneHost::open(dir.path(), &resources()).unwrap();

@@ -71,9 +71,9 @@ try{
   await page.locator('button:disabled').first().waitFor();
   assert.equal(await page.locator('button:enabled').count(),0);
   for(const path of ["M0 0H130V10Z","<svg>","M3 3L3 3","M0 0 L","m12 12 h10"]){
-    await assert.rejects(page.evaluate(parts=>window.check(parts),[{path},design.parts[1]]),/Part 1/);
+    await assert.rejects(page.evaluate(parts=>window.check(parts),[{id:"bad",path},design.parts[1]]),/Part 1/);
   }
-  await assert.rejects(page.evaluate(p=>window.check([p,p]),design.parts[0]),/hidden/);
+  await assert.rejects(page.evaluate(p=>window.check([p,{...p,id:"copy"}]),design.parts[0]),/hidden/);
   assert.deepEqual(errors,[]);
   console.log("Part hit testing, keyboard grounding, occlusion, read-only and narrow views passed");
 }finally{await browser.close()}

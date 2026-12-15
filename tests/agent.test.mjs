@@ -68,6 +68,27 @@ test("illustrate_parts gives each drawing its own alias within one admitted beat
   await assert.rejects(send({...message,tools:[]}),/groq_call/);
 });
 
+test("a Groq drawing trigger becomes a native causal reference and retains part dependencies",async()=>{
+  const name="mcp__scene__submit_beat";
+  const request=boundedMessages({model:"local",messages:[{role:"user",content:"Show a switch driving a fan"}],
+    tools:[{name}]},"local",false,undefined,[]);
+  const drawings=[
+    {title:"Switch",parts:[{id:"plate"},{id:"key",parent:"plate",motion:"press"}]},
+    {title:"Fan",afterDrawing:1,parts:[{id:"hub",motion:"spin"},{id:"blade",parent:"hub",motion:"pulse"},
+      {id:"indicator",after:"hub",motion:"glow"}]}
+  ];
+  const send=chatCompletions("https://api.groq.com/openai/v1/chat/completions","fixture","model",async()=>{
+    const call={id:"draw",type:"function",function:{name:"illustrate_parts",arguments:JSON.stringify({drawings})}};
+    return Response.json({choices:[{finish_reason:"tool_calls",message:{tool_calls:[call]}}]});
+  },0);
+  const [result]=(await (await send(request)).json()).content;
+  assert.equal(result.input.ops[1].cause,"@figure1");
+  assert.deepEqual(result.input.ops[1].content.parts,drawings[1].parts);
+  assert.equal(result.input.ops[1].content.afterDrawing,undefined);
+  drawings[1].afterDrawing=2;
+  await assert.rejects(send(request),/groq_arguments/);
+});
+
 test("parallel drawing calls form one atomic beat and receive its actual receipt",async()=>{
   const name="mcp__scene__submit_beat";
   const message=boundedMessages({model:"local",messages:[{role:"user",content:"Two illustrations"}],

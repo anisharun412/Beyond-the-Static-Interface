@@ -1,5 +1,23 @@
 # Living Scene alignment
 
+## Nested motion and causal links · 0.4.9
+
+| Record | Implemented behavior | Evidence and limits |
+| --- | --- | --- |
+| A1, §5.2a | A separate assembly identity preserves the earlier flat drawing contract. The version 2 definition covers the nested part tree, motion choices and timing predecessors. | Catalog and host tests reject circular or missing parent references. The maximum is 12 parts across four levels in a drawing. |
+| A2, §5.6 | One compiler schedules concurrent parts, local dependencies and a transfer between separately committed node identities. The scene player uses one clock after placement. | A switch press precedes a transfer to a rotating fan in the browser fixture. The blades inherit the hub transform while another channel changes their size. An indicator waits for rotation to finish. |
+| A3–A6, §§5.7–5.9 | A part remains addressable by node and region through a moving group. Parent names are included in its selection excerpt. History and reduced motion remain static. | A native restart test selected “Hub › Blade”. An installed replay resolved “Shade › Light”. The resting shape check does not guarantee that all moving parts remain unobscured, or that a connector avoids an intervening object. |
+
+### Installed verification on 15 December 2026
+
+The production installer was compressed with zlib. The installed 0.4.9 application matched the build's 17 controller resources. TypeScript, 102 unit tests, three focused native Windows tests and six browser suites passed. This release did not run the entire native test suite.
+
+The saved Groq connection used `openai/gpt-oss-120b` in Auto. The first switch-and-fan prompt at Low effort hit a rate limit. The shorter Low-effort retry returned neither visible text nor a tool call. Neither wrote any scene events. The switch-and-fan fixture remains an offline test.
+
+At Medium effort an explicit prompt requested two drawings in a single call, a glowing charge inside a battery and a pulsing light inside a lamp. It asked for the lamp to follow the battery. The response included text and two saved assembly events with a causal link. The WebView probe observed the charge, signal and light in that order on a 3.65-second timeline. Clicking the light captured `part-light` with the parent label and held the playhead at 2,301 ms. Resume reached the end. A fresh launch reopened the saved chat and repeated the sequence and selection offline. This verifies the explicit prompt and saved replay. Both the prompt and effort changed between attempts, so the trial cannot establish which change helped.
+
+The three synthetic chats were archived and the prior active chat restored. All 53 original session IDs, head revisions and drafts, 181 original messages and 49 original event hashes matched the pre-upgrade backup. The tests added five messages and two events.
+
 ## Independently generated components · 0.4.8
 
 ### Research checks

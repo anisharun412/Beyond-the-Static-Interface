@@ -4,6 +4,7 @@ import { compile } from "@ls/choreography";
 import type { Request, Sample } from "@ls/choreography";
 import { LiveStage } from "./LiveStage";
 import { StageGroup } from "./StageGroup";
+import { MechanismPlayer } from "./MechanismPlayer";
 import { TechnicalDiagram } from "./Diagram";
 import { Drawing } from "./Drawing";
 import { GeneratedFigure } from "./GeneratedFigure";
@@ -29,7 +30,7 @@ function body(card: Card, interactive = false, selectedRegion?: string, display?
   if(card.kind==="portal") return <Drawing visual={card.visual} selected={selectedRegion==="visual"}/>;
   if(card.kind==="chart")return <><span className="heading" data-region="dataset">{card.name}</span>{card.band==="focus" && display && <CsvVisual key={card.dataRef.snapshotId} reference={card.dataRef} selected={selectedRegion} interactive={interactive} {...display}/>}</>;
   if (card.kind === "diagram") {
-    if(card.figure)return <GeneratedFigure figure={card.figure} focus={card.band==="focus"}
+    if(card.figure)return <GeneratedFigure nodeId={card.id} figure={card.figure} focus={card.band==="focus"}
       interactive={interactive} selected={selectedRegion}/>;
     if (card.stage) {
       const subject=card.stage.actors[0];
@@ -307,12 +308,14 @@ export function SceneField({ onReady, onArrange, target, selection, onSelect, on
         <line key={item.id} x1={hovered.rect.x + hovered.rect.w/2} y1={hovered.rect.y + hovered.rect.h/2}
           x2={item.rect.x + item.rect.w/2} y2={item.rect.y + item.rect.h/2}/>)}
     </svg>}
+    <StageGroup><MechanismPlayer plan={plan?.mechanism} ready={done}
+      reduced={!!plan?.reducedMotion} history={target?.historyPosition!==undefined}>
     <svg className="threads" aria-hidden="true">
       {plan?.tracks.map(({item,verb})=>item.kind==="portal" && item.causeOf && verb!=="contract" &&
         plan.tracks.some(t=>t.item.id===item.causeOf && t.item.kind==="portal" && t.verb!=="contract") &&
         <g key={item.id} data-child={item.id} data-parent={item.causeOf}><path/><circle r="3.5"/></g>)}
     </svg>
-    <StageGroup><div className="motion-layer" ref={layer}>
+    <div className="motion-layer" ref={layer}>
     {plan?.tracks.map(({item, back, verb, from, to}) => {
       const exiting = verb === "contract";
       const selectedRegion = selection && item.id === selection.nodeId && item.contentVersion === selection.contentVersion
@@ -357,6 +360,6 @@ export function SceneField({ onReady, onArrange, target, selection, onSelect, on
           <div className={"ghost " + face(other)} aria-hidden="true" inert>{body(other)}</div>}
       </div>;
     })}
-    </div></StageGroup>
+    </div></MechanismPlayer></StageGroup>
   </>;
 }
