@@ -1,5 +1,6 @@
 import {memo, type CSSProperties} from "react";
 import {pictures} from "./StoryVisual";
+import {inferredSymbol} from "./stageDesign";
 import type {Stage} from "@ls/catalog";
 import type {sampleCue} from "@ls/choreography";
 
@@ -15,7 +16,8 @@ export const Assembly=memo(function Assembly({actor,state,motion,tone}:{
   const turn=stopped?0:motion.angle;
   const fill=state?.activity==="falling"?1-motion.level:state?.activity==="rising"?motion.level:.5;
   const color=stopped?"#778395":tone;
-  const symbol=actor.glyph?.startsWith("@")?actor.glyph.slice(1):"";
+  const symbol=/^(?:smartphone|mobile phone|phone)$/i.test(actor.label)?"phone":
+    actor.glyph?.startsWith("@")?actor.glyph.slice(1):inferredSymbol(actor);
   const picture=Object.hasOwn(pictures,symbol)?pictures[symbol as keyof typeof pictures]:undefined;
   const glyph=symbol?undefined:actor.glyph;
   const parts=actor.parts??(picture?[]:glyph?["ring"]:["plate"]);
@@ -49,7 +51,7 @@ export const Assembly=memo(function Assembly({actor,state,motion,tone}:{
         case "wave":return <path key={part} d="M-41 0H-21L-10 -24L5 24L15 0H41" strokeWidth="5" pathLength="1" strokeDasharray=".8 .2" strokeDashoffset={-turn/360}/>;
       }
     })}
-    {picture && <g className="assembly-picture" data-symbol={symbol} stroke="var(--ink)" strokeWidth="3"
+    {picture && <g className="assembly-picture" data-symbol={symbol} stroke="var(--art-ink,var(--ink))" strokeWidth="3"
       transform={`translate(0 ${stopped?0:state?.activity==="rising"?5-10*motion.level:state?.activity==="falling"?10*motion.level-5:0}) scale(${actor.parts?.length ? .78 : 1}) translate(-50 -50)`}
       opacity={stopped ? .5 : 1} style={{"--reveal":stopped?1:motion.level} as CSSProperties}>{picture}</g>}
     {!picture && (glyph || !actor.parts) && <text x="0" y="1" fill="var(--ink)" stroke="var(--paper)" strokeWidth="3"

@@ -21,7 +21,7 @@ export function limitBeatRepairs(submit) {
 
 // One native bridge per turn. The caller owns admission, model selection and
 // the provider credential. The Windows child receives a private environment.
-export async function runWindowsTurn({ executable, resources, handoff, utterance, evidence, createNote = false, submitBeat, model, send, signal, geminiThinking = false }) {
+export async function runWindowsTurn({ executable, resources, handoff, utterance, evidence, createNote = false, submitBeat, completeBeat, model, send, signal, geminiThinking = false }) {
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(180_000)]);
   deadline.throwIfAborted();
   const scoped = evidence != null;
@@ -88,7 +88,11 @@ export async function runWindowsTurn({ executable, resources, handoff, utterance
         sdkInput({ kind: "selection", text: releasedEvidence });
       } else if(spawned && event.kind==="submitBeat" && admitBeat && requests>0 &&
         event.turn===handoff.turn && beatHistory.length<18 && Buffer.byteLength(JSON.stringify(event.beat))<=32768){
-        const text=JSON.stringify(await admitBeat(event.beat));
+        const receipt=await admitBeat(event.beat);
+        deadline.throwIfAborted();
+        const summary=completeBeat?.(event.beat,receipt);
+        if(summary)return {turn:handoff.turn,revision:handoff.revision,text:summary};
+        const text=JSON.stringify(receipt);
         beatHistory.push({beat:event.beat,text});
         sdkInput({kind:"beatReceipt",text});
       } else if (spawned && event.kind === "provider") {

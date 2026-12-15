@@ -1,5 +1,19 @@
 # Living Scene alignment
 
+## Semantic planning and stage artwork · 0.4.21
+
+The [record](design/LIVING-SCENE-RECORD.md) assigns content and sequence to the agent, layout to the solver and timing to the compiler. Short Groq round trips now compile ordered participants and their outgoing transfers into one saved performance. All cues retain the same IDs. Interactive targets, backdrop details and traveling markers follow the same sampled time. Decorations cannot create new selections. Direction criticism for a stage must name a real edge, while a drawing can still be rejected for a reversed shape without an edge.
+
+An installed 0.4.16 water question produced four connected cues, one generation, a passing review and a saved assistant reply. A remount could restore an invisible zero-progress opening and pause before the actors appeared. Version 0.4.17 ignores that old empty checkpoint and defers saving a playing cue until the playback timer or page hide. The browser regression verifies the actor is visible and selectable and that the clock resumes after pausing.
+
+The five visual treatments use local renderer logic. Classification depends on structure and English labels. Geometric and causal validation cannot establish the truth of the explanation. Unrestricted visual synthesis, timing calibration and human learning comparisons remain open.
+
+Groq tests in 0.4.19 verified that the saved network used Phone → Server → Database → Server → Phone, with one server identity. A separate water-cycle prompt produced Ocean → Air → Clouds → River → Ocean. Both scenes passed Qwen review and their single assistant replies matched the accepted captions. Server and Clouds selection paused playback and Resume advanced to the next cue. An earlier carbon-cycle prompt encountered a refused tool call. A second prompt succeeded after the update. The structured fallback was exercised deterministically, with no claim that the live call took it.
+
+DeepSeek V4.1 Flash Free on 0.4.20 generated an energy source alongside a closed water loop. The previous ring layout placed the cloud too low and included a second sun. Version 0.4.21 checks identified participant roles before using the general graph layout, suppresses the decorative sun when an explicit Sun is present, and uses a heat marker for the energy transfer. This preserves the direction and labels of the model's saved edges.
+
+Installed 0.4.21 reproduced the corrected five-part DeepSeek layout from history and generated a fresh one in Auto. The database confirmed the Sun → Ocean heat transfer and the Ocean → Vapour → Cloud → Rain → Ocean material path. The app accepted Cloud selection, paused and advanced after resuming. Both scenes use one stage containing selectable actors. Independent top-level objects and arbitrary generated scenery remain separate capabilities. A small stage scrollbar can appear when the measured label space exceeds the available height.
+
 ## Semantic and perceptual review · 0.4.15
 
 [§5.9 of the record](design/LIVING-SCENE-RECORD.md) places perceptual review after deterministic checks and before presentation. A foreground Groq turn can now submit an off-screen projection of verified new drawings and stages to Qwen. The reviewer receives the prompt, a selection flag and limited proposal metadata. It can identify incorrect subjects, missing relationships, direction, label mismatches and legibility problems. A subject objection cannot override a user selection. The host accepts only specific issues on known operations and converts them to bounded feedback. Rejected drafts produce no scene events.

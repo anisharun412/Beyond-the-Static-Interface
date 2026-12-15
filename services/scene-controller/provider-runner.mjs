@@ -89,7 +89,7 @@ try {
   }
   const answer = await runWindowsTurn({ executable: process.argv[2], resources: process.argv[3],
     geminiThinking:protocol==="openai" && usesGeminiThinking(endpoint,model),
-    model:protocol ? "claude-sonnet-4-6" : model, send,
+    model:protocol ? "claude-sonnet-4-6" : model, send, completeBeat:upstream.completeBeat,
     signal: controller.signal, handoff, utterance, evidence, createNote,submitBeat:sceneTurn?submitBeat:undefined });
   process.stdout.write(JSON.stringify(sceneTurn?{kind:"answer",answer}:answer)+"\n");
 } catch (error) {

@@ -161,7 +161,11 @@ pub mod live {
         channel
             .send(json!({"vision":report,"issue":reject.then_some(&verdict["issue"])}))
             .map_err(|_| Error::Denied)?;
-        Ok(reject.then(||format!("Visual review of operation {op}. {issue} Correct the full beat at the same revision and keep unrelated IDs.")))
+        let location = match verdict["edge"].as_u64() {
+            Some(n @ 1..=288) if verdict["issue"] == "direction" => format!(" Inspect transfer {n} in cue order."),
+            _ => String::new(),
+        };
+        Ok(reject.then(||format!("Visual review of operation {op}.{location} {issue} Correct the full beat at the same revision and keep unrelated IDs.")))
     }
 }
 #[cfg(windows)]

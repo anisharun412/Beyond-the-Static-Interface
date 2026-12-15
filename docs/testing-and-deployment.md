@@ -1,5 +1,21 @@
 # Testing and deploying the Windows app
 
+## Motion and semantic planning
+
+### Installed check · 0.4.21
+
+All six Edge suites passed on the final source tree. The performance suite found zero measured target or label overlaps and zero out-of-bounds targets across nine layouts, including the external sunlight case. These checks cover sampled states and do not certify every possible frame or prompt.
+
+The Windows x64 NSIS package was built with the local zlib compression override. Its SHA-256 was `96321DDE6D1079BD9BA4CD54DAAA41C67D427D0BAEF138A6C39B9851AF37CE00`. The installed version and all 17 controller files matched. TypeScript and 111 repository tests passed. Five targeted native tests ran during this upgrade. The production build retained Vite's large-chunk warning.
+
+With the saved DeepSeek V4.1 Flash Free connection, a fresh question about the Sun driving the water cycle produced a five-cue animation, tool result and written answer. Cloud selection paused playback and Play advanced to the next cue. The earlier saved DeepSeek scene also reopened with one Sun and the cloud above the ocean. Both retained one event each. DeepSeek used local checks only. The saved Groq connection was exercised in earlier builds of this upgrade.
+
+Both database snapshots passed SQLite checks. Comparing the latest snapshot against the final profile preserved all 79 previous session IDs with their heads and drafts, 252 messages and 67 event hashes. The 10 synthetic chats from the upgrade were archived and the most recent pre-install active session restored. The checks did not record API keys.
+
+Run `npm run typecheck`, `npm test` and `npm run test:performance`. The Edge suite writes examples under `target/performance`. It covers a legacy zero-progress startup record, actor visibility, pausing, resuming, reduced motion, preview size and measured collisions. Compare the live and review PNGs. A layout pass measures target rectangles and labels, not the instructional quality of the scene. To run the focused Windows tests use `cargo +stable test --locked -p dyui-desktop -- --test-threads=1 vision_preview cycle successive_sdk`.
+
+For an authorized installed test use a new chat with Auto and a supported Groq model. Ask how water travels from the sea into clouds and returns. A passing test requires a visible running explanation, Cloud selection, a later cue after resuming and exactly one accepted save. Check the transcript for a reply derived from that save. Repeat with an unrelated loop to check the choice of artwork. A model success or review verdict alone is insufficient.
+
 ## Semantic and perceptual review
 
 Use `npm run test:performance` to render the settled circuit and cycle previews under `target/performance`. Compare them with the visible fixtures. Check arrow direction, labels, the two failed lamps and the lit parallel lamp. The native review command accepts one reply token per frame. Test aborting a turn during review or during the cancellable Groq wait. A stale or cancelled result must never produce a new scene event.

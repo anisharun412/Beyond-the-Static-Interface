@@ -1,5 +1,6 @@
 import type { Stage } from "@ls/catalog";
 import { crossing, frontiers } from "@ls/choreography";
+import {waterRole,type Design} from "./stageDesign.ts";
 
 type Cue=Stage["cues"][number];
 type Point={x:number;y:number};
@@ -55,6 +56,51 @@ export function displayStage(stage:Stage):Stage {
   const order=cycleOrder(ids,stage.cues.flatMap(c=>c.routes??[]));
   if(!order)return stage;
   return {...stage,structure:"cycle",cues:stage.cues.map(c=>({...c,structure:"cycle",rows:[order]}))};
+}
+
+// Give a hydrologic loop altitude. The same positions drive the live board
+// and the off-screen critic. Fall back to the ring for dense or partial casts.
+export function composeStage(stage:Stage,design:Design,cue:Cue,width:number,height:number,labelHeight:number,links:Cue["routes"]){
+  const ids=cue.rows.flat();
+  // A source such as sunlight can supply energy without being part of the
+  // material loop. Place a fully understood cast by role without rewiring it.
+  if(design?.name==="watershed" && ids.length===stage.actors.length && ids.length<=6){
+    const slots:Record<string,[number,number]>={
+      sun:[.11,.21],water:[.15,.68],air:[.36,.24],vapor:[.36,.24],
+      cloud:[.66,.22],rain:[.86,.59],river:[.53,.68]
+    };
+    const cast=stage.actors.map(a=>({id:a.id,slot:slots[waterRole(a)??""]}));
+    if(cast.every(a=>Array.isArray(a.slot)) && cast.some(a=>a.slot===slots.water)){
+      const cell=width<700?126:174;
+      const size=Math.min(108,Math.max(62,width*.13),Math.max(62,height*.26));
+      const w=Math.max(width,cell*4.25), h=Math.max(height,(size+labelHeight+14)*2.65);
+      const top=size/2+12, bottom=h-size/2-labelHeight-10;
+      const points=new Map(cast.map(({id,slot:[u,v]})=>[id,{
+        x:Math.max(cell/2,Math.min(w-cell/2,w*u)),y:Math.max(top,Math.min(bottom,h*v))
+      }]));
+      const overlap=[...points.values()].some((p,i,all)=>all.slice(i+1).some(q=>
+        Math.abs(p.x-q.x)<cell && Math.abs(p.y-q.y)<size+labelHeight+8));
+      if(!overlap && (width>=700 || design.hasSun))return {points,w,h,size,cell,labelHeight};
+    }
+  }
+  const order=design?.name==="watershed" && width>=310 && height>=250 &&
+    ids.length>=3 && ids.length<=5 && ids.length===stage.actors.length && cycleOrder(ids,links??[]);
+  if(!order)return compose(cue,width,height,labelHeight,links);
+  const first=order.findIndex(id=>waterRole(stage.actors.find(a=>a.id===id)!)==="water");
+  const cast=first<0?order:order.slice(first).concat(order.slice(0,first));
+  const slots=width<700?(cast.length===3?[[.2,.68],[.47,.18],[.79,.55]]:
+    cast.length===4?[[.21,.68],[.25,.2],[.74,.2],[.79,.68]]:
+    [[.21,.72],[.22,.19],[.72,.14],[.79,.45],[.57,.75]]):
+    cast.length===3?[[.17,.68],[.47,.19],[.83,.54]]:
+    cast.length===4?[[.16,.68],[.32,.21],[.64,.21],[.84,.64]]:
+    [[.14,.68],[.28,.21],[.59,.21],[.85,.5],[.54,.72]];
+  const size=Math.min(108,Math.max(62,width*.16),height*.33,(height-labelHeight*2-36)*.44);
+  const points=new Map(cast.map((id,i)=>[id,{x:width*slots[i][0],y:height*slots[i][1]}]));
+  const cell=Math.min(174,width*(width<700?.38:.235));
+  if(size<60 || [...points.values()].some((p,i,all)=>p.y<size/2 || p.y+size/2+labelHeight+6>height ||
+    all.slice(i+1).some(q=>Math.abs(p.x-q.x)<cell && Math.abs(p.y-q.y)<size+labelHeight+8)))
+    return compose(cue,width,height,labelHeight,links);
+  return {points,w:width,h:height,size,cell,labelHeight};
 }
 
 // Keep an entire level on a common axis. Compact displays can scroll
@@ -166,9 +212,12 @@ export function transfers(cue:Cue,layout:ReturnType<typeof compose>) {
       const width=Math.min(144,26+label.length*7);
       const mid=at(.5);
       const side=reverse?-1:1;
-      for(const offset of Math.abs(uy)>.7 ? [width/2+10,-width/2-10,64,-64,90,-90] : [17,-19,38,-40,62,-64,85,-86]) {
+      // Keep the moving marker clear of the full label, even on a diagonal.
+      const clearance=Math.ceil(width/2*Math.abs(uy)+15*Math.abs(ux)+16);
+      for(const offset of [clearance,-clearance,clearance+26,-clearance-26,clearance+48,-clearance-48]) {
         const x=Math.max(width/2,Math.min(w-width/2,mid.x-uy*offset*side));
         const y=Math.max(20,Math.min(h-20,mid.y+ux*offset*side));
+        if(Math.abs((x-mid.x)*uy-(y-mid.y)*ux)<clearance-1)continue;
         if (labels.some(p=>Math.abs(p.x-x)<(p.width+width)/2 && Math.abs(p.y-y)<32) ||
           [...points.values()].some(p=>Math.abs(p.x-x)<(size+width)/2 && y-p.y> -size/2-12 && y-p.y<size/2+40)) continue;
         tag={x,y,width};

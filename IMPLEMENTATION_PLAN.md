@@ -2,6 +2,15 @@
 
 The reference is the supplied Living Scene record and the [repository revision](docs/design/LIVING-SCENE-RECORD.md), including §§5.13–5.15 for admission, replay and SDK ownership. No separate research.md was present in the project. The [alignment review](docs/living-scene-alignment.md) maps the earlier requirements. The [architecture](ARCHITECTURE.md) and [verification guide](docs/testing-and-deployment.md) cover runtime contracts, commands and deployment.
 
+## Directed motion and semantic planning · 0.4.21
+
+- [x] Compile compact Groq cycle proposals into typed causal transfers and bind completion to the exact committed proposal.
+- [x] Require stage direction criticism to identify a real edge. Keep other rejection categories independent.
+- [x] Share topic-dependent artwork and layout between the display and off-screen reviewer. Check narrow windows, pause, resume and reduced motion.
+- [x] Verify live automatic water and network explanations and validate one saved scene per accepted compact turn. Include a regression for a loop with an external energy source.
+- [x] Reopen the saved DeepSeek explanation and run a fresh Sun-driven water-cycle question on installed 0.4.21. Verify one Sun, Cloud selection, pause, resume and stored transfers.
+- [ ] Evaluate more subjects and languages with human raters, including misclassified questions and repeated or branching paths. Measure comprehension separately from visual preference.
+
 ## Semantic and perceptual review · 0.4.15
 
 - [x] Add opt-in Groq review of verified new drawing and stage proposals. Bound the private PNG, metadata, response, deadline and number of calls.
@@ -10,7 +19,8 @@ The reference is the supplied Living Scene record and the [repository revision](
 - [x] Check an accepted drawing, selection and playback in the installed app. Confirm a deliberately defective proposal can be rejected without a saved event.
 - [x] Verify the complete direction correction with a paid live review. Confirm only the accepted right-facing arrow is saved. Bound retry waits after local rejection and remote review.
 - [x] Cover first-turn Groq tool choice and successful shortcut retirement with adapter tests. Observe visual review in two unprompted round-trip explanations.
-- [ ] Verify a complete automatic water-cycle explanation and an accurate closing response under the saved provider quota. Investigate direction false positives with a consented fixture set before changing the rejection threshold.
+- [x] Verify a complete automatic water-cycle explanation and matching closing response under the saved provider quota.
+- [ ] Investigate direction false positives with a consented fixture set before changing the rejection threshold.
 - [ ] Calibrate confidence, false positives, missed defects and latency against human judgments across representative topics and layouts. Test more providers before enabling them.
 
 ## Automatic visual review · 0.4.11

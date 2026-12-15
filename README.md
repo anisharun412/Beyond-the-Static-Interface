@@ -1,5 +1,13 @@
 # DyUI · Dynamic UI with Agents
 
+## Animated explanations in 0.4.21
+
+In a fresh chat with **Auto** selected, try “How does water travel from the sea into clouds and return to the ocean?” Click a participant to pause, inspect its label and ask a follow-up. Use the playback controls to continue. Water, electrical and computing systems, space, natural cycles and general processes use different artwork and typography. Locally drawn scenery follows the same playback clock as the actors.
+
+For short closed loops on supported Groq models, the agent writes the captions and ordered transfers in one call. The desktop can reuse those captions after the scene is committed. Optional Qwen review, corrections and a fallback after a refused tool call can use extra calls. Free Groq accounts still have request and token limits.
+
+Other providers that support scene tools can use the same artwork and playback controls. DeepSeek uses the general agent loop and local validation. The extra Qwen review setting only appears for a saved Groq endpoint.
+
 ## Visual review in 0.4.15
 
 With a saved Groq connection, open **Settings → Models → Visual review**. Choose **Review complex visuals** for animated or multi-part proposals or **Review all eligible visuals** for every supported proposal within the turn budget. The choice takes effect immediately for the current chat model on this device. **Local checks only** is the default.

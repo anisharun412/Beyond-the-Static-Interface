@@ -35,6 +35,7 @@ const instructions=[
   "Check that the depicted subject matches the request, required relationships and direction are correct, labels identify the right parts, and important elements are visually distinguishable.",
   "Check whether the main subject in the focus band teaches the requested topic. Flag an unrelated focal subject as subject. For a user selection never judge the choice of focus. Without the prior context, prefer uncertain to guessing what a reference means.",
   "Field-band objects may intentionally show just a title or outline. Do not require detailed artwork or labels there.",
+  "For a stage, read the actual route list in cue order. Arrows point from the source to the destination independent of clockwise orientation. For a direction objection name the exact existing edge in extra string fields from and to using actor IDs. Do not report a reversal based on clockwise orientation or the resting frame of a moving marker.",
   "This is a schematic preview of newly proposed objects only. The motion list describes animation. Earlier beats, text, controls and some decorations are omitted. Do not penalize a partial explanation, omitted decorations, a simplified icon, or lack of motion in a still image.",
   "Return only JSON with outcome (pass, uncertain, or revise), op (integer operation number), issue (none, subject, missing, direction, label, or legibility), and confidence (0 to 1). Use revise only for a specific, high-confidence contradiction visible in the preview. Use uncertain when evidence is insufficient."
 ].join(" ");
@@ -74,12 +75,18 @@ export async function reviewPreview({protocol,endpoint,key,prompt,preview,signal
     }
     const choice=JSON.parse(Buffer.concat(chunks).toString("utf8")).choices?.[0];
     if(choice?.finish_reason!=="stop" || signal.aborted)return unavailable;
-    const {outcome,issue,op,confidence}=JSON.parse(choice.message.content);
+    const {outcome,issue,op,confidence,from,to}=JSON.parse(choice.message.content);
     if(typeof confidence!=="number" || confidence<0 || confidence>1)return unavailable;
     if(outcome==="uncertain" || confidence<.85)return {outcome:"uncertain"};
     if(outcome==="pass" && issue==="none")return {outcome:"pass"};
     if(outcome==="revise" && issues.has(issue) && objects.some(o=>o.op===op)){
       if(userSelection && issue==="subject")return {outcome:"uncertain"};
+      const stage=objects.find(o=>o.op===op).stage;
+      if(stage && issue==="direction"){
+        const edge=stage.cues.flatMap(c=>c.routes??[]).findIndex(r=>r.from===from && r.to===to);
+        if(edge<0)return {outcome:"uncertain"};
+        return {outcome,op,issue,edge:edge+1};
+      }
       return {outcome,op,issue};
     }
   }catch{ /* Neither provider diagnostics nor free-form review text can cross the bridge. */ }

@@ -1,7 +1,9 @@
 import {partTree,type Figure,type Member,type Stage} from "@ls/catalog";
 import type {Rect} from "@ls/protocol";
-import {compose,displayStage,transfers} from "./stageLayout";
-import {createElement} from "react";
+import {composeStage,displayStage,transfers} from "./stageLayout";
+import {createElement,type ReactElement} from "react";
+import {StageArt,WaterMark} from "./StageArt";
+import {designStage,waterMark} from "./stageDesign";
 import {createRoot} from "react-dom/client";
 import {flushSync} from "react-dom";
 import {Assembly} from "./Assembly";
@@ -15,9 +17,9 @@ export type ReviewFrame={width:number;height:number;objects:Subject[]};
 const palette=["#16796f","#c25c2c","#4167b2","#90509b","#508041","#a47b16"];
 type Ink=CanvasRenderingContext2D;
 
-function arrow(ctx:Ink,end:Point,angle:number){
+function arrow(ctx:Ink,end:Point,angle:number,color="#11796b"){
   ctx.save();ctx.translate(end.x,end.y);ctx.rotate(angle);
-  ctx.fillStyle="#11796b";ctx.fill(new Path2D("M0 0L-10 -5V5Z"));ctx.restore();
+  ctx.fillStyle=color;ctx.fill(new Path2D("M0 0L-10 -5V5Z"));ctx.restore();
 }
 
 function paintFigure(ctx:Ink,figure:Figure,viewBox:string|undefined,w:number,h:number,focus:boolean){
@@ -53,16 +55,40 @@ function paintFigure(ctx:Ink,figure:Figure,viewBox:string|undefined,w:number,h:n
 
 async function paintStage(ctx:Ink,program:Stage,w:number,h:number){
   const stage=displayStage(program),cue=stage.cues.at(-1)!;
+  const design=designStage(stage);
+  const paper=design?.paper??"#ffffff",ink=design?.ink??"#183832",accent=design?.accent??"#11796b";
+  async function raster(element:ReactElement,width:number,height:number){
+    const surface=document.createElement("div"),root=createRoot(surface);
+    try{
+      flushSync(()=>root.render(element));
+      const svg=surface.querySelector("svg")!;
+      svg.style.cssText=`--paper:${paper};--ink:${ink};color:${ink}`;
+      if(design?.name==="signal" && svg.querySelector('[data-symbol="server"],[data-symbol="data"],[data-symbol="code"],[data-symbol="chip"]'))
+        svg.style.setProperty("--art-ink","#5294b8");
+      svg.setAttribute("width",String(width));svg.setAttribute("height",String(height));
+      const image=new Image();
+      image.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(new XMLSerializer().serializeToString(svg));
+      await image.decode();
+      return image;
+    }finally{root.unmount();}
+  }
   const topology=stage.cues.flatMap(c=>c.routes??[]);
-  const layout=compose(cue,w,h-40,36,stage.structure?topology:cue.routes);
+  const layout=composeStage(stage,design,cue,w,h-40,36,stage.structure?topology:cue.routes);
   const routes=stage.structure==="cycle" || stage.structure==="network" || stage.structure==="comparison"
     ?topology.filter(e=>layout.points.has(e.from) && layout.points.has(e.to)):cue.routes;
   ctx.save();ctx.scale(w/layout.w,(h-40)/layout.h);
-  ctx.strokeStyle="#11796b";ctx.lineWidth=2;
+  ctx.fillStyle=paper;ctx.fillRect(0,0,layout.w,layout.h);
+  if(design){
+    const {w,h,points}=layout;
+    const element=createElement("svg",{},createElement(StageArt,{look:design.name,w,h,points,time:1,hasSun:design.hasSun}));
+    ctx.drawImage(await raster(element,w,h),0,0,w,h);
+  }
+  ctx.strokeStyle=accent;ctx.lineWidth=2;
   for(const edge of transfers({...cue,routes},layout)){
-    ctx.stroke(new Path2D(edge.d));arrow(ctx,edge.end,edge.angle*Math.PI/180);
+    ctx.stroke(new Path2D(edge.d));arrow(ctx,edge.end,edge.angle*Math.PI/180,accent);
     if(edge.tag && edge.label){
-      ctx.fillStyle="#163f37";ctx.font="14px Segoe UI";ctx.textAlign="center";
+      ctx.fillStyle=paper;ctx.fillRect(edge.tag.x-edge.tag.width/2,edge.tag.y-15,edge.tag.width,21);
+      ctx.fillStyle=ink;ctx.font="14px Segoe UI";ctx.textAlign="center";
       ctx.fillText(edge.label,edge.tag.x,edge.tag.y,edge.tag.width);
     }
   }
@@ -73,27 +99,21 @@ async function paintStage(ctx:Ink,program:Stage,w:number,h:number){
     if(!p)continue;
     const size=layout.size;
     const state=cue.states?.find(s=>s.id===actor.id);
-    const tone=actor.color??tones[index%tones.length];
+    const hues=design?.tones??tones;
+    const tone=actor.color??hues[index%hues.length];
     if(stage.structure || actor.layers){
       // Reuse the actual settled SVG artwork on a detached root. The only
       // components rendered here accept catalog-validated shape properties.
-      const surface=document.createElement("div"),root=createRoot(surface);
-      try{
-        flushSync(()=>root.render(stage.structure?createElement(Assembly,{actor,state,motion,tone}):
-          createElement(Art,{actor,time:1})));
-        const svg=surface.querySelector("svg")!;
-        svg.style.cssText="--paper:white;--ink:#183832;color:#183832";
-        svg.setAttribute("width","240");svg.setAttribute("height","240");
-        const image=new Image();
-        image.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(new XMLSerializer().serializeToString(svg));
-        await image.decode();
-        ctx.drawImage(image,p.x-size/2,p.y-size/2,size,size);
-      }finally{root.unmount();}
+      const mark=design?.name==="watershed" && waterMark(actor)
+        ?createElement(WaterMark,{actor,time:1}):stage.structure?createElement(Assembly,{actor,state,motion,tone}):
+          createElement(Art,{actor,time:1});
+      ctx.drawImage(await raster(mark,240,240),p.x-size/2,p.y-size/2,size,size);
     }else{
       ctx.fillStyle="#183832";ctx.font="bold "+Math.max(14,size*.35)+"px Segoe UI";
       ctx.fillText(actor.glyph??actor.label.slice(0,1),p.x,p.y+size*.12,size*.7);
     }
-    ctx.fillStyle="#183832";
+    ctx.fillStyle=paper;ctx.fillRect(p.x-layout.cell/2+5,p.y+size*.5,layout.cell-10,state?38:22);
+    ctx.fillStyle=ink;
     ctx.font="600 16px Segoe UI";ctx.fillText(actor.label,p.x,p.y+size*.5+16,layout.cell-12);
     if(state)ctx.fillText(state.value,p.x,p.y+size*.5+34,layout.cell-12);
   }

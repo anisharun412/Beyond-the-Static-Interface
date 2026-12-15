@@ -1,5 +1,17 @@
 # Living Scene runtime
 
+## Ordered explanations and stage artwork · 0.4.21
+
+The [Groq adapter](services/scene-controller/chat-completions.mjs) recognizes a narrow English request for a closed transfer or cycle in a new scene. This path requires an admitted scene tool without a selection or continuation, revision zero, and GPT-OSS 120B, GPT-OSS 20B or Qwen 3.8 27B on the saved Groq endpoint. Recognized written-format preferences and custom drawings keep their existing paths. A [required tool call](https://console.groq.com/docs/api-reference) uses a shorter task-specific system instruction and a single ordered list. Each participant names the transfer to its successor and supplies a caption. A repeated intermediary reuses the original actor in a network layout. The shorthand handles short loops, not arbitrary branching.
+
+The [compiler](services/scene-controller/groq-animation.mjs) validates 2–6 steps, bounded captions and icon hints. It assigns IDs by label, drops unsupported icon hints and derives one focus, full cast and one edge per cue including the return edge. Self transfers are invalid. The resulting ordinary performance goes through the SDK, host, immutable catalog, review and commit checks. A one-use in-memory copy must exactly match the submitted operation and a successful first receipt. Only then can the controller finish with the agent's original captions, saving the extra request for a closing sentence. A rejected or substituted proposal cannot trigger that shortcut. The graph ensures continuity. Semantic truth still depends on the generator and the reviewer.
+
+After an explicit Groq tool rejection on a fresh GPT-OSS loop, one new request may use [strict structured output](https://console.groq.com/docs/structured-outputs) without tools. The adapter discards the provider's failed arguments. The replacement goes through the same compiler and native review. A network error, rate limit or invalid key cannot trigger this fallback.
+
+For stage direction objections the vision model must identify an existing directed edge. An unverifiable objection is inconclusive. A verified objection is reduced to a numeric transfer index for the repair message. Free-form reviewer instructions never enter the agent prompt.
+
+[Stage design](apps/desktop/src/stageDesign.ts) chooses a treatment from saved structure, subject and actor labels. [Stage art](apps/desktop/src/StageArt.tsx) uses locally authored SVG, measured dimensions and the existing playback clock. The live view and private review share placement, backdrops and artwork. A small water loop has a dedicated layout with the surface below the clouds. Unsupported dimensions or casts retain standard layout. A theme changes presentation on replay without rewriting the saved events. The artwork is illustrative and carries no measured quantities.
+
 ## Semantic and perceptual review · 0.4.15
 
 After deterministic preflight, an opted-in foreground Groq turn can request a review of a new or updated `spawn_component`, `spawn_performance` or `spawn_stage`. Auto mode uses complexity as a provisional uncertainty signal. Multiple operations, four or more parts, moving drawings, three or more actors or multiple cues qualify. The policy is local to the selected model. The current implementation is limited to Groq's exact Chat Completions endpoint.

@@ -62,6 +62,11 @@ test("vision review is route-bound, uses one preview and returns only validated 
   assert.deepEqual(await review({...verdict,confidence:.66}),{outcome:"uncertain"});
   assert.deepEqual(await review({...verdict,issue:"subject"},{userSelection:true}),{outcome:"uncertain"});
   assert.deepEqual(await review(verdict,{userSelection:true}),{op:2,outcome:"revise",issue:"direction"});
+  const preview={...options.preview,objects:[{op:2,stage:{actors:[{id:"a"},{id:"b"}],
+    cues:[{routes:[{from:"a",to:"b"}]}]}}]};
+  assert.deepEqual(await review({...verdict,from:"b",to:"a"},{preview}),{outcome:"uncertain"});
+  assert.deepEqual(await review({...verdict,from:"a",to:"b"},{preview}),
+    {op:2,outcome:"revise",issue:"direction",edge:1});
   assert.deepEqual(await review({...verdict,outcome:"pass",issue:"none"}),{outcome:"pass"});
   for(const reply of [{...verdict,op:1},{...verdict,issue:"run command"},null,{...verdict,confidence:"0.91"}])
     assert.deepEqual(await review(reply),{outcome:"unavailable"});
@@ -88,6 +93,62 @@ test("fresh round trips require a visual tool only for a matching Auto request",
     assert.equal(await choice(question),undefined);
   assert.equal(await choice(prompt,1),undefined);
   assert.equal(await choice(prompt,0,{...message,tools:[]}),undefined);
+});
+
+test("the compact cycle compiler binds a single model answer to its exact accepted routes",async()=>{
+  const prompt="Explain the carbon cycle.";
+  const input={title:"Carbon",steps:[
+    {label:"Air",transfer:"Absorption",caption:"Plants take up carbon."},
+    {label:"Plants",transfer:"Feeding",caption:"Animals eat plants.",symbol:"leaf"},
+    {label:"Animals",transfer:"Respiration",caption:"Respiration returns carbon dioxide."}]};
+  const send=chatCompletions("https://api.groq.com/openai/v1/chat/completions","fixture","openai/gpt-oss-120b",
+    async(_,options)=>{
+      const body=JSON.parse(options.body);
+      assert.deepEqual(body.tools.map(t=>t.function.name),["explain_cycle"]);
+      assert.ok(body.messages[0].content.length<700);
+      assert.match(body.messages[0].content,/real participant names/);
+      return Response.json({choices:[{finish_reason:"tool_calls",message:{tool_calls:[
+        {id:"c",type:"function",function:{name:"explain_cycle",arguments:JSON.stringify(input)}}]}}]});
+    },0,prompt);
+  const make=async()=> (await (await send({system:"Auto",messages:[{role:"user",content:prompt}],
+    tools:[{name:"mcp__scene__submit_beat"}]})).json()).content[0].input;
+  const beat=await make(),receipt={nodeId:"x",revision:1,beatNo:1};
+  assert.deepEqual(beat.ops[0].content.cues.map(c=>[c.focus,c.routes[0].to]),[["p1","p2"],["p2","p3"],["p3","p1"]]);
+  assert.equal(send.completeBeat(beat,{error:"direction"}),undefined);
+  assert.equal(send.completeBeat(beat,receipt),undefined);
+  await make();
+  assert.equal(send.completeBeat({...beat,baseRev:3},receipt),undefined);
+  assert.equal(send.completeBeat(await make(),receipt),input.steps.map(s=>s.caption).join(" "));
+  input.steps.push({...input.steps[1],symbol:"other"});
+  const back=(await make()).ops[0].content;
+  assert.equal(back.actors.length,3);
+  assert.equal(back.structure,"network");
+  assert.deepEqual(back.cues.map(c=>c.focus),["p1","p2","p3","p2"]);
+  assert.equal(back.cues.at(-1).routes[0].to,"p1");
+  input.steps.push(input.steps[0]);
+  await assert.rejects(make,/groq_arguments/);
+});
+
+test("a refused fresh cycle may request one new strict plan, never replay failed arguments",async()=>{
+  const prompt="Explain the carbon cycle.";
+  const message={system:"Auto",messages:[{role:"user",content:prompt}],tools:[{name:"mcp__scene__submit_beat"}]};
+  const bodies=[];
+  const send=chatCompletions("https://api.groq.com/openai/v1/chat/completions","fixture","openai/gpt-oss-120b",
+    async(_,options)=>{
+      bodies.push(JSON.parse(options.body));
+      if(bodies.length!==2)return Response.json({error:{code:"tool_use_failed",failed_generation:"PRIVATE"}},{status:400});
+      const plan={title:"Carbon",steps:[{label:"Air",transfer:"Capture",caption:"Plants take up carbon.",symbol:"air"},
+        {label:"Plants",transfer:"Release",caption:"Respiration returns carbon dioxide.",symbol:"leaf"}]};
+      return Response.json({choices:[{finish_reason:"stop",message:{content:JSON.stringify(plan)}}]});
+    },0,prompt);
+  const response=await (await send(message)).json();
+  assert.equal(bodies[1].response_format.json_schema.strict,true);
+  assert.equal(bodies[1].tools,undefined);
+  assert.ok(!JSON.stringify(bodies[1]).includes("PRIVATE"));
+  assert.equal(response.content.length,1);
+  assert.equal(response.content[0].input.ops[0].content.cues.length,2);
+  await assert.rejects(send(message),/groq_tool/);
+  assert.equal(bodies.length,3);
 });
 
 test("Groq shorthand is scoped to first visual admission and replays its exact call",async()=>{

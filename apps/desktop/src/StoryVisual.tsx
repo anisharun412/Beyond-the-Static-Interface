@@ -7,6 +7,12 @@ const sun = <><circle cx="50" cy="48" r="21" fill="#ffbd54"/>
 const cloud = <path fill="#fff" d="M28 64a13 13 0 0 1-2-26 22 22 0 0 1 43-3 15 15 0 1 1 4 29Z"/>;
 const waves = <path d="M14 62q9-9 18 0t18 0t18 0t18 0M18 73q8-7 16 0t16 0t16 0t16 0"/>;
 export const pictures = {
+  phone:<><rect x="28" y="9" width="44" height="82" rx="9" fill="#5f8eb2"/>
+    <rect x="33" y="17" width="34" height="62" rx="4" stroke="none" fill="#14314f"/>
+    <path d="M46 85h8M40 39l9-8 10 8M49 32v18m-8 8h17" stroke="#74f6eb"/></>,
+  air:<><g stroke="#368d9f" fill="none" strokeWidth="5"><path d="M12 37h40a10 10 0 1 0-10-10M18 50h62a9 9 0 1 0-9-9M9 63h41a10 10 0 1 1-10 10"/></g></>,
+  soil:<><path d="M13 46H87L80 86H20Z" fill="#b07a4d"/><path d="M13 46Q25 37 50 44Q70 37 87 46L85 57Q66 67 43 57L15 59Z" fill="#77462c"/>
+    <path d="M50 46V29Q32 35 24 15Q49 9 50 29Q54 11 77 16Q69 37 50 29" fill="#8cddb5"/><path d="M32 67h6m26 6h4" stroke="#f1d4a4"/></>,
   solar:<><circle cx="69" cy="23" r="13" fill="#ffbf60"/><path fill="#90c8ef" d="M22 36h56l10 34H12Z"/><path d="M42 36 38 70M59 36l4 34M18 53h64M50 71v12m-14 0h28"/></>,
   turbine:<><path d="m47 44-4 42h14l-4-42" fill="#fff"/><g className="rotor">
     {[0,120,240].map(a=><path key={a} transform={"rotate("+a+" 50 43)"} d="M50 43Q37 29 51 7L54 32Z" fill="white"/>)}
@@ -34,7 +40,9 @@ export const pictures = {
   energy:<path fill="#ffd061" d="M58 11 23 55h22L41 89l36-49H54Z"/>,
   time:<><circle cx="50" cy="50" r="32" fill="#fff"/><path d="M50 29v22l14 10"/></>,
   node:<><path d="m26 68 24-42 24 42Z"/>{[[26,68],[50,26],[74,68]].map(([x,y])=><circle key={x} cx={x} cy={y} r="10" fill="#fff"/>)}</>,
-} satisfies Record<SymbolName, React.ReactNode>;
+// The additional glyphs belong to performance actors only. Story symbols
+// remain constrained by their existing persisted catalog contract.
+} satisfies Record<SymbolName | "phone" | "soil" | "air", React.ReactNode>;
 
 function Illustration({symbol}:{symbol:SymbolName}) {
   return <svg className="illustration" aria-hidden="true" viewBox="0 0 104 104">

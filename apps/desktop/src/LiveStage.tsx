@@ -3,7 +3,9 @@ import type { CSSProperties } from "react";
 import { sampleLayer, type Stage } from "@ls/catalog";
 import { narrate } from "./narration";
 import { compileCue, sampleCue } from "@ls/choreography";
-import { clamp, compose, displayStage, ease, foreground, requiresCut, transfers } from "./stageLayout";
+import { clamp, composeStage, displayStage, ease, foreground, requiresCut, transfers } from "./stageLayout";
+import {designStage,waterMark,waterRole} from "./stageDesign";
+import {StageArt,WaterMark} from "./StageArt";
 import { useStageClock, useStageControls } from "./StageGroup";
 import { Assembly } from "./Assembly";
 import "./stage.css";
@@ -34,6 +36,9 @@ function recalled(key:string|undefined,total:number) {
     const entry=JSON.parse(raw);
     const n=typeof entry==="number"?entry:entry.index;
     const progress=typeof entry==="number"?1:entry.progress;
+    // Older builds checkpointed the first frame before the actors appeared.
+    // A resize or transition from chat can recreate this view immediately.
+    if(n===0 && progress===0)return;
     if(Number.isInteger(n) && n>=0 && n<total && Number.isFinite(progress) && progress>=0 && progress<=1)
       return {index:n,progress};
   } catch { /* Storage is optional in preview and private windows. */ }
@@ -55,8 +60,9 @@ export function LiveStage({stage:program,interactive,selected,storageKey}:{
   const [spoken,setSpoken]=useState(false);
   const cue=stage.cues[index];
   const last=index===stage.cues.length-1;
-  const background=stage.background??"#fbfaf4";
-  const ink=foreground(background);
+  const design=useMemo(()=>designStage(stage),[stage]);
+  const background=design?.paper??stage.background??"#fbfaf4";
+  const ink=design?.ink??foreground(background);
   const [labelHeight,setLabelHeight]=useState(36);
   const topology=useMemo(()=>{
     if(!stage.structure)return;
@@ -64,8 +70,8 @@ export function LiveStage({stage:program,interactive,selected,storageKey}:{
     for(const c of stage.cues)for(const {from,to} of c.routes??[])edges.set(from+":"+to,{from,to});
     return [...edges.values()];
   },[stage]);
-  const layout=useMemo(()=>compose(cue,box.width,box.height,labelHeight,topology),[cue,box,labelHeight,topology]);
-  const previous=useMemo(()=>compose(stage.cues[Math.max(index-1,0)],box.width,box.height,labelHeight,topology),[stage,index,box,labelHeight,topology]);
+  const layout=useMemo(()=>composeStage(stage,design,cue,box.width,box.height,labelHeight,topology),[stage,design,cue,box,labelHeight,topology]);
+  const previous=useMemo(()=>composeStage(stage,design,stage.cues[Math.max(index-1,0)],box.width,box.height,labelHeight,topology),[stage,design,index,box,labelHeight,topology]);
   const cut=useMemo(()=>index>0 && requiresCut(previous,layout),[previous,layout,index]);
   const routes=useMemo(()=>transfers(cue,layout),[cue,layout]);
   const inactive=useMemo(()=>{
@@ -129,8 +135,7 @@ export function LiveStage({stage:program,interactive,selected,storageKey}:{
       try { localStorage.setItem(storageKey!,JSON.stringify({index,progress:elapsed.current})); }
       catch { setError("Playback position could not be saved."); }
     }
-    checkpoint();
-    if(!running)return;
+    if(!running){checkpoint();return;}
     const timer=window.setInterval(checkpoint,750);
     window.addEventListener("pagehide",checkpoint);
     return ()=>{window.clearInterval(timer);window.removeEventListener("pagehide",checkpoint);};
@@ -203,9 +208,11 @@ export function LiveStage({stage:program,interactive,selected,storageKey}:{
   const travel=cut?Number(move>=.5):move;
   const active=routes.filter(r=>sample.transfers[r.index]>0 && sample.transfers[r.index]<1);
   const current=active[0]??(!stage.structure?routes[Math.min(routes.length-1,Math.floor(sample.pulse))]:undefined);
-  const accent=stage.structure?"#086d68":stage.actors.find(a=>a.id===cue.focus)?.color??(ink==="#ffffff"?"#70eed5":"#107269");
+  const accent=design?.accent??stage.actors.find(a=>a.id===cue.focus)?.color??(ink==="#ffffff"?"#70eed5":"#107269");
+  const clock=reduced?1:(index+progress)/stage.cues.length;
+  const water=design?.name==="watershed";
   const style={backgroundColor:background,color:ink,"--paper":background,"--ink":ink,"--accent":accent} as CSSProperties;
-  return <div className="live-stage" data-structure={stage.structure} style={style} data-cue={index} data-running={running}
+  return <div className="live-stage" data-structure={stage.structure} data-look={design?.name} style={style} data-cue={index} data-running={running}
     onKeyDown={event=>{
       if(!interactive || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       if(event.key==="ArrowLeft" || event.key==="ArrowRight"){
@@ -221,6 +228,7 @@ export function LiveStage({stage:program,interactive,selected,storageKey}:{
     <div className="stage-area" ref={area} tabIndex={interactive?0:undefined} role="group" aria-label="Live explanation">
       {panorama ?? <div className="stage-board" style={{width:layout.w,height:layout.h}}>
         <svg width={layout.w} height={layout.h} aria-hidden="true">
+          {design && <StageArt look={design.name} w={layout.w} h={layout.h} time={water?clock:1} points={layout.points} hasSun={design.hasSun}/>}
           {inactive.map(({d,completed,end,angle},i)=><g key={i}>
             <path d={d} fill="none" stroke={completed?accent:ink} strokeOpacity={completed?.5:.18}
               strokeWidth={completed?2:1} strokeDasharray={completed?undefined:"3 6"}/>
@@ -231,12 +239,21 @@ export function LiveStage({stage:program,interactive,selected,storageKey}:{
             const flowing=t>0 && t<1;
             const point=at(t);
             return <g key={j} opacity={move} color={color??accent}>
+              {water && <path d={d} stroke="white" strokeOpacity=".85" strokeWidth="6" fill="none"/>}
               <path d={d} fill="none" stroke={ink} strokeOpacity=".28" strokeDasharray="3 6"/>
               <path d={d} fill="none" pathLength="1" strokeDasharray="1" strokeDashoffset={1-t}
                 stroke="currentColor" strokeWidth="2.3" opacity={flowing?1:.55}/>
               <path d="M-9 -5L1 0L-9 5Z" transform={`translate(${end.x} ${end.y}) rotate(${angle})`} fill={t>0?"currentColor":ink} opacity={t>0?1:.3}/>
+              {flowing && design && [1,2,3].map(n=>{
+                const trail=at(Math.max(0,t-.035*n));
+                return <circle key={n} cx={trail.x} cy={trail.y} r={6-n} fill="currentColor" opacity={1-n*.22}/>;
+              })}
               {t>0 && t<1 && <g className="courier" transform={`translate(${point.x} ${point.y})`}>
+                {water && stage.actors.some(a=>a.id===routes[j].from && waterRole(a)==="sun")?
+                  <circle r="9" fill="#ffbd3d" stroke="#fff" strokeWidth="2"/>:
+                  water?<path d="M0-14Q-19 10 0 11Q19 10 0-14Z" fill="#0d83c6" stroke="white" strokeWidth="2"/>:<>
                 <circle r="14" fill="currentColor" opacity=".2"/><circle r="5.5" fill="currentColor" stroke={background} strokeWidth="2"/>
+                </>}
               </g>}
             </g>;
           })}
@@ -253,11 +270,18 @@ export function LiveStage({stage:program,interactive,selected,storageKey}:{
             const size=layout.size+(1-travel)*((old?previous.size:layout.size*.65)-layout.size);
             const opacity=cut?(old?Math.abs(2*move-1):Math.max(0,2*move-1)):old?1:move;
           const region="cue-"+index+"-"+actor.id;
-          const color=actor.color??palette[i%palette.length];
+          const hues=design?.tones??palette;
+          const color=actor.color??hues[i%hues.length];
           const state=cue.states?.find(s=>s.id===actor.id);
           const former=prior?.states?.find(s=>s.id===actor.id);
           const transition=old && former?.activity!==state?.activity && !arrived;
           const lit=actor.id===cue.focus || active.some(r=>r.to===actor.id || r.from===actor.id);
+          // Pulse inside the hit area on departure and arrival. A paused or
+          // reduced-motion clock freezes both ends of the transfer together.
+          const impact=active.reduce((strength,r)=>{
+            const phase=r.from===actor.id?sample.transfers[r.index]:r.to===actor.id?1-sample.transfers[r.index]:1;
+            return Math.max(strength,phase<.33?Math.sin(phase/.33*Math.PI):0);
+          },0);
           const shape=actor.shape??(actor.layers?"plain":"orb");
             const paint={left:x,top:y,width:size,height:size,opacity,pointerEvents:opacity<.5?"none":undefined,"--tone":color,"--text":foreground(color),
             "--cell":(layout.cell-8)+"px","--label-size":actor.label.length>19?"13px":undefined,
@@ -265,8 +289,10 @@ export function LiveStage({stage:program,interactive,selected,storageKey}:{
           return <button type="button" key={actor.id} style={paint} aria-label={state?actor.label+" · "+state.value:actor.label} data-activity={state?.activity} className="stage-actor" data-region={region}
             data-lit={lit} aria-current={selected===region || undefined} disabled={!interactive}
             onPointerDown={hold} onClick={hold}>
-            <span className="actor-art" data-shape={shape}>
-              {stage.structure?<>{transition && <span className="assembly-layer" style={{opacity:1-move}}>
+            <span className="actor-art" data-shape={shape} style={design && impact?{transform:`scale(${1-impact*.10})`}:undefined}>
+              {water && waterMark(actor)?
+                <WaterMark actor={actor} time={clock}/>:
+              stage.structure?<>{transition && <span className="assembly-layer" style={{opacity:1-move}}>
                 <Assembly actor={actor} state={former} motion={sample.motion} tone={color}/>
               </span>}
               <span className="assembly-layer" style={{opacity:transition?move:1}}>

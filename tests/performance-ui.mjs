@@ -27,7 +27,7 @@ try{
   const page=await browser.newPage({viewport:{width:1040,height:630}});
   page.setDefaultTimeout(10000);
   const errors=[];
-  page.on("pageerror",e=>errors.push(e.message));
+  page.on("pageerror",e=>{errors.push(e.message);console.error(e.message);});
   await page.route("https://fixture.invalid/**",r=>r.fulfill({contentType:"text/html",body:'<style>body{margin:0}main{height:100vh}button{padding:0;border:0}</style><div class="workspace" data-surface="scene"><main></main></div>'}));
   await page.goto("https://fixture.invalid/");
   for(const f of bundle.outputFiles){
@@ -39,6 +39,7 @@ try{
     const image=await page.evaluate(stage=>window.reviewFrame({width:1040,height:630,
       objects:[{op:1,band:"focus",rect:{x:0,y:0,w:1040,h:630},stage}]}),stage);
     assert.match(image,/^data:image\/png;base64,iVBOR/);
+    assert.ok(image.length<=524288,"Review must fit the private frame budget");
     const pixels=Buffer.from(image.split(",")[1],"base64");
     assert.equal(pixels.readUInt32BE(16),1040);
     assert.equal(pixels.readUInt32BE(20),630);
@@ -83,16 +84,65 @@ try{
   await page.getByRole("button",{name:"Parallel B · Lit"}).waitFor();
   assert.equal(await page.locator('[data-activity="blocked"]').count(),2);
   await inspect("failure");
+  // Simulate the empty first-frame checkpoint produced when chat hands
+  // off to the scene and the player is immediately remounted.
+  await page.evaluate(()=>localStorage.setItem("moving-cycle",JSON.stringify({index:0,progress:0})));
+  await show(loop,"moving-cycle");
+  await page.waitForFunction(()=>document.querySelector(".courier"));
+  assert.equal(await page.locator(".live-stage").getAttribute("data-running"),"true");
+  assert.equal(await page.getByRole("button",{name:"Cloud",exact:true}).evaluate(el=>getComputedStyle(el).opacity),"1");
+  await page.getByRole("button",{name:"Cloud",exact:true}).click();
+  await page.locator('[data-running="false"]').waitFor();
+  const vapor=page.locator('[data-symbol="vapor"] path').first();
+  const pausedMark=await vapor.getAttribute("transform");
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  assert.equal(await vapor.getAttribute("transform"),pausedMark);
+  await page.locator(".stage-play").click();
+  await page.waitForFunction(mark=>document.querySelector('[data-symbol="vapor"] path').getAttribute("transform")!==mark,pausedMark);
   await page.emulateMedia({reducedMotion:"reduce"});
   await show(loop,"cycle");
+  assert.equal(await page.locator(".live-stage").getAttribute("data-look"),"watershed");
   assert.equal(await page.locator("[data-symbol]").count(),4);
   await inspect("cycle");
+  const solarCast=[{id:"s",label:"Sun",glyph:"@sun"},...loop.actors.map(actor=>
+    actor.id==="v"?{...actor,glyph:"@vapor"}:actor)];
+  const solarLoop={...loop,actors:solarCast,cues:["so","ov","vc","cr","ro"].map(([from,to])=>({
+    visible:solarCast.map(a=>a.id),caption:"Energy enters a closed material loop.",routes:[{from,to}],
+    states:[{id:from,value:"Active",activity:"active"}]
+  }))};
+  await show(solarLoop,"sunlight");
+  await page.getByRole("button",{name:/Sun · Active/}).waitFor();
+  assert.equal(await page.locator('[data-decoration="sun"]').count(),0);
+  assert.equal(await page.locator('[data-symbol="sun"]').count(),1);
+  const altitude=role=>page.locator('[data-symbol="'+role+'"]').evaluate(el=>el.getBoundingClientRect().y);
+  assert.ok(await altitude("cloud")<await altitude("water"));
+  await inspect("sunlight");
+  await show(loop,"cycle");
+  await page.locator('[data-decoration="sun"]').waitFor();
   await page.setViewportSize({width:380,height:620});
   await page.waitForFunction(()=>document.querySelector(".stage-board").offsetWidth<900);
   await inspect("narrow");
+  const center=label=>page.getByRole("button",{name:label,exact:true}).evaluate(el=>el.getBoundingClientRect().y);
+  assert.ok(await center("Ocean")>await center("Cloud"));
+  const sameHint=structuredClone(loop);
+  Object.assign(sameHint.actors[1],{label:"Air",glyph:"@cloud"});
+  await show(sameHint,"duplicate-hint");
+  assert.equal(await page.getByRole("button",{name:"Air",exact:true}).locator('[data-symbol="air"]').count(),1);
+  assert.equal(await page.locator('[data-symbol="cloud"]').count(),1);
   await show(circuit,"circuit");
   await page.locator('[data-cue="1"][data-running="false"]').waitFor();
   await inspect("restored");
+  assert.equal(await page.locator(".live-stage").getAttribute("data-look"),"signal");
+  await page.setViewportSize({width:960,height:550});
+  for(const [name,title,structure,labels] of [["grove","Carbon cycle","cycle",["Air","Plants","Soil"]],
+    ["orbit","Light reflected by the Moon","process",["Sun","Moon","Earth"]],
+    ["folio","A parcel's journey","process",["Warehouse","Delivery","Customer"]]]){
+    const cast=["a","b","c"].map((id,i)=>({id,label:labels[i]}));
+    await show({title,structure,actors:cast,cues:[{caption:"Follow the path.",visible:["a","b","c"],
+      routes:(structure==="cycle"?["ab","bc","ca"]:["ab","bc"]).map(([from,to])=>({from,to}))}]},name);
+    assert.equal(await page.locator(".live-stage").getAttribute("data-look"),name);
+    await inspect(name);
+  }
   assert.deepEqual(errors,[]);
   await writeFile(output+"/report.json",JSON.stringify(report,null,2));
   console.log(report);
