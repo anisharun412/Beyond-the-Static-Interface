@@ -1,5 +1,5 @@
 import {createContext,useContext,useLayoutEffect,useRef,useState,type ReactNode} from "react";
-import type {Mechanism} from "@ls/choreography";
+import {sampleSignal,type Mechanism} from "@ls/choreography";
 import {useStageClock,useStageControls} from "./StageGroup";
 
 type Transport={
@@ -66,12 +66,20 @@ export function MechanismPlayer({plan,ready,reduced,history,children}:{
     {plan && ready && <svg className="motion-signals" aria-hidden="true">
       {plan.links.map(edge=>{
         const t=enabled?Math.min(1,Math.max(0,(time-edge.start)/(edge.end-edge.start))):1;
-        const x=edge.x1+(edge.x2-edge.x1)*t,y=edge.y1+(edge.y2-edge.y1)*t;
+        if(!edge.route)return null;
+        const {points,radius,length,source,target}=edge.route;
+        const {x,y}=sampleSignal(edge.route,t);
+        const end=points[points.length-1];
+        const angle=Math.atan2(target.y-end.y,target.x-end.x)*180/Math.PI;
+        const size=Math.min(1,radius/8);
+        const line=points.map(p=>p.x+","+p.y).join(" ");
         return <g key={edge.to} data-transfer={edge.to} data-progress={t}>
-          <line x1={edge.x1} y1={edge.y1} x2={edge.x2} y2={edge.y2} strokeDasharray="4 5" opacity=".35"/>
-          <line x1={edge.x1} y1={edge.y1} x2={x} y2={y} opacity={t===1 ? .55 : 1}/>
-          <path d="M-10 -4 L-2 0 L-10 4" fill="none" transform={`translate(${edge.x2} ${edge.y2}) rotate(${Math.atan2(edge.y2-edge.y1,edge.x2-edge.x1)*180/Math.PI})`}/>
-          {t>0 && t<1 && <g transform={`translate(${x} ${y})`}><circle r="11" opacity=".25"/><circle r="5"/></g>}
+          <line x1={source.x} y1={source.y} x2={points[0].x} y2={points[0].y} opacity={t>0?1:.35}/>
+          <polyline fill="none" points={line} strokeDasharray="4 5" opacity=".35"/>
+          <polyline fill="none" points={line} strokeDasharray={length} strokeDashoffset={length*(1-t)} opacity={t===1 ? .55 : 1}/>
+          <line x1={end.x} y1={end.y} x2={target.x} y2={target.y}/>
+          <path d="M-8 -4 L0 0 L-8 4" fill="none" transform={`translate(${target.x} ${target.y}) rotate(${angle}) scale(${size})`}/>
+          {t>0 && t<1 && <g transform={`translate(${x} ${y})`}><circle r={radius} opacity=".25"/><circle r={radius*.45}/></g>}
         </g>;
       })}
     </svg>}

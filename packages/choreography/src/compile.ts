@@ -50,6 +50,7 @@ export interface Request<T extends Item> {
   rendered: readonly Sample<T>[];
   next: readonly T[];
   viewport: { w: number; h: number };
+  exclusions?: readonly Rect[];
   mode: Mode;
   reducedMotion: boolean;
   speed?: number;
@@ -178,7 +179,7 @@ export function compile<T extends Item>(req: Request<T>) {
   tracks.forEach(schedule);
   // Independent movement is already parallel. Preserve the causal spine if it alone exceeds budget.
   const duration = Math.max(0, ...tracks.map(t => t.start + span(t)));
-  const mechanism=mode==="scrub" || mode==="step" ? undefined : compileMechanism(next);
+  const mechanism=mode==="scrub" || mode==="step" ? undefined : compileMechanism(next,{viewport,exclusions:req.exclusions});
   return { stamp: req.stamp, sourceFrame: req.sourceFrame, tracks, duration,
     ...(mechanism && {mechanism}),
     overBudget: duration > budgets[mode], reducedMotion, mode };

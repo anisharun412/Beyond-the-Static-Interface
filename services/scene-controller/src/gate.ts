@@ -103,7 +103,7 @@ export async function verifyPlan(state: SceneState, catalog: Catalog, view: View
       ...props, anchor: result.layout.find(position => position.id === id)?.anchor, neighbours: q.links.filter(pair => pair.includes(id)).map(pair => pair[0] === id ? pair[1] : pair[0]), ...(n.causeOf && { causeOf: n.causeOf }), ...(n.reference && {reference:n.reference}) };
   });
   const build = (exposureRatio: number) => compile({ stamp, sourceFrame, rendered, next, viewport: { w,h },
-    exposureRatio, reducedMotion, mode: restore ? "restore" : "live" });
+    exclusions:q.exclusions, exposureRatio, reducedMotion, mode: restore ? "restore" : "live" });
   const first = build(0);
   const byId = new Map(first.tracks.map(track => [track.item.id, track]));
   // Canonical parent paths encode causal shape without storing labels or IDs.

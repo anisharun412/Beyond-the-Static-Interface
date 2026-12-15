@@ -93,9 +93,10 @@ try{
   });
   assert.equal((await page.evaluate(()=>window.hit)).regionId,"part-blade");
   await page.getByText("Resume",{exact:true}).first().waitFor();
-  const stopped=await hub.getAttribute("style");
+  const stopped=await hub.getAttribute("transform");
+  assert.match(stopped,/^rotate\(/);
   await page.waitForTimeout(220);
-  assert.equal(await hub.getAttribute("style"),stopped);
+  assert.equal(await hub.getAttribute("transform"),stopped);
   await page.getByText("Resume",{exact:true}).first().click();
   await page.waitForFunction(()=>document.querySelector('[data-member="led"]').dataset.active==="true");
   await page.getByText("Replay",{exact:true}).first().click();
@@ -105,6 +106,63 @@ try{
     await page.locator(".part-controls").first().waitFor({state:"detached"});
     assert.equal(await page.locator("[data-active=true]").count(),0);
   }
+  const axle=await model({title:"Hinged arm",parts:[
+    {id:"axle",label:"Axle",motion:"spin",path:"M5 45H15V55H5Z"},
+    {id:"arm",label:"Arm",parent:"axle",motion:"pulse",path:"M15 49H99V51H15Z"}
+  ]});
+  const wall={id:"obstruction",rect:{x:425,y:140,w:90,h:310}};
+  const next=[left,wall,{...right,figure:axle.figure}];
+  const routed=compileMechanism(next,{viewport:{w:940,h:650},exclusions:[{x:410,y:465,w:120,h:185}]});
+  assert.ok(routed.links[0].route.points.length>2);
+  await show({plan:routed,b:axle.figure});
+  await page.locator("[data-member=axle]").waitFor();
+  await page.evaluate(()=>{
+    const block=document.createElement("aside");
+    block.style.cssText="position:absolute;left:425px;top:140px;width:90px;height:310px;border:1px solid #cfddd6;background:#f5faf8;display:grid;place-items:center;color:#204e45";
+    block.textContent="Sensor";
+    document.body.append(block);
+  });
+  const link=routed.links[0];
+  const frames=await page.evaluate(async ({start,end,duration})=>{
+    const input=document.querySelector(".part-controls input");
+    const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set;
+    const path=document.querySelector("[data-member=arm] path");
+    const svg=path.ownerSVGElement;
+    const move=async value=>{
+      set.call(input,String(Math.round(value)));
+      input.dispatchEvent(new Event("input",{bubbles:true}));
+      await new Promise(requestAnimationFrame);
+      if(input.valueAsNumber!==Math.round(value))throw Error("Seek failed");
+    };
+    const block=document.querySelector("aside").getBoundingClientRect();
+    let detour=false;
+    for(let i=1;i<20;i++){
+      await move(start+(end-start)*i/20);
+      const halo=document.querySelector("[data-transfer] circle").getBoundingClientRect();
+      if(halo.right>block.left && halo.left<block.right){
+        if(halo.bottom+1>block.top)throw Error("Transfer crosses sensor");
+        detour=true;
+      }
+    }
+    const angles=new Set();
+    for(let i=0;i<=48;i++){
+      await move(end+(duration-end)*i/48);
+      const canvas=svg.getBoundingClientRect(),arm=path.getBoundingClientRect();
+      angles.add(path.parentNode.parentNode.getAttribute("transform"));
+      if(arm.left<canvas.left || arm.right>canvas.right || arm.top<canvas.top || arm.bottom>canvas.bottom)
+        throw Error("Moving tip clipped at "+i);
+    }
+    await move((start+end)/2);
+    return {detour,angles:angles.size};
+  },{...link,duration:routed.duration});
+  assert.ok(frames.detour && frames.angles>=47);
+  await page.screenshot({path:"target/motion/clearance.png"});
+  const blocked=compileMechanism(next,{viewport:{w:940,h:650},exclusions:[{x:425,y:0,w:90,h:650}]});
+  await show({plan:blocked,b:axle.figure});
+  await page.locator("[data-transfer]").waitFor({state:"detached"});
+  await page.locator(".part-controls input").first().press("ArrowRight");
+  await page.locator("article:last-child [data-acting=true]").waitFor();
+  console.log("Signal detour, blocked handoff and 49 sampled hinge poses passed");
   assert.deepEqual(errors,[]);
   console.log("Nested transform, signal ordering, moving hit, pause/resume, replay, history and reduced motion passed");
 }finally{await browser.close()}

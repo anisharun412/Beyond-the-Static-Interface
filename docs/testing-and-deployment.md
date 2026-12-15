@@ -2,6 +2,8 @@
 
 ## Nested components
 
+The choreography tests in `npm test` check the moving marker's full bounds against the composer and a third object, narrow gaps and an impassable wall. In `npm run test:mechanism`, inspect `target/motion/clearance.png` for a signal passing above a sensor. The test also measures the moving arm at 49 playhead positions and checks the highlight fallback when the corridor closes.
+
 Run `npm run test:mechanism` for the deterministic switch and fan test in Edge. It checks a three-level tree, concurrent parent and child motion, a delayed indicator, a cross-object transfer, transformed hit testing, pause, resume, replay and static historical and reduced-motion views. It writes the transfer screenshot to `target/motion/transfer.png`. Run `cargo +stable test --locked -p dyui-desktop nested_parts` on Windows for the native save, reopen and selection test.
 
 For an authorized live check, ask for two separate animated illustrations with a clear cause and effect. Verify the saved node IDs, parent links and transfer, then select a moving child. A diagram with arrows alone does not pass this check. Keep provider credentials and user profiles out of fixtures.

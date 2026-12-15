@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compile, compileCue, sampleCue, crossing } from "@ls/choreography";
+import { compile, compileCue, sampleCue, crossing, sampleSignal, samplePart } from "@ls/choreography";
 import { focusSwap } from "./focus-swap.mjs";
+import { verifyClearance } from "./motion-clearance.mjs";
+
+test("four-level assemblies and transfers stay in bounds across 240 seeded layouts",verifyClearance);
 
 test("stage timing schedules traces in order and settles under reduced motion",()=>{
   const cue=compileCue({caption:"A hands off to B",routes:[{},{}]});
@@ -43,6 +46,70 @@ const sample = item => ({ item, pose: { ...item.rect, opacity: 1, contentMorph: 
   velocity: {} });
 const plan = (next, rendered = [], options = {}) => compile({ stamp, sourceFrame: 12,
   viewport: { w: 900, h: 600 }, reducedMotion: false, mode: "live", next, rendered, ...options });
+
+const drawing=(id,x,causeOf)=>card(id,{causeOf,kind:"diagram",rect:{x,y:190,w:160,h:220},
+  figure:{designHash:id,design:{version:2,parts:[
+    {id:"pivot",path:"M5 45H15V55H5Z",motion:"spin"},
+    {id:"shaft",path:"M15 49 99 49 99 51 15 51Z",parent:"pivot",motion:"pulse"}
+  ]}}});
+
+test("a causal signal clears the entire intervening object and composer at constant speed",()=>{
+  const a=drawing("a",30),b=drawing("b",710,"a");
+  const wall=card("wall",{rect:{x:340,y:90,w:220,h:390}});
+  const composer={x:200,y:490,w:500,h:110};
+  const field={exclusions:[composer]};
+  const {links,objects}=plan([a,wall,b],[],field).mechanism;
+  assert.deepEqual(links,plan([wall,b,a],[],field).mechanism.links);
+  const [{route,start,end}]=links;
+  assert.equal(start,objects[0].end);
+  assert.equal(end,objects[1].start);
+  assert.ok(route.points.length>2 && route.points.some(p=>p.y<90));
+  // The shorter detour docks on top, with the arrow pointing into B.
+  assert.equal(route.target.y,b.rect.y-1);
+  assert.equal(route.target.x,route.points.at(-1).x);
+  assert.equal(route.target.y-route.points.at(-1).y,route.radius);
+  let walked=0;
+  const r=route.radius+1;
+  const marker=p=>({x:p.x-r,y:p.y-r,w:2*r,h:2*r});
+  for(const [i,p] of route.points.entries()){
+    if(!i)continue;
+    const prev=route.points[i-1];
+    const length=Math.hypot(p.x-prev.x,p.y-prev.y);
+    const mid=sampleSignal(route,(walked+length/2)/route.length);
+    assert.ok(Math.hypot(mid.x-(p.x+prev.x)/2,mid.y-(p.y+prev.y)/2)<1e-6);
+    walked+=length;
+    for(const rect of [a.rect,b.rect,wall.rect,composer])
+      assert.equal(crossing(marker(prev),marker(p),rect,rect),false);
+    assert.ok(p.x>=r && p.x<=900-r && p.y>=r && p.y<=600-r);
+  }
+  assert.equal(route.length,walked);
+});
+
+test("narrow lanes shrink the signal and an impassable wall preserves causal timing",()=>{
+  const a=drawing("a",30),near=drawing("b",206,"a"),b=drawing("b",710,"a");
+  const direct=plan([a,near]).mechanism.links[0].route;
+  assert.equal(direct.points.length,2);
+  assert.equal(direct.radius,5);
+  const wall={x:400,y:0,w:70,h:600};
+  const blocked=plan([a,b],[],{exclusions:[wall]}).mechanism;
+  assert.equal(blocked.links[0].route,undefined);
+  assert.equal(blocked.objects[1].start,blocked.objects[0].end+850);
+  assert.equal(plan([a,b],[],{mode:"scrub"}).mechanism,undefined);
+});
+
+test("an asymmetric spinning assembly uses its axle and reserves the full pulsing tip sweep",()=>{
+  const node=drawing("a",30);
+  const obj=plan([node]).mechanism.objects[0];
+  assert.match(samplePart(obj.parts[0],1200).transform,/rotate\(180 10 50\)/);
+  const [x,y,w,h]=obj.viewBox.split(" ").map(Number);
+  assert.ok(x<-84 && x+w>104 && y<-44 && y+h>144);
+  const extra=node.figure.design.parts;
+  extra.push({id:"arm",parent:"shaft",path:"M.5 20 Q30 40 90 65 C50 0 45 25 25 50Z",motion:"swing"},
+    {id:"weight",parent:"arm",path:"M0 0V100H20Z",motion:"lift"});
+  const full=plan([node]).mechanism.objects[0];
+  assert.ok(full.viewBox.split(" ").map(Number).every(Number.isFinite));
+  assert.equal(samplePart(full.parts[3],700).transform,"translate(0 -18)");
+});
 
 test("a full-height obstruction forces a hidden reposition, never a visible crossing",()=>{
   const wall=card("wall",{rect:{x:400,y:0,w:100,h:600}});

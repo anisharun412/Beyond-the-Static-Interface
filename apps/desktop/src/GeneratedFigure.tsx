@@ -29,18 +29,22 @@ export function GeneratedFigure({nodeId,figure,focus,interactive,selected}:{
       if(pose?.glow)style.filter="drop-shadow(0 0 "+(pose.glow*4)+"px var(--part))";
       if(pose?.flow){style.strokeDasharray=".1 .05";style.strokeDashoffset=pose.flow;}
       return <g key={part.id} data-member={part.id} data-motion={channel?.motion} data-active={pose?.active}
-        style={{transform:pose?.transform}}>
+        transform={pose && pose.transform!=="none"?pose.transform:undefined}>
         <path data-region={focus?region:undefined} data-highlight={active===region}
           {...inspect(region)} d={part.path} pathLength={1} style={style}/>
         {draw(children)}
       </g>;
     });
   }
-  const drawing=<svg viewBox={figure.design.version===2?"-10 -10 120 120":"-3 -3 106 106"} className="figure-art" aria-hidden="true"
+  const drawing=<svg viewBox={track?.viewBox??(figure.design.version===2?"-10 -10 120 120":"-3 -3 106 106")} className="figure-art" aria-hidden="true"
     onPointerDown={()=>player?.pause()}>
     {draw(tree)}
   </svg>;
-  const activeObject=!!track && time>=track.start && time<track.end;
+  // A wall may leave no visible corridor. Hand off emphasis at the two
+  // endpoints in sequence without drawing through an intervening target.
+  const handoff=player?.plan.links.some(link=>!link.route && time>=link.start && time<link.end &&
+    nodeId===(time<(link.start+link.end)/2?link.from:link.to));
+  const activeObject=!!track && (handoff || time>=track.start && time<track.end);
   if(!focus)return <span className="part-figure thumbnail" data-region="title" data-acting={activeObject}>
     {drawing}<span>{figure.title}</span>
   </span>;

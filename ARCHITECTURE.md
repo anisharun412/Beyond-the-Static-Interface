@@ -1,5 +1,13 @@
 # Living Scene runtime
 
+## Motion clearance · 0.4.10
+
+The controller and local preview pass the layout solver's composer exclusion to the [signal router](packages/choreography/src/signals.ts). The router inflates every visible rectangle and tests straight segments between candidate corners and four docking points per drawing. Dijkstra's algorithm chooses a short visible path for the selected clearance. The margin includes the marker stroke. Narrow gaps get a smaller marker. Playback samples distance along the polyline over the existing 850 ms interval. If no candidate fits, the source and receiver highlight in sequence. Timing dependencies remain intact. Multiple simultaneous traces can still cross each other.
+
+The [articulation compiler](packages/choreography/src/articulation.ts) derives each pivot from the bounds of the part's own path control points, before attaching children. A generated hub can carry an asymmetric blade. The agent controls the pivot through the hub geometry. The compiler bounds round strokes and Bézier control points, sweeps the children first, and propagates conservative envelopes through each ancestor. Translation and scale use their extrema. A full turn uses a disk and a swing uses a disk enclosing the short arc. A single viewBox covers the whole motion, so seeking does not change zoom. This may reserve unused space, especially for nested rotations. It protects the path geometry from clipping. Glow falloff and visibility behind other parts require separate evaluation.
+
+Version 2 declarations, hashes and event records stay unchanged. Replaying a saved assembly recompiles its motion with the new pivot and framing rules. A previously off-center joint can therefore move differently after upgrade.
+
 ## Nested components and causal motion · 0.4.9
 
 The [assembly schema](packages/catalog/src/assembly.ts) extends the drawing language while retaining the original figure module and its digest. The native host stores a version 2 design when a part declares parentage, a timing dependency or motion. The hash covers those declarations together with the named paths. A drawing can have up to 12 parts at four levels, all in the same local coordinate system. Children inherit group transforms. Selecting one returns its own ID and a breadcrumb such as “Hub › Blade” with its description.

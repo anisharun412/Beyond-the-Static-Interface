@@ -1,25 +1,18 @@
 import type {Rect} from "@ls/protocol";
+import {articulate,transformAt,type Joint} from "./articulation.ts";
+import {routeSignal,type Field,type SignalPath} from "./signals.ts";
 
-type Part={id:string;parent?:string;after?:string;motion?:string};
+type Part={id:string;parent?:string;after?:string;motion?:string;path?:string};
 export type Drawing={designHash:string;design?:{version:number;parts:readonly Part[]}};
 type ObjectView={id:string;causeOf?:string;figure?:Drawing;rect:Rect;contentVersion?:string};
-export type PartTrack={id:string;start:number;end:number;motion:string};
-export type ObjectTrack={id:string;start:number;end:number;parts:PartTrack[]};
-export type Transfer={from:string;to:string;start:number;end:number;x1:number;y1:number;x2:number;y2:number};
+export type PartTrack={id:string;start:number;end:number;motion:string;joint?:Joint};
+export type ObjectTrack={id:string;start:number;end:number;parts:PartTrack[];viewBox?:string};
+export type Transfer={from:string;to:string;start:number;end:number;route?:SignalPath};
 export type Mechanism={objects:ObjectTrack[];links:Transfer[];duration:number;key:string};
-
-function segment(a:Rect,b:Rect){
-  const x=a.x+a.w/2,y=a.y+a.h/2;
-  const dx=b.x+b.w/2-x,dy=b.y+b.h/2-y;
-  const edge=(r:Rect)=>Math.min(dx?r.w/2/Math.abs(dx):Infinity,dy?r.h/2/Math.abs(dy):Infinity);
-  const begin=edge(a),finish=1-edge(b);
-  if(begin>=finish)return;
-  return {x1:x+begin*dx,y1:y+begin*dy,x2:x+finish*dx,y2:y+finish*dy};
-}
 
 // The outer admission animation settles first. This finite explanation can
 // then pause without blocking the host's receipt or its next display fence.
-export function compileMechanism(next:readonly ObjectView[]):Mechanism|undefined{
+export function compileMechanism(next:readonly ObjectView[],field:Field={}):Mechanism|undefined{
   const drawings=next.filter(n=>n.figure?.design);
   const linked=new Set(drawings.filter(n=>n.figure!.design!.version===2).map(n=>n.id));
   if(!linked.size)return;
@@ -47,12 +40,14 @@ export function compileMechanism(next:readonly ObjectView[]):Mechanism|undefined
     if(source){
       const launch=schedule(source).end;
       start=launch+850;
-      const points=segment(source.rect,node.rect);
-      if(points)links.push({from:source.id,to:node.id,start:launch,end:start,...points});
+      const obstacles=next.filter(n=>n!==source && n!==node).map(n=>n.rect);
+      const route=routeSignal(source.rect,node.rect,obstacles,field);
+      links.push({from:source.id,to:node.id,start:launch,end:start,...(route && {route})});
     }
     const parts:PartTrack[]=[];
     const ends=new Map<string,number>();
     const design=node.figure!.design!;
+    const geometry=design.version===2?articulate(design.parts):undefined;
     for(const p of design.parts){
       const onset=p.after?ends.get(p.after):start;
       if(onset===undefined)throw Error("Unknown part predecessor");
@@ -60,10 +55,12 @@ export function compileMechanism(next:readonly ObjectView[]):Mechanism|undefined
       const length=motion==="still"?0:motion==="spin"||motion==="reverse"?2400:
         motion==="swing"?1900:motion==="flow"?1800:1400;
       const end=onset+length;
-      parts.push({id:p.id,start:onset,end,motion});
+      const joint=geometry?.joints.get(p.id);
+      parts.push({id:p.id,start:onset,end,motion,...(joint && {joint})});
       ends.set(p.id,end);
     }
-    const result={id:node.id,start,end:Math.max(start+1000,...ends.values()),parts};
+    const result={id:node.id,start,end:Math.max(start+1000,...ends.values()),parts,
+      ...(geometry && {viewBox:geometry.viewBox})};
     visiting.delete(node.id);
     scheduled.set(node.id,result);
     return result;
@@ -80,12 +77,7 @@ export function samplePart(track:PartTrack,time:number){
   const turn=progress*progress*(3-2*progress);
   const cycle=active?Math.sin(2*Math.PI*progress):0;
   const motion=track.motion;
-  const transform=!active?"none":
-    motion==="spin"||motion==="reverse"?"rotate("+(motion==="spin"?360:-360)*turn+"deg)":
-    motion==="swing"?"rotate("+cycle*22+"deg)":
-    motion==="lift"?"translateY("+(-envelope*18)+"%)":
-    motion==="press"?"translateY("+envelope*15+"%)":
-    motion==="pulse"?"scale("+(1+envelope*.12)+")":"none";
+  const transform=active && track.joint?transformAt(track.joint,motion,turn,cycle,envelope):"none";
   return {active,progress,transform,glow:motion==="glow"?envelope:0,
     flow:motion==="flow" && active?1-turn:0};
 }

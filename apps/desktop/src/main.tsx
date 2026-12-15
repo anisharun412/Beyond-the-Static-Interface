@@ -626,7 +626,10 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
       const rect = { x: 12, y: 12, w: Math.max(1, size.w-24), h: Math.max(1, size.h-size.boxH-size.bottom-36) };
       return { stamp, viewport: size, next: [{ ...selected, rect, band: "focus", compact: true }] };
     }
-    return { stamp: layout.stamp, viewport: size, next: layout.layout.map(({id,rect,band}) =>
+    const {w,h,boxW,boxH,bottom}=size;
+    return { stamp: layout.stamp, viewport: size,
+      exclusions:[{x:Math.floor((w-boxW)/2),y:h-bottom-boxH,w:boxW,h:boxH}],
+      next: layout.layout.map(({id,rect,band}) =>
       ({ ...items.find(n => n.id === id)!, band, rect })) };
   }, [size, expected, items, selected, revision, savedView, layout, layoutFailed, displayedPosition,watching,selectionGeneration]);
   const full = items.length >= 64;

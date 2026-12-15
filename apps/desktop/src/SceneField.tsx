@@ -16,7 +16,7 @@ import { readHit } from "./proseInput";
 import { play } from "./playback";
 import type { Card } from "./playback";
 
-export type Target = Pick<Request<Card>, "stamp" | "next" | "viewport"> & {
+export type Target = Pick<Request<Card>, "stamp" | "next" | "viewport" | "exclusions"> & {
   live?: Release;
   historyPosition?: number;
   focusId?: string;

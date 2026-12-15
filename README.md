@@ -1,12 +1,14 @@
 # DyUI · Dynamic UI with Agents
 
-## Try an animated mechanism in 0.4.9
+## Try an animated mechanism in 0.4.10
 
 In **Chat → Auto**, ask “Draw two separate animated cutaways. Press a switch, then send a signal that starts a fan. Nest the blades in a rotating hub and put a pulsing mark on one blade.” A connected model can draw both objects in one turn. The result depends on its choice of tools and relationships.
 
 For the example tested with Groq at Medium effort, use “Draw two animated objects, a battery and a lamp, with short captions. Use illustrate_parts exactly once. The battery has a case and a glowing charge nested inside it. Send a signal from the battery to the lamp. The lamp has a shade and a pulsing light inside it. Put afterDrawing 1 on the lamp. Use simple closed polygon paths with no hidden parts.”
 
 Select a moving part to pause. The reference includes its parent names. Use **Resume**, **Replay** or the illustration time slider to inspect the sequence. The slider changes the animation within the current scene. Use History to inspect older saves. With reduced motion enabled, the objects stay still.
+
+For a hinge, ask for a rotating axle with an arm attached as a child. The arm turns around the axle and the view fits the whole sweep. Signals travel around other scene objects and the composer. When a passage is completely blocked, watch the highlight move from the sender to the receiver.
 
 ## Try selectable illustrations in 0.4.8
 

@@ -1,5 +1,19 @@
 # Living Scene alignment
 
+## Motion clearance · 0.4.10
+
+The [research record](design/LIVING-SCENE-RECORD.md) places movement under the choreography compiler in §5.6, calls for deterministic geometry checks in §5.9 and protects interactive targets in A6 and §6. The controller now supplies the same composer exclusion used for layout when compiling a transfer. The signal uses a route around occupied space or sequential emphasis on the two objects. The controller computes the drawing frame from the full sweep of nested paths. Rotating a parent now pivots around that parent's own shape.
+
+The seeded test covers 240 layouts with ten obstacles each. It checks 101 time positions per layout and four corners per level across four levels, totaling 387,840 corner checks. The Edge test separately measures the rendered SVG at 49 playhead positions, checks the signal passing above a sensor, verifies the fully blocked fallback and clicks a moving blade. The axis-aligned bounds address clipping. They cannot determine whether a moving part masks another part or whether the illustration makes the concept clear. Those questions remain open.
+
+### Verification on 15 December 2026
+
+TypeScript and all 106 repository tests passed. A QuickJS guest evaluation previously hit its 100 ms deadline while suites ran concurrently. The full rerun passed with that limit unchanged. All six browser suites passed. The full 41-test Windows desktop suite passed on the initial router build. The final endpoint arrow adjustment was checked in the repository, browser and installed release tests.
+
+The optimized 0.4.10 installer upgraded 0.4.9 and all 17 installed controller resources matched. Installer SHA-256 was `90D0745C582A3934660A52E8C1D45C1AACAAED16B5269B15DA979AB107CBA4F4`. Vite still reports a large JavaScript chunk.
+
+Replaying the earlier Groq battery and lamp offline produced charge, transfer and light in order. A click on `part-light` returned “Shade › Light” and held the playhead at 2,277 ms across a 350 ms check. Resume reached 3,650 ms. The synthetic chat was archived again. All 56 session IDs, statuses, heads and drafts, 186 message rows and 51 event hashes matched the pre-upgrade database. The installed replay checked a direct transfer. The intervening obstacle and asymmetric hinge were exercised in Edge. No new provider request was made.
+
 ## Nested motion and causal links · 0.4.9
 
 | Record | Implemented behavior | Evidence and limits |

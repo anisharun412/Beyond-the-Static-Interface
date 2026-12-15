@@ -2,13 +2,22 @@
 
 The reference is the supplied Living Scene record and the [repository revision](docs/design/LIVING-SCENE-RECORD.md), including §§5.13–5.15 for admission, replay and SDK ownership. No separate research.md was present in the project. The [alignment review](docs/living-scene-alignment.md) maps the earlier requirements. The [architecture](ARCHITECTURE.md) and [verification guide](docs/testing-and-deployment.md) cover runtime contracts, commands and deployment.
 
+## Motion clearance · 0.4.10
+
+- [x] Route the moving signal around every visible object and the composer. Use sequential endpoint highlights when all corridors are blocked.
+- [x] Use the moving part's own geometry as the pivot. Compute a conservative drawing frame that includes all descendants at every phase of rotation, scale, swing and translation.
+- [x] Check 240 seeded layouts, pointer selection, interruption, narrow passages and a completely blocked corridor. Verify the rendered hinge at 49 positions in Edge.
+- [x] Upgrade 0.4.9 to 0.4.10. Replay a saved assembly and verify the original session states, messages and event hashes against a backup.
+- [ ] Evaluate whether moving parts remain individually distinguishable and reachable throughout motion. Distinguish intentional layering from complete masking. Add bounded, targeted repair for failures.
+- [ ] Compare fresh automatic explanations against still and text baselines. Record user preference, comprehension and grounding separately.
+
 ## Articulated illustrations · 0.4.9
 
 - [x] Add a separately hashed version 2 assembly definition. Keep flat figures readable. Validate IDs, parent depth, timing predecessors and supported motions.
 - [x] Schedule independent and sequential part motion and transmit a signal between separate objects connected by a causal edge.
 - [x] Share the field clock. Pause on a moving part, ground its full parent path, scrub, resume and replay. Keep history and reduced motion still.
 - [x] Verify native recovery of the causal link, browser selection during motion, compile-time rejection of cycles and the Groq shorthand for cross-object references.
-- [ ] Extend direct connectors to route around intervening objects in dense scenes. Check articulated bounds throughout playback and support pivots beyond the default group center.
+- [x] Extend direct connectors to route around intervening objects in dense scenes. Check articulated bounds throughout playback and support pivots beyond the default group center. See 0.4.10.
 - [ ] Compare grounded follow-ups and comprehension across fresh prompts, motion policies and hardware.
 
 ## Independently generated figures · 0.4.8
