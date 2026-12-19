@@ -86,6 +86,10 @@ test("a single metered art specialist sees only bounded task data and locally co
   assert.equal(bodies[0].tools[0].function.parameters.properties.art,undefined);
   assert.equal(bodies.length,2);
   assert.deepEqual(bodies[1].tools.map(t=>t.function.name),["propose_visual"]);
+  const properties=bodies[1].tools[0].function.parameters.properties;
+  assert.deepEqual(properties.bindings.items.properties.signal.enum,program.signals.map(s=>s.key));
+  assert.equal(properties.art.items.maxItems,8);
+  assert.equal(properties.art.items.minItems,5);
   const task=JSON.parse(bodies[1].messages[1].content);
   assert.deepEqual(task.verifiedFrames.map(f=>f.T),[90,55,37.5,28.75]);
   assert.doesNotMatch(JSON.stringify(bodies[1]),/private-session|private-turn|fixture-private-key|submit_beat/);

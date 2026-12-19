@@ -14,7 +14,7 @@ const bundle=await build({
     import {OpeningPlayer} from "./apps/desktop/src/OpeningPlayer";
     const root=createRoot(document.getElementById("root"));
     window.opens=[];
-    window.show=(ready=false,failed=false,key="same")=>root.render(<OpeningPlayer key={key}
+    window.show=(ready=false,failed=false,key="same",active=true)=>root.render(<OpeningPlayer key={key} active={active}
       opening={${JSON.stringify(opening)}} ready={ready} failed={failed}
       onOpen={n=>window.opens.push(n)} onDismiss={()=>root.render(null)}/>);
     window.show();
@@ -42,6 +42,9 @@ try{
   const reading=btn("Line 0 · empty");
   await reading.press("Enter");
   const before=await values.innerText();
+  await page.evaluate(()=>window.show(true,false,"same",false));
+  await values.waitFor({state:"hidden"});
+  assert.deepEqual(await opens(),[]);
   await page.evaluate(()=>window.show(true));
   await btn("Continue to scene").waitFor();
   assert.equal(await reading.getAttribute("aria-pressed"),"true");

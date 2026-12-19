@@ -3,8 +3,8 @@ import type {Opening} from "./cinematicTimeline";
 import "./opening.css";
 
 // A transient reading surface. It has no scene IDs or grounding authority.
-export function OpeningPlayer({opening,ready,failed,onOpen,onDismiss}:{
-  opening:Opening;ready:boolean;failed:boolean;onOpen:(count:number)=>void;onDismiss:()=>void;
+export function OpeningPlayer({opening,ready,failed,onOpen,onDismiss,active}:{
+  opening:Opening;ready:boolean;failed:boolean;active:boolean;onOpen:(count:number)=>void;onDismiss:()=>void;
 }){
   const [index,setIndex]=useState(0);
   const [selected,select]=useState("");
@@ -27,11 +27,12 @@ export function OpeningPlayer({opening,ready,failed,onOpen,onDismiss}:{
     setEnded(false);
   }
   function finish(){
-    if(!ready || sent.current)return;
+    if(!active || !ready || sent.current)return;
     sent.current=true;
     handoff.current(index+1);
   }
   useLayoutEffect(()=>{handoff.current=onOpen;});
+  useLayoutEffect(()=>{if(!active)hold();},[active]);
   useLayoutEffect(()=>{
     performance.mark("dyui:opening");
     const media=matchMedia("(prefers-reduced-motion: reduce)");
@@ -64,7 +65,7 @@ export function OpeningPlayer({opening,ready,failed,onOpen,onDismiss}:{
     select("");
     setPaused(false);
   }
-  return <div className="desk-thread opening-thread">
+  return <div className="desk-thread opening-thread" style={active?undefined:{display:"none"}}>
     <div><section className="opening" aria-label="Opening preview" data-held={paused} data-ready={ready}
       onKeyDown={e=>{
         if(e.key==="ArrowRight" || e.key==="ArrowLeft"){

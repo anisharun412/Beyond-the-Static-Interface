@@ -818,6 +818,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
   } : undefined;
   const recoveryStart = useRef<number | undefined>(undefined);
   const navigation=initial.viewId && <ChatControls onTitle={setChatTitle} opening={opening && <OpeningPlayer opening={opening} ready={!!undisplayed}
+      active={workspace==="chat" && !switching}
       failed={!asking && !undisplayed} onDismiss={()=>setOpening(undefined)}
       onOpen={count=>{
         if(!undisplayed)return;

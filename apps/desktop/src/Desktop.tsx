@@ -153,12 +153,13 @@ export function Desktop(p:Props){
       <button type="button" aria-label="Toggle full screen" onClick={p.fullscreen}><Glyph name="expand"/></button>
     </div>
     {p.error && <div className="desk-error" role="alert">{p.error} <button type="button" onClick={p.retry}>Try again</button></div>}
+    {p.opening}
     {p.surface==="work" ? <div className="desk-work"><div>
       <div className="work-heading"><h1><Glyph name="work"/>Work</h1>
         <button type="button" disabled={p.blocked} onClick={p.createWork}><Glyph name="plus"/>New work session</button>
       </div>
       {p.work}
-    </div></div> : p.opening ?? ((p.messages.length>0 || p.active || p.asking) && <Thread messages={p.messages} earlier={p.earlier}
-      active={p.active} waiting={p.asking} scene={()=>go("scene")}/>)}
+    </div></div> : !p.opening && (p.messages.length>0 || p.active || p.asking) && <Thread messages={p.messages} earlier={p.earlier}
+      active={p.active} waiting={p.asking} scene={()=>go("scene")}/>}
   </>;
 }
