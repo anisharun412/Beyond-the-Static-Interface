@@ -1,5 +1,28 @@
 # Living Scene implementation plan
 
+## Step 25 · Agent runtime foundation
+
+- [x] Document 0.9.0 behavior and the [agent communication, delegation and provider compatibility review](docs/agent-runtime-foundation.md).
+- [x] Measure physical HTTP attempts, elapsed time, first commit, rejected proposals, reviews and reported input and output tokens. Expose the latest foreground report in Settings.
+- [x] Bound requests and output reservations across a turn. Keep one active provider call and propagate cancellation.
+- [x] Classify existing adapters without sending probes. Validate versioned specialist job and proposal envelopes in isolation.
+- [x] Add six engineering evaluation prompts with expected traces and automatic comparisons for the three existing model fixtures.
+- [ ] Collect a live provider baseline with repeated trials before drawing conclusions about cost or speed.
+
+## Next milestones
+
+| Step | User-visible result | Acceptance check |
+| --- | --- | --- |
+| 26 · Shared playback | One player, caption and local narrator for the active explanation | Pause a circuit and graph together and resume without a new model request. |
+| 27 · Cinematic workspace | Compact composer and optional conversation drawer | Keep the selected object visible at a narrow width while typing. |
+| 28 · Nested explorations | Each breadcrumb has its own durable return point | Reopen CPU → Cache → SRAM after restart. A stale sibling response cannot change it. |
+| 29 · Director | Steps share a learning objective, object identities and a narration plan | Dry run an unfamiliar algorithm with a coherent explanation. |
+| 30 · Adaptive delegation | Optional specialist proposals under one director | Verify capability checks and cost accounting on supported routes. Plain greetings use no specialist. |
+| 31 · Authoring reliability | Verified cache states and original explanatory motion | Repeat the failing cache question with different inputs and check each reading. |
+| 32 · Adaptive generation | Start a verified opening and prepare the next step during playback | Delay the next drawing. Retain correct state and never replace an inspected frame. |
+| 33 · Evaluation | Compare original, single-director and delegated variants | Report failed trials, latency, cost per successful scene and measured comprehension separately. |
+| 34 · Release hardening | Reproducible Windows build and safe upgrades | Run full CI, test a copied profile and verify an installed build with authorized live checks. |
+
 ## Executable visual programs · 0.9.0
 
 - [x] Add a bounded interpreter for original numeric models, fixed-size vectors, synchronous updates and intermediate invariants.

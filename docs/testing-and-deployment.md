@@ -1,5 +1,21 @@
 # Testing and deploying the Windows app
 
+## Step 25 · Request diagnostics
+
+Run `npm.cmd run check` before `npm.cmd run test:scene-ui`. The latter serves the production web build. The [turn tests](../tests/turn-meter.test.mjs) exercise cumulative streaming usage, missing counts, compact retries, cancellation, request limits, private fields, stale specialist results and evaluation traces.
+
+On Windows, run `cargo +stable test --locked -p dyui-desktop turn_metrics`, then `cargo +stable build --locked -p dyui-desktop` and `node --test tests/agent-windows.test.mjs`. Wait for the suite to finish before rebuilding the executable. The packaged provider fixtures use a disposable key and no live account.
+
+To verify the complete local display path without installing or changing a saved connection, run the following in PowerShell from the repository root.
+
+```powershell
+'{"identifier":"dev.dyui.desktop.smoke"}' | Set-Content -Encoding ascii target/step25-smoke.json
+npm.cmd run desktop:build -- --debug --no-bundle --config ../../target/step25-smoke.json
+node tests/installed-windows.mjs --isolated-build --turn-metrics
+```
+
+The debug-only fixture makes zero HTTP requests. Confirm that Settings shows unavailable token counts. This test cannot establish live usage, latency or provider support for subagents.
+
 ## Executable models · 0.9.0
 
 Use the same build and test commands below. The [model tests](../tests/model.test.mjs) include an analytical voltage reference, a vector cache trace and a thermal model. The browser suite checks actual text bounds and selectable region counts at each visible cue. The packaged worker suite uses a loopback provider fixture to reject a failing intermediate state and then accept a corrected visual pair.

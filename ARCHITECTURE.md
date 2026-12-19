@@ -1,5 +1,11 @@
 # Living Scene runtime
 
+## Turn accounting and specialist boundaries · Step 25
+
+The trusted provider runner owns one [meter](services/scene-controller/turn-meter.mjs) for generation, adapter retries and eligible visual review. The SDK sees the normalized response for its own call. Only the runner sees every physical attempt. The native host validates a separate, content-free report before sending it to Settings. This does not change scene receipts or grant any new agent tool.
+
+The [specialist contracts](services/scene-controller/src/turn-policy.ts) bind proposals to a specific session, exploration, turn, revision, request and role. They are preparation for a controlled pilot. The [architecture review](docs/agent-runtime-foundation.md) describes why provider concurrency and native SDK delegation remain disabled.
+
 ## Executable visual programs · 0.9.0
 
 1. The agent may propose a single `simulate_model` create operation through the beat protocol. The DeepSeek first-turn adapter can offer a shorter tool call. Dedicated algorithms and the six domain engines retain their existing paths.

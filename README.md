@@ -1,5 +1,9 @@
 # DyUI · Dynamic UI with Agents
 
+## Agent diagnostics · Step 25
+
+After a foreground question, open **Settings → Models → Last request details** to see provider calls, request timing, token usage and rejected visual proposals. Incomplete usage appears as unavailable. The report is kept in memory. No provider key or chat text is included. See the [agent architecture review and measurement guide](docs/agent-runtime-foundation.md) for the pilot design and limits. Specialist execution remains disabled.
+
 ## Executable visual programs · 0.9.0
 
 In **Chat → Auto**, ask “A 90 °C part cools in a 20 °C room. Each minute the temperature difference halves. What happens over three minutes? Show a custom gauge and a synchronized history.” Look for a **Model** stage, inspect its assumptions in the answer and step through the readings. The final temperature for those assumptions is 28.75 °C.
