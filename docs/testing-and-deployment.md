@@ -1,5 +1,19 @@
 # Testing and deploying the Windows app
 
+## Executable models · 0.9.0
+
+Use the same build and test commands below. The [model tests](../tests/model.test.mjs) include an analytical voltage reference, a vector cache trace and a thermal model. The browser suite checks actual text bounds and selectable region counts at each visible cue. The packaged worker suite uses a loopback provider fixture to reject a failing intermediate state and then accept a corrected visual pair.
+
+For a live check, use a fresh chat for each prompt and keep the response format on Auto. Ask about a 5 V step through 1 kΩ and 1000 µF, a direct-mapped cache with two empty lines and references 0, 1, 2, 1, or the [cooling example](engineering-scenes.md). Check the following separately.
+
+- Look for a Model title and computed readouts with region IDs containing `-v-`. Custom artwork has `-art-` IDs. A single computed history is a valid fallback but does not demonstrate original artwork.
+- Check the capacitor at three seconds against 5 × (1 − exp(−3)) V and 5 × exp(−3) mA. The cache should end with one hit and three misses. The cooling example should end at 28.75 °C.
+- Select a reading, pause, resume, seek and switch chats. Restart the same isolated build, compare the saved cue titles and verify playback stays paused at the saved step. Never use a live provider response as the independent reference for the calculation.
+
+The packaged checks do not require or access a live provider key. The optional live test uses the connection saved by the desktop app.
+
+For the 0.9.0 verification, TypeScript checking and 165 Node tests passed. The 14 packaged bridge tests passed with local fixtures. Ten targeted native tests passed with 43 filtered out. The full native suite remains a separate release gate. The Edge checks covered the scene, playback, interactive compositions, paired controls, figures, mechanisms and performance, including 130 simulation frames. See [the live results](engineering-scenes.md#windows-verification-for-090) for the provider limitations.
+
 ## Simulation checks · 0.8.0
 
 After upgrading a local checkout, refresh workspace links with `npm.cmd install --ignore-scripts` if `@ls/simulation` is missing. The [layout fixtures](../tests/bound-layouts.mjs) run through the real QuickJS guest in the simulation and browser tests. Check that replay returns equal snapshots and that corruption of labels, meters and physical samples fails before save. The packaged worker test also requires an agent-authored shape after a rejected count. A generic illustration passing the Studio checks does not establish that it used state bindings.

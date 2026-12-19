@@ -1,5 +1,11 @@
 # DyUI · Dynamic UI with Agents
 
+## Executable visual programs · 0.9.0
+
+In **Chat → Auto**, ask “A 90 °C part cools in a 20 °C room. Each minute the temperature difference halves. What happens over three minutes? Show a custom gauge and a synchronized history.” Look for a **Model** stage, inspect its assumptions in the answer and step through the readings. The final temperature for those assumptions is 28.75 °C.
+
+The agent can now define a new simulation with equations, vectors, conditional updates and original artwork. DyUI runs the equations locally and binds the results to readouts, gauges and moving shapes. A **Signals** stage can accompany the main view. The model's assumptions and equations still need human review. See the [programming guide](docs/engineering-scenes.md) for limits, examples and how to distinguish a simulation from an illustration.
+
 ## Agent-designed simulations · 0.8.0
 
 In **Chat → Auto**, ask “How does a stack work? Push 2, push 7, then pop. Show the result in a retro arcade with a glowing curved row of storage pods.” Try the same steps in a new chat with an industrial lift. The artwork, placement and movement can change. The stack should always return 7 and retain 2. Select an object to pause or use the cue buttons to inspect a step.

@@ -1,5 +1,63 @@
 # Engineering explanations in Living Scene
 
+## Writing an executable visual model in 0.9.0
+
+Ask a new Auto chat about a process with specific input values, an initial state and a time interval or sequence of events. Look for **Model** and an answer beginning with **Illustrative model**. If you see only an illustration, its labels may have been drawn directly. A computed model should state assumptions you can check.
+
+The agent can supply the following program for a part cooling in a room. This example uses a discrete half-life assumption. It requires no registration of a cooling component.
+
+```json
+{
+  "title": "Cooling part",
+  "assumption": "The excess above room temperature halves every minute.",
+  "initial": {"T":90, "room":20},
+  "next": {"T":"room+(T-room)/2"},
+  "derive": {"gap":"T-room"},
+  "checks": ["T>=room", "gap<=70"],
+  "signals": [{"key":"T","label":"Part","unit":"°C"}],
+  "steps": ["Start at {T} °C", "One minute {T} °C", "Two minutes {T} °C", "Three minutes {T} °C"],
+  "art": [
+    ["rect","probe",70,18,30,148,"#25425f",14],
+    ["rect","column",80,"155-gap*1.8",10,"gap*1.8","#fd9953",4],
+    ["circle","bulb",85,150,15,"#ff9944"],
+    ["circle","core",300,95,"12+gap/2","#fe834d"]
+  ],
+  "paired": true
+}
+```
+
+Check the sequence 90, 55, 37.5 and 28.75 °C. The marker size and column height change with the temperature difference. The companion shows the same readings through the selected cue. Inspect the [fixtures](../tests/model-fixtures.mjs) for a circuit using multiple ticks per cue and a cache using vector updates.
+
+### Computation
+
+- Define up to 32 state and derived names combined. Each name begins with a letter and uses up to 20 ASCII letters, digits or underscores. Initialize numbers or fixed vectors of 1–32 numbers. Updates preserve shape.
+- Tick zero is the first cue. Every update reads the previous snapshot including its tick and derived values. All destinations change together. Derived names are then recomputed in order. Each of 1–8 checks must evaluate to 1, including on the initial snapshot. Use tolerances for floating-point comparisons.
+- Supply 2–8 captions with scalar substitutions in braces. Each interval may advance 1–12 ticks. The interpreter evaluates intermediate ticks even if no caption is displayed. Numeric expressions have at most 96 tokens and 320 characters. Values must be finite with magnitude at most 10¹⁵. Readouts use six significant digits. No user source code is executed.
+- Use arithmetic, comparisons, conditional expressions, logical operators, trigonometry, powers, logarithms, vector indexing, sum, len, find, set and swap. Vector indices start at zero. The [expression interpreter](../packages/simulation/src/expressions.ts) defines the full language.
+
+### Art and playback
+
+Choose one primary artwork form. Keep essential subject shapes inside the canvas. Stable shape IDs make selection and interpolation possible.
+
+- **art** accepts up to 32 arrays for rectangles, circles, lines and paths. Use numeric constants or expressions in numeric positions. Colors, IDs and path data stay literal. Leave the lower 66 pixels of the 480 × 240 canvas for automatic labels. Geometry is sampled at cue boundaries and rounded to hundredths of a pixel. In-between motion is illustrative.
+- **layout** accepts an isolated drawing body, with the current state available as `state`. Call `bind(key,x,y)` once per declared signal. Use `bar(key,x,y,w,h,color)` for a scaled meter or `drive(id,key,dx,dy,angle)` for a shape driven by the signal's normalized samples. The compiler interpolates between tick samples for these tracks. Bind a signal to only one drive per shape. Avoid literal text.
+- Provide 1–6 scalar signals with distinct labels. Optional bounds must contain every tick. The companion can be an automatic signal history or an independently designed `companionLayout`. If artwork fails, a single view can fall back to history. Paired fallback shows current gauges and history together. Malformed provider arguments can trigger one compact retry. Neither path admits a model whose checks fail.
+- Use `{variable}` for measurements, percentages and ratios. If a caption contains a likely literal measurement, a decimal figure or a common fraction claim, the interpreter substitutes the computed readings for that cue. This heuristic may replace correct prose and cannot detect every false statement. Integer identifiers such as block numbers can still appear in prose.
+
+The rules verify declared equations, signal values and scene consistency. They cannot prove the agent selected the right physical law, correctly modeled an algorithm, or described each step faithfully. For an unfamiliar system, check the assumptions, inputs and a few hand-calculated values before relying on the explanation.
+
+### Windows verification for 0.9.0
+
+The release executable ran in a separate Windows application profile using the saved DeepSeek V4.1 Flash Free connection. Auto mode received three fresh questions. The production build used the normal application identifier. SHA-256 comparisons matched all 35 web and controller resource files across the two builds. The installer was built but was not run against the user's regular profile.
+
+| Question | Observed behavior on the final build |
+|---|---|
+| An ideal 5 V step through 1 kΩ into 1000 µF | DeepSeek supplied a new circuit drawing. At 0, 1, 2 and 3 seconds both views matched 5 × (1 − exp(−t)) V, 5 × exp(−t) mA and 100 × (1 − exp(−t)) percent to six significant digits. |
+| A 90 °C part in a 20 °C room with a one-minute half-life for the difference | The app used the standard gauges and history. Both matched the expected temperature and excess temperature at all four cues. The final reading was 28.75 °C. |
+| Two empty direct-mapped cache lines and block references 0, 1, 2, 1 | Model generation exhausted the repair attempts and returned text. Earlier attempts also produced malformed arguments. The deterministic fixture computes one hit and three misses. Live cache generation remains unreliable. |
+
+For both successful sessions, the harness selected a mark, observed pause and subsequent motion, sought both views together, switched chats and checked the saved titles, captions, paused state and last cue after a fresh process launch. These checks establish two working examples. They do not establish a general success rate.
+
 ## Choosing a representation
 
 Use Auto in a connected chat. Try “How does a CPU cache miss work?” for an original illustration or “Dry run Two Sum on [3, 2, 4] for target 6” for a concrete trace. The model chooses the representation. Use the stage controls to pause or seek. Select a part before asking about the current step.

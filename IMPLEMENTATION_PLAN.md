@@ -1,5 +1,18 @@
 # Living Scene implementation plan
 
+## Executable visual programs · 0.9.0
+
+- [x] Add a bounded interpreter for original numeric models, fixed-size vectors, synchronous updates and intermediate invariants.
+- [x] Integrate the worker, broker and agent instructions. Preserve specialized simulations and the text-only path.
+- [x] Bind custom art, signal-driven motion and synchronized histories to independent execution. Reject invalid math and verify replay from data-only snapshots.
+- [x] Exercise circuits, caches and cooling in offline tests and check all 130 rendered simulation frames with Edge.
+- [x] Add regression coverage for a live model's incorrect fraction claim and duplicate paired fallback histories.
+- [x] Compare the live circuit and thermal readings to independent reference equations, check selection and synchronized seeking, and reopen the saved sessions after restart.
+- [ ] Improve provider reliability for vector models. A live direct-mapped cache prompt exhausted its correction budget. Preserve rejection of invalid programs and measure the failure categories on a larger sample.
+- [ ] Check whether user-specified quantities and units survive translation into the proposed equations across a held-out question set.
+- [ ] Add editable program provenance and parameter reruns with explicit versioning. Current history replays the saved visual result.
+- [ ] Evaluate comprehension and visual diversity with human reviewers. A mathematically consistent trace alone does not establish either.
+
 ## State-bound artwork · 0.8.0
 
 - [x] Share the six state engines between the worker and controller with a declared workspace dependency. Keep the existing Studio component digest and SQLite history.

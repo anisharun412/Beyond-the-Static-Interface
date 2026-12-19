@@ -1,5 +1,14 @@
 # Living Scene runtime
 
+## Executable visual programs · 0.9.0
+
+1. The agent may propose a single `simulate_model` create operation through the beat protocol. The DeepSeek first-turn adapter can offer a shorter tool call. Dedicated algorithms and the six domain engines retain their existing paths.
+2. The [model interpreter](packages/simulation/src/model.ts) validates a closed schema and compiles bounded arithmetic expressions. Each tick reads a single prior snapshot, advances all destinations together, evaluates derived quantities in declaration order and checks the new state. Tick zero also has derived values and checks. The computation has no file, network, random or clock operations.
+3. The [controller](services/scene-controller/src/simulation/model.ts) executes the equations independently. For declarative art it evaluates numeric channels with the same expression interpreter. For procedural layouts the worker provides copies of visible states to the existing QuickJS guest. Both paths validate geometry and binding requests, prefix art identities, write the readings and compile motion samples. Guest code cannot provide the numerical readout text. It can still draw misleading geometry. The critic checks structural and visual properties within its sampling limits.
+4. A rejected layout can be replaced by a local signal history on a later attempt. Failed math always blocks that proposal. A matching commit receipt gates the answer. Only ordinary Studio snapshots cross into presentation and scene replay. No database migration or executable code is needed on restore.
+
+This separates mathematical evaluation from creative rendering. The equations, assumptions, invariant choices, units and descriptive prose originate with the model. Evaluation checks consistency with the supplied rules. External validation of the rules against the question or real-world observations remains a separate task.
+
 ## Executable state and visual verification · 0.8.0
 
 The model describes an experiment using bounded inputs. The provider runner interprets `simulate_system` inside an admitted visual turn. The [shared simulation package](packages/simulation/src/index.ts) validates the input and evaluates local collection operations, byte arithmetic, bit order or kinematic equations. Both the agent worker and controller depend on this pure package. DeepSeek also has a first-turn shorthand that maps to this same operation.
