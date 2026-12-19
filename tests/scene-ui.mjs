@@ -263,6 +263,7 @@ try {
     window.__TAURI_INTERNALS__ = { transformCallback: () => 1, async invoke(command, args) {
       if(command==="scene_chat" && sessionStorage.cinemaFixture){
         switch(args.action.type){
+          case "checkpoint":window.savedSample=args.action.sample;return;
           case "list":return [{id:"scene",status:"active",title:"Message transfer"}];
           case "messages":return [
             {id:1,role:"user",body:"How does a message travel?"},
@@ -370,6 +371,7 @@ try {
         throw "Scene unavailable";
       }
       if(sessionStorage.cinemaFixture)return {rev:1,saveCount:1,activeMs:0,viewId:"drawer",sessionId:"scene",total:1,
+        exploration:{trail:[{id:"cpu",title:"CPU"},{id:"scene",title:"Message transfer"}],children:[{id:"cache",title:"Cache"}]},
         nodes:[{id:"new-note",component,props:{text:"Local harvest"},intentQ:0,intentAtMs:0}]};
       if (sessionStorage.emptyScene) return sessionStorage.createdNote
         ? { rev: 1, saveCount: 1, activeMs: 0, total: 1, nodes: [{ id:"new-note",component,props:{text:"Local harvest"},intentQ:0,intentAtMs:0 }] }
@@ -679,6 +681,10 @@ try {
     await drawer.getByText("Transfer",{exact:true}).waitFor();
     await page.waitForTimeout(260);
     await shot("workspace-"+width);
+    const trail=page.getByRole("navigation",{name:"Exploration path"});
+    assert.ok(await trail.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await trail.getByRole("button",{name:"Explore",exact:true}).waitFor();
+    assert.equal(await trail.locator('[aria-current="page"]').innerText(),"Message transfer");
     assert.ok(await actor.evaluate(el=>{
       const r=el.getBoundingClientRect();
       return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));

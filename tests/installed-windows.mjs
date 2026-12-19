@@ -854,6 +854,58 @@ if (redirect || process.argv.includes("--interrupt")) {
   console.log("Resumed an unfinished logical turn at beat two after an installed-app restart");
   process.exit(0);
 }
+if(process.argv.includes("--explore")){
+  assert.ok(isolated,"Use the offline test build");
+  const path=page=>page.getByRole("navigation",{name:"Exploration path"});
+  const write=async ({page,input,button,settled},title)=>{
+    await page.keyboard.press("Control+k");
+    await button("Write a local note").click();
+    await input.fill(title);
+    await button("Save note").click();
+    await settled(title);
+    await button("Explore").waitFor();
+  };
+  await launch(async ui=>{
+    const {page,button,input}=ui;
+    page.setDefaultTimeout(65000);
+    for(const [n,title] of ["CPU","Cache","SRAM"].entries()){
+      await write(ui,title);
+      await input.fill("Draft for "+title);
+      if(n===2)break;
+      await button("Explore").click();
+      await page.locator(".desk-thread").getByText(new RegExp("Selected detail: "+title)).waitFor();
+      assert.equal(await input.inputValue(),"");
+    }
+    await page.screenshot({path:output+"/exploration.png"});
+    await page.waitForTimeout(400);
+  });
+  await launch(async ({page,button,input,settled})=>{
+    page.setDefaultTimeout(65000);
+    await settled("SRAM");
+    const nav=path(page);
+    assert.equal(await nav.locator(".explore-trail button").count(),2);
+    assert.equal(await input.inputValue(),"Draft for SRAM");
+    await nav.locator(".explore-trail button").first().click();
+    await settled("CPU");
+    assert.equal(await input.inputValue(),"Draft for CPU");
+    for(const title of ["Cache","SRAM"]){
+      await page.getByLabel("Reopen exploration").selectOption({index:1});
+      await settled(title);
+      assert.equal(await input.inputValue(),"Draft for "+title);
+    }
+    await nav.locator(".branch-back").click();
+    await settled("Cache");
+    await button("Explore").click();
+    await page.locator(".desk-thread").getByText(/Selected detail: Cache/).waitFor();
+    await write({page,button,input,settled},"Associativity");
+    await nav.locator(".branch-back").click();
+    await settled("Cache");
+    assert.equal(await nav.locator("option").count(),3);
+  });
+  console.log("CPU → Cache → SRAM, restart, drafts, breadcrumb jump, branch reopening and sibling isolation passed");
+  process.exit(0);
+}
+
 if(process.argv.includes("--living")){
   const ready=async (page,title)=>{
     await page.locator("article .live-stage").filter({hasText:title}).waitFor();

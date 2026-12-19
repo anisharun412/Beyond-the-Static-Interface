@@ -13,7 +13,8 @@ type Projects = { current: string | null; projects: {id: string; name: string; a
 export type Mode = "prompt" | "text" | "flow";
 
 export function ChatControls({ view, flush, onSwitch, choose, example, illustrations, drawings, liveExample, tide, circuit, eclipse, diagram, editDiagram, settings, objects, background, importWorkflow, importCsv, refreshCsv, disabled,
-  surface, navigate, active, asking, revision, menu, connected, workDraft, onBusy, hasDraft, turnStarted, conversation }: {
+  surface, navigate, active, asking, revision, menu, connected, workDraft, onBusy, hasDraft, turnStarted, conversation, onTitle }: {
+  onTitle:(title:string)=>void;
   conversation:SceneConversationState;
   turnStarted:number;
   surface:Surface; navigate:(next:Surface)=>void; active:boolean; asking:boolean; revision:number;
@@ -95,6 +96,8 @@ export function ChatControls({ view, flush, onSwitch, choose, example, illustrat
     function load(){
       void command<Chat[]>({type:"list",query:"",offset:0}).then(rows=>{
         if(!current)return;
+        const active=rows.find(c=>c.status==="active");
+        if(active && active.title!=="New chat")onTitle(active.title);
         setRecent(rows.filter(c=>c.status!=="archived"));
         if(rows.some(c=>c.task==="running"))timer=window.setTimeout(load,1800);
       }).catch(()=>{if(current)setError("Could not load recent chats.");})

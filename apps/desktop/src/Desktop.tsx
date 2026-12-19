@@ -65,7 +65,8 @@ export function Thread({messages,earlier,active,scene,waiting,latest,responseLab
         earlier();
       }}>Load earlier messages</button>}
       {rows.map(m=><div key={m.id} className={"turn "+m.role}>
-        <strong>{m.role==="user"?"You":m.role==="assistant"?<><Mark/>DyUI</>:"Tool"}</strong>
+        <strong>{m.role==="user"?"You":m.role==="assistant"?<><Mark/>DyUI</>:
+          m.revision===0 && m.body.startsWith("Exploring a saved scene:")?"Exploration context":"Tool"}</strong>
         <div className={m.role==="assistant" && m===rows.at(-1)?"agent-answer":undefined}
           aria-label={m.role==="assistant" && m===rows.at(-1)?responseLabel:undefined}>
           {m.role==="assistant"?<Reply text={m.body}/>:m.body}

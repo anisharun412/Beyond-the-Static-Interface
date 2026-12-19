@@ -1,5 +1,6 @@
 import {createContext,useContext,useLayoutEffect,useRef,useState,type ReactNode} from "react";
 import {createPortal} from "react-dom";
+import type {PlaybackSample} from "@ls/presentation";
 import {restorePosition,type Timeline,type Position} from "./cinematicTimeline";
 import {narrate} from "./narration";
 import "./cinematic.css";
@@ -8,16 +9,22 @@ export type CinemaHost={
   dock:HTMLElement|null;active:boolean;voice:boolean;rate:number;
   setVoice:(v:boolean)=>void;setRate:(n:number)=>void;
   available:(v:boolean)=>void;
+  bookmark?:PlaybackSample;
+  cursor?:{current:PlaybackSample|undefined};
+  persist?:(sample:PlaybackSample)=>void;
   review?:{id:string;play:boolean;setPlaying:(v:boolean)=>void;ended:()=>void};
 };
 type Sample=Position & {running:boolean;reduced:boolean;fraction:number;pause:()=>void};
 const Clock=createContext<Sample|null>(null);
 export const useCinema=()=>useContext(Clock);
 
-function initial(plan:Timeline,key:string,reduced:boolean,review?:CinemaHost["review"]){
+function initial(plan:Timeline,key:string,reduced:boolean,host?:CinemaHost){
+  const review=host?.review;
   let saved:Position|undefined;
   let error="";
-  try{if(!review)saved=restorePosition(plan,k=>localStorage.getItem(k));}
+  const mark=host?.cursor?.current??host?.bookmark;
+  try{if(!review)saved=mark && mark.key===plan.key && plan.steps[mark.index] && mark.progress>=0 && mark.progress<=1
+    ?mark:restorePosition(plan,k=>localStorage.getItem(k));}
   catch{error="Could not read playback position.";}
   const play=review?review.play:!reduced && !saved && !document.hidden;
   return {key,index:saved?.index??0,progress:reduced && !play?1:saved?.progress??(play?0:1),play,error};
@@ -34,8 +41,8 @@ export function StageGroup({children,plan,host,ready=true,onCaption}:{
   const setVoice=host?.setVoice??setLocalVoice,setRate=host?.setRate??setLocalRate;
   const review=host?.review;
   const key=plan.key+"/"+(review?.id??"live");
-  const [state,set]=useState(()=>initial(plan,key,reduced,review));
-  const current=state.key===key?state:initial(plan,key,reduced,review);
+  const [state,set]=useState(()=>initial(plan,key,reduced,host));
+  const current=state.key===key?state:initial(plan,key,reduced,host);
   if(current!==state)set(current);
   const {index,progress,play,error}=current;
   const cue=plan.steps[index];
@@ -48,6 +55,7 @@ export function StageGroup({children,plan,host,ready=true,onCaption}:{
   const [speaking,setSpeaking]=useState(false);
   const saveKey=review?undefined:plan.storage;
   const latest=useRef({index,progress,fraction});
+  const persist=useRef(host?.persist);
   const finish=useRef(review?.ended);
   const speechDone=useRef(true);
   const pause=()=>{set(s=>s.play?{...s,play:false}:s);review?.setPlaying(false);};
@@ -67,6 +75,8 @@ export function StageGroup({children,plan,host,ready=true,onCaption}:{
   useLayoutEffect(()=>{
     finish.current=review?.ended;
     latest.current={index,progress,fraction};
+    persist.current=host?.persist;
+    if(!review && ready && cue && host?.cursor)host.cursor.current={key:plan.key,index,progress};
   });
   useLayoutEffect(()=>{
     if(!active || document.hidden)set(s=>s.play?{...s,play:false}:s);
@@ -115,11 +125,12 @@ export function StageGroup({children,plan,host,ready=true,onCaption}:{
   // Checkpoint the last rendered sample on interruption and before replacing
   // this group. A history replay never overwrites the live return position.
   useLayoutEffect(()=>{
-    if(!saveKey || !cue)return;
+    if(!saveKey || !cue || !ready)return;
     function checkpoint(){
       const p=latest.current;
       // A paused mechanism can be scrubbed all the way back to zero.
       if(!p.index && !p.progress && (stage || play))return;
+      persist.current?.({key:plan.key,index:p.index,progress:p.progress});
       try{
         localStorage.setItem(saveKey!,stage?JSON.stringify({index:p.index,progress:p.progress}):String(p.fraction*plan.total));
       }catch{set(s=>({...s,error:"Playback position could not be saved."}));}
@@ -130,7 +141,7 @@ export function StageGroup({children,plan,host,ready=true,onCaption}:{
     const id=window.setInterval(checkpoint,750);
     window.addEventListener("pagehide",checkpoint);
     return ()=>{clearInterval(id);window.removeEventListener("pagehide",checkpoint);checkpoint();};
-  },[saveKey,play,stage,plan.total,key,play?null:index,play?null:progress]);
+  },[saveKey,play,stage,plan.total,key,ready,play?null:index,play?null:progress]);
 
   useLayoutEffect(()=>{
     speechDone.current=!(running && voice && cue?.text);

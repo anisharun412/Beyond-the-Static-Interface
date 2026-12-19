@@ -9,7 +9,8 @@ import { circuitSample } from "./circuitSample";
 import { paymentSample } from "./paymentSample";
 import { prismSample } from "./prism";
 import { illustratedSample, layoutNodes, restore, sample } from "@ls/presentation";
-import type { SceneItem, Projection, ExplanationPlayback } from "@ls/presentation";
+import type { SceneItem, Projection, ExplanationPlayback, PlaybackSample } from "@ls/presentation";
+import {ExplorationDock} from "./ExplorationDock";
 import type { RegionContext, SolveRequest, SolveResult } from "@ls/protocol";
 import {DiagramEditor} from "./Diagram";
 import {renderDiagram} from "./diagramEngine";
@@ -73,6 +74,12 @@ function Arrow({ direction = "up" }: { direction?: "left" | "right" | "up" }) {
 }
 
 function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: Catalog; initial: Projection; warning: string; onSwitch:(p:Projection,next?:Surface)=>void; destination?:Surface }) {
+  const tree=initial.exploration;
+  const [chatTitle,setChatTitle]=useState(tree?.trail.at(-1)?.title??"");
+  const cursor=useRef<PlaybackSample|undefined>(tree?.sample);
+  const branching=useRef(false);
+  const linked=!!tree && (tree.trail.length>1 || tree.children.length>0);
+  const returning=!!tree?.focus && initial.nodes.some(node=>node.id===tree.focus);
   const [surface,setSurface]=useState<Surface>(()=>{
     if(!initial.viewId || initial.playback?.held)return "scene";
     if(destination)return destination;
@@ -85,13 +92,13 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
   const [epoch] = useState(()=>initial.viewId ?? crypto.randomUUID());
   const [items, setItems] = useState(() => restore(initial, catalog));
   const [restoring, setRestoring] = useState(() => isTauri() && initial.nodes.length > 0);
-  const [index, setIndex] = useState(()=>Math.max(0,initial.nodes.findIndex(n=>n.id===(initial.playback?.focus ?? initial.focusId))));
+  const [index, setIndex] = useState(()=>Math.max(0,initial.nodes.findIndex(n=>n.id===(tree?.focus ?? initial.playback?.focus ?? initial.focusId))));
   const [revision, setRevision] = useState(initial.rev);
   const [saveCount, setSaveCount] = useState(initial.saveCount);
   const [historyPosition, setHistoryPosition] = useState<number>();
   const [historyRevision, setHistoryRevision] = useState<number | null>();
   const [player,setPlayer]=useState(initial.playback);
-  const [watching,setWatching]=useState(Boolean(initial.playback?.held));
+  const [watching,setWatching]=useState(!returning && Boolean(initial.playback?.held));
   const [playing,setPlaying]=useState(false);
   const [narration, setNarration] = useState(false);
   const [dock,setDock]=useState<HTMLDivElement|null>(null);
@@ -108,7 +115,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
   const [resumeSaved, setResumeSaved] = useState(Boolean(warning));
   const [loadError, setLoadError] = useState(warning);
   const [release, setRelease] = useState<Release>();
-  const [context, setContext] = useState<RegionContext>();
+  const [context, setContext] = useState<RegionContext|undefined>(returning?tree?.selection:undefined);
   const [selectionGeneration,setSelectionGeneration]=useState(0);
   const [editingDiagram,setEditingDiagram]=useState<false|"new"|"edit">(false);
   const [draft, setDraft] = useState(initial.draft ?? "");
@@ -186,6 +193,30 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
   },[workspace,initial.sessionId,resumeSaved]);
   const studio=!!initial.viewId && active && workspace==="scene" && !watching && historyPosition===undefined;
   const conversation=useSceneConversation(studio);
+  function persistSample(sample:PlaybackSample){
+    if(!linked || !savedView || !initial.viewId || branching.current || switching || watching || historyPosition!==undefined)return;
+    void invoke("scene_chat",{view:initial.viewId,action:{type:"checkpoint",revision,sample}})
+      .catch(()=>{if(!branching.current && shownRevision.current===revision)setLoadError("Could not save the playback position.");});
+  }
+  async function visit(target?:string){
+    if(!initial.viewId || branching.current || asking || restoring || saving || switching)return;
+    branching.current=true;
+    setSwitching(true);
+    setLoadError("");
+    const selection=context?.scope==="committed" && context.revision===revision?context:null;
+    const sample=cursor.current;
+    try{
+      await flushDraft();
+      const next=await invoke<Projection>("scene_chat",{view:initial.viewId,action:{
+        type:"explore",target,revision,focus:selection?.nodeId??selected?.id,selection,sample
+      }});
+      onSwitch(next,next.nodes.length?"scene":"chat");
+    }catch{
+      branching.current=false;
+      setSwitching(false);
+      setLoadError("Could not open the exploration. Select the object again and retry.");
+    }
+  }
   function navigate(next:Surface){
     if (next==="chat" && workspace!=="chat" && !draft && agentAvailable) setMode("prompt");
     if(next!=="scene"){
@@ -761,7 +792,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
     }
   } : undefined;
   const recoveryStart = useRef<number | undefined>(undefined);
-  const navigation=initial.viewId && <ChatControls conversation={{...conversation,selected:context?.nodeId??selected?.id,
+  const navigation=initial.viewId && <ChatControls onTitle={setChatTitle} conversation={{...conversation,selected:context?.nodeId??selected?.id,
     region:context?.regionId,latest:answerError?"":answer,agent:agentName}} objects={objects} menu={menu} surface={workspace} navigate={navigate}
     workDraft={initial.workDraft??""} active={active} asking={asking} revision={revision} connected={agentAvailable}
     onBusy={setSwitching} hasDraft={!!draft} turnStarted={turnStarted}
@@ -848,7 +879,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
       {asking && !active && <div className="pending-scene" role="status" aria-label="Preparing the first scene">
         <i/><i/><i/>
       </div>}
-      <SceneField cinema={{dock,active:workspace==="scene" && !switching && historyPosition===undefined,
+      <SceneField cinema={{dock,cursor,bookmark:cursor.current,persist:persistSample,active:workspace==="scene" && !switching && historyPosition===undefined,
         voice:narration,setVoice:setNarration,rate,setRate,available:setCinematic,
         review:watching && held && player?{id:player.turn+"/"+held.ordinal,play:playing,setPlaying,ended:()=>{
           if(held.ordinal<player.beats.length)void seekBeat(held.ordinal+1,true);
@@ -920,6 +951,9 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
         Showing {items.length} of {total} saved items
       </div>}
       {(!studio || !cinematic) && sceneNavigation}
+      {tree && workspace!=="work" && persistent && (studio || linked) &&
+        <ExplorationDock tree={tree} title={chatTitle} canExplore={studio && savedView} detail={context?.excerpt}
+          disabled={asking || saving || switching || restoring || !!undisplayed} visit={id=>void visit(id)}/>}
       <form data-activity={asking || saving ? "working" : "ready"} onSubmit={e => { e.preventDefault(); add(); }}>
         {reviewNotice && !asking && <div className="notice" role="status">{reviewNotice}
           <button type="button" onClick={()=>setReviewNotice("")}>Dismiss</button></div>}

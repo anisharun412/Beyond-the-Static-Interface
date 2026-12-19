@@ -22,7 +22,17 @@ export interface ExplanationPlayback {
   focus:string|null;
     selection?: Pick<RegionContext,"nodeId"|"regionId"|"contentVersion"|"excerpt"> | null;
 }
+export type PlaybackSample={key:string;index:number;progress:number};
+export type ExplorationLink={id:string;title:string;archived?:boolean;detail?:string;parentRevision?:number};
+export interface Exploration {
+  trail:ExplorationLink[];
+  children:ExplorationLink[];
+  focus?:string|null;
+  selection?:RegionContext;
+  sample?:PlaybackSample;
+}
 export interface Projection {
+  exploration?:Exploration;
   playback?:ExplanationPlayback|null;
   sessionId?: string;
   viewId?: string;
