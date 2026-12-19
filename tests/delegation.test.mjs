@@ -24,6 +24,7 @@ const beat=program=>({version:1,beatNo:1,baseRev:0,
 
 test("simple, scoped, resumed, unsupported and text-only requests never enlist a specialist",()=>{
   for(const options of [{utterance:"Hello"},{utterance:"Text only. "+prompt},{sceneTurn:false},
+    {utterance:"Don't delegate. "+prompt},{utterance:prompt+" Without delegation."},
     {model:"other"},{protocol:"anthropic"},{endpoint:"https://api.groq.com/openai/v1/chat/completions"},
     ...[{revision:1},{scope:{node:"x"}},{conversation:[{role:"tool"}]},{continuation:{}}]
       .map(change=>({handoff:{...setup.handoff,...change}}))]){
@@ -117,6 +118,20 @@ test("an overflowing fill anchors inside a unique fixed track and stays clear of
     const {delegate}=init(()=>reply("propose_visual",{art:shapes,bindings}));
     assert.equal((await delegate.model(program)).standard,true);
   }
+});
+
+test("companion translations preserve offsets and reject conflicting bindings and paths in readouts",async()=>{
+  const art=[["circle","tip",100,80,15,"#fa7630"],["line","rod",102,80,122,80,"#ffffff",3]];
+  const follow={id:"tip",channel:"x",signal:"T",low:100,high:300,companions:["rod"]};
+  const run=(bindings,marks=art)=>init(()=>reply("propose_visual",{art:marks,bindings})).delegate.model(program);
+  const result=await run([follow]);
+  assert.equal(result.standard,false);
+  for(const frame of result.views[0].frames){
+    const tip=frame.find(m=>m[1]==="art-tip"),rod=frame.find(m=>m[1]==="art-rod");
+    assert.deepEqual([rod[2]-tip[2],rod[4]-tip[2]],[2,22]);
+  }
+  assert.ok((await run([follow,{id:"rod",channel:"x2",signal:"T",low:1,high:2}])).standard);
+  assert.ok((await run([follow],[...art,["path","bad","M20 20 Q40 230 60 10","#fff",3]])).standard);
 });
 
 test("repair can propose equations but cannot write, add code or bypass execution",async()=>{

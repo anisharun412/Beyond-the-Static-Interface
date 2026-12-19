@@ -27,6 +27,7 @@ const tasks={
       "Draw the mechanism on a dark navy canvas. Return art with 4–12 shapes AND bindings for motion. The Director supplies labels and history.",
       'Use flat arrays like ["rect","body",80,40,120,80,"#405675",10], ["circle","tip",250,70,8,"#FFB347"], ["line","arm",220,70,250,70,"#B2DDF0",3].',
       "Use unique ASCII IDs beginning with a letter. Paint must be a constant #RRGGBB. Radius, width, height and stroke must stay positive.",
+      "For a moving assembly, bind x or y on a circle or rectangle and include companions listing the IDs of attached marks. They follow the same displacement automatically. Place them at their actual offsets in art. Leave stationary tracks out. Preserve requested shapes. For curved accents use [path,id,absolute SVG path,color,width] with uppercase M L C Q Z and explicit coordinate pairs.",
       'Use only literal numbers for coordinates. Animate by binding one shape attribute to a signal. Example for a circle: {"id":"tip","channel":"y","signal":"T","low":130,"high":30}. Use exact IDs and an actual key from signals. Low and high are pixel values at the minimum and maximum observed readings. Use fillUp on a rectangle to change height while keeping its bottom edge fixed. Never bind y or height separately on a fillUp rectangle.',
       "Keep every shape, including its radius, inside x=5..475 and y=5..165 on every sample. A fillUp rect uses top-left x,y and full initial height. Its fixed bottom is y + height. Place it centered inside its track. Use a clear visual hierarchy and contrasting colors."
     ].join(" ")
@@ -43,7 +44,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
   if(!sceneTurn || !meter.policy.directScenes || !sessionId || !handoff.turn || handoff.revision!==0 ||
     handoff.scope || handoff.continuation || handoff.conversation?.length || handoff.nodes?.length ||
     !utterance || utterance.length>512 || textOnlyRequest(utterance) || likelySystem(utterance) ||
-    /\b(?:briefly|short answer|one sentence|no (?:agents?|specialists?|delegation)|mermaid|code only)\b/i.test(utterance))return;
+    /\b(?:briefly|short answer|one sentence|(?:no|without|skip|avoid) (?:agents?|specialists?|delegation)|(?:do not|don't) delegate|mermaid|code only)\b/i.test(utterance))return;
   const lesson=wantsDirector(utterance);
   const numeric=!lesson && likelyModel(utterance) && /\d/.test(utterance);
   if(!lesson && !numeric)return;
@@ -141,8 +142,16 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       const result=await ask("visual",{objective:utterance,verifiedFrames:run.frames},({art,bindings})=>{
         const illustrated=simulateModel({...program,art:bindMotion(art,bindings??[],run)},undefined,false,utterance);
         const frames=illustrated.views[0].frames;
-        for(const frame of frames)for(const [kind,,,y,radius,extent] of frame){
-          if(kind==="rect" && y+extent>174 || kind==="line" && Math.max(y,extent)>174 ||
+        for(const frame of frames)for(const [kind,,x,y,radius,extent,,stroke] of frame){
+          if(kind==="path"){
+            // Absolute Bézier curves stay in the convex hull of the control
+            // points. Other SVG commands need a different bounds check.
+            if(/[A-Za-z]/.test(x.replace(/[MLCQZ]/g,"")))throw Error("Unsupported path bounds");
+            const coords=x.match(/[-+]?(?:\d+(?:\.\d*)?|\.\d+)/g)?.map(Number);
+            if(!coords?.length || coords.length%2 || coords.some((v,i)=>v<radius/2 || v>(i%2?174:480)-radius/2))
+              throw Error("Path outside illustration");
+          }
+          if(kind==="rect" && y+extent>174 || kind==="line" && Math.max(y,extent)+stroke/2>174 ||
             kind==="circle" && y+radius>174)
             throw Error("Artwork enters readouts");
         }
