@@ -1,5 +1,9 @@
 # Living Scene alignment
 
+## Adaptive generation · 0.14.1
+
+[Step 32](adaptive-generation.md) overlaps the first checked readings with artwork generation. It protects inspected openings from late results and keeps the committed pair on a single clock. The preview is temporary and inspection there is local. Durable grounding begins in the saved scene. This is limited to explicit cache traces and eligible delegated model or lesson turns. General incremental scene generation and comparative evaluation remain open.
+
 ## Verified cache scenes · 0.13.1
 
 [Step 31](cache-walkthroughs.md) separates the choice of artwork from the cache state. Two independently selectable objects share a timeline. The same slot identity survives replacement while its value and cue-specific reference change. The mapping and history layouts are locally authored. This remains a bounded engineering example, with free-form authoring still available outside the recognized request.

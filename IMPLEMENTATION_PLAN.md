@@ -64,11 +64,19 @@
 - [x] Reopen the three-line trace after an upgrade. Match the paused review to the held replacement, verify linked motion and test a fresh live visual variation.
 - [ ] Validate more cache policies, broader engineering prompts and original layouts with the same level of independent checking.
 
+## Step 32 · Adaptive generation
+
+- [x] Recheck Step 31. Reject incomplete cache lists and audit past readings and premature outcomes at each cue.
+- [x] Begin a checked cache opening before the design call. Offer validated model and lesson readings during specialist work. Use one bounded display event and the existing commit path.
+- [x] Hold on late delivery, pause, focus loss, reduced motion and selection. Advance only a matching prefix and retain the complete timeline.
+- [x] Test delayed and rejected artwork, automatic and held transitions, failed openings and reduced motion. See [adaptive generation](docs/adaptive-generation.md).
+- [x] Install 0.14.0 and 0.14.1. Verify live DeepSeek cache, Kahn and cooling openings. Preserve the inspected opening on a trip through Work. Audit both upgrades.
+- [ ] Distinguish the causes of rejected specialist formats without recording provider payloads. Cooling recovered all computed values but failed the custom artwork assertion. Investigate the intermittent foreground and new-chat admission failures.
+
 ## Next milestones
 
 | Step | User-visible result | Acceptance check |
 | --- | --- | --- |
-| 32 · Adaptive generation | Start a verified opening and prepare the next step during playback | Delay the next drawing. Retain correct state and never replace an inspected frame. |
 | 33 · Evaluation | Compare original, single-director and delegated variants | Report failed trials, latency, cost per successful scene and measured comprehension separately. |
 | 34 · Release hardening | Reproducible Windows build and safe upgrades | Run full CI, test a copied profile and verify an installed build with authorized live checks. |
 

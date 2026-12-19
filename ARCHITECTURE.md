@@ -1,5 +1,9 @@
 # Living Scene runtime
 
+## Adaptive generation · Step 32
+
+The provider runner can publish one short opening from a checked simulation or compiled lesson while generation continues. The native host validates bounded reading data on the turn's progress channel. A provisional reading has no node ID, scene revision or tool privileges. The Chat player can hold a reading across a successful commit. When released, the timeline advances past the matching prefix only if its captions and readings match the committed track. Saved positions take precedence. [Protocol and recovery](docs/adaptive-generation.md).
+
 ## Bounded cache authoring · Step 31
 
 The [cache compiler](services/scene-controller/src/simulation/cache.ts) extracts one explicit cold direct-mapped example from the original question. On the DeepSeek first-turn route the agent supplies art direction. The [simulator](packages/simulation/src/direct-cache.ts) supplies the readings. An independent backward scan verifies the rendered slot labels, outcomes and totals. The controller lowers the pair into ordinary linked Studio nodes before the existing presentation, validation and receipt checks. No new executable guest, renderer, database schema or native privilege is required.

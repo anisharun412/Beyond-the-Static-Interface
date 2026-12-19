@@ -1,5 +1,9 @@
 # DyUI · Dynamic UI with Agents
 
+## Adaptive generation · Step 32 · 0.14.1
+
+Try the cache question below in a new DeepSeek Auto chat. You can now inspect the initial readings while the model designs the scene. Select a reading to hold it, then choose **Continue to scene** when the result is ready. Without an interruption, the scene opens at a reading boundary. Eligible engineering models and walkthroughs can also start during specialist work. See [examples, limits and checks](docs/adaptive-generation.md).
+
 ## Verified cache walkthroughs · Step 31
 
 In a fresh Auto chat, try *“How does a two-line direct mapped cache starting empty handle block numbers 0, 1, 2, 1? Track cumulative hits and misses.”*
