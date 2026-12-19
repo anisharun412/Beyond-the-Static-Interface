@@ -819,6 +819,80 @@ impl SceneHost {
     pub fn chat_command(&mut self, view: &str, action: ChatAction) -> Result<Value> {
         self.check_view(view)?;
         match action {
+            ChatAction::Explore {
+                revision,
+                focus,
+                selection,
+                sample,
+                target,
+            } => {
+                if revision != self.profile.head || self.question_cancel.is_some() {
+                    return Err(Error::Denied);
+                }
+                let visible = self.read_replica(Self::read_projection)?;
+                let node = visible["nodes"]
+                    .as_array()
+                    .ok_or(Error::Protocol)?
+                    .iter()
+                    .find(|n| n["id"].as_str() == focus.as_deref());
+                if focus.is_some() && node.is_none() {
+                    return Err(Error::Denied);
+                }
+                let saved = self.store.exploration(self.session_id())?;
+                if let Some(hit) = &selection {
+                    if hit["revision"] != revision
+                        || hit["nodeId"].as_str() != focus.as_deref()
+                        || !(self.last_selection.as_ref().is_some_and(|(c, _)| c == hit)
+                            || saved["selection"] == *hit)
+                    {
+                        return Err(Error::Denied);
+                    }
+                }
+                let anchor = if let Some(id) = &target {
+                    if !["trail", "children"].iter().any(|k| {
+                        saved[*k].as_array().is_some_and(|items| {
+                            items.iter().any(|item| {
+                                item["id"].as_str() == Some(id.as_str()) && item["archived"] != true
+                            })
+                        })
+                    }) || id == self.session_id()
+                    {
+                        return Err(Error::Denied);
+                    }
+                    None
+                } else {
+                    let node = node.ok_or(Error::Denied)?;
+                    let props = &node["props"];
+                    let topic = saved["trail"]
+                        .as_array()
+                        .and_then(|p| p.last())
+                        .and_then(|p| p["title"].as_str())
+                        .unwrap_or("Scene");
+                    let detail = selection
+                        .as_ref()
+                        .and_then(|s| s["excerpt"].as_str())
+                        .or_else(|| props["title"].as_str())
+                        .or_else(|| props["text"].as_str())
+                        .or_else(|| props["name"].as_str())
+                        .or_else(|| props["steps"][0].as_str())
+                        .unwrap_or(topic);
+                    Some(json!({"topic":topic.chars().take(80).collect::<String>(),
+                        "excerpt":detail.chars().take(160).collect::<String>(), "nodeId":focus,
+                        "scope":selection.as_ref().map(Self::agent_scope)}))
+                };
+                let point = dyui_scene_store::Exploration {
+                    revision,
+                    focus,
+                    selection,
+                    anchor,
+                    sample: sample.map(PlaybackSample::validated).transpose()?,
+                };
+                return self.change_session(target, false, Some(&point));
+            }
+            ChatAction::Checkpoint { revision, sample } => {
+                self.store
+                    .save_sample(self.session_id(), revision, &sample.validated()?)?;
+            }
             ChatAction::Questions => return Ok(self.store.questions(self.session_id())?),
             ChatAction::WorkDraft { text } => {
                 self.store.save_work_draft(self.session_id(), &text)?
@@ -1011,6 +1085,15 @@ impl SceneHost {
     }
 
     fn switch_chat(&mut self, target: Option<String>, archive: bool) -> Result<Value> {
+        self.change_session(target, archive, None)
+    }
+
+    fn change_session(
+        &mut self,
+        target: Option<String>,
+        archive: bool,
+        point: Option<&dyui_scene_store::Exploration>,
+    ) -> Result<Value> {
         let fresh = target.is_none();
         let profile = match target {
             Some(target) => self.store.session_profile(&target)?,
@@ -1027,8 +1110,14 @@ impl SceneHost {
             profile.head,
             |first| Ok(self.store.next_range(&profile.session_id, first)?),
         )?;
-        self.store
-            .switch_chat(&self.profile.session_id, &profile, fresh, archive, wall()?)?;
+        self.store.switch_session(
+            &self.profile.session_id,
+            &profile,
+            fresh,
+            archive,
+            wall()?,
+            point,
+        )?;
         self.close_turn();
         self.frozen = None;
         self.presentations = Presentations::default();
@@ -1077,6 +1166,7 @@ impl SceneHost {
         projection["viewId"] = json!(self.view_id);
         projection["playback"] = self.store.playback(self.session_id())?;
         projection["sessionId"] = json!(self.session_id());
+        projection["exploration"] = self.store.exploration(self.session_id())?;
         let (draft, mode) = self.store.draft(self.session_id())?;
         projection["draft"] = json!(draft);
         projection["workDraft"] = json!(self.store.work_draft(self.session_id())?);
@@ -1582,16 +1672,30 @@ impl SceneHost {
     }
 
     fn selected_text(&self, hit: &Value, revision: i64) -> Option<(Value, String)> {
-        self.presentations.grounded_text(hit, revision).or_else(|| {
-            self.last_selection
-                .as_ref()
-                .filter(|(context, _)| {
-                    context == hit
-                        && context["revision"] == revision
-                        && revision == self.profile.head
-                })
-                .cloned()
-        })
+        self.presentations
+            .grounded_text(hit, revision)
+            .or_else(|| {
+                self.last_selection
+                    .as_ref()
+                    .filter(|(context, _)| {
+                        context == hit
+                            && context["revision"] == revision
+                            && revision == self.profile.head
+                    })
+                    .cloned()
+            })
+            .or_else(|| {
+                // A return point may supply only the exact selection previously
+                // verified here, at this session's unchanged immutable event head.
+                if revision != self.profile.head || hit["revision"] != revision {
+                    return None;
+                }
+                let saved = self.store.exploration(self.session_id()).ok()?;
+                if saved["selection"] != *hit {
+                    return None;
+                }
+                Some((hit.clone(), hit["excerpt"].as_str()?.to_owned()))
+            })
     }
 
     fn agent_scope(context: &Value) -> Value {
@@ -2492,9 +2596,40 @@ struct SceneStream {
     last: Value,
 }
 
+#[derive(serde::Deserialize,serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlaybackSample {
+    key: String,
+    index: u32,
+    progress: f64,
+}
+impl PlaybackSample {
+    fn validated(self) -> Result<Value> {
+        if self.key.is_empty()
+            || self.key.len() > 16384
+            || self.index > 1024
+            || !(0.0..=1.0).contains(&self.progress)
+        {
+            return Err(Error::Denied);
+        }
+        Ok(json!(self))
+    }
+}
+
 #[derive(serde::Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ChatAction {
+    Explore {
+        revision: i64,
+        focus: Option<String>,
+        selection: Option<Value>,
+        sample: Option<PlaybackSample>,
+        target: Option<String>,
+    },
+    Checkpoint {
+        revision: i64,
+        sample: PlaybackSample,
+    },
     Questions,
     WorkDraft {
         text: String,

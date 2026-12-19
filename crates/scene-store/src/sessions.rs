@@ -332,6 +332,18 @@ impl SceneStore {
         archive: bool,
         wall: i64,
     ) -> Result<(), Error> {
+        self.switch_session(from, to, fresh, archive, wall, None)
+    }
+
+    pub fn switch_session(
+        &mut self,
+        from: &str,
+        to: &Profile,
+        fresh: bool,
+        archive: bool,
+        wall: i64,
+        exploration: Option<&crate::Exploration>,
+    ) -> Result<(), Error> {
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -343,6 +355,9 @@ impl SceneStore {
                 params![to.session_id,wall,from])?;
         }else if tx.execute("UPDATE session SET status='active',last_active_wall=?2 WHERE session_id=?1 AND status='history' AND head_seq=?3",
             params![to.session_id,wall,to.head])?!=1{return Err(Error::NotAdmitted)}
+        if let Some(point) = exploration {
+            point.link(&tx,from,&to.session_id,fresh)?;
+        }
         tx.commit()?;
         Ok(())
     }

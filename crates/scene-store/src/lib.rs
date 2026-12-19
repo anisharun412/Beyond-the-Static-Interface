@@ -3,6 +3,8 @@
 //! No SQL, database path or admission capability belongs on the webview IPC surface.
 
 mod csv;
+mod explorations;
+pub use explorations::Exploration;
 mod familiarity;
 mod profile;
 mod questions;
@@ -107,6 +109,10 @@ impl SceneStore {
             tx.execute_batch(include_str!("../migrations/009_work_draft.sql"))?;
             tx.pragma_update(None, "user_version", 9)?;
         }
+        if version < 10 {
+            tx.execute_batch(include_str!("../migrations/010_explorations.sql"))?;
+            tx.pragma_update(None, "user_version", 10)?;
+        }
         tx.commit()?;
         Ok(Self { db })
     }
@@ -142,7 +148,7 @@ fn check_schema(db: &Connection) -> Result<i64, Error> {
             [],
             |r| r.get(0),
         )?,
-        (2..=9, APPLICATION_ID) => db.query_row(
+        (2..=10, APPLICATION_ID) => db.query_row(
             "SELECT EXISTS(SELECT 1 FROM pragma_table_info('session') WHERE name='draft')
              AND EXISTS(SELECT 1 FROM pragma_table_info('chat_message') WHERE name='revision')
              AND EXISTS(SELECT 1 FROM pragma_table_info('batch_receipt') WHERE name='beat_no')
@@ -153,7 +159,9 @@ fn check_schema(db: &Connection) -> Result<i64, Error> {
              AND EXISTS(SELECT 1 FROM pragma_table_info('session') WHERE name='project_id')))
              AND (?1<7 OR EXISTS(SELECT 1 FROM pragma_table_info('background_question') WHERE name='task_id'))
              AND (?1<8 OR EXISTS(SELECT 1 FROM pragma_index_list('familiarity') WHERE name='familiarity_recent'))
-             AND (?1<9 OR EXISTS(SELECT 1 FROM pragma_table_info('session') WHERE name='work_draft'))",
+             AND (?1<9 OR EXISTS(SELECT 1 FROM pragma_table_info('session') WHERE name='work_draft'))
+             AND (?1<10 OR (EXISTS(SELECT 1 FROM pragma_table_info('exploration') WHERE name='anchor_json')
+             AND EXISTS(SELECT 1 FROM pragma_table_info('exploration_position') WHERE name='sample_json')))",
             [version],
             |r| r.get(0),
         )?,

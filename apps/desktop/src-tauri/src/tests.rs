@@ -803,6 +803,53 @@ fn foreground_question_survives_focus_changes_but_never_writes_while_blurred() {
 }
 
 #[test]
+fn nested_explorations_isolate_views_and_recover_the_parent() {
+    use crate::host::ChatAction;
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    host.save_content(
+        &display(),
+        0,
+        SceneContent::Prose { text: "CPU".into() },
+        None,
+    )
+    .unwrap();
+    let root = host.projection().unwrap();
+    let first = root["viewId"].as_str().unwrap();
+    let command = |body| serde_json::from_value::<ChatAction>(body).unwrap();
+    let sample = json!({"key":"timeline","index":2,"progress":0.42});
+    let explore =
+        json!({"type":"explore","revision":1,"focus":root["nodes"][0]["id"],"sample":sample});
+    let mut forged = explore.clone();
+    forged["selection"] = json!({"nodeId":root["nodes"][0]["id"],"revision":1,"excerpt":"fake"});
+    assert!(host.chat_command(first, command(forged)).is_err());
+    let child = host.chat_command(first, command(explore.clone())).unwrap();
+    assert_eq!(child["rev"], 0);
+    let old = child["viewId"].as_str().unwrap();
+    let back = json!({"type":"explore","revision":0,"target":root["sessionId"]});
+    let back = host.chat_command(old, command(back)).unwrap();
+    assert_eq!(back["exploration"]["sample"], sample);
+    assert_eq!(back["nodes"], root["nodes"]);
+    let sibling = host
+        .chat_command(back["viewId"].as_str().unwrap(), command(explore))
+        .unwrap();
+    let late = json!({"type":"checkpoint","revision":0,"sample":sample});
+    assert!(host.chat_command(old, command(late)).is_err());
+    let cross = json!({"type":"explore","revision":0,"target":child["sessionId"]});
+    assert!(host
+        .chat_command(sibling["viewId"].as_str().unwrap(), command(cross))
+        .is_err());
+    drop(host);
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    let open = host.projection().unwrap();
+    assert_eq!(open["sessionId"], sibling["sessionId"]);
+    assert_eq!(open["exploration"]["trail"][0]["id"], root["sessionId"]);
+    assert_eq!(open["exploration"]["sample"], serde_json::Value::Null);
+}
+
+#[test]
 fn chat_switch_invalidates_old_view_and_restores_messages_and_draft() {
     use crate::host::ChatAction;
     let dir = tempfile::tempdir().unwrap();

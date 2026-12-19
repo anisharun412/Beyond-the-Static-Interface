@@ -5,6 +5,69 @@ use tempfile::TempDir;
 mod controller;
 
 #[test]
+fn exploration_branches_survive_restart_and_reject_stale_writes() {
+    let (dir, mut store) = profile();
+    store
+        .commit_agent(&request(), &Guard(Some(candidate())))
+        .unwrap();
+    store.save_draft("s", "unfinished", "prompt").unwrap();
+    let child = Profile {
+        session_id: "cache".into(),
+        head: 0,
+        active_ms: 0,
+    };
+    let mut point = Exploration {
+        revision: 1,
+        focus: Some("cpu".into()),
+        selection: Some(json!({"excerpt":"cache"})),
+        sample: Some(json!({"index":3})),
+        anchor: Some(json!({"excerpt":"cache","topic":"CPU"})),
+    };
+    assert!(store
+        .switch_session("s", &child, true, false, 2, Some(&point))
+        .is_err());
+    assert_eq!(count(&store.db, "SELECT COUNT(*) FROM session"), 1);
+    point.revision = 2;
+    store
+        .switch_session("s", &child, true, false, 2, Some(&point))
+        .unwrap();
+    assert!(store.save_sample("s", 2, &json!({})).is_err());
+    assert_eq!(store.blank_chat("cache").unwrap(), None);
+    let mut req = request();
+    req.session_id = "cache".into();
+    let mut c = candidate();
+    c.txn = "child-txn".into();
+    for e in &mut c.events {
+        e.id.insert_str(0, "child-");
+    }
+    store.commit_agent(&req, &Guard(Some(c))).unwrap();
+    point.anchor = Some(json!({"excerpt":"SRAM","topic":"cache"}));
+    let leaf = Profile {
+        session_id: "sram".into(),
+        head: 0,
+        active_ms: 0,
+    };
+    store
+        .switch_session("cache", &leaf, true, false, 3, Some(&point))
+        .unwrap();
+    drop(store);
+    let mut store = SceneStore::open(dir.path().join("scene.db")).unwrap();
+    let path = store.exploration("sram").unwrap();
+    assert_eq!(path["trail"][0]["id"], "s");
+    assert_eq!(path["trail"][1]["title"], "cache");
+    assert_eq!(path["trail"][2]["title"], "SRAM");
+    let root = store.session_profile("s").unwrap();
+    store.switch_chat("sram", &root, false, false, 4).unwrap();
+    let saved = store.exploration("s").unwrap();
+    assert_eq!(saved["children"][0]["id"], "cache");
+    assert_eq!(saved["sample"]["index"], 3);
+    assert_eq!(store.draft("s").unwrap().0, "unfinished");
+    store.save_sample("s", 2, &json!({"index":0})).unwrap();
+    assert_eq!(store.exploration("s").unwrap()["sample"]["index"], 0);
+    assert!(store.save_sample("cache", 2, &json!({})).is_err());
+}
+
+#[test]
 fn exposure_requires_unique_delivery_and_decays_by_pattern() {
     let (_dir, mut store) = profile();
     let pattern = "a".repeat(64);
@@ -182,7 +245,7 @@ fn work_drafts_survive_upgrade_and_only_clear_on_matching_task_admission() {
     store.save_draft("s", "Chat input", "prompt").unwrap();
     store
         .db
-        .execute_batch("ALTER TABLE session DROP COLUMN work_draft; PRAGMA user_version=8;")
+        .execute_batch("DROP TABLE exploration_position; DROP TABLE exploration; ALTER TABLE session DROP COLUMN work_draft; PRAGMA user_version=8;")
         .unwrap();
     drop(store);
     let mut store = SceneStore::open(dir.path().join("scene.db")).unwrap();
@@ -334,7 +397,7 @@ fn profile_settings_and_session_switch_are_durable() {
     assert!(store.create_session("s", 3).is_err());
     drop(store);
     let db = SceneStore::open(dir.path().join("scene.db")).unwrap().db;
-    assert_eq!(count(&db, "PRAGMA user_version"), 9);
+    assert_eq!(count(&db, "PRAGMA user_version"), 10);
     assert_eq!(count(&db, "PRAGMA foreign_keys"), 1);
     assert_eq!(count(&db, "PRAGMA recursive_triggers"), 1);
     assert_eq!(count(&db, "PRAGMA synchronous"), 2);
