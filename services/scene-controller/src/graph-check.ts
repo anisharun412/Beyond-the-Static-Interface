@@ -24,6 +24,10 @@ function vertices(raw:string|undefined):string[]{
 export function checkGraph(prompt:string, frames:{variables:{name:string,value:string}[]}[]){
   const edges=dependencies(prompt);
   if(!edges)return;
+  // An edge list alone defines a closed vertex set. A separate vertex list
+  // may also name isolated vertices which are absent from every edge.
+  const known=new Set(edges.flat());
+  const closed=!/\b(?:vertices|nodes|isolated|disconnected)\b/i.test(prompt);
   let previous:string[]=[];
   for(const [i,frame] of frames.entries()){
     const fields=new Map(frame.variables.map(v=>[v.name,v.value]));
@@ -32,6 +36,7 @@ export function checkGraph(prompt:string, frames:{variables:{name:string,value:s
     if(previous.some((v,k)=>order[k]!==v))throw Error(where+"Keep the emitted order and append new vertices only.");
     const seen=new Set<string>();
     for(const v of [...order,...ready]){
+      if(closed && !known.has(v))throw Error(where+"Use only vertices named in the input edges.");
       if(seen.has(v))throw Error(where+"Each vertex occurs once. Remove emitted vertices from ready.");
       seen.add(v);
     }

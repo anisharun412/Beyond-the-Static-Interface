@@ -83,6 +83,8 @@ test("graph checks accept alternative tie orders and distinguish cyclic from unf
       frame("[Z]","["+prefix+"]"),frame("[]","["+prefix+",Z]")]);
   }
   assert.throws(()=>checkGraph(graph,[frame("[Z]","[X]")]),/blocked/);
+  assert.throws(()=>checkGraph(graph,[frame("[]","[X,Y,ghost,Z]")]),/only vertices/);
+  checkGraph(graph+" plus isolated vertex V",[frame("[]","[V,X,Y,Z]")]);
   assert.throws(()=>checkGraph(graph,[frame("[]","[X,Y]"),frame("[]","[Y,X,Z]")]),/Keep/);
   checkGraph("Kahn on X -> Y -> X",[frame("[]","[]")]);
 });
@@ -103,6 +105,8 @@ test("director rejects broken identities, line references, duplicate speech and 
 
 test("DeepSeek uses a single director tool and repairs invalid transport JSON without replaying it",async()=>{
   assert.ok(wantsDirector(prompt));
+  assert.equal(wantsDirector("Explain the algorithm in one sentence."),false);
+  assert.equal(wantsDirector("Briefly explain merge sort."),false);
   for(const s of ["Hi","Explain binary search","Text only. "+prompt,"Simulate a cache algorithm","Show a Mermaid graph"])
     assert.equal(wantsDirector(s),false);
   let requests=0;

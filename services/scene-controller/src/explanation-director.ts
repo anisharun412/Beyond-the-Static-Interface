@@ -36,6 +36,7 @@ export const directorBrief=[
 
 export function wantsDirector(prompt:string){
   if(!prompt || textOnlyRequest(prompt) ||
+      /\b(?:(?:one|1|a single)[ -](?:sentence|line|paragraph|word)|in (?:under |at most )?\d+ words|briefly|short answer|no walkthrough)\b/i.test(prompt) ||
       /\b(?:binary[ -]search|two[ -]sum|max(?:imum)?[ -]subarray|kadane|mermaid|dashboard|write (?:a |the )?(?:function|code)|implement|source code|simulate|simulation|circuit|scheduler|pipeline|cache|animation only)\b/i.test(prompt))return false;
   return /\b(?:dry[ -]?run|walk[ -]?through|trace (?:the |this )?(?:algorithm|code)|step[ -]by[ -]step)\b/i.test(prompt)
     && /\b(?:algorithm|code|pseudocode|sort|search|graph|array|tree|leetcode|iteration|recursion|majority vote|bfs|dfs|dynamic programming|pointer|loop)\b|\[[^\]]*\d[^\]]*\]/i.test(prompt)
