@@ -2013,6 +2013,7 @@ impl SceneHost {
         let cancel_token = id();
         self.cancel_token = Some(cancel_token.clone());
         Ok(crate::agent_question::Question {
+            session_id: self.session_id().to_owned(),
             initial_display: display.clone(),
             provider: crate::provider_config::load(),
             cancel_token,

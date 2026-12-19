@@ -5,6 +5,7 @@ import { ChatResponseError, chatCompletions, geminiEndpoint, GeminiResponseError
 import { anthropicMessages, withEffort } from "./provider-gateway.mjs";
 import { offlineProvider } from "../../tests/desktop-provider.mjs";
 import { createTurnMeter, TurnBudgetError } from "./turn-meter.mjs";
+import { createDelegator } from "./delegation.mjs";
 
 // Native stdin stays open for the lifetime of the admitted turn. Closing it
 // cancels provider I/O and closes the bridge, including both Windows jobs.
@@ -58,9 +59,12 @@ try {
   if(sceneTurn && meter.policy.previewEligible && !(DYUI_DEBUG_BUILD && process.env.DYUI_OFFLINE_SCENE_SMOKE==="1"))
     review=preview=>reviewPreview({protocol,endpoint,key,prompt:handoff.continuation?.originalPrompt??utterance,
       preview,userSelection:!!handoff.scope,signal:controller.signal,request:meter.review});
-  const upstream=DYUI_DEBUG_BUILD && process.env.DYUI_OFFLINE_SCENE_SMOKE==="1"
+  const offline=DYUI_DEBUG_BUILD && process.env.DYUI_OFFLINE_SCENE_SMOKE==="1";
+  const delegate=offline?undefined:createDelegator({meter,sessionId:inputTurn.sessionId,handoff,utterance,
+    endpoint,model,key,sceneTurn,signal:controller.signal});
+  const upstream=offline
     ? offlineProvider(handoff,utterance) : protocol==="openai"
-      ? chatCompletions(endpoint,key,model,meter.generate,sceneTurn && !handoff.continuation ? handoff.revision : undefined,utterance)
+      ? chatCompletions(endpoint,key,model,meter.generate,sceneTurn && !handoff.continuation ? handoff.revision : undefined,utterance,delegate?.wantsArt)
       : anthropicMessages(key,endpoint,model,meter.generate);
   // Expose only a local, bounded error class. An upstream body may contain private data.
   function progress(phase) {
@@ -107,7 +111,7 @@ try {
   }
   const answer = await runWindowsTurn({ executable: process.argv[2], resources: process.argv[3],
     geminiThinking:protocol==="openai" && usesGeminiThinking(endpoint,model),
-    model:protocol ? "claude-sonnet-4-6" : model, send, completeBeat:upstream.completeBeat, meter,
+    model:protocol ? "claude-sonnet-4-6" : model, send, completeBeat:upstream.completeBeat, meter, delegate,
     signal: controller.signal, handoff, utterance, evidence, createNote,submitBeat:sceneTurn?submitDrawingOrBeat:undefined })
     .catch(error=>{
       if(savedDrawing && failure==="response" && !controller.signal.aborted &&

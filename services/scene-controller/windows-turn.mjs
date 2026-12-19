@@ -55,7 +55,7 @@ function drawingFeedback(error,frames){
 
 // Scope retries to this admitted turn. A claimed ordinal change must not
 // refresh the allowance. Only a successful host receipt starts a new beat.
-export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter) {
+export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter,delegate) {
   let failures=0;
   const stop="Visual repair limit reached. Explain the limitation in text and finish without further tool calls.";
   return async (beat,drawings)=>{
@@ -68,6 +68,11 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter) {
     let lesson;
     let modelSummary;
     let standardLayout=false;
+    const first=beat?.ops?.[0];
+    const eligible=delegate && beat?.version===1 && beat.baseRev===0 && beat.beatNo===1 &&
+      Array.isArray(beat.ops) && beat.ops.length===1 && first?.type==="create" && !textOnlyRequest(prompt);
+    const model=eligible && first.content?.type==="simulate_model"
+      ? await delegate.model(first.content.program,drawings?.[0]) : undefined;
     let ops=Array.isArray(beat?.ops) && beat.ops.map((op,index)=>{
       if(op?.content?.type==="direct_explanation"){
         if(beat.version!==1 || beat.beatNo!==1 || beat.baseRev!==0 || beat.ops.length!==1 ||
@@ -85,7 +90,7 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter) {
           return op;
         }
         try{
-          const result=simulateModel(op.content.program,drawings?.[index],failures>=1,prompt);
+          const result=model??simulateModel(op.content.program,drawings?.[index],failures>=1,prompt);
           simulation=result.views;
           modelSummary=result.summary;
           standardLayout=result.standard;
@@ -157,6 +162,7 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter) {
         error="Use the same number of steps for both linked drawings.";
     }
     if(lesson){
+      if(eligible)lesson=await delegate.stage(first.content.plan,lesson)??lesson;
       ops=lesson.ops;
       rendered=ops.length;
       modelSummary=lesson.summary;
@@ -202,7 +208,7 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter) {
 
 // One native bridge per turn. The caller owns admission, model selection and
 // the provider credential. The Windows child receives a private environment.
-export async function runWindowsTurn({ executable, resources, handoff, utterance, evidence, createNote = false, submitBeat, completeBeat, model, send, signal, geminiThinking = false, meter }) {
+export async function runWindowsTurn({ executable, resources, handoff, utterance, evidence, createNote = false, submitBeat, completeBeat, model, send, signal, geminiThinking = false, meter, delegate }) {
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(180_000)]);
   deadline.throwIfAborted();
   const scoped = evidence != null;
@@ -215,7 +221,10 @@ export async function runWindowsTurn({ executable, resources, handoff, utterance
   let releasedEvidence;
   const beatHistory=submitBeat?[]:undefined;
   let simulationAnswer;
-  const admitBeat=submitBeat && limitBeatRepairs(submitBeat,utterance,text=>{simulationAnswer=text;},meter);
+  const admitBeat=submitBeat && limitBeatRepairs(beat=>{
+    deadline.throwIfAborted();
+    return submitBeat(beat);
+  },utterance,text=>{simulationAnswer=text;},meter,delegate);
   const bridge = spawn(executable, ["--agent-bridge", resources], {
     windowsHide: true, stdio: ["pipe", "pipe", "ignore"], env: { SystemRoot: process.env.SystemRoot,
       TEMP: process.env.TEMP, TMP: process.env.TMP, LOCALAPPDATA: process.env.LOCALAPPDATA,

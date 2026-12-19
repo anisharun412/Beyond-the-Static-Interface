@@ -13,9 +13,28 @@ enum Adapter {
 }
 
 #[derive(Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Specialist {
+    Visual,
+    Simulation,
+    Staging,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Outcome {
+    Accepted,
+    Fallback,
+}
+
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Attempt {
     review: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    specialist: Option<Specialist>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    outcome: Option<Outcome>,
     start_ms: u32,
     duration_ms: u32,
     status: u16,
@@ -49,6 +68,7 @@ pub fn checked(value: Value) -> Result<Value> {
     let report: Report = serde_json::from_value(value)?;
     let attempts = &report.attempts;
     let reviews = attempts.iter().filter(|a| a.review).count();
+    let specialists = attempts.iter().filter(|a| a.specialist.is_some()).count();
     let total = |field: fn(&Attempt) -> Option<u32>| {
         if attempts.is_empty() {
             return None;
@@ -57,6 +77,13 @@ pub fn checked(value: Value) -> Result<Value> {
     };
     if report.version != 1
         || reviews > 3
+        || specialists > 1
+        || (specialists > 0 && !matches!(report.adapter, Adapter::Chat))
+        || attempts.iter().any(|a| {
+            a.specialist.is_some() != a.outcome.is_some()
+                || (a.specialist.is_some() && a.review)
+                || (matches!(a.outcome, Some(Outcome::Accepted)) && a.status != 200)
+        })
         || attempts.len() - reviews > 12
         || usize::from(report.retries) > attempts.len() - reviews
         || report.input_tokens != total(|a| a.input)
@@ -83,6 +110,13 @@ mod tests {
             "attempts":[{"review":false,"startMs":1,"durationMs":10,"status":200,"input":12,"output":null}]
         });
         assert_eq!(checked(report.clone()).unwrap(), report);
+        let mut delegated = report.clone();
+        delegated["attempts"][0]["specialist"] = json!("visual");
+        assert!(checked(delegated.clone()).is_err());
+        delegated["attempts"][0]["outcome"] = json!("accepted");
+        assert_eq!(checked(delegated.clone()).unwrap(), delegated);
+        delegated["attempts"][0]["specialist"] = json!("untrusted");
+        assert!(checked(delegated).is_err());
         report["outputTokens"] = json!(0);
         assert!(checked(report.clone()).is_err());
         report["outputTokens"] = Value::Null;

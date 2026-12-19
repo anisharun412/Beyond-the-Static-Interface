@@ -1,0 +1,104 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createTurnMeter} from "../services/scene-controller/turn-meter.mjs";
+import {createDelegator} from "../services/scene-controller/delegation.mjs";
+import {chatCompletions} from "../services/scene-controller/chat-completions.mjs";
+import {limitBeatRepairs} from "../services/scene-controller/windows-turn.mjs";
+import {cooling} from "./model-fixtures.mjs";
+
+const {art,paired,...program}=cooling;
+const prompt="Animate the cooling of a 90 C part over time in a 20 C room. Halve the gap each step.";
+const setup={protocol:"openai",model:"deepseek-v4.1-flash:free",endpoint:"https://example.test/api",
+  key:"fixture-private-key",sceneTurn:true,sessionId:"private-session",
+  handoff:{turn:"private-turn",revision:0,nodes:[],conversation:[]},utterance:prompt};
+const reply=(name,payload)=>Response.json({usage:{prompt_tokens:64,completion_tokens:21},
+  choices:[{finish_reason:"tool_calls",message:{tool_calls:[{id:"call",type:"function",
+    function:{name,arguments:JSON.stringify(payload)}}]}}]});
+const init=(request,options={})=>{
+  const config={...setup,signal:new AbortController().signal,...options,request};
+  const meter=createTurnMeter(config);
+  return {meter,delegate:createDelegator({...config,meter})};
+};
+const beat=program=>({version:1,beatNo:1,baseRev:0,
+  ops:[{type:"create",alias:"simulation",content:{type:"simulate_model",program}}]});
+
+test("simple, scoped, resumed, unsupported and text-only requests never enlist a specialist",()=>{
+  for(const options of [{utterance:"Hello"},{utterance:"Text only. "+prompt},{sceneTurn:false},
+    {model:"other"},{protocol:"anthropic"},{endpoint:"https://api.groq.com/openai/v1/chat/completions"},
+    ...[{revision:1},{scope:{node:"x"}},{conversation:[{role:"tool"}]},{continuation:{}}]
+      .map(change=>({handoff:{...setup.handoff,...change}}))]){
+    assert.equal(init(()=>assert.fail(),options).delegate,undefined);
+  }
+});
+
+test("a single metered art specialist sees only bounded task data and locally computed samples",async()=>{
+  const bodies=[];
+  const {meter,delegate}=init(async(url,options)=>{
+    assert.equal(url,setup.endpoint);
+    const body=JSON.parse(options.body);
+    bodies.push(body);
+    if(bodies.length===1)return reply("simulate_model",program);
+    return reply("propose_visual",{art});
+  });
+  const send=chatCompletions(setup.endpoint,setup.key,setup.model,meter.generate,0,prompt,delegate.wantsArt);
+  const response=await send({messages:[{role:"user",content:prompt}],system:"auto",tools:[{name:"mcp__scene__submit_beat"}],max_tokens:4096});
+  const candidate=(await response.json()).content[0].input;
+  let submitted,answer;
+  const submit=limitBeatRepairs(async b=>{
+    submitted=b; return {revision:1,beatNo:1,nodeId:"n",refMap:{simulation:"n"}};
+  },prompt,t=>{answer=t;},meter,delegate);
+  await submit(candidate);
+  assert.deepEqual(bodies[0].tools.map(t=>t.function.name),["simulate_model"]);
+  assert.equal(bodies[0].tools[0].function.parameters.properties.art,undefined);
+  assert.equal(bodies.length,2);
+  assert.deepEqual(bodies[1].tools.map(t=>t.function.name),["propose_visual"]);
+  const task=JSON.parse(bodies[1].messages[1].content);
+  assert.deepEqual(task.verifiedFrames.map(f=>f.T),[90,55,37.5,28.75]);
+  assert.doesNotMatch(JSON.stringify(bodies[1]),/private-session|private-turn|fixture-private-key|submit_beat/);
+  assert.ok(submitted.ops[0].content.frames[0].some(m=>m[1]==="art-bulb"));
+  assert.match(answer,/28.75/);
+  const report=meter.report();
+  assert.equal(report.retries,0);
+  assert.equal(report.inputTokens,128);
+  assert.equal(report.outputTokens,42);
+  assert.equal(report.attempts[1].outcome,"accepted");
+  assert.equal(report.attempts[1].specialist,"visual");
+  assert.doesNotMatch(JSON.stringify(report),/90 C|private|fixture|example.test/);
+  await submit(candidate);
+  assert.equal(bodies.length,2);
+});
+
+test("repair can propose equations but cannot write, add code or bypass execution",async()=>{
+  const bad={...program,next:{T:"undeclared+2"}};
+  for(const [proposed,ok] of [[bad,false],[{...program,layout:"evil()"},false],
+    [{...program,initial:{T:75,room:20}},false],[program,true]]){
+    const {meter,delegate}=init(()=>reply("propose_simulation",proposed));
+    let writes=0;
+    const result=await limitBeatRepairs(async()=>{writes++;return {};},prompt,undefined,meter,delegate)(beat(bad));
+    assert.equal(writes,ok?1:0);
+    assert.equal(!!result.error,!ok);
+    assert.equal(meter.report().attempts[0].outcome,ok?"accepted":"fallback");
+  }
+});
+
+test("bad art, an unsupported route and a tight budget retain the verified director model",async()=>{
+  for(const response of [()=>reply("propose_visual",{art,ops:[]}),
+    ()=>reply("propose_visual",{art:[["circle","fixed",20,20,10,"#fff"]]}),
+    ()=>new Response(null,{status:429}),()=>{throw Error("connection");}]){
+    const {meter,delegate}=init(response);
+    assert.equal((await delegate.model(program)).standard,true);
+    assert.equal(meter.report().attempts[0].outcome,"fallback");
+  }
+  const {meter,delegate}=init(()=>assert.fail(),{outputLimit:2048});
+  assert.equal((await delegate.model(program)).standard,true);
+  assert.equal(meter.report().attempts.length,0);
+});
+
+test("parent cancellation discards even a late successful specialist reply",async()=>{
+  const controller=new AbortController();
+  const {meter,delegate}=init(()=>{controller.abort();return reply("propose_visual",{art});},{signal:controller.signal});
+  let wrote=false;
+  const submit=limitBeatRepairs(async()=>{wrote=true;return {};},prompt,undefined,meter,delegate);
+  await assert.rejects(submit(beat(program)),{name:"AbortError"});
+  assert.equal(wrote,false);
+});

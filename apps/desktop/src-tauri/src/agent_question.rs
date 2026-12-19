@@ -14,6 +14,7 @@ use std::{
 };
 
 pub struct Question {
+    pub session_id: String,
     pub initial_display: Value,
     pub provider: Option<crate::provider_config::Provider>,
     pub cancel_token: String,
@@ -179,7 +180,7 @@ impl Question {
             let pipe = input.as_mut().ok_or(Error::Protocol)?;
             serde_json::to_writer(
                 &mut *pipe,
-                &json!({"handoff":self.handoff,"utterance":utterance,"evidence":self.evidence,
+                &json!({"sessionId":self.session_id,"handoff":self.handoff,"utterance":utterance,"evidence":self.evidence,
                     "effort":effort,"reportProgress":true,"reportMetrics":true,"createNote":self.create_note,"sceneTurn":self.create_note}),
             )?;
             pipe.write_all(b"\n")?;

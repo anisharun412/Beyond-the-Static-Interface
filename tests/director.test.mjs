@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {compileExplanation,wantsDirector} from "../services/scene-controller/src/explanation-director.ts";
 import {checkGraph} from "../services/scene-controller/src/graph-check.ts";
+import {createDelegator} from "../services/scene-controller/delegation.mjs";
+import {createTurnMeter} from "../services/scene-controller/turn-meter.mjs";
 import {chatCompletions} from "../services/scene-controller/chat-completions.mjs";
 import {limitBeatRepairs} from "../services/scene-controller/windows-turn.mjs";
 import {timeline} from "../apps/desktop/src/cinematicTimeline.ts";
@@ -122,6 +124,29 @@ test("DeepSeek uses a single director tool and repairs invalid transport JSON wi
   const response=await (await send({messages:[{role:"user",content:prompt}],system:"Auto",tools:[{name:"mcp__scene__submit_beat"}]})).json();
   assert.equal(requests,2);
   assert.deepEqual(response.content[0].input,beat(plan));
+});
+
+test("staging only decorates existing identities and cannot change the narration or computation",async()=>{
+  const cast=plan.actors.map(({id})=>({id,glyph:"Q",parts:["stack"]})).reverse();
+  for(const actors of [cast,cast.slice(1),[...cast.slice(1),cast[1]]]){
+    const config={protocol:"openai",endpoint:"https://example.test",model:"deepseek-v4",sceneTurn:true,
+      signal:new AbortController().signal,utterance:prompt+" Animate each step.",
+      handoff:{revision:0,turn:"turn"},sessionId:"session",key:"fixture"};
+    const meter=createTurnMeter({...config,request:async()=>Response.json({choices:[{
+      finish_reason:"tool_calls",message:{tool_calls:[{type:"function",function:{name:"propose_staging",
+        arguments:JSON.stringify({structure:"network",actors})}}]}}]})});
+    const delegate=createDelegator({...config,meter});
+    let actual;
+    await limitBeatRepairs(async b=>{actual=b;return {};},config.utterance,undefined,meter,delegate)(beat(plan));
+    const original=compileExplanation(plan).ops;
+    if(actors===cast){
+      assert.equal(actual.ops[0].content.structure,"network");
+      assert.deepEqual(actual.ops[0].content.cues,original[0].content.cues);
+      assert.deepEqual(actual.ops[1],original[1]);
+      assert.deepEqual(actual.ops[0].content.actors.map(a=>a.id),plan.actors.map(a=>a.id));
+    }else assert.deepEqual(actual.ops,original);
+    assert.equal(meter.report().attempts[0].outcome,actors===cast?"accepted":"fallback");
+  }
 });
 
 test("only the matching two-object receipt releases the director answer",async()=>{

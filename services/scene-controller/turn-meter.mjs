@@ -43,7 +43,7 @@ export function createTurnMeter({protocol,endpoint,model,sceneTurn,signal,reques
   let busy=false,available=outputLimit,submitted=false,retries=0,firstCommitMs=null;
   const attempts=[];
   const rejections={model:0,drawing:0,host:0};
-  function wrap(review=false){
+  function wrap(review=false,specialist){
     return async(url,init)=>{
       signal.throwIfAborted();
       init.signal?.throwIfAborted();
@@ -54,12 +54,13 @@ export function createTurnMeter({protocol,endpoint,model,sceneTurn,signal,reques
       const reserve=body.max_completion_tokens??body.max_tokens;
       if(!Number.isSafeInteger(reserve) || reserve<1 || reserve>available)throw new TurnBudgetError();
       busy=true;
-      if(!review){
+      if(!review && !specialist){
         if(submitted)retries++;
         submitted=true;
       }
       available-=reserve;
       const attempt={review,startMs:elapsed(),durationMs:0,status:0,input:null,output:null};
+      if(specialist)Object.assign(attempt,{specialist,outcome:"fallback"});
       attempts.push(attempt);
       try{
         const response=await request(url,{...init,signal:AbortSignal.any([signal,...(init.signal?[init.signal]:[])])});
@@ -93,6 +94,22 @@ export function createTurnMeter({protocol,endpoint,model,sceneTurn,signal,reques
   }
   return {
     policy,generate:wrap(),review:wrap(true),
+    // Keep a generation attempt and an output allowance available for the
+    // director. A specialist is a separate logical request, never a retry.
+    canDelegate(reserve){
+      return sceneTurn && policy.directScenes && !busy && !signal.aborted && elapsed()<110000 &&
+        attempts.length<11 && available>=reserve+8192 && !attempts.some(a=>a.specialist);
+    },
+    specialist(role,url,init){
+      const reserve=JSON.parse(init.body).max_completion_tokens;
+      if(!["visual","simulation","staging"].includes(role) || reserve>2048 || !this.canDelegate(reserve))
+        throw new TurnBudgetError();
+      return wrap(false,role)(url,init);
+    },
+    accepted(role){
+      const attempt=attempts.find(a=>a.specialist===role);
+      if(attempt?.status===200)attempt.outcome="accepted";
+    },
     beginRequest(){submitted=false;},
     rejected(kind){rejections[kind]++;},
     committed(){firstCommitMs??=elapsed();},

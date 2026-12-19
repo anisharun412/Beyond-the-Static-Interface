@@ -18,12 +18,12 @@ export function providerPolicy(protocol:string|undefined,endpoint:string|undefin
   } as const;
 }
 
-// Capability-free data envelopes for the eventual specialist pilot. These
+// Capability-free data envelopes for serial specialist calls. These
 // are not scene operations. Only the controller can admit a new proposal.
 const id=z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/);
 const identity=z.strictObject({
   version:z.literal(1),session:id,exploration:id,turn:id,requestId:id,
-  revision:z.number().int().nonnegative(),role:z.enum(["simulation","visual"])
+  revision:z.number().int().nonnegative(),role:z.enum(["simulation","visual","staging"])
 });
 const description=z.string().trim().min(1).max(512);
 const scope=identity.extend({
@@ -33,12 +33,21 @@ const scope=identity.extend({
 const computation=modelSchema.omit({art:true,layout:true,companionLayout:true,background:true,accent:true,paired:true});
 const frames=z.array(z.record(id,z.union([z.number(),z.array(z.number()).max(32)]))).min(2).max(8);
 const job=z.discriminatedUnion("role",[
-  scope.extend({role:z.literal("simulation"),diagnostic:description.optional()}),
-  scope.extend({role:z.literal("visual"),verifiedFrames:frames})
+  scope.extend({role:z.literal("simulation"),diagnostic:description.optional(),draft:computation.optional()}),
+  scope.extend({role:z.literal("visual"),verifiedFrames:frames}),
+  scope.extend({role:z.literal("staging"),cast:z.array(z.strictObject({id,label:description})).min(2).max(6),
+    focus:z.array(id).min(3).max(10)})
 ]);
+export const staging=z.strictObject({
+  structure:z.enum(["process","comparison","network","hierarchy"]),
+  actors:z.array(z.strictObject({id,glyph:z.string().trim().min(1).max(4).regex(/^[^\r\n]+$/),
+    parts:z.array(z.enum(["core","ring","blades","rays","wave","stack","vessel","filament","plate","signal","orbit"])).min(1).max(3)
+  })).min(2).max(6)
+});
 const proposal=z.discriminatedUnion("role",[
   identity.extend({role:z.literal("simulation"),program:computation}),
-  identity.extend({role:z.literal("visual"),art:modelSchema.shape.art.unwrap()})
+  identity.extend({role:z.literal("visual"),art:modelSchema.shape.art.unwrap()}),
+  identity.extend({role:z.literal("staging"),design:staging})
 ]);
 function bounded(input:unknown){
   const json=JSON.stringify(input);
