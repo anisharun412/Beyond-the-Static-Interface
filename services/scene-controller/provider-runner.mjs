@@ -6,6 +6,7 @@ import { anthropicMessages, withEffort } from "./provider-gateway.mjs";
 import { offlineProvider } from "../../tests/desktop-provider.mjs";
 import { createTurnMeter, TurnBudgetError } from "./turn-meter.mjs";
 import { createDelegator } from "./delegation.mjs";
+import { openingPublisher } from "./opening.mjs";
 
 // Native stdin stays open for the lifetime of the admitted turn. Closing it
 // cancels provider I/O and closes the bridge, including both Windows jobs.
@@ -60,7 +61,10 @@ try {
     review=preview=>reviewPreview({protocol,endpoint,key,prompt:handoff.continuation?.originalPrompt??utterance,
       preview,userSelection:!!handoff.scope,signal:controller.signal,request:meter.review});
   const offline=DYUI_DEBUG_BUILD && process.env.DYUI_OFFLINE_SCENE_SMOKE==="1";
-  const delegate=offline?undefined:createDelegator({meter,sessionId:inputTurn.sessionId,handoff,utterance,
+  const offer=!offline && reportProgress && openingPublisher(inputTurn,meter.policy,opening=>{
+    process.stdout.write(JSON.stringify({kind:"opening",opening})+"\n");
+  });
+  const delegate=offline?undefined:createDelegator({meter,offer:offer||undefined,sessionId:inputTurn.sessionId,handoff,utterance,
     endpoint,model,key,sceneTurn,signal:controller.signal});
   const upstream=offline
     ? offlineProvider(handoff,utterance) : protocol==="openai"

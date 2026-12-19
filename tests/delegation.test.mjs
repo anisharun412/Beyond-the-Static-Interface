@@ -5,6 +5,7 @@ import {createDelegator} from "../services/scene-controller/delegation.mjs";
 import {chatCompletions} from "../services/scene-controller/chat-completions.mjs";
 import {limitBeatRepairs} from "../services/scene-controller/windows-turn.mjs";
 import {cooling} from "./model-fixtures.mjs";
+import {openingPublisher} from "../services/scene-controller/opening.mjs";
 
 const {art,paired,...program}=cooling;
 const prompt="Animate the cooling of a 90 C part over time in a 20 C room. Halve the gap each step.";
@@ -21,6 +22,22 @@ const init=(request,options={})=>{
 };
 const beat=program=>({version:1,beatNo:1,baseRev:0,
   ops:[{type:"create",alias:"simulation",content:{type:"simulate_model",program}}]});
+
+test("checked readings arrive before delayed art, and failed art leaves the same computed values",async()=>{
+  const openings=[];
+  const offer=openingPublisher(setup,{directScenes:true},v=>openings.push(v));
+  const pending=Promise.withResolvers();
+  const {delegate}=init(()=>pending.promise,{offer});
+  const result=delegate.model(program);
+  assert.equal(openings.length,1);
+  assert.equal(openings[0].source,"model");
+  assert.match(openings[0].steps[1].readings[0].text,/55/);
+  assert.doesNotMatch(JSON.stringify(openings),/private|submit_beat|fixture|http/);
+  pending.resolve(reply("propose_visual",{art:[]}));
+  const saved=await result;
+  assert.equal(saved.standard,true);
+  assert.equal(saved.views[0].steps[1],openings[0].steps[1].caption);
+});
 
 test("simple, scoped, resumed, unsupported and text-only requests never enlist a specialist",()=>{
   for(const options of [{utterance:"Hello"},{utterance:"Text only. "+prompt},{sceneTurn:false},

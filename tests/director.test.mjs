@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {compileExplanation,wantsDirector} from "../services/scene-controller/src/explanation-director.ts";
 import {checkGraph} from "../services/scene-controller/src/graph-check.ts";
 import {createDelegator} from "../services/scene-controller/delegation.mjs";
+import {openingPublisher} from "../services/scene-controller/opening.mjs";
 import {createTurnMeter} from "../services/scene-controller/turn-meter.mjs";
 import {chatCompletions} from "../services/scene-controller/chat-completions.mjs";
 import {limitBeatRepairs} from "../services/scene-controller/windows-turn.mjs";
@@ -135,10 +136,15 @@ test("staging only decorates existing identities and cannot change the narration
     const meter=createTurnMeter({...config,request:async()=>Response.json({choices:[{
       finish_reason:"tool_calls",message:{tool_calls:[{type:"function",function:{name:"propose_staging",
         arguments:JSON.stringify({structure:"network",actors})}}]}}]})});
-    const delegate=createDelegator({...config,meter});
+    const previews=[];
+    const offer=openingPublisher(config,meter.policy,v=>previews.push(v));
+    const delegate=createDelegator({...config,meter,offer});
     let actual;
     await limitBeatRepairs(async b=>{actual=b;return {};},config.utterance,undefined,meter,delegate)(beat(plan));
     const original=compileExplanation(plan).ops;
+    assert.equal(previews.length,1);
+    assert.equal(previews[0].source,"lesson");
+    assert.equal(previews[0].steps[0].caption,original[0].content.cues[0].caption);
     if(actors===cast){
       assert.equal(actual.ops[0].content.structure,"network");
       assert.deepEqual(actual.ops[0].content.cues,original[0].content.cues);

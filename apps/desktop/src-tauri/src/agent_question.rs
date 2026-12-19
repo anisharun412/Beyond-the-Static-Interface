@@ -176,6 +176,7 @@ impl Question {
             Ok::<_, Error>(())
         });
         let start = Instant::now();
+        let mut opened = false;
         let result = (|| {
             let pipe = input.as_mut().ok_or(Error::Protocol)?;
             serde_json::to_writer(
@@ -195,6 +196,14 @@ impl Question {
                 }
                 use std::sync::mpsc::RecvTimeoutError;
                 match frames.recv_timeout(Duration::from_millis(50)) {
+                    Ok(mut frame) if frame["kind"] == "opening" => {
+                        if opened || !self.create_note || self.handoff["revision"] != 0 {
+                            return Err(Error::Protocol);
+                        }
+                        let opening = crate::opening::checked(frame["opening"].take())?;
+                        opened = true;
+                        progress(json!({"opening":opening}));
+                    }
                     Ok(mut frame) if frame["kind"] == "metrics" => {
                         let metrics = crate::turn_metrics::checked(frame["metrics"].take())?;
                         progress(json!({"metrics":metrics}));

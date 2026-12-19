@@ -40,7 +40,7 @@ const tasks={
 
 // The scope is local. Only task data goes to the same configured connection.
 // There is no SDK session, tool loop, scene handle or recursive delegation here.
-export function createDelegator({meter,sessionId,handoff,utterance,endpoint,model,key,sceneTurn,signal}){
+export function createDelegator({meter,sessionId,handoff,utterance,endpoint,model,key,sceneTurn,signal,offer}){
   if(!sceneTurn || !meter.policy.directScenes || !sessionId || !handoff.turn || handoff.revision!==0 ||
     handoff.scope || handoff.continuation || handoff.conversation?.length || handoff.nodes?.length ||
     !utterance || utterance.length>512 || textOnlyRequest(utterance) || likelySystem(utterance) ||
@@ -105,6 +105,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
     async stage(plan,compiled){
       if(!lesson || (!illustrate && (plan.actors.length<3 || plan.steps.length<5)))return;
       const cast=plan.actors.map(({id,label})=>({id,label}));
+      offer?.("lesson",compiled.ops[0].content);
       return ask("staging",{objective:plan.objective,cast,focus:plan.steps.map(s=>s.focus)},({design})=>{
         const treatments=new Map(design.actors.map(a=>[a.id,a]));
         if(design.actors.length!==cast.length || cast.some(a=>!treatments.has(a.id)) ||
@@ -139,6 +140,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       }
       if(!wantsArt || !baseline.standard || program.companionLayout)return baseline;
       const run=executeModel(parseModel(program));
+      offer?.("model",baseline.views[0]);
       const result=await ask("visual",{objective:utterance,verifiedFrames:run.frames},({art,bindings})=>{
         const illustrated=simulateModel({...program,art:bindMotion(art,bindings??[],run)},undefined,false,utterance);
         const frames=illustrated.views[0].frames;

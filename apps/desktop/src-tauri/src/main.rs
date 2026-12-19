@@ -6,6 +6,7 @@ mod agent_bridge;
 mod agent_process;
 #[cfg(windows)]
 mod agent_question;
+mod opening;
 mod diagram_check;
 mod visual_review;
 pub mod host;
