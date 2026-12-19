@@ -46,6 +46,14 @@ impl Exploration {
 }
 
 impl SceneStore {
+    pub fn branch_context(&self, session: &str) -> Result<Option<String>, Error> {
+        Ok(self.db.query_row(
+            "SELECT body FROM chat_message WHERE session_id=?1 AND turn_id=?1 AND revision=0 AND role='tool'
+             AND EXISTS(SELECT 1 FROM exploration WHERE child=?1) ORDER BY message_id LIMIT 1",
+            [session], |row| row.get(0),
+        ).optional()?)
+    }
+
     pub fn exploration(&self, session: &str) -> Result<Value, Error> {
         let mut path=self.db.prepare("WITH RECURSIVE trail(id,depth) AS (
           SELECT ?1,0 UNION ALL SELECT parent,depth+1 FROM exploration JOIN trail ON child=trail.id

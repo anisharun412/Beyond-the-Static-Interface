@@ -889,6 +889,11 @@ impl SceneHost {
                 };
                 return self.change_session(target, false, Some(&point));
             }
+            ChatAction::ClearReference { revision } => {
+                self.store.clear_reference(self.session_id(), revision)?;
+                self.last_selection = None;
+                self.pending_scope = None;
+            }
             ChatAction::Checkpoint { revision, sample } => {
                 self.store
                     .save_sample(self.session_id(), revision, &sample.validated()?)?;
@@ -1515,10 +1520,15 @@ impl SceneHost {
             })
             .collect::<Result<Vec<_>>>()?;
         let messages = self.store.recent_messages(self.session_id(), None)?;
-        let conversation:Vec<_>=messages.iter().skip(messages.len().saturating_sub(8)).map(|message|{
+        let mut conversation:Vec<_>=messages.iter().skip(messages.len().saturating_sub(8)).map(|message|{
             json!({"role":message["role"],"revision":message["revision"],
                 "excerpt":message["body"].as_str().unwrap_or_default().chars().take(320).collect::<String>()})
         }).collect();
+        if conversation.len() == 8 {
+            if let Some(body) = self.store.branch_context(self.session_id())? {
+                conversation[0] = json!({"role":"tool","revision":0,"excerpt":body});
+            }
+        }
         let mut handoff = json!({"type":"open","version":1,"turn":turn,"revision":self.profile.head,
             "conversation":conversation,"nodes":nodes,"scope":scope,"tools":[]});
         if let Some((_, resume)) = continuation {
@@ -1643,6 +1653,7 @@ impl SceneHost {
                 self.profile.head,
                 context["nodeId"].as_str()?,
                 &Self::agent_scope(&context),
+                &context,
             )
             .ok()?;
         let selected = context["nodeId"].as_str()?.to_owned();
@@ -2625,6 +2636,9 @@ pub enum ChatAction {
         selection: Option<Value>,
         sample: Option<PlaybackSample>,
         target: Option<String>,
+    },
+    ClearReference {
+        revision: i64,
     },
     Checkpoint {
         revision: i64,

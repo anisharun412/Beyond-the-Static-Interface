@@ -115,13 +115,37 @@ impl SceneStore {
         revision: i64,
         focus: &str,
         selection: &Value,
+        context: &Value,
     ) -> Result<(), Error> {
-        self.db.execute("INSERT INTO playback_cursor(session_id,turn_id,beat_no,focus_id,selection_json)
+        let tx = self.db.unchecked_transaction()?;
+        tx.execute("INSERT INTO playback_cursor(session_id,turn_id,beat_no,focus_id,selection_json)
             SELECT session_id,turn_id,beat_no,?3,?4 FROM batch_receipt
             WHERE session_id=?1 AND last_seq=?2 AND batch_id='beat-' || beat_no
             ON CONFLICT(session_id) DO UPDATE SET focus_id=excluded.focus_id,selection_json=excluded.selection_json
             WHERE playback_cursor.turn_id=excluded.turn_id AND playback_cursor.beat_no=excluded.beat_no",
             params![session,revision,focus,serde_json::to_string(selection)?])?;
+        // Keep the verified hit for restored branches, separate from the reduced agent scope.
+        tx.execute("INSERT INTO exploration_position(session_id,revision,focus_id,selection_json)
+            SELECT session_id,head_seq,?3,?4 FROM session WHERE session_id=?1 AND head_seq=?2 AND status='active'
+            AND EXISTS(SELECT 1 FROM exploration WHERE parent=?1 OR child=?1)
+            ON CONFLICT(session_id) DO UPDATE SET focus_id=excluded.focus_id,selection_json=excluded.selection_json,
+            sample_json=CASE WHEN revision=excluded.revision THEN sample_json END,revision=excluded.revision",
+            params![session,revision,focus,serde_json::to_string(context)?])?;
+        tx.commit()?;
+        Ok(())
+    }
+    pub fn clear_reference(&self, session: &str, revision: i64) -> Result<(), Error> {
+        let tx = self.db.unchecked_transaction()?;
+        if !tx.query_row("SELECT EXISTS(SELECT 1 FROM session WHERE session_id=?1 AND head_seq=?2 AND status='active')",
+            params![session, revision], |row| row.get::<_, bool>(0))? {
+            return Err(Error::NotAdmitted);
+        }
+        tx.execute("UPDATE exploration_position SET selection_json=NULL WHERE session_id=?1 AND revision=?2",params![session,revision])?;
+        tx.execute(
+            "UPDATE playback_cursor SET selection_json=NULL WHERE session_id=?1",
+            [session],
+        )?;
+        tx.commit()?;
         Ok(())
     }
     pub fn session_profile(&self, id: &str) -> Result<Profile, Error> {
@@ -356,7 +380,7 @@ impl SceneStore {
         }else if tx.execute("UPDATE session SET status='active',last_active_wall=?2 WHERE session_id=?1 AND status='history' AND head_seq=?3",
             params![to.session_id,wall,to.head])?!=1{return Err(Error::NotAdmitted)}
         if let Some(point) = exploration {
-            point.link(&tx,from,&to.session_id,fresh)?;
+            point.link(&tx, from, &to.session_id, fresh)?;
         }
         tx.commit()?;
         Ok(())

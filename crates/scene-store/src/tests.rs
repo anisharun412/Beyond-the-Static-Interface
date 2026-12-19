@@ -62,6 +62,25 @@ fn exploration_branches_survive_restart_and_reject_stale_writes() {
     assert_eq!(saved["children"][0]["id"], "cache");
     assert_eq!(saved["sample"]["index"], 3);
     assert_eq!(store.draft("s").unwrap().0, "unfinished");
+    assert!(store.branch_context("s").unwrap().is_none());
+    assert!(store
+        .branch_context("cache")
+        .unwrap()
+        .unwrap()
+        .contains("cache"));
+    let context = json!({"excerpt":"new detail"});
+    store
+        .remember_selection("s", 2, "cpu", &context, &context)
+        .unwrap();
+    assert_eq!(store.exploration("s").unwrap()["selection"], context);
+    assert!(store.clear_reference("s", 1).is_err());
+    assert!(store.clear_reference("cache", 2).is_err());
+    store.clear_reference("s", 2).unwrap();
+    drop(store);
+    let store = SceneStore::open(dir.path().join("scene.db")).unwrap();
+    let returned = store.exploration("s").unwrap();
+    assert!(returned["selection"].is_null());
+    assert_eq!(returned["sample"]["index"], 3);
     store.save_sample("s", 2, &json!({"index":0})).unwrap();
     assert_eq!(store.exploration("s").unwrap()["sample"]["index"], 0);
     assert!(store.save_sample("cache", 2, &json!({})).is_err());

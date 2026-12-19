@@ -666,10 +666,16 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
     window.addEventListener("keydown", navigate);
     return () => window.removeEventListener("keydown", navigate);
   }, [historyPosition, canBrowse, saveCount]);
-  function cycle(step: number) {
-    if (restoring || saving) return;
+  function clearReference(){
     cancelPending();
     setContext(undefined);
+    if(context && initial.viewId && savedView && !switching && !watching && historyPosition===undefined)
+      void invoke("scene_chat",{view:initial.viewId,action:{type:"clear_reference",revision}})
+        .catch(()=>setLoadError("Could not clear the saved reference."));
+  }
+  function cycle(step: number) {
+    if (restoring || saving) return;
+    clearReference();
     setRelease(undefined);
     setIndex(i => (i + items.length + step) % items.length);
   }
@@ -809,7 +815,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
       if(workspace==="work")navigate("chat");
       setMode(next);
       requestAnimationFrame(()=>input.current?.focus());
-    }} tide={()=>playExample("tide")} circuit={()=>playExample("circuit")} eclipse={()=>playExample("eclipse")} liveExample={()=>playExample("live")} drawings={()=>playExample("prism")} illustrations={()=>playExample(true)} example={()=>playExample()} settings={settings} disabled={saving}/>;
+    }} tide={()=>playExample("tide")} circuit={()=>playExample("circuit")} eclipse={()=>playExample("eclipse")} liveExample={()=>playExample("live")} drawings={()=>playExample("prism")} illustrations={()=>playExample(true)} example={()=>playExample()} settings={settings} disabled={saving || switching}/>;
   const commands=initial.viewId && <button type="button" className="command-trigger" aria-label="Commands"
     title="Commands (Ctrl+K)" aria-keyshortcuts="Control+K" aria-haspopup="dialog" disabled={saving} onClick={()=>menu.current?.()}><Glyph name="plus"/></button>;
   function playExample(illustrated:boolean|"prism"|"live"|"eclipse"|"circuit"|"tide"=false){
@@ -1003,7 +1009,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
             <option value="text">Text</option><option value="flow">Flow</option>
           </select>}
           {context ? <button type="button" className="context" aria-label={"Clear reference: " + context.excerpt}
-            title={"Clear reference: " + context.excerpt} onClick={() => { cancelPending(); setContext(undefined); }}>↳ {context.excerpt}{!studio && " ×"}</button> :
+            title={"Clear reference: " + context.excerpt} onClick={clearReference}>↳ {context.excerpt}{!studio && " ×"}</button> :
           initial.viewId && workspace==="scene" && selected?.kind==="diagram" && selected.stage ?
           <span className="selection-hint">Select a part to pause and inspect it.</span> :
           <span className="hint">{flow ? "Separate steps with → or ->" : persistent && agentAvailable && mode==="prompt" ? "Enter to ask "+agentName : persistent ? (saveCount === 1 ? "Saved · One more save unlocks history" :
