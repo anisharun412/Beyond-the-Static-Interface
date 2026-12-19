@@ -75,7 +75,7 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter) {
           error="Use one lesson create on the first beat of a new visual scene only.";
           return op;
         }
-        try{lesson=compileExplanation(op.content.plan);}
+        try{lesson=compileExplanation(op.content.plan,prompt);}
         catch(issue){error=issue.message+" Resubmit the entire director plan.";}
         return op;
       }

@@ -2,6 +2,7 @@
 import {cinemaParameters} from "@ls/catalog";
 import {likelySystem,simulationTool} from "./src/simulation/index.ts";
 import {directorBrief,directorTool,wantsDirector} from "./src/explanation-director.ts";
+import {graphGuide} from "./src/graph-check.ts";
 import {layoutGuide} from "./src/simulation/guide.ts";
 import {likelyModel,modelTool,modelGuide,sampleGuide} from "./src/simulation/model-guide.ts";
 import { randomUUID } from "node:crypto";
@@ -229,7 +230,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
         return !receipt.error && Number.isSafeInteger(receipt.revision) && receipt.revision>firstRevision;
       }catch{return false;}
     });
-    if(directing)messages.push({role:"system",content:directorBrief+
+    if(directing)messages.push({role:"system",content:directorBrief+graphGuide(utterance)+
       (retriedDirector?" Return compact valid JSON. Use only three actors and at most six steps.":"")});
     else if(requireVisual)messages.push({role:"system",content:cycleHint});
     else if(message.system){

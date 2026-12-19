@@ -12,14 +12,14 @@ import {batch,fixture} from "./scene-fixture.mjs";
 
 const prompt="Dry run Kahn's algorithm on the graph A → B.";
 const plan={title:"Topological order",objective:"Find an order that respects A → B.",structure:"process",
-  actors:[{id:"ready",label:"Ready",initial:"A"},{id:"degreeB",label:"Incoming to B",initial:"1"},
+  actors:[{id:"ready",label:"Ready",initial:"[A]"},{id:"degreeB",label:"Incoming to B",initial:"1"},
           {id:"order",label:"Order",initial:"[]"}],
   code:["order.append(ready.pop())","degreeB -= 1","if degreeB == 0: ready.push(B)","order.append(ready.pop())"],
   steps:[
-    {line:1,focus:"order",narration:"Only A has no prerequisites, so emit it.",changes:[{id:"order",value:"A"},{id:"ready",value:"[]"}],transfer:{from:"ready",label:"emit A"}},
+    {line:1,focus:"order",narration:"Only A has no prerequisites, so emit it.",changes:[{id:"order",value:"[A]"},{id:"ready",value:"[]"}],transfer:{from:"ready",label:"emit A"}},
     {line:2,focus:"degreeB",narration:"Removing the edge leaves B with no prerequisites.",changes:[{id:"degreeB",value:"0"}]},
-    {line:3,focus:"ready",narration:"B can now enter the queue.",changes:[{id:"ready",value:"B"}]},
-    {line:4,focus:"order",narration:"Emit B last to satisfy the edge from A.",changes:[{id:"ready",value:"[]"},{id:"order",value:"A, B"}]}
+    {line:3,focus:"ready",narration:"B can now enter the queue.",changes:[{id:"ready",value:"[B]"}]},
+    {line:4,focus:"order",narration:"Emit B last to satisfy the edge from A.",changes:[{id:"ready",value:"[]"},{id:"order",value:"[A, B]"}]}
   ]};
 const beat=p=>({version:1,baseRev:0,beatNo:1,ops:[{type:"create",alias:"lesson",content:{type:"direct_explanation",plan:p}}]});
 
@@ -56,9 +56,21 @@ test("one plan commits two addressable, replayable views with the same values an
   });
   assert.deepEqual(timeline(tracks).steps.map(s=>s.text),plan.steps.map(s=>s.narration));
   const [main,trace]=tracks;
-  const expected=[["[]","1","A"],["[]","0","A"],["B","0","A"],["[]","0","A, B"]];
+  const expected=[["[]","1","[A]"],["[]","0","[A]"],["[B]","0","[A]"],["[]","0","[A, B]"]];
   assert.deepEqual(main.stage.cues.map(c=>c.states.map(v=>v.value)),expected);
   assert.deepEqual(trace.stage.trace.frames.map(f=>f.variables.map(v=>v.value)),expected);
+});
+
+test("Kahn validation checks each prefix and blocks a queued winner before any write",async()=>{
+  const stale=structuredClone(plan);
+  stale.steps.at(-1).changes.shift();
+  const submit=limitBeatRepairs(()=>assert.fail(),prompt);
+  assert.match((await submit(beat(stale))).error,/Remove emitted/);
+  const blocked=structuredClone(plan);
+  blocked.steps[0].changes[0].value="[B]";
+  assert.throws(()=>compileExplanation(blocked,prompt),/predecessors/);
+  assert.throws(()=>compileExplanation(plan,"Kahn on A -> B -> C"),/Finish processing/);
+  assert.doesNotThrow(()=>compileExplanation(plan,prompt));
 });
 
 test("director rejects broken identities, line references, duplicate speech and stale plans before submit",async()=>{

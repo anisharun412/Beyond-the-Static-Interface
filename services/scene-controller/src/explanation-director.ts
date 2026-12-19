@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { textOnlyRequest } from "@ls/protocol";
+import {checkGraph} from "./graph-check.ts";
 
 // A single plan owns both views. Keep state in ID order, never in the order
 // the model happened to mention variables in a particular sentence.
@@ -42,7 +43,7 @@ export function wantsDirector(prompt:string){
     && /\b(?:algorithm|leetcode|topological sort|merge sort|quicksort|breadth.first search|depth.first search|majority vote|dynamic programming)\b/i.test(prompt);
 }
 
-export function compileExplanation(input:unknown){
+export function compileExplanation(input:unknown,prompt=""){
   const parsed=plan.safeParse(input);
   if(!parsed.success){
     const issue=parsed.error.issues[0]!;
@@ -74,6 +75,7 @@ export function compileExplanation(input:unknown){
     }
     return {line,caption:narration,variables:visible.map(name=>({name,value:values.get(name)!}))};
   });
+  checkGraph(prompt,frames);
   if(used.size!==actors.length)throw Error("Remove unused actors or involve them in the explanation.");
   const cues=steps.map(({focus,transfer},i)=>({
     caption:frames[i]!.caption,visible,focus,
