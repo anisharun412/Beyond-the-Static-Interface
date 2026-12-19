@@ -1,6 +1,7 @@
 import {z} from "zod";
 import {geminiEndpoint} from "@ls/protocol";
 import {modelSchema} from "@ls/simulation";
+import {motionBinding} from "./simulation/motion-bindings.ts";
 
 const groqEndpoint="https://api.groq.com/openai/v1/chat/completions";
 
@@ -46,7 +47,8 @@ export const staging=z.strictObject({
 });
 const proposal=z.discriminatedUnion("role",[
   identity.extend({role:z.literal("simulation"),program:computation}),
-  identity.extend({role:z.literal("visual"),art:modelSchema.shape.art.unwrap()}),
+  identity.extend({role:z.literal("visual"),art:modelSchema.shape.art.unwrap(),
+    bindings:z.array(motionBinding).min(1).max(12).optional()}),
   identity.extend({role:z.literal("staging"),design:staging})
 ]);
 function bounded(input:unknown){

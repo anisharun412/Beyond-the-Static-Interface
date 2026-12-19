@@ -84,6 +84,24 @@ test("a single metered art specialist sees only bounded task data and locally co
   assert.equal(bodies.length,2);
 });
 
+test("specialist motion binds the whole trajectory to local values and preserves the fill baseline",async()=>{
+  const drawing=[["rect","level",38,30,12,120,"#fa7630",3],["circle","dot",60,30,5,"#ffba91"]];
+  const bindings=[{id:"level",signal:"T",channel:"fillUp",low:15,high:120},
+    {id:"dot",signal:"T",channel:"y",low:135,high:30}];
+  const {delegate}=init(()=>reply("propose_visual",{art:drawing,bindings}));
+  const result=await delegate.model({...program,paired:true});
+  assert.equal(result.standard,false);
+  const frames=result.views[0].frames;
+  const level=frames.map(f=>f.find(m=>m[1]==="art-level"));
+  assert.deepEqual(level.map(m=>m[5]),[120,60,30,15]);
+  assert.deepEqual(level.map(m=>m[3]+m[5]),[150,150,150,150]);
+  assert.deepEqual(frames.map(f=>f.find(m=>m[1]==="art-dot")[3]),[30,90,120,135]);
+  for(const patch of [{id:"missing"},{signal:"ghost"},{channel:"radius"},{high:400}]){
+    const {delegate}=init(()=>reply("propose_visual",{art:drawing,bindings:[{...bindings[0],...patch}]}));
+    assert.equal((await delegate.model(program)).standard,true);
+  }
+});
+
 test("repair can propose equations but cannot write, add code or bypass execution",async()=>{
   const bad={...program,next:{T:"undeclared+2"}};
   for(const [proposed,ok] of [[bad,false],[{...program,layout:"evil()"},false],

@@ -8,8 +8,10 @@ import {wantsDirector} from "./src/explanation-director.ts";
 import {computationGuide,computationTool,modelTool,likelyModel} from "./src/simulation/model-guide.ts";
 import {likelySystem} from "./src/simulation/index.ts";
 import {simulateModel} from "./src/simulation/model.ts";
+import {motionBinding,bindMotion} from "./src/simulation/motion-bindings.ts";
 
 const {$schema:_,...design}=z.toJSONSchema(staging,{target:"draft-7"});
+const {$schema:__,...binding}=z.toJSONSchema(motionBinding,{target:"draft-7"});
 const simulation=computationTool().function.parameters;
 delete simulation.properties.paired;
 const tasks={
@@ -18,13 +20,14 @@ const tasks={
     brief:"Stage a visual walkthrough. Choose a layout that makes the relationships clear. Return every cast ID once with a short symbolic glyph and one to three complementary motion parts. Distinguish roles visually. Preserve the given IDs."
   },
   visual:{
-    parameters:{type:"object",required:["art"],additionalProperties:false,
-      properties:{art:modelTool.function.parameters.properties.art}},
+    parameters:{type:"object",required:["art","bindings"],additionalProperties:false,
+      properties:{art:{...modelTool.function.parameters.properties.art,description:"Shapes with fixed numeric coordinates."},
+        bindings:{type:"array",minItems:1,maxItems:12,items:binding}}},
     brief:[
-      "Draw the mechanism on a dark navy canvas. Only return {art:[...]} with 4–12 shapes. The Director separately supplies text, labels and history.",
+      "Draw the mechanism on a dark navy canvas. Return art with 4–12 shapes AND bindings for motion. The Director supplies labels and history.",
       'Use flat arrays like ["rect","body",80,40,120,80,"#405675",10], ["circle","tip",250,70,8,"#FFB347"], ["line","arm",220,70,250,70,"#B2DDF0",3].',
       "Use unique ASCII IDs beginning with a letter. Paint must be a constant #RRGGBB. Radius, width, height and stroke must stay positive.",
-      'Make motion visible. Replace numeric coordinates with simple math strings using exact case-sensitive scalar keys in verifiedFrames, e.g. "50+20*tick". Only + - * / are needed. No JS, state prefixes, braces, text or color expressions.',
+      'Use only literal numbers for coordinates. Animate by binding one shape attribute to a signal. Example for a circle: {"id":"tip","channel":"y","signal":"T","low":130,"high":30}. Use exact IDs and an actual key from signals. Low and high are pixel values at the minimum and maximum observed readings. Use fillUp on a rectangle to change height while keeping its bottom edge fixed. Never bind y or height separately on a fillUp rectangle.',
       "Keep every shape, including its radius, inside x=5..475 and y=5..165 on every sample. Use a clear visual hierarchy and contrasting colors."
     ].join(" ")
   },
@@ -47,7 +50,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
   const illustrate=/\b(?:animat\w*|illustrat\w*|visuali[sz]\w*|depict\w*|moving|motion|choreograph\w*)\b/i.test(utterance);
   const wantsArt=numeric && illustrate && /\b(?:history|paired|synchroni[sz]\w*|over time|steps?|seconds?|ticks?|samples?)\b/i.test(utterance);
   let spent=false;
-  async function ask(role,data,validate){
+  async function ask(role,data,validate,signals){
     if(spent || !meter.canDelegate(2048))return;
     signal.throwIfAborted();
     const identity={version:1,session:sessionId,exploration:sessionId,turn:handoff.turn,
@@ -58,6 +61,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       const job=parseJob({...identity,...data});
       const {objective,...rest}=job;
       const context={objective};
+      if(signals)context.signals=signals;
       for(const field of ["cast","focus","verifiedFrames","diagnostic","draft"])
         if(field in rest)context[field]=rest[field];
       const name="propose_"+role;
@@ -80,8 +84,8 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       if(typeof raw!=="string" || Buffer.byteLength(raw)>16384)throw Error("Invalid proposal envelope");
       const proposal=JSON.parse(raw);
       const field=role==="simulation"?"program":role==="visual"?"art":"design";
-      const payload=role==="visual"?z.strictObject({art:z.unknown()}).parse(proposal).art:proposal;
-      const candidate=matchProposal(job,{...identity,[field]:payload});
+      const payload=role==="visual"?z.strictObject({art:z.unknown(),bindings:z.unknown().optional()}).parse(proposal):{[field]:proposal};
+      const candidate=matchProposal(job,{...identity,...payload});
       reason="validation";
       const accepted=validate(candidate);
       deadline.throwIfAborted();
@@ -134,13 +138,13 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       }
       if(!wantsArt || !baseline.standard || program.companionLayout)return baseline;
       const run=executeModel(parseModel(program));
-      const result=await ask("visual",{objective:utterance,verifiedFrames:run.frames},({art})=>{
-        const illustrated=simulateModel({...program,art},undefined,false,utterance);
+      const result=await ask("visual",{objective:utterance,verifiedFrames:run.frames},({art,bindings})=>{
+        const illustrated=simulateModel({...program,art:bindMotion(art,bindings??[],run)},undefined,false,utterance);
         const frames=illustrated.views[0].frames;
         const geometry=frame=>JSON.stringify(frame.filter(mark=>mark[0]!=="text"));
         if(!frames.some(f=>geometry(f)!==geometry(frames[0])))throw Error("Static artwork");
         return illustrated;
-      });
+      },run.signals.map(({key,label})=>({key,label})));
       return result??baseline;
     }
   };
