@@ -1,5 +1,9 @@
 # Living Scene alignment
 
+## Adaptive delegation · 0.12.3
+
+[Step 30](adaptive-delegation.md) lets the Director request one limited contribution on a new DeepSeek scene. The specialist can stage a validated walkthrough, draw a mechanism using computed states or repair a failed numeric proposal. The Director and controller retain responsibility for state, narration, validation and submission. The same native admission and receipt checks apply. The release measures requests and tokens. Effects on visual quality and comprehension still need controlled evaluation.
+
 ## Explanation Director · 0.11.2
 
 [Step 29](explanation-director.md) gives new algorithm walkthroughs one objective, a stable set of actors, and one sequence of spoken cues. Each cue drives two selectable views. The host commits the pair together. The existing layout solver, choreography compiler and playback clock retain responsibility for presentation. Agreement across views does not establish algorithmic correctness.

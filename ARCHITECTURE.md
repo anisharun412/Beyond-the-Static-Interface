@@ -1,10 +1,10 @@
 # Living Scene runtime
 
-## Turn accounting and specialist boundaries · Step 25
+## Turn accounting and specialist boundaries · Steps 25 and 30
 
 The trusted provider runner owns one [meter](services/scene-controller/turn-meter.mjs) for generation, adapter retries and eligible visual review. The SDK sees the normalized response for its own call. Only the runner sees every physical attempt. The native host validates a separate, content-free report before sending it to Settings. This does not change scene receipts or grant any new agent tool.
 
-The [specialist contracts](services/scene-controller/src/turn-policy.ts) bind proposals to a specific session, exploration, turn, revision, request and role. They are preparation for a controlled pilot. The [architecture review](docs/agent-runtime-foundation.md) describes why provider concurrency and native SDK delegation remain disabled.
+The [specialist contracts](services/scene-controller/src/turn-policy.ts) bind proposals to a specific session, exploration, turn, revision, request and role. The [broker](services/scene-controller/delegation.mjs) runs at most one optional specialist on the existing DeepSeek Chat Completions connection. It supplies a separate, limited context and one data-return function. Only the Director can propose the resulting beat to the native host. [Step 30](docs/adaptive-delegation.md) covers eligibility, accounting and cancellation. The [architecture review](docs/agent-runtime-foundation.md) explains why concurrent provider calls and native SDK delegation remain disabled.
 
 ## Executable visual programs · 0.9.0
 

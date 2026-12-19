@@ -1,5 +1,11 @@
 # DyUI · Dynamic UI with Agents
 
+## Adaptive delegation · Step 30
+
+With a DeepSeek chat connection, start a new chat in **Auto**. Try *“Animate the cooling of a metal part over time with a moving thermometer and synchronized history. It starts at 90 C in a 20 C room. Halve the temperature difference each minute for three minutes.”*
+
+The Director can use one extra provider request for scene staging, artwork or simulation repair. Open **Settings → Models → Last request details** to see which specialist ran, its outcome, elapsed time and reported tokens. Greetings and text-only requests stay on the ordinary path. Include **no delegation** in a prompt to skip specialists. [How delegation works](docs/adaptive-delegation.md).
+
 ## Explanation Director · Step 29
 
 Start a new chat in **Auto** and ask *“Dry run Kahn’s algorithm on the graph A → B. Why is A ready first?”* With a compatible DeepSeek connection, DyUI requests a shared plan for the actors, pseudocode and narration. Step through the timeline to compare the current values with the highlighted line. Use **Explore** on a detail to ask a separate question.

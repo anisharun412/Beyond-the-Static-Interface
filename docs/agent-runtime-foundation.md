@@ -1,5 +1,7 @@
 # DyUI agent communication and measurement
 
+This is the Step 25 design record. [Step 30](adaptive-delegation.md) implements the serial DeepSeek pilot and extends the original contracts with a staging role.
+
 Step 25 keeps one active reasoning loop. The current Windows build can measure the cost of attempting a scene before we decide whether to spend part of that budget on another agent. This document records the deeper architecture review and the proposed pilot. Only the foundation described below is implemented.
 
 ## What to inspect today

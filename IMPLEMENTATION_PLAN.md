@@ -44,11 +44,21 @@
 - [x] Retest installed 0.11.2 with the saved DeepSeek connection. A new six-cue walkthrough of A → B → C ended with an empty ready queue and the expected order. Check the original database against the 0.10.0 backup.
 - [ ] Expand the evaluation to other providers and independent algorithm verifiers.
 
+## Step 30 · Adaptive delegation
+
+- [x] Review Step 29. Respect short-answer requests and reject invented vertices in edge-only Kahn examples.
+- [x] Enable one bounded specialist on eligible new DeepSeek scenes. Keep native SDK delegation and additional providers disabled. See [delegation and verification](docs/adaptive-delegation.md).
+- [x] Test staging, computed artwork, simulation repair, rejected proposals, shared budgets and cancellation. Expose per-call usage, role and outcome in Settings.
+- [x] Verify an installed six-cue Kahn walkthrough, a valid fallback display and a plain greeting. Reduce greeting overhead and check the revised request in Settings.
+- [x] Bind agent-authored motion to numeric signals. Reproduce and correct the overflowing thermometer fill using the dimensions observed in the installed app.
+- [x] Verify the 0.12.3 installer, settings diagnostics, custom piston motion and the standard fallback for cooling. Audit the profile against the original backup.
+- [ ] Improve acceptance of valid custom art, correspondence between requested and rendered shapes, and time to first visual. The last cooling run used standard views.
+- [ ] Evaluate specialist effectiveness across a larger prompt set and validate additional adapters before enabling them.
+
 ## Next milestones
 
 | Step | User-visible result | Acceptance check |
 | --- | --- | --- |
-| 30 · Adaptive delegation | Optional specialist proposals under one director | Verify capability checks and cost accounting on supported routes. Plain greetings use no specialist. |
 | 31 · Authoring reliability | Verified cache states and original explanatory motion | Repeat the failing cache question with different inputs and check each reading. |
 | 32 · Adaptive generation | Start a verified opening and prepare the next step during playback | Delay the next drawing. Retain correct state and never replace an inspected frame. |
 | 33 · Evaluation | Compare original, single-director and delegated variants | Report failed trials, latency, cost per successful scene and measured comprehension separately. |
