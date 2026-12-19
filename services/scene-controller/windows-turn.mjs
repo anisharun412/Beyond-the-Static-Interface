@@ -5,6 +5,7 @@ import { debuglog } from "node:util";
 import {cinemaIssue,parseComposition} from "@ls/catalog";
 import {drawingIssue,reviewArtwork} from "./src/drawing-review.ts";
 import {simulate} from "./src/simulation/index.ts";
+import {simulateModel} from "./src/simulation/model.ts";
 import {InvalidSimulation,program as simulationProgram} from "@ls/simulation";
 import {textOnlyRequest} from "@ls/protocol";
 import { boundedMessages } from "./provider-gateway.mjs";
@@ -63,8 +64,25 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{}) {
     let error;
     let rendered=0;
     let simulation;
+    let modelSummary;
     let standardLayout=false;
     let ops=Array.isArray(beat?.ops) && beat.ops.map((op,index)=>{
+      if(op?.content?.type==="simulate_model"){
+        if(beat.ops.length!==1 || op.type!=="create" || textOnlyRequest(prompt)){
+          error="Use a single model create and respect text-only requests.";
+          return op;
+        }
+        try{
+          const result=simulateModel(op.content.program,drawings?.[index],failures>=1);
+          simulation=result.views;
+          modelSummary=result.summary;
+          standardLayout=result.standard;
+        }catch(e){
+          if(!(e instanceof InvalidSimulation))throw e;
+          error=e.message;
+        }
+        return op;
+      }
       if(op?.content?.type==="simulate_system"){
         if(beat.ops.length!==1 || op.type!=="create" || textOnlyRequest(prompt)){
           error="Use a single create for a simulation and respect text-only requests.";
@@ -132,7 +150,7 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{}) {
     if(simulation && !receipt.error && receipt.beatNo===beat.beatNo && receipt.revision===beat.baseRev+ops.length){
       const ids=ops.map(op=>receipt.refMap?.[op.alias]);
       if(ids.every(id=>typeof id==="string" && id) && ids.includes(receipt.nodeId) && new Set(ids).size===ids.length){
-        const summary=simulation[0].steps.map((step,i)=>[step,simulation[1]?.steps[i]].filter(Boolean).join(" ")).join("\n\n");
+        const summary=modelSummary??simulation[0].steps.map((step,i)=>[step,simulation[1]?.steps[i]].filter(Boolean).join(" ")).join("\n\n");
         onSimulation(standardLayout?summary+"\n\nShown with the standard simulation layout.":summary);
       }
     }

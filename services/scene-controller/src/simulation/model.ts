@@ -1,0 +1,139 @@
+import {checkStudio,luminance,type Studio} from "@ls/catalog";
+import {executeModel,formatReading,InvalidSimulation,parseModel,type ModelRun} from "@ls/simulation";
+import {drawingIssue} from "../drawing-review.ts";
+import {dark,drawing,move,pen,round} from "./art.ts";
+import {placeArtwork} from "./bindings.ts";
+
+type Signal=ModelRun["signals"][number];
+function fail(message:string):never{throw new InvalidSimulation(message);}
+function read(s:Signal,tick:number){
+  return formatReading(s.values[tick])+(s.unit?" "+s.unit:"");
+}
+function level(s:Signal,tick:number){
+  const k=Math.floor(tick),next=Math.min(s.values.length-1,k+1);
+  const value=s.values[k]+(s.values[next]-s.values[k])*(tick-k);
+  return (value-s.min)/(s.max-s.min);
+}
+function marker(view:Studio,i:number,id:string,s:Signal,stride:number,dx:number,dy:number,angle:number){
+  if(!view.frames[i].some(m=>m[1]===id) ||
+    view.tracks?.some(t=>t.frame===i && ("id" in t?t.id===id:t.members.includes(id))))
+    fail("Drive one existing art shape without another animation.");
+  move(view,i,{id},t=>{
+    const fraction=level(s,Math.max(0,i-1+t)*stride);
+    return [dx*fraction,dy*fraction,angle*fraction];
+  });
+}
+
+// A model controls no host surfaces. The worker contributes geometry and
+// placement only. Every displayed number comes from the broker's execution.
+function authored(view:Studio,run:ModelRun,output:unknown,ink:string,accent:string){
+  const ports=placeArtwork(view,output);
+  const signals=new Map(run.signals.map(s=>[s.key,s]));
+  const drives=new Map<string,string>();
+  for(const [i,frame] of ports.entries()){
+    const a=pen(view.frames[i]),tick=i*run.stride;
+    const seen=new Set<string>();
+    for(const port of frame){
+      if(port[0]==="rig" || port[0]==="follow")fail("Use drive with a declared signal in this model.");
+      const id=port[0]+":"+port[1];
+      if(seen.has(id))fail("Duplicate binding "+port[1]+".");
+      seen.add(id);
+      const key=port[0]==="drive"?port[2]:port[1];
+      const signal=signals.get(key);
+      if(!signal)fail("Declare signal "+key+" before binding it.");
+      if(port[0]==="drive"){
+        const [,name,,dx,dy,angle]=port;
+        if(drives.has(name) && drives.get(name)!==key)fail("Keep a driven mark on the same signal.");
+        drives.set(name,key);
+        marker(view,i,"art-"+name,signal,run.stride,dx,dy,angle);
+      }else if(port[0]==="bar"){
+        const [,name,x,y,w,h,color]=port;
+        if(x+w>480 || y+h>240)fail("Keep the full gauge inside the canvas.");
+        const fraction=level(signal,tick);
+        if(fraction>0)view.frames[i].push(["rect","bar-"+name,x,y,w*fraction,h,color??accent,0]);
+      }else{
+        const [,name,x,y,size,color]=port;
+        a.value("v-"+name,x,y,signal.label,read(signal,tick),color??ink,size);
+      }
+    }
+    const missing=run.signals.filter(s=>!seen.has("bind:"+s.key));
+    if(missing.length)fail("Use bind for every signal on every cue. Missing "+missing.map(s=>s.key).join(", ")+".");
+  }
+}
+
+// This view can stand alone after a failed layout or accompany a custom
+// drawing. Histories contain only the calculated samples up to this cue.
+function instruments(view:Studio,run:ModelRun,ink:string,accent:string){
+  const count=run.signals.length;
+  for(const [i,frame] of view.frames.entries()){
+    const tick=i*run.stride,a=pen(frame);
+    a.value("tick",240,14,"Tick",tick,ink,12);
+    for(const [j,s] of run.signals.entries()){
+      const y=28+(j+.5)*202/count,h=Math.min(116,148/count);
+      const label=read(s,tick),size=Math.min(16,360/(s.label.length+label.length+2));
+      a.value("v-"+s.key,124,y,s.label,label,ink,Math.max(8,size));
+      const x=(k:number)=>248+208*k/(s.values.length-1);
+      const at=(k:number)=>y+h*(.5-level(s,k));
+      a.line("axis"+j,248,y+h/2,456,y+h/2,ink,.75);
+      if(tick){
+        // Downsample only the display line, retaining both endpoints.
+        const n=Math.min(24,tick);
+        const d=Array.from({length:n+1},(_,k)=>{
+          const sample=Math.round(k*tick/n);
+          return (k?"L":"M")+round(x(sample))+" "+round(at(sample));
+        }).join("");
+        a.path("trace"+j,d,accent,2);
+      }
+      a.dot("sample"+j,x(tick),at(tick),4,accent);
+    }
+  }
+}
+
+export function auditModel(view:Studio,run:ModelRun){
+  if(view.frames.length!==run.frames.length)fail("Missing model frame.");
+  for(const [i,frame] of view.frames.entries()){
+    for(const signal of run.signals){
+      const id="v-"+signal.key;
+      const m=frame.find(m=>m[1]===id);
+      if(m?.[0]!=="text" || m[7]!==signal.label ||
+        m[4]!==signal.label+" "+read(signal,i*run.stride) ||
+        view.tracks?.some(t=>t.frame===i && ("id" in t?t.id===id:t.members.includes(id))))
+        fail("Incorrect computed signal "+signal.key+".");
+    }
+  }
+}
+
+export function simulateModel(input:unknown,output?:unknown,allowFallback=false){
+  const p=parseModel(input),run=executeModel(p);
+  const paired=p.paired || !!p.companionLayout;
+  const background=p.background??dark,light=luminance(background)>.179;
+  const ink=light?"#12233b":"#eff8ff",accent=p.accent??(light?"#006e77":"#52e3cc");
+  let standard=!p.layout;
+  const views=[p.layout,...(paired?[p.companionLayout]:[])].map((layout,j)=>{
+    const title=(j?"Signals · ":"Model · ")+p.title;
+    const steps=j?run.frames.map((_,i)=>"Tick "+i*run.stride+" · "+run.signals.map(s=>
+      s.label+" "+read(s,i*run.stride)).join(" · ")).map((s,i)=>s.length>230?"Tick "+i*run.stride+" · Signal history":s):run.steps;
+    const compile=(custom:boolean)=>{
+      const view=drawing(title,steps,background);
+      if(custom){
+        if(!Array.isArray(output) || !output[j])fail("Layout evaluation failed. Use a short JS body with bind and valid shapes.");
+        authored(view,run,output[j],ink,accent);
+      }else instruments(view,run,ink,accent);
+      auditModel(view,run);
+      const checked=checkStudio(view);
+      const issue="error" in checked?checked.error:drawingIssue(view);
+      if(issue)fail(issue);
+      return view;
+    };
+    try{return compile(!!layout);}
+    catch(error){
+      if(!layout || !allowFallback || !(error instanceof InvalidSimulation))throw error;
+      if(!j)standard=true;
+      return compile(false);
+    }
+  });
+  if(standard && !p.companionLayout)views.splice(1);
+  const summary="Illustrative model · "+p.assumption+"\n\n"+run.steps.join("\n\n")+
+    "\n\nFinal readings · "+run.signals.map(s=>s.label+" "+read(s,s.values.length-1)).join(" · ");
+  return {views,summary,standard};
+}

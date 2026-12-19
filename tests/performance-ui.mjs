@@ -2,7 +2,9 @@
 import assert from "node:assert/strict";
 import {build} from "esbuild";
 import {chromium} from "playwright-core";
-import {drawFrames,drawSimulation} from "../services/agent-runtime/src/author.ts";
+import {drawFrames,drawModel,drawSimulation} from "../services/agent-runtime/src/author.ts";
+import {simulateModel} from "../services/scene-controller/src/simulation/model.ts";
+import {cache,circuit as rcModel} from "./model-fixtures.mjs";
 import {layouts} from "./bound-layouts.mjs";
 import {simulate} from "../services/scene-controller/src/simulation/index.ts";
 import {mkdir,writeFile,readFile} from "node:fs/promises";
@@ -233,10 +235,12 @@ try{
     {kind:"stack",operations:["push 2","push 7","pop"]},
     {kind:"queue",capacity:4,operations:["enqueue A","enqueue B","dequeue"]},
     {kind:"tcp",start:1000,sent:300,window:1000,ack:1300},
-    {kind:"crank"},{kind:"arm"},{kind:"uart",byte:65},...layouts
+    {kind:"crank"},{kind:"arm"},{kind:"uart",byte:65},...layouts,rcModel,cache
   ]){
-    for(const [j,view] of simulate({...program,paired:true},"",await drawSimulation(program)).entries()){
-      const id=(program.layout?"bound-":"simulation-")+program.kind+"-"+j;
+    const pair={...program,paired:true};
+    const views=program.kind?simulate(pair,"",await drawSimulation(pair)):simulateModel(pair,await drawModel(pair)).views;
+    for(const [j,view] of views.entries()){
+      const id=(program.layout?"bound-":"simulation-")+(program.kind??program.title.replaceAll(" ","-"))+"-"+j;
       await page.evaluate(({stage,id})=>window.loadStage(stage,id),{stage:catalog.resolve(catalog.studioRef,view).stage,id});
       await page.waitForFunction(title=>document.querySelector(".stage-title strong")?.innerText===title,view.title);
       for(const [i,frame] of view.frames.entries()){

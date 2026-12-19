@@ -22,6 +22,14 @@ const guest=z.strictObject({
 });
 type Port=z.infer<typeof binding>;
 type Guest=z.infer<typeof guest>;
+export function placeArtwork(view:Studio,output:unknown){
+  const parsed=guest.safeParse(output);
+  if(!parsed.success)fail("Check simulation layout at "+parsed.error.issues[0].path.join(".")+". Use exact helper arguments and hex colors.");
+  const g=parsed.data;
+  if(g.frames.length!==view.frames.length || g.ports.length!==view.frames.length)fail("Use all steps.");
+  artwork(view,g);
+  return g.ports;
+}
 const rgb=(c:string)=>c.length===4?"#"+c.slice(1).replace(/./g,s=>s+s):c;
 function fail(message:string):never{throw new InvalidSimulation(message);}
 const names=new Map(Object.entries({
@@ -208,17 +216,13 @@ export function bindLayouts(p:Program,basis:Studio[],output:unknown):Studio[]{
   const states=simulationFrames(p);
   return basis.map((source,j)=>{
     if(!(j?p.companionLayout:p.layout))return source;
-    const parsed=guest.safeParse(output[j]);
-    if(!parsed.success)fail("Check simulation layout at "+parsed.error.issues[0].path.join(".")+". Use exact helper arguments and hex colors.");
-    const g=parsed.data;
-    if(g.frames.length!==states.length || g.ports.length!==states.length)fail("Use all steps.");
     const view=drawing(source.title,source.steps,p.background??source.background);
     const light=luminance(rgb(view.background))>.179;
     const ink=light?"#112039":"#eff8ff";
     const accent=p.accent??(light?"#006e77":"#52e3cc");
-    artwork(view,g);
-    const origin=g.ports[0].find(t=>t[0]==="rig");
-    for(const [i,ports] of g.ports.entries()){
+    const placements=placeArtwork(view,output[j]);
+    const origin=placements[0].find(t=>t[0]==="rig");
+    for(const [i,ports] of placements.entries()){
       requireBindings(states[i],ports,j===1);
       const rig=ports.find(t=>t[0]==="rig");
       const follows=ports.filter(t=>t[0]==="follow");
@@ -229,7 +233,7 @@ export function bindLayouts(p:Program,basis:Studio[],output:unknown):Studio[]{
       }else if(follows.length)fail("Use follow with a rig.");
       resolveFrame(view,i,states,ports,accent,ink);
     }
-    auditBindings(p,view,j===1,g.ports);
+    auditBindings(p,view,j===1,placements);
     return view;
   });
 }

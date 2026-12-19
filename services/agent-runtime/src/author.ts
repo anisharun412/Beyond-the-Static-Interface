@@ -1,5 +1,15 @@
 import {describeGuest} from "@ls/component-guest";
-import {program,simulationFrames,type SimulationFrame} from "@ls/simulation";
+import {executeModel,parseModel,program,simulationFrames,type SimulationFrame,type ModelFrame} from "@ls/simulation";
+
+export async function drawModel(input:unknown){
+  const p=parseModel(input);
+  const {frames}=executeModel(p);
+  const views=[];
+  for(const draw of [p.layout,p.companionLayout]){
+    views.push(draw?await drawFrames(draw,frames.length,frames):null);
+  }
+  return views;
+}
 
 export async function drawSimulation(input:unknown){
   const parsed=program.safeParse(input);
@@ -16,7 +26,7 @@ export async function drawSimulation(input:unknown){
 
 // The program runs only in the isolated component guest. Neither the worker
 // nor the WebView evaluates it as native JavaScript.
-export async function drawFrames(draw:unknown, count:unknown, states?:SimulationFrame[]) {
+export async function drawFrames(draw:unknown, count:unknown, states?:SimulationFrame[]|ModelFrame[]) {
   if(typeof draw!=="string" || !draw.trim() || typeof count!=="number" ||
       !Number.isInteger(count) || count<2 || count>8)throw Error("Invalid drawing input");
   const bindings=states?`

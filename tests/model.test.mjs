@@ -2,8 +2,40 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {executeModel,parseModel} from "@ls/simulation";
 import {circuit,cache} from "./model-fixtures.mjs";
+import {drawModel} from "../services/agent-runtime/src/author.ts";
+import {auditModel,simulateModel} from "../services/scene-controller/src/simulation/model.ts";
 
 const run=input=>executeModel(parseModel(input));
+test("art, meters and paired histories use broker samples despite guest mutations",async()=>{
+  const input={...circuit,layout:"state.v=999;state.current=-1;"+circuit.layout};
+  const {views,summary,standard}=simulateModel(input,await drawModel(input));
+  assert.equal(standard,false);
+  assert.equal(views.length,2);
+  assert.match(summary,/4.75106 V/);
+  assert.doesNotMatch(JSON.stringify(views),/999 V|state\.v|bind\(/);
+  for(const view of views){
+    assert.equal(view.frames.at(-1).find(m=>m[1]==="v-current")[4],"Current 0.248935 mA");
+  }
+  const [main]=views;
+  const track=main.tracks.find(t=>t.frame===1 && t.id==="art-electron");
+  assert.ok(Math.abs(track.points[3][0]-255*(1-Math.exp(-0.25)))<.01);
+  assert.ok(Math.abs(main.frames[1].find(m=>m[1]==="bar-v")[4]-160*(1-Math.exp(-1)))<1e-8);
+  main.frames[1].find(m=>m[1]==="v-v")[4]="Charge voltage 999 V";
+  assert.throws(()=>auditModel(main,run(input)),/Incorrect computed signal/);
+});
+
+test("layout recovery never repairs failed math or admits unbound art",async()=>{
+  for(const layout of ["bind('v',240,120)",circuit.layout+"drive('fake','v',3,0)",circuit.layout+"bind('v',50,60)"]){
+    const p={...circuit,layout};
+    const out=await drawModel(p);
+    assert.throws(()=>simulateModel(p,out));
+    const {standard,views}=simulateModel(p,out,true);
+    assert.ok(standard);
+    assert.equal(views.length,1);
+    assert.ok(views[0].frames.at(-1).some(m=>m[1]==="trace0"));
+    assert.throws(()=>simulateModel({...p,checks:["v<1"]},out,true),/tick 1/);
+  }
+});
 test("closed form circuit response and intermediate checks match analytical values",()=>{
   const result=run(circuit);
   assert.equal(result.signals[0].values.length,13);

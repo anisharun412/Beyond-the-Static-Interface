@@ -33,15 +33,16 @@ let cli;
 let provider;
 let selection;
 let beatReply;
-import {drawFrames,drawSimulation} from "./src/author.ts";
+import {drawFrames,drawSimulation,drawModel} from "./src/author.ts";
 async function submitBeat(beat){
   if(beatReply) throw new Error("A scene beat is already pending");
   beatReply=Promise.withResolvers();
   const drawings=[];
   let programs=0;
   for(const [index,op] of beat.ops.entries()){
-    if(op?.content?.type==="simulate_system" && beat.ops.length===1){
-      drawings[index]=await drawSimulation(op.content.program).catch(error=>({
+    if(["simulate_system","simulate_model"].includes(op?.content?.type) && beat.ops.length===1){
+      const draw=op.content.type==="simulate_model"?drawModel:drawSimulation;
+      drawings[index]=await draw(op.content.program).catch(error=>({
         failure:error.message==="Guest output limit"?"size":"evaluation"
       }));
       break;

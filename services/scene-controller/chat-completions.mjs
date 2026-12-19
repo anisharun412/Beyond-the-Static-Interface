@@ -2,6 +2,7 @@
 import {cinemaParameters} from "@ls/catalog";
 import {likelySystem,simulationTool} from "./src/simulation/index.ts";
 import {layoutGuide} from "./src/simulation/guide.ts";
+import {likelyModel,modelTool,modelGuide} from "./src/simulation/model-guide.ts";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { animationTool, animationHint, animationBeat, figureTool, figureBeat, cycleTool, cycleHint, cycleBeat, cycleFormat } from "./groq-animation.mjs";
@@ -212,6 +213,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
         catch{return false;}
       });
     const systemKind=direct && likelySystem(utterance);
+    const preferModel=direct && !systemKind && likelyModel(utterance);
     const requireVisual=animate && firstRevision===0 && message.tools.length===1 &&
       ["openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b"].includes(model) && closedTransfer(utterance);
     const saved=groq && history.some(block=>{
@@ -228,9 +230,10 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
         : "";
       const status=saved?"\nThe first visual tool succeeded. Its scene is saved. animate_scene and illustrate_parts are first-beat shortcuts, so they disappear after success. Do not recreate the scene, retry a success, or claim the tool was unsupported. Answer the original question in plain language now unless more distinct visuals are needed.":"";
       const direction=direct?"\nPrefer the author_scene tool first for original animations, engineering mechanisms, and technical systems. Pass title, background, steps and draw directly, no type or ops. For separate views, supply a companion with its own title, background, steps and draw inside this tool. Keep both drawings compact. Use short labels, purposeful motion and visibly different visual treatments. The captions finish the answer. For a single custom or interactive UI call compose_ui once before text with the spawn_composition fields directly, no type or ops. Include summary in the language of the question. Keep it compact, with 5–10 parts and simple legible art. Use poses for animation between views. This finishes the answer on success. Only for a single complete animated explanation of a physical event, call direct_scene once, before text. Pass the cinema fields directly without type, ops, IDs for the outer node or a beat envelope. Include each subject named in the question as recognizable artwork. Draw what actually travels in cargo, never replace the moving subject with an unlabeled dot. Use simple filled silhouettes, uppercase paths and 3 short cues. Your captions together must answer the question. This tool finishes the answer on success. Keep other formats and written-only replies on their normal path.":"";
-      const exact=inputsOnly?"\nRecover the simulation with a new simulate_system call. Use valid JSON with only the original system inputs and paired flag. Omit all drawing bodies. The app will compute and render the standard view.":
+      const exact=inputsOnly?"\nRecover with a new "+inputsOnly+" call. Use valid JSON for the original computation. Omit all drawing bodies. The app will compute and render the standard view.":
+        preferModel?"\n"+modelGuide:
         systemKind?"\nFor this "+systemKind+" explanation, use simulate_system first when the inputs fit. Copy exact inputs. Pass fields directly, no program wrapper. It finishes the answer. Respect written-only requests. "+layoutGuide(systemKind):"";
-      messages.push({role:"system",content:text(message.system)+transport+(animate?animationHint:"")+status+(systemKind || inputsOnly?"":direction)+exact+
+      messages.push({role:"system",content:text(message.system)+transport+(animate?animationHint:"")+status+(systemKind || inputsOnly || preferModel?"":direction)+exact+
         (direct && retriedCinema && !previous.length?(
           retriedCinema==="author_scene"?"\nTry author_scene again with compact valid JSON and single quotes inside draw.":"\nGenerate a fresh direct_scene call with valid JSON. Use 2 or 3 actors, 2 short shots and simple path silhouettes. Keep it compact."):"")});
     }
@@ -264,8 +267,9 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
       parameters:cinemaParameters()}});
     if(direct)tools.splice(1,0,composeTool,authorTool);
     if(direct && !textOnlyRequest(utterance??""))tools.splice(systemKind?0:3,0,simulationTool);
+    if(direct && !textOnlyRequest(utterance??""))tools.splice(preferModel?0:4,0,modelTool);
     if(inputsOnly){
-      const compact=structuredClone(simulationTool);
+      const compact=structuredClone(inputsOnly==="simulate_model"?modelTool:simulationTool);
       const fields=compact.function.parameters.properties;
       delete fields.layout;
       delete fields.companionLayout;
@@ -325,10 +329,11 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
     if(endpoint===groqEndpoint && choice.finish_reason==="length")
       throw new GroqResponseError("groq_length");
     const recoverSimulation=()=>direct && !retriedSimulation && !signal?.aborted &&
-      !textOnlyRequest(utterance??"") && calls.length===1 && calls[0]?.function?.name==="simulate_system";
+      !textOnlyRequest(utterance??"") && calls.length===1 &&
+      ["simulate_model","simulate_system"].includes(calls[0]?.function?.name);
     if(choice.finish_reason==="length" && recoverSimulation()){
       retriedSimulation=true;
-      return send(message,signal,true);
+      return send(message,signal,calls[0].function.name);
     }
     if(!google && !groq && choice.finish_reason==="length" && (calls.length || !reply.content))
       throw new ChatResponseError("provider_length");
@@ -362,7 +367,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
         // and no model text, key or raw parse error in the correction.
         if(recoverSimulation()){
           retriedSimulation=true;
-          return send(message,signal,true);
+          return send(message,signal,call.function.name);
         }
         if(direct && ["direct_scene","author_scene"].includes(call.function.name) && !previous.length && !retriedCinema && !signal?.aborted){
           retriedCinema=call.function.name;
@@ -373,10 +378,10 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
         throw error;
       }
       if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Invalid tool arguments");
-      if(direct && call.function.name==="simulate_system"){
+      if(direct && ["simulate_model","simulate_system"].includes(call.function.name)){
         if(inputsOnly && ("layout" in input || "companionLayout" in input))throw new ChatResponseError("provider_tool_arguments");
         const beat={version:1,beatNo:1,baseRev:0,ops:[{type:"create",alias:"simulation",
-          content:{type:"simulate_system",program:input}}]};
+          content:{type:call.function.name,program:input}}]};
         const id="toolu_"+randomUUID().replaceAll("-","");
         animations.set(id,{calls:[{id:call.id,type:"function",function:{name:call.function.name,arguments:call.function.arguments}}],beat});
         content.push({type:"tool_use",id,name:beatName,input:beat});

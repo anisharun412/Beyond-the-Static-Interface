@@ -9,7 +9,9 @@ import {createCatalog,regionRanges} from "@ls/catalog";
 import {SceneController} from "@ls/scene-controller";
 import {emptyScene,replay} from "@ls/core";
 import {batch,fixture} from "./scene-fixture.mjs";
-import {drawSimulation} from "../services/agent-runtime/src/author.ts";
+import {drawModel,drawSimulation} from "../services/agent-runtime/src/author.ts";
+import {simulateModel} from "../services/scene-controller/src/simulation/model.ts";
+import {cache,circuit} from "./model-fixtures.mjs";
 import {layouts} from "./bound-layouts.mjs";
 import {auditBindings} from "../services/scene-controller/src/simulation/bindings.ts";
 
@@ -166,7 +168,7 @@ test("semantic review catches plausible but incorrect readouts and desynchronize
 
 test("verified paired snapshots are atomic and resolve selectable regions after replay",async()=>{
   const catalog=await createCatalog(...Array.from({length:14},(_,i)=>i.toString(16).repeat(64)));
-  for(const p of [stack,queue,tcp,{kind:"uart",byte:65},{kind:"arm"},{kind:"crank"},...layouts]){
+  for(const p of [stack,queue,tcp,{kind:"uart",byte:65},{kind:"arm"},{kind:"crank"},...layouts,circuit,cache]){
     const {host,writer}=fixture();
     const admit=host.admit.bind(host);
     const display={epoch:"main",w:1440,h:900,boxW:620,boxH:140,bottom:24,generation:4,reducedMotion:false};
@@ -178,9 +180,11 @@ test("verified paired snapshots are atomic and resolve selectable regions after 
       assert.equal(props.program,undefined);
       return {type:"spawn",component:catalog.studioRef,ref:alias,props,...(cause && {cause:{ref:"demo"}})};
     }))));
-    const drawing=await drawSimulation(p);
-    const r=await submit(beat(p),[drawing]);
-    const expected=simulate(p,"",drawing);
+    const request=beat(p);
+    if(!p.kind)request.ops[0].content.type="simulate_model";
+    const drawing=p.kind?await drawSimulation(p):await drawModel(p);
+    const r=await submit(request,[drawing]);
+    const expected=p.kind?simulate(p,"",drawing):simulateModel(p,drawing).views;
     assert.equal(r.rev,expected.length);
     assert.equal(writer.ranges.length,1);
     const replayed=await replay(emptyScene("s"),writer.ranges,r.rev);
