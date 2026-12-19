@@ -134,7 +134,7 @@ async function launch(run) {
     if (child.exitCode === null) {
       // Only ask the exact test child to close, never terminate a pre-existing window.
       execFileSync("powershell.exe", ["-NoProfile", "-Command",
-        "$p=Get-Process -Id " + child.pid + " -ErrorAction SilentlyContinue; if ($p) { $null=$p.CloseMainWindow() }"],
+        "$p=Get-Process -Id " + child.pid + " -ErrorAction SilentlyContinue; if (!$p) { exit 0 }; $null=$p.CloseMainWindow()"],
         { windowsHide: true });
       for (let n = 0; n < 100 && child.exitCode === null; n++) await delay(150);
       assert.notEqual(child.exitCode, null, "Test window did not close normally");
