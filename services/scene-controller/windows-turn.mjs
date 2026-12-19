@@ -7,6 +7,7 @@ import {drawingIssue,reviewArtwork} from "./src/drawing-review.ts";
 import {simulate} from "./src/simulation/index.ts";
 import {simulateModel} from "./src/simulation/model.ts";
 import {compileExplanation} from "./src/explanation-director.ts";
+import {cacheScene} from "./src/simulation/cache.ts";
 import {InvalidSimulation,program as simulationProgram} from "@ls/simulation";
 import {textOnlyRequest} from "@ls/protocol";
 import { boundedMessages } from "./provider-gateway.mjs";
@@ -74,6 +75,22 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter,dele
     const model=eligible && first.content?.type==="simulate_model"
       ? await delegate.model(first.content.program,drawings?.[0]) : undefined;
     let ops=Array.isArray(beat?.ops) && beat.ops.map((op,index)=>{
+      if(op?.content?.type==="direct_cache"){
+        if(beat.version!==1 || beat.beatNo!==1 || beat.baseRev!==0 || beat.ops.length!==1 ||
+          op.type!=="create" || op.alias!=="cache" || op.cause!==undefined){
+          error="Use direct_cache only for a single new cache scene.";
+          return op;
+        }
+        try{
+          const result=cacheScene(prompt,op.content.plan);
+          simulation=result.views;
+          modelSummary=result.summary;
+        }catch(e){
+          if(!(e instanceof InvalidSimulation))throw e;
+          error=e.message;
+        }
+        return op;
+      }
       if(op?.content?.type==="direct_explanation"){
         if(beat.version!==1 || beat.beatNo!==1 || beat.baseRev!==0 || beat.ops.length!==1 ||
            op.type!=="create" || op.alias!=="lesson" || textOnlyRequest(prompt)){
@@ -172,7 +189,7 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter,dele
     let receipt=error?{error}:await submit(rendered?{...beat,ops}:beat);
     if(receipt.error){
       const kind=beat.ops?.[0]?.content?.type;
-      meter?.rejected(!error?"host":["direct_explanation","simulate_model","simulate_system"].includes(kind)?"model":"drawing");
+      meter?.rejected(!error?"host":["direct_cache","direct_explanation","simulate_model","simulate_system"].includes(kind)?"model":"drawing");
     }
     if((simulation || lesson) && !receipt.error && receipt.beatNo===beat.beatNo && receipt.revision===beat.baseRev+ops.length){
       const ids=ops.map(op=>receipt.refMap?.[op.alias]);

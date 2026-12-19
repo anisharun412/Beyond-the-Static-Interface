@@ -1,6 +1,7 @@
 import {z} from "zod";
 import {InvalidSimulation} from "./expressions.ts";
 export {InvalidSimulation};
+export {directCache,runDirectCache,type CacheInput} from "./direct-cache.ts";
 export {compileExpression} from "./expressions.ts";
 export {modelSchema,parseModel,executeModel,formatReading,type Model,type ModelFrame,type ModelRun} from "./model.ts";
 
