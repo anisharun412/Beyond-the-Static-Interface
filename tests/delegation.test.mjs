@@ -102,6 +102,23 @@ test("specialist motion binds the whole trajectory to local values and preserves
   }
 });
 
+test("an overflowing fill anchors inside a unique fixed track and stays clear of readouts",async()=>{
+  const art=[["rect","tube",232,22,14,128,"#1B2F4A",7],["rect","fill",236,101,6,125,"#FF7A45",3]];
+  const bindings=[{id:"fill",channel:"fillUp",signal:"T",low:60,high:125}];
+  const {delegate}=init(()=>reply("propose_visual",{art,bindings}));
+  const view=await delegate.model(program);
+  assert.equal(view.standard,false);
+  for(const frame of view.views[0].frames){
+    const fill=frame.find(m=>m[1]==="art-fill");
+    assert.equal(fill[3]+fill[5],150);
+    assert.ok(fill[3]>=22);
+  }
+  for(const shapes of [art.slice(1),[...art,[...art[0].slice(0,1),"other",...art[0].slice(2)]]]){
+    const {delegate}=init(()=>reply("propose_visual",{art:shapes,bindings}));
+    assert.equal((await delegate.model(program)).standard,true);
+  }
+});
+
 test("repair can propose equations but cannot write, add code or bypass execution",async()=>{
   const bad={...program,next:{T:"undeclared+2"}};
   for(const [proposed,ok] of [[bad,false],[{...program,layout:"evil()"},false],

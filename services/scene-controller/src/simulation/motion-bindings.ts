@@ -31,7 +31,25 @@ export function bindMotion(art:NonNullable<Model["art"]>,bindings:z.infer<typeof
     if(channel==="fillUp"){
       const y=row[3],height=row[5];
       if(typeof y!=="number" || typeof height!=="number")throw Error("Use a fixed base");
-      row[3]=(y+height)+"-"+value;
+      const x=row[2],width=row[4];
+      let bottom=y+height;
+      // A level may be authored with its base in the y field. If the
+      // rectangle strays outside a unique concentric track, anchor it to
+      // that track's bottom. Never guess among multiple enclosing shapes.
+      if(typeof x==="number" && typeof width==="number"){
+        const tracks=art.filter(([kind,key,left,top,w,h])=>
+          kind==="rect" && key!==id && typeof left==="number" && typeof top==="number" &&
+          typeof w==="number" && typeof h==="number" && w>width && w<=width*4 &&
+          Math.abs(left+w/2-x-width/2)<1 && y>=top && y<=top+h &&
+          !bindings.some(b=>b.id===key));
+        if(tracks.length===1){
+          const top=Number(tracks[0][3]),h=Number(tracks[0][5]);
+          if(Math.max(low,high)>h)throw Error("Fill exceeds track");
+          if(bottom>top+h || bottom-Math.max(low,high)<top)bottom=top+h;
+        }
+      }
+      if(bottom>174 || bottom<Math.max(low,high))throw Error("Fill enters the readout or leaves the canvas");
+      row[3]=bottom+"-"+value;
     }
     row[slot]=value;
   }

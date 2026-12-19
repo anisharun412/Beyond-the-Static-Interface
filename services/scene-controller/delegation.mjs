@@ -28,7 +28,7 @@ const tasks={
       'Use flat arrays like ["rect","body",80,40,120,80,"#405675",10], ["circle","tip",250,70,8,"#FFB347"], ["line","arm",220,70,250,70,"#B2DDF0",3].',
       "Use unique ASCII IDs beginning with a letter. Paint must be a constant #RRGGBB. Radius, width, height and stroke must stay positive.",
       'Use only literal numbers for coordinates. Animate by binding one shape attribute to a signal. Example for a circle: {"id":"tip","channel":"y","signal":"T","low":130,"high":30}. Use exact IDs and an actual key from signals. Low and high are pixel values at the minimum and maximum observed readings. Use fillUp on a rectangle to change height while keeping its bottom edge fixed. Never bind y or height separately on a fillUp rectangle.',
-      "Keep every shape, including its radius, inside x=5..475 and y=5..165 on every sample. Use a clear visual hierarchy and contrasting colors."
+      "Keep every shape, including its radius, inside x=5..475 and y=5..165 on every sample. A fillUp rect uses top-left x,y and full initial height. Its fixed bottom is y + height. Place it centered inside its track. Use a clear visual hierarchy and contrasting colors."
     ].join(" ")
   },
   simulation:{
@@ -141,6 +141,11 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       const result=await ask("visual",{objective:utterance,verifiedFrames:run.frames},({art,bindings})=>{
         const illustrated=simulateModel({...program,art:bindMotion(art,bindings??[],run)},undefined,false,utterance);
         const frames=illustrated.views[0].frames;
+        for(const frame of frames)for(const [kind,,,y,radius,extent] of frame){
+          if(kind==="rect" && y+extent>174 || kind==="line" && Math.max(y,extent)>174 ||
+            kind==="circle" && y+radius>174)
+            throw Error("Artwork enters readouts");
+        }
         const geometry=frame=>JSON.stringify(frame.filter(mark=>mark[0]!=="text"));
         if(!frames.some(f=>geometry(f)!==geometry(frames[0])))throw Error("Static artwork");
         return illustrated;
