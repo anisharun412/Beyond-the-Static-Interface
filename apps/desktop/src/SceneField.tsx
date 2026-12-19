@@ -1,9 +1,10 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { compile } from "@ls/choreography";
 import type { Request, Sample } from "@ls/choreography";
 import { LiveStage } from "./LiveStage";
-import { StageGroup } from "./StageGroup";
+import { StageGroup, type CinemaHost } from "./StageGroup";
+import { timeline } from "./cinematicTimeline";
 import { MechanismPlayer } from "./MechanismPlayer";
 import { TechnicalDiagram } from "./Diagram";
 import { CompositionView } from "./CompositionView";
@@ -27,7 +28,13 @@ type Timeline = ReturnType<typeof compile<Card>>;
 export type Release = { plan: Timeline; revision: number };
 type Plan = Timeline & { generation: number; revision?: number; viewport: Target["viewport"] };
 
-function body(card: Card, interactive = false, selectedRegion?: string, display?:{view:string;revision:number}) {
+function subjectOnly(stage:import("@ls/catalog").Stage){
+  const subject=stage.actors[0];
+  return !stage.structure && stage.actors.length===1 && subject.id==="subject" && stage.cues.length===1 &&
+    subject.label===stage.title && !subject.layers && !stage.cues[0].shot;
+}
+
+function body(card: Card, interactive = false, selectedRegion?: string, display?:{view:string;revision:number;review:boolean}) {
   if(card.kind==="portal") return <Drawing visual={card.visual} selected={selectedRegion==="visual"}/>;
   if(card.kind==="chart")return <><span className="heading" data-region="dataset">{card.name}</span>{card.band==="focus" && display && <CsvVisual key={card.dataRef.snapshotId} reference={card.dataRef} selected={selectedRegion} interactive={interactive} {...display}/>}</>;
   if (card.kind === "diagram") {
@@ -39,8 +46,7 @@ function body(card: Card, interactive = false, selectedRegion?: string, display?
       interactive={interactive} selected={selectedRegion}/>;
     if (card.stage) {
       const subject=card.stage.actors[0];
-      if (!card.stage.structure && card.stage.actors.length===1 && subject.id==="subject" && card.stage.cues.length===1 &&
-          subject.label===card.stage.title && !subject.layers && !card.stage.cues[0].shot) {
+      if (subjectOnly(card.stage)) {
         return <span className="scene-subject">
           <span className="subject-mark" data-region={card.band==="focus"?"cue-0-subject":undefined} aria-hidden="true">{subject.glyph??Array.from(subject.label)[0]}</span>
           <span className="heading" data-region="title">{subject.label}</span>
@@ -50,7 +56,7 @@ function body(card: Card, interactive = false, selectedRegion?: string, display?
       const key=card.id+"/"+(card.contentVersion??card.stage.title);
       return card.band==="focus"
         ? <LiveStage key={key+"/"+interactive} stage={card.stage} interactive={interactive} selected={selectedRegion}
-            storageKey={card.contentVersion ? "dyui.stage."+key : undefined}/>
+            review={display?.review}/>
         : <span className="heading" data-region="title">{card.stage.title}</span>;
     }
     if (card.mermaid) return <TechnicalDiagram key={card.mermaid.code} diagram={card.mermaid}
@@ -81,7 +87,8 @@ function body(card: Card, interactive = false, selectedRegion?: string, display?
 
 const face = (card: Card) => card.band === "focus" ? (card.compact ? "focus compact" : "focus") : "summary";
 
-export function SceneField({ onReady, onArrange, target, selection, onSelect, onGround, onCommit, onRestored, onPreview, onHistory, onInterrupt }: {
+export function SceneField({ cinema, onReady, onArrange, target, selection, onSelect, onGround, onCommit, onRestored, onPreview, onHistory, onInterrupt }: {
+  cinema:CinemaHost;
   onInterrupt: () => void;
   onReady: (display?:Target["restoreDisplay"], revision?:number)=>void;
   onArrange?: (node: string, action: "compare" | "bearing", degrees?: number) => void;
@@ -101,6 +108,7 @@ export function SceneField({ onReady, onArrange, target, selection, onSelect, on
   const [blocked, setBlocked] = useState(false);
   const [restoreAttempt, setRestoreAttempt] = useState(0);
   const consumedRelease = useRef<Target["live"]>(undefined);
+  const restoreSource=useRef<string|undefined>(undefined);
   const [plan, setPlan] = useState<Plan>();
   const [settled, setSettled] = useState(0);
   const stop = useRef<(() => void) | undefined>(undefined);
@@ -117,6 +125,14 @@ export function SceneField({ onReady, onArrange, target, selection, onSelect, on
         return;
       }
       setBlocked(false);
+      // A new dock changes the measured exclusion before the first frame
+      // settles. Dropping the same plan here would remove the dock, trigger
+      // another resize and restart verification indefinitely. Leave that
+      // frame inert during reflow. Clear it on every change of source.
+      const source=target.restoreDisplay?JSON.stringify([target.stamp.viewEpoch,
+        target.live?.revision??target.stamp.baseRev,target.focusId,target.historyPosition]):undefined;
+      const sameSource=source!==undefined && source===restoreSource.current;
+      restoreSource.current=source;
       if (target.live && target.live !== consumedRelease.current && target.live.plan.sourceFrame === frameId.current &&
         target.live.plan.reducedMotion === query.matches) {
         consumedRelease.current = target.live;
@@ -131,7 +147,7 @@ export function SceneField({ onReady, onArrange, target, selection, onSelect, on
           witnessed.current = undefined;
           layer.current!.inert = true;
           layer.current!.dataset.phase = "verifying";
-          setPlan(undefined);
+          if(!sameSource)setPlan(undefined);
           // Order the frozen read after interrupting the old live frame. A return
           // to the head must also wait for any in-flight historical read.
           reported.current = reported.current.then(async () => {
@@ -161,7 +177,7 @@ export function SceneField({ onReady, onArrange, target, selection, onSelect, on
         // A frozen version must disappear before the live controls return,
         // even if the new verification fails or takes a long time.
         if (!prior) {
-          setPlan(undefined);
+          if(!sameSource)setPlan(undefined);
           samples.current = [];
         }
         const witness = prior ? { stamp: prior.stamp, frameId: frameId.current } : undefined;
@@ -261,6 +277,19 @@ export function SceneField({ onReady, onArrange, target, selection, onSelect, on
   }, [plan]);
 
   const done = settled === plan?.generation;
+  const frozen=target?.historyPosition!==undefined;
+  const playback=useMemo(()=>{
+    if(!plan || (frozen && !cinema.review))return timeline([]);
+    const visible=plan.tracks.filter(t=>t.verb!=="contract" && t.item.band==="focus").map(t=>t.item);
+    const channels=visible.flatMap(card=>card.kind==="diagram" && card.stage && !subjectOnly(card.stage)?
+      [{id:card.id,stage:card.stage,storageKey:card.contentVersion?"dyui.stage."+card.id+"/"+card.contentVersion:undefined}]:[]);
+    channels.sort((a,b)=>a.id.localeCompare(b.id));
+    const titles=plan.mechanism?.objects.slice().sort((a,b)=>a.start-b.start).flatMap(t=>{
+      const item=visible.find(v=>v.id===t.id);
+      return item?.kind==="diagram" && item.figure?[item.figure.title]:[];
+    });
+    return timeline(channels,plan.reducedMotion?undefined:plan.mechanism,titles?.join(". "));
+  },[plan,frozen,!!cinema.review]);
   const [hover, setHover] = useState<string>();
   const dragging = useRef<{ x: number; y: number; moved: boolean } | undefined>(undefined);
   const hovered = done && plan?.tracks.find(track => track.item.id === hover)?.item;
@@ -313,8 +342,13 @@ export function SceneField({ onReady, onArrange, target, selection, onSelect, on
         <line key={item.id} x1={hovered.rect.x + hovered.rect.w/2} y1={hovered.rect.y + hovered.rect.h/2}
           x2={item.rect.x + item.rect.w/2} y2={item.rect.y + item.rect.h/2}/>)}
     </svg>}
-    <StageGroup><MechanismPlayer plan={plan?.mechanism} ready={done}
-      reduced={!!plan?.reducedMotion} history={target?.historyPosition!==undefined}>
+    <StageGroup plan={playback} host={cinema} ready={done && !blocked} onCaption={(id,index)=>{
+      const card=plan?.tracks.find(t=>t.item.id===id && t.verb!=="contract")?.item;
+      const node=[...(layer.current?.querySelectorAll<HTMLElement>("article")??[])].find(el=>el.dataset.object===id);
+      const caption=node?.querySelector('[data-region="cue-'+index+'"]');
+      if(card && node && caption)void inspect(card,node,caption,"keyboard");
+    }}><MechanismPlayer plan={plan?.mechanism} ready={done}
+      reduced={!!plan?.reducedMotion} history={frozen && !cinema.review}>
     <svg className="threads" aria-hidden="true">
       {plan?.tracks.map(({item,verb})=>item.kind==="portal" && item.causeOf && verb!=="contract" &&
         plan.tracks.some(t=>t.item.id===item.causeOf && t.item.kind==="portal" && t.verb!=="contract") &&
@@ -332,7 +366,7 @@ export function SceneField({ onReady, onArrange, target, selection, onSelect, on
         onPointerEnter={() => setHover(item.id)} onPointerLeave={() => setHover(undefined)}
         style={{ width: item.rect.w, height: item.rect.h }}>
         {exiting ? <div className={"ghost " + face(item)} aria-hidden="true" inert>{body(item)}</div> :
-          item.band === "focus" ? <article data-kind={item.kind} className={"node " + face(item)} tabIndex={0}
+          item.band === "focus" ? <article data-object={item.id} data-kind={item.kind} className={"node " + face(item)} tabIndex={0}
             onPointerUp={e => {
               if (window.getSelection()?.isCollapsed === false) void inspect(item, e.currentTarget, e.target, "pointer");
             }}
@@ -340,7 +374,7 @@ export function SceneField({ onReady, onArrange, target, selection, onSelect, on
               if (window.getSelection()?.isCollapsed !== false) void inspect(item, e.currentTarget, e.target, e.detail === 0 ? "keyboard" : "pointer");
             }}
             onKeyUp={e => { if ((e.target as HTMLElement).closest("button")) return; if (e.key === "Enter" || (e.shiftKey && e.key.startsWith("Arrow"))) void inspect(item, e.currentTarget, e.target, "keyboard"); }}
-            aria-label={regionsFor(item,item.band)[0]?.text.slice(0,80)}>{body(item, target?.historyPosition === undefined, selectedRegion,{view:plan!.stamp.viewEpoch,revision:plan!.revision ?? plan!.stamp.baseRev})}</article> :
+            aria-label={regionsFor(item,item.band)[0]?.text.slice(0,80)}>{body(item, !frozen, selectedRegion,{view:plan!.stamp.viewEpoch,revision:plan!.revision ?? plan!.stamp.baseRev,review:!!cinema.review})}</article> :
             <button type="button" data-kind={item.kind} className="node related summary" disabled={target?.historyPosition !== undefined}
               onPointerDown={e => {
                 dragging.current = undefined;

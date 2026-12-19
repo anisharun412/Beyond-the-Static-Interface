@@ -180,7 +180,8 @@ try{
   await page.setViewportSize({width:1040,height:630});
   const trace=catalog.resolve(catalog.traceRef,{title:"Two Sum",program:{kind:"two_sum",values:[3,2,4],target:6}}).stage;
   await page.evaluate(s=>window.loadStage(s,"trace"),trace);
-  await page.locator('[data-look="trace"] .cue-list button').last().click();
+  await page.locator('[data-look="trace"]').waitFor();
+  await page.locator('.cue-list button').last().click();
   assert.equal(await page.locator('.execution-view [data-match="true"]').count(),2);
   assert.equal(await page.locator('.source-lines button').getAttribute("data-region"),"cue-5-line5");
   await page.screenshot({path:output+"/trace.png"});
@@ -188,7 +189,8 @@ try{
     ...await drawFrames("for(let j=0;j<4;j++){text('cell'+j,120+80*j,120,j+1,'#122333',22)} motion('cell1',t=>[0,-18*Math.sin(t*Math.PI)]); rect('cursor',92+160*i,148,56,5,'#2dd4bf',2)",2)};
   const studio=catalog.resolve(catalog.studioRef,props).stage;
   await page.evaluate(s=>window.loadStage(s,"studio"),studio);
-  await page.locator('[data-look="studio"] .cue-list button').last().click();
+  await page.locator('[data-look="studio"]').waitFor();
+  await page.locator('.cue-list button').last().click();
   const cursor=page.locator('[data-region="cue-1-cursor"]');
   assert.equal(await cursor.locator("rect").getAttribute("x"),"252");
   const paint=await page.locator('[data-region="cue-1-cell1"] text').getAttribute("fill");

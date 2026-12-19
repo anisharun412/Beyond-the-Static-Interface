@@ -8,6 +8,7 @@ const bundle=await build({
     import {createRoot} from "react-dom/client";
     import {LiveStage} from "./apps/desktop/src/LiveStage";
     import {StageGroup} from "./apps/desktop/src/StageGroup";
+    import {timeline} from "./apps/desktop/src/cinematicTimeline";
     const data={title:"Transfer", actors:[
       {id:"a",label:"Sending station at the observatory"},{id:"b",label:"Receiving station across the valley"}
     ],cues:[
@@ -17,7 +18,7 @@ const bundle=await build({
     ]};
     const root=createRoot(document.getElementById("root"));
     const longer={...data,cues:data.cues.map((cue,i)=>i===1?{...cue,seconds:6}:cue)};
-    root.render(<StageGroup>
+    root.render(<StageGroup plan={timeline([{id:"a",stage:data},{id:"b",stage:longer}])}>
       <LiveStage stage={data} interactive/>
       <LiveStage stage={longer} interactive/>
       <LiveStage stage={data} interactive={false}/>
@@ -41,16 +42,19 @@ try {
   const stages=page.locator(".live-stage");
   const first=stages.first(), second=stages.nth(1);
   const state=()=>stages.evaluateAll(nodes=>nodes.map(n=>[n.dataset.cue,n.dataset.running]));
-  await first.getByRole("button",{name:"Play",exact:true}).waitFor();
+  const dock=page.getByRole("group",{name:"Cinematic playback"});
+  await dock.getByRole("button",{name:"Play",exact:true}).waitFor();
+  assert.equal(await page.locator(".stage-play").count(),1);
+  assert.equal(await page.locator(".live-stage .stage-controls").count(),0);
   await page.emulateMedia({reducedMotion:"no-preference"});
-  await first.getByRole("button",{name:"Play",exact:true}).click();
+  await dock.getByRole("button",{name:"Play",exact:true}).click();
   assert.deepEqual(await state(),[["0","true"],["0","true"],["0","false"]]);
-  await first.getByRole("button",{name:"Pause"}).click();
+  await dock.getByRole("button",{name:"Pause"}).click();
   assert.deepEqual(await state(),[["0","false"],["0","false"],["0","false"]]);
   await second.locator(".stage-area").press("ArrowRight");
   assert.deepEqual(await state(),[["1","false"],["1","false"],["0","false"]]);
   const samples=await first.evaluate(async stage=>{
-    const play=stage.querySelector(".stage-play");
+    const play=document.querySelector(".stage-play");
     if(play.innerText!=="Play")throw new Error("Cue not ready");
     play.click();
     let collisions=0,frames=0,drift=0,changes=new Set();
@@ -60,7 +64,7 @@ try {
       const rects=[...stage.querySelectorAll(".stage-actor,.route-label")].filter(n=>getComputedStyle(n).visibility==="visible" && Number(getComputedStyle(n).opacity)>.05)
         .flatMap(n=>[n,...n.querySelectorAll(".actor-name")]).map(n=>n.getBoundingClientRect());
       changes.add(stage.querySelector(".stage-actor").style.left);
-      const widths=[...document.querySelectorAll(".cue-list button[aria-current] i")].map(n=>parseFloat(n.style.width));
+      const widths=[...document.querySelectorAll(".live-stage")].map(n=>Number(n.dataset.progress));
       drift=Math.max(drift,Math.abs(widths[0]-widths[1]));
       if(rects.some((a,i)=>rects.slice(i+1).some(b=>a.right>b.left+.5&&a.left<b.right-.5&&a.bottom>b.top+.5&&a.top<b.bottom-.5)))collisions++;
       frames++;
@@ -76,7 +80,7 @@ try {
   await page.setViewportSize({width:600,height:800});
   // After reflow, interrupt a transfer on the narrow player. Measure the
   // actual wrapped labels, including the one underneath the selected actor.
-  await second.getByRole("button",{name:"Play",exact:true}).click();
+  await dock.getByRole("button",{name:"Play",exact:true}).click();
   await second.locator(".courier").waitFor();
   await second.getByRole("button",{name:"Receiving station across the valley"}).click();
   assert.deepEqual(await state(),[["1","false"],["1","false"],["0","false"]]);
@@ -96,22 +100,23 @@ try {
   await page.evaluate(()=>{
     Object.defineProperty(window,"speechSynthesis",{configurable:true,value:{
       addEventListener(){},removeEventListener(){},getVoices:()=>[{localService:true}],
-      speak(utterance){window.finishSpeech=()=>utterance.onend()},cancel(){}
+      speak(utterance){window.lines.push([utterance.text,utterance.rate]);window.finishSpeech=()=>utterance.onend()},cancel(){}
     }});
-    window.SpeechSynthesisUtterance=class{};
+    window.lines=[];
+    window.SpeechSynthesisUtterance=class{constructor(text){this.text=text}};
   });
-  await first.getByText("Voice off").click();
-  await second.getByText("Voice off").click();
-  assert.equal(await first.getByText("Voice off").count(),1);
-  await second.getByText("Play",{exact:true}).click();
+  await dock.getByLabel("Playback speed").selectOption("2");
+  await dock.getByText("Voice off").click();
+  await dock.getByText("Play",{exact:true}).click();
   await page.waitForFunction(()=>[...document.querySelectorAll(".cue-list button[aria-current] i")]
     .every(el=>el.style.width==="100%") && window.finishSpeech,null,{timeout:15000});
   assert.deepEqual(await state(),[["1","true"],["1","true"],["0","false"]]);
+  assert.deepEqual(await page.evaluate(()=>window.lines),[["Change sides",2]]);
   await page.evaluate(()=>window.finishSpeech());
   await page.waitForFunction(()=>document.querySelectorAll('.live-stage[data-cue="2"]').length===2);
-  await second.getByText("Voice on").click();
+  await dock.getByText("Voice on").click();
   await page.emulateMedia({reducedMotion:"reduce"});
-  await first.getByRole("button",{name:"Cue 3"}).click();
+  await dock.getByRole("button",{name:"Cue 3"}).click();
   assert.deepEqual(await state(),[["2","false"],["2","false"],["0","false"]]);
   assert.deepEqual(errors,[]);
   console.log("Shared stage controls, read-only isolation and crossing check passed",samples);

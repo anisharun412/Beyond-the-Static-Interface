@@ -324,6 +324,12 @@ try {
           focusId === "other" ? "Another saved note" : "From the saved scene", intentQ: 0,
           intentAtMs: 0, compact: true, rect, band: "focus" };
         const to = { ...rect, opacity: 1, contentMorph: 1 };
+        if(sessionStorage.cinemaFixture){
+          item.kind="diagram";
+          item.contentVersion="v1";
+          item.stage={title:"Transmission",actors:[{id:"a",label:"Send"},{id:"b",label:"Receive"}],
+            cues:[{caption:"Ready",rows:[["a","b"]]},{caption:"Sent",rows:[["a","b"]]}]};
+        }
         if (command === "scene_history_plan") {
           if (args.head !== 9 || !revision || args.revision || witness || args.delivery) throw new Error("Invalid history request");
           if (window.rejectHistory) throw new Error("History unavailable");
@@ -628,6 +634,20 @@ try {
   assert.equal(await key.inputValue(), "");
   await button("Close settings").click();
   await focus.waitFor();
+  // Adding a shared dock remeasures the composer before the initial restore
+  // is acknowledged. Releasing the same focus must converge, even at 100 ms.
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  await page.evaluate(()=>{sessionStorage.cinemaFixture="1";});
+  await page.reload();
+  await page.locator(".cinematic").waitFor();
+  await settled();
+  await page.getByRole("button",{name:"Cue 2",exact:true}).click();
+  await page.waitForTimeout(350);
+  assert.ok(await page.evaluate(()=>window.requests.length<=4 && window.acks.some(a=>a.phase==="settled")));
+  assert.equal(await page.locator(".live-stage").getAttribute("data-cue"),"1");
+  await page.reload();
+  await settled();
+  await page.locator('.live-stage[data-running="false"][data-cue="1"]').waitFor();
   assert.deepEqual(errors, []);
   console.log("Chromium scene smoke test passed");
 } finally {

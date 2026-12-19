@@ -48,6 +48,7 @@ assert.equal(samplePart(second.parts[0],plan.duration).transform,"none");
 const bundle=await build({stdin:{resolveDir:process.cwd(),loader:"tsx",contents:`
   import {createRoot} from "react-dom/client";
   import {StageGroup} from "./apps/desktop/src/StageGroup";
+  import {timeline} from "./apps/desktop/src/cinematicTimeline";
   import {GeneratedFigure} from "./apps/desktop/src/GeneratedFigure";
   import {MechanismPlayer} from "./apps/desktop/src/MechanismPlayer";
   import {checkFigure} from "./apps/desktop/src/figureCheck";
@@ -55,7 +56,7 @@ const bundle=await build({stdin:{resolveDir:process.cwd(),loader:"tsx",contents:
   const root=createRoot(document.querySelector("main"));
   window.show=({a,b,plan,reduced=false,history=false})=>{
     checkFigure(a.design.parts);checkFigure(b.design.parts);
-    root.render(<StageGroup><MechanismPlayer plan={plan} ready reduced={reduced} history={history}>
+    root.render(<StageGroup plan={timeline([],reduced||history?undefined:plan)}><MechanismPlayer plan={plan} ready reduced={reduced} history={history}>
       {[a,b].map((figure,i)=><article key={i} onClick={e=>{window.hit=readHit("AB"[i],e.currentTarget,e.target,"pointer")}}>
         <GeneratedFigure figure={figure} nodeId={"AB"[i]} focus interactive={!history}/>
       </article>)}
@@ -69,7 +70,7 @@ try{
   page.setDefaultTimeout(13000);
   const errors=[];page.on("pageerror",err=>errors.push(err.message));
   await page.route("https://fixture.invalid/**",r=>r.fulfill({contentType:"text/html",body:
-    '<style>*{box-sizing:border-box}body{margin:0;font:16px Segoe UI}main{display:flex;justify-content:space-between}article{width:400px;height:640px;overflow:auto;padding:10px}</style><main></main>'}));
+    '<style>*{box-sizing:border-box}body{margin:0;font:16px Segoe UI}main{display:flex;justify-content:space-between;flex-wrap:wrap}article{width:400px;height:640px;overflow:auto;padding:10px}main>.cinematic{width:100%}</style><main></main>'}));
   await page.goto("https://fixture.invalid/");
   for(const f of bundle.outputFiles){
     if(f.path.endsWith(".css"))await page.addStyleTag({content:f.text});
@@ -161,7 +162,7 @@ try{
   await show({plan:blocked,b:axle.figure});
   await page.locator("[data-transfer]").waitFor({state:"detached"});
   await page.locator(".part-controls input").first().press("ArrowRight");
-  await page.locator("article:last-child [data-acting=true]").waitFor();
+  await page.locator("article:last-of-type [data-acting=true]").waitFor();
   console.log("Signal detour, blocked handoff and 49 sampled hinge poses passed");
   assert.deepEqual(errors,[]);
   console.log("Nested transform, signal ordering, moving hit, pause/resume, replay, history and reduced motion passed");

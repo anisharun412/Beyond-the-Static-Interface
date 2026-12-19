@@ -810,8 +810,8 @@ if (redirect || process.argv.includes("--interrupt")) {
       await page.screenshot({path:join(output,"held-stage.png")});
       console.log("Reopened the held stage and matched its highlighted region");
     }
-    if (keyboardRedirect) await button("Resume").press("Enter");
-    else await button("Resume").click();
+    if (keyboardRedirect) await button("Continue generating").press("Enter");
+    else await button("Continue generating").click();
     await settled("A failed assertion stops the test job.");
     await page.getByLabel("Claude response").filter({hasText:"A failed assertion stops the test job."}).waitFor();
     if (keyboardRedirect) {
@@ -852,6 +852,8 @@ if(process.argv.includes("--living")){
     await answer.waitFor();
     assert.match(await answer.innerText(),/Garden ready/);
     await ready(page,"A growing garden");
+    await page.getByRole("group",{name:"Cinematic playback"}).waitFor();
+    assert.equal(await page.locator(".stage-play").count(),1);
     await button("Cue 2").click();
     assert.equal(await page.locator("article .stage-actor").count(),6);
     await page.screenshot({path:output+"/garden.png"});
@@ -863,11 +865,11 @@ if(process.argv.includes("--living")){
     await answer.waitFor();
     await button("History").click();
     await ready(page,"A growing garden");
-    assert.equal(await page.locator("article .stage-controls").count(),0);
+    assert.equal(await page.locator(".cinematic").count(),0);
     await button("Back to latest").click();
     await ready(page,"Roots in detail");
     await button("Cue 4").click();
-    await page.getByText("Fine root hairs increase the absorbing surface.",{exact:true}).waitFor();
+    await page.locator(".cinematic-caption").getByText("Fine root hairs increase the absorbing surface.",{exact:true}).waitFor();
   });
   await launch(async ({page,button})=>{
     page.setDefaultTimeout(30000);

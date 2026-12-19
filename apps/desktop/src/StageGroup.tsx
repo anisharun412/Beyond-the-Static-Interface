@@ -1,83 +1,205 @@
-import {createContext, useContext, useLayoutEffect, useState} from "react";
-import type {ReactNode} from "react";
+import {createContext,useContext,useLayoutEffect,useRef,useState,type ReactNode} from "react";
+import {createPortal} from "react-dom";
+import {restorePosition,type Timeline,type Position} from "./cinematicTimeline";
+import {narrate} from "./narration";
+import "./cinematic.css";
 
-type Action = {kind:"pause"|"play"|"replay"|"mute"} | {kind:"seek"; index:number};
-type Player = (action:Action)=>void;
-type Track = {duration:number; advance:(delta:number)=>boolean; finish:()=>void};
+export type CinemaHost={
+  dock:HTMLElement|null;active:boolean;voice:boolean;rate:number;
+  setVoice:(v:boolean)=>void;setRate:(n:number)=>void;
+  available:(v:boolean)=>void;
+  review?:{id:string;play:boolean;setPlaying:(v:boolean)=>void;ended:()=>void};
+};
+type Sample=Position & {running:boolean;reduced:boolean;fraction:number;pause:()=>void};
+const Clock=createContext<Sample|null>(null);
+export const useCinema=()=>useContext(Clock);
 
-// Sample one frame for the field. The longest readable cue sets the pace.
-// Reaching the boundary waits for all tracks, including opt-in local speech.
-function transport(){
-  const players=new Set<Player>();
-  const tracks=new Set<Track>();
-  let frame:number|undefined;
-  let previous=0;
-  function tick(now:number){
-    frame=undefined;
-    if(!tracks.size)return;
-    if(now-previous>=1000/36){
-      const active=[...tracks];
-      const duration=Math.max(...active.map(t=>t.duration));
-      const delta=Math.min(140,now-previous)/duration;
-      previous=now;
-      const ready=active.map(t=>t.advance(delta));
-      if(ready.every(Boolean)){
-        for(const track of active)track.finish();
-        return;
-      }
-    }
-    frame=requestAnimationFrame(tick);
+function initial(plan:Timeline,key:string,reduced:boolean,review?:CinemaHost["review"]){
+  let saved:Position|undefined;
+  let error="";
+  try{if(!review)saved=restorePosition(plan,k=>localStorage.getItem(k));}
+  catch{error="Could not read playback position.";}
+  const play=review?review.play:!reduced && !saved && !document.hidden;
+  return {key,index:saved?.index??0,progress:reduced && !play?1:saved?.progress??(play?0:1),play,error};
+}
+
+export function StageGroup({children,plan,host,ready=true,onCaption}:{
+  children:ReactNode;plan:Timeline;host?:CinemaHost;ready?:boolean;
+  onCaption?:(id:string,index:number)=>void
+}){
+  const [reduced,setReduced]=useState(()=>matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [localVoice,setLocalVoice]=useState(false);
+  const [localRate,setLocalRate]=useState(1);
+  const voice=host?.voice??localVoice,rate=host?.rate??localRate;
+  const setVoice=host?.setVoice??setLocalVoice,setRate=host?.setRate??setLocalRate;
+  const review=host?.review;
+  const key=plan.key+"/"+(review?.id??"live");
+  const [state,set]=useState(()=>initial(plan,key,reduced,review));
+  const current=state.key===key?state:initial(plan,key,reduced,review);
+  if(current!==state)set(current);
+  const {index,progress,play,error}=current;
+  const cue=plan.steps[index];
+  const active=!!cue && (host?.active??true);
+  const running=active && ready && play;
+  const last=index===plan.steps.length-1;
+  const end=last && progress===1 && !play;
+  const fraction=cue?(cue.start+progress*cue.duration)/plan.total:0;
+  const stage=!!plan.tracks.length;
+  const [speaking,setSpeaking]=useState(false);
+  const saveKey=review?undefined:plan.storage;
+  const latest=useRef({index,progress,fraction});
+  const finish=useRef(review?.ended);
+  const speechDone=useRef(true);
+  const pause=()=>{set(s=>s.play?{...s,play:false}:s);review?.setPlaying(false);};
+  function seek(n:number,p=1){
+    pause();
+    set(s=>({...s,index:Math.max(0,Math.min(plan.steps.length-1,n)),progress:p,play:false}));
   }
-  return {players,join(track:Track){
-    tracks.add(track);
-    if(frame===undefined){
-      previous=performance.now();
-      frame=requestAnimationFrame(tick);
-    }
-    return ()=>{
-      tracks.delete(track);
-      if(!tracks.size && frame!==undefined){
-        cancelAnimationFrame(frame);
-        frame=undefined;
-      }
-    };
-  }};
-}
-const Players=createContext<ReturnType<typeof transport>|null>(null);
-
-// One transport per field. History, ghosts, and other windows never join.
-export function StageGroup({children}:{children:ReactNode}) {
-  const [players]=useState(transport);
-  return <Players.Provider value={players}>{children}</Players.Provider>;
-}
-
-export function useStageControls(interactive:boolean,apply:Player) {
-  const players=useContext(Players)?.players;
+  function toggle(){
+    if(play){pause();return;}
+    set(s=>({...s,index:end?0:s.index,progress:s.progress===1?0:s.progress,play:true}));
+    review?.setPlaying(true);
+  }
   useLayoutEffect(()=>{
-    if(!interactive || !players)return;
-    players.add(apply);
-    return ()=>{players.delete(apply);};
-  },[interactive,players,apply]);
-  return (action:Action)=>{
-    if(!interactive)return;
-    if(!players)apply(action);
-    else for(const player of players) player(action);
-  };
-}
+    host?.available(active);
+    return ()=>host?.available(false);
+  },[active,host?.available]);
+  useLayoutEffect(()=>{
+    finish.current=review?.ended;
+    latest.current={index,progress,fraction};
+  });
+  useLayoutEffect(()=>{
+    if(!active || document.hidden)set(s=>s.play?{...s,play:false}:s);
+  },[active,key]);
+  useLayoutEffect(()=>{
+    const media=matchMedia("(prefers-reduced-motion: reduce)");
+    setReduced(media.matches);
+    if(!active)return;
+    function change(){
+      setReduced(media.matches);
+      if(media.matches){pause();set(s=>({...s,progress:1}));}
+    }
+    function hide(){if(document.hidden)pause();}
+    function shortcut(e:KeyboardEvent){
+      if(e.defaultPrevented || e.altKey || e.metaKey || e.shiftKey || e.ctrlKey || e.isComposing ||
+        !(e.target instanceof Element) || e.target.closest("textarea,select,input,[contenteditable=true]") ||
+        !e.target.closest(".field,.live-stage,.cinematic"))return;
+      if(e.key===" " && !e.target.closest("button,[role=button]")){
+        e.preventDefault();toggle();
+      }else if(e.key==="ArrowLeft" || e.key==="ArrowRight"){
+        e.preventDefault();const by=e.key==="ArrowLeft"?-1:1;
+        if(stage)seek(index+by);
+        else seek(0,Math.max(0,Math.min(1,latest.current.progress+by*.05)));
+      }
+    }
+    const stop=()=>pause();
+    function interrupt(e:Event){
+      if(e.target instanceof Element && e.target.closest(".field .node"))pause();
+    }
+    document.addEventListener("pointerdown",interrupt,true);
+    document.addEventListener("click",interrupt,true);
+    document.addEventListener("keydown",shortcut,true);
+    document.addEventListener("visibilitychange",hide);
+    window.addEventListener("blur",stop);
+    media.addEventListener("change",change);
+    return ()=>{
+      document.removeEventListener("keydown",shortcut,true);
+      document.removeEventListener("pointerdown",interrupt,true);
+      document.removeEventListener("click",interrupt,true);
+      document.removeEventListener("visibilitychange",hide);
+      window.removeEventListener("blur",stop);
+      media.removeEventListener("change",change);
+    };
+  },[key,active,index,play,end,stage,review?.setPlaying]);
 
-export function useStageClock(running:boolean,index:number,track:Track){
-  const group=useContext(Players);
-  const [solo]=useState(transport);
-  const clock=group??solo;
-  // Keep the subscription stable across animation samples and narration events.
-  const [latest]=useState(()=>({track}));
-  useLayoutEffect(()=>{latest.track=track;});
+  // Checkpoint the last rendered sample on interruption and before replacing
+  // this group. A history replay never overwrites the live return position.
+  useLayoutEffect(()=>{
+    if(!saveKey || !cue)return;
+    function checkpoint(){
+      const p=latest.current;
+      if(!p.index && !p.progress)return;
+      try{
+        localStorage.setItem(saveKey!,stage?JSON.stringify({index:p.index,progress:p.progress}):String(p.fraction*plan.total));
+      }catch{set(s=>({...s,error:"Playback position could not be saved."}));}
+    }
+    if(!play)checkpoint();
+    const id=window.setInterval(checkpoint,750);
+    window.addEventListener("pagehide",checkpoint);
+    return ()=>{clearInterval(id);window.removeEventListener("pagehide",checkpoint);checkpoint();};
+  },[saveKey,play,stage,plan.total,key]);
+
+  useLayoutEffect(()=>{
+    speechDone.current=!(running && voice && cue?.text);
+    if(speechDone.current)return;
+    const start=performance.now();
+    const cancel=narrate(cue.text,()=>{
+      performance.measure("dyui.narration.start",{start});
+      setSpeaking(true);
+    },ok=>{
+      speechDone.current=true;
+      setSpeaking(false);
+      if(!ok){
+        setVoice(false);
+        set(s=>({...s,error:"Local voice unavailable. Captions remain on."}));
+      }
+    },rate);
+    return ()=>{cancel();setSpeaking(false);};
+  },[running,key,index,voice,rate,cue?.text,setVoice]);
+
   useLayoutEffect(()=>{
     if(!running)return;
-    return clock.join({
-      duration:track.duration,
-      advance:delta=>latest.track.advance(delta),
-      finish:()=>latest.track.finish()
-    });
-  },[clock,running,index,track.duration,latest]);
+    let previous=performance.now(),frame:number;
+    function tick(now:number){
+      if(document.hidden){pause();return;}
+      const dt=now-previous;
+      if(dt>=1000/36){
+        previous=now;
+        const p=latest.current.progress;
+        if(p<1)set(s=>({...s,progress:Math.min(1,p+Math.min(dt,140)*rate/cue.duration)}));
+        else if(speechDone.current){
+          if(last){
+            set(s=>({...s,play:false}));
+            finish.current?.();
+          }else set(s=>({...s,index:index+1,progress:0}));
+          return;
+        }
+      }
+      frame=requestAnimationFrame(tick);
+    }
+    frame=requestAnimationFrame(tick);
+    return ()=>cancelAnimationFrame(frame);
+  },[running,index,key,last,rate,cue?.duration]);
+
+  const controls=active && <div className="cinematic" role="group" aria-label="Cinematic playback" inert={host && !ready}
+    data-speaking={speaking} onClick={e=>e.stopPropagation()}>
+    {(cue.text || error) && <div key={index} className="cinematic-caption" aria-live={voice?"off":"polite"}>
+      {error && <span role="status">{error} </span>}
+      {cue.lines.length?cue.lines.map(([line,id])=>onCaption && !review?
+        <button type="button" key={id} onClick={()=>{pause();onCaption(id,index);}}>{line}</button>:
+        <span key={id}>{line} </span>):cue.text}
+    </div>}
+    <div className={stage?"cinematic-row":"cinematic-row part-controls"}>
+      {stage && <button type="button" aria-label="Previous cue" disabled={!index} onClick={()=>seek(index-1)}>‹</button>}
+      <button type="button" className="stage-play" onClick={toggle}>{play?"Pause":end?"Replay":stage?"Play":"Resume"}</button>
+      {stage && <button type="button" aria-label="Next cue" disabled={last} onClick={()=>seek(index+1)}>›</button>}
+      {stage?<div className="cue-list">{plan.steps.map((c,i)=><button type="button" key={i}
+          title={c.text} aria-label={"Cue "+(i+1)} aria-current={i===index || undefined}
+          onClick={()=>seek(i)}><i style={{width:100*(i===index?progress:i<index?1:0)+"%"}}/></button>)}</div>:
+        <input type="range" aria-label="Illustration time" min={0} max={plan.total} step={1}
+          value={Math.round(fraction*plan.total)} onChange={e=>seek(0,e.currentTarget.valueAsNumber/plan.total)}
+          aria-valuetext={(fraction*plan.total/1000).toFixed(1)+" seconds"}/>}
+      <span>{stage?(index+1)+" / "+plan.steps.length:(fraction*plan.total/1000).toFixed(1)+" s"}</span>
+      <select aria-label="Playback speed" value={rate} onChange={e=>setRate(Number(e.currentTarget.value))}>
+        {[.5,.75,1,1.25,1.5,2].map(n=><option key={n} value={n}>{n}×</option>)}
+      </select>
+      {cue.text && <button type="button" aria-pressed={voice} onClick={()=>{
+        set(s=>({...s,error:""}));setVoice(!voice);
+      }}>Voice {voice?"on":"off"}</button>}
+    </div>
+  </div>;
+  return <Clock.Provider value={cue?{index,progress,running,reduced,fraction,pause}:null}>
+    {children}
+    {host?host.dock && createPortal(controls,host.dock):controls}
+  </Clock.Provider>;
 }

@@ -1,12 +1,12 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { sampleLayer, type Stage } from "@ls/catalog";
-import { narrate } from "./narration";
+import {timeline} from "./cinematicTimeline";
 import { arrival, cameraAt, compileCue, frameShot, sampleCue } from "@ls/choreography";
 import { clamp, composeStage, displayStage, ease, foreground, requiresCut, transfers } from "./stageLayout";
 import {designStage,waterMark,waterRole} from "./stageDesign";
 import {StageArt,WaterMark} from "./StageArt";
-import { useStageClock, useStageControls } from "./StageGroup";
+import { StageGroup,useCinema } from "./StageGroup";
 import { Assembly } from "./Assembly";
 import "./stage.css";
 import {StudioView,TraceView} from "./AuthoredView";
@@ -60,37 +60,29 @@ export function artworkAt(stage:Stage,actor:Actor,index:number){
   return actor;
 }
 
-function recalled(key:string|undefined,total:number) {
-  if(key) try {
-    const raw=localStorage.getItem(key);
-    if(raw===null)return;
-    const entry=JSON.parse(raw);
-    const n=typeof entry==="number"?entry:entry.index;
-    const progress=typeof entry==="number"?1:entry.progress;
-    // Older builds checkpointed the first frame before the actors appeared.
-    // A resize or transition from chat can recreate this view immediately.
-    if(n===0 && progress===0)return;
-    if(Number.isInteger(n) && n>=0 && n<total && Number.isFinite(progress) && progress>=0 && progress<=1)
-      return {index:n,progress};
-  } catch { /* Storage is optional in preview and private windows. */ }
+type Props={stage:Stage;interactive:boolean;selected?:string;storageKey?:string;review?:boolean};
+
+export function LiveStage(props:Props) {
+  const cinema=useCinema();
+  if(!cinema && props.interactive){
+    return <StageGroup plan={timeline([{id:"solo",stage:props.stage,storageKey:props.storageKey}])}>
+      <StageView {...props}/>
+    </StageGroup>;
+  }
+  return <StageView {...props}/>;
 }
 
-export function LiveStage({stage:program,interactive,selected,storageKey}:{
-  stage:Stage;interactive:boolean;selected?:string;storageKey?:string;
-}) {
+function StageView({stage:program,interactive,selected,review}:Props) {
+  const group=useCinema();
+  const player=interactive || review?group:null;
   const stage=useMemo(()=>displayStage(program),[program]);
   const area=useRef<HTMLDivElement>(null);
   const [box,setBox]=useState({width:0,height:0});
-  const [reduced,setReduced]=useState(()=>matchMedia("(prefers-reduced-motion: reduce)").matches);
-  const [saved]=useState(()=>interactive?recalled(storageKey,stage.cues.length):undefined);
-  const [index,setIndex]=useState(saved?.index??0);
-  const [running,setRunning]=useState(interactive && saved===undefined && !reduced);
-  const [progress,setProgress]=useState(reduced?1:saved?.progress??(running?0:1));
-  const [voice,setVoice]=useState(false);
-  const [error,setError]=useState("");
-  const [spoken,setSpoken]=useState(false);
+  const reduced=player?.reduced??true;
+  const index=Math.min(player?.index??0,stage.cues.length-1);
+  const running=!!player?.running && player.index===index;
+  const progress=player && player.index===index?player.progress:1;
   const cue=stage.cues[index];
-  const last=index===stage.cues.length-1;
   const design=useMemo(()=>designStage(stage),[stage]);
   const background=design?.paper??stage.background??"#fbfaf4";
   const ink=design?.ink??foreground(background);
@@ -116,84 +108,12 @@ export function LiveStage({stage:program,interactive,selected,storageKey}:{
         completed:stage.structure==="cycle" && passed(edge)}));
   },[cue,layout,stage,index,topology]);
   const timing=useMemo(()=>compileCue(cue),[cue]);
-  const elapsed=useRef(progress);
-  const pause=()=>setRunning(false);
-  const finished=last && progress===1 && !running;
-  const [positioned,setPositioned]=useState(!running && !last);
-
-  function seek(n:number,play=false) {
-    setPositioned(!play && n!==stage.cues.length-1);
-    elapsed.current=play?0:1;
-    setProgress(elapsed.current);
-    setSpoken(false);
-    setIndex(n);
-    setRunning(play);
-  }
-  const dispatch=useStageControls(interactive,action=>{
-    if(action.kind==="mute")setVoice(false);
-    else if(action.kind==="pause")pause();
-    else if(action.kind==="seek")seek(Math.min(stage.cues.length-1,Math.max(0,action.index)));
-    else if(action.kind==="replay")seek(0,true);
-    else if(!running){
-      if(progress<1)setRunning(true);
-      else if(!last)seek(positioned?index:index+1,true);
-    }
-  });
-  const hold=()=>dispatch({kind:"pause"});
-  const toggle=()=>dispatch({kind:running?"pause":finished?"replay":"play"});
-  const stepTo=(index:number)=>dispatch({kind:"seek",index});
-
+  const hold=()=>player?.pause();
   useLayoutEffect(()=>{
     const observer=new ResizeObserver(([{contentRect:{width,height}}])=>setBox({width,height}));
     observer.observe(area.current!);
-    const media=matchMedia("(prefers-reduced-motion: reduce)");
-    const change=()=>{
-      setReduced(media.matches);
-      if(media.matches) {pause(); elapsed.current=1;setProgress(1);setPositioned(true);}
-    };
-    const hide=()=>{if(document.hidden) pause();};
-    media.addEventListener("change",change);
-    document.addEventListener("visibilitychange",hide);
-    return ()=>{
-      observer.disconnect();
-      media.removeEventListener("change",change);
-      document.removeEventListener("visibilitychange",hide);
-    };
+    return ()=>observer.disconnect();
   },[]);
-  useEffect(()=>{
-    if(!interactive) {pause();return;}
-    if(!storageKey) return;
-    function checkpoint(){
-      try { localStorage.setItem(storageKey!,JSON.stringify({index,progress:elapsed.current})); }
-      catch { setError("Playback position could not be saved."); }
-    }
-    if(!running){checkpoint();return;}
-    const timer=window.setInterval(checkpoint,750);
-    window.addEventListener("pagehide",checkpoint);
-    return ()=>{window.clearInterval(timer);window.removeEventListener("pagehide",checkpoint);};
-  },[index,interactive,storageKey,running]);
-  useEffect(()=>{
-    if(!running || !interactive || !voice) return;
-    setSpoken(false);
-    return narrate(cue.caption,()=>{},ok=>{
-      if(!ok) {setError("No local voice available. Captions remain on."); setVoice(false);}
-      setSpoken(true);
-    });
-  },[running,interactive,index,voice,cue.caption]);
-  useStageClock(running && interactive && !!box.width,index,{
-    duration:timing.duration,
-    advance(delta){
-      if(elapsed.current<1){
-        elapsed.current=clamp(elapsed.current+delta);
-        setProgress(elapsed.current);
-      }
-      return elapsed.current===1 && (!voice || spoken);
-    },
-    finish(){
-      if(last) pause();
-      else seek(index+1,true);
-    }
-  });
 
   const time=reduced?1:progress;
   const sample=sampleCue(timing,progress,reduced);
@@ -250,18 +170,8 @@ export function LiveStage({stage:program,interactive,selected,storageKey}:{
   const water=design?.name==="watershed";
   const style={backgroundColor:background,color:ink,"--paper":background,"--ink":ink,"--accent":accent} as CSSProperties;
   return <div className="live-stage" data-structure={stage.structure} data-look={stage.studio?"studio":stage.trace?"trace":stage.cinema?"cinema":design?.name} data-camera={cue.camera} style={style} data-cue={index} data-running={running}
-    onKeyDown={event=>{
-      if(!interactive || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      if(event.key==="ArrowLeft" || event.key==="ArrowRight"){
-        event.preventDefault();
-        stepTo(index+(event.key==="ArrowLeft"?-1:1));
-      } else if(event.key===" " && !(event.target as HTMLElement).closest("button")) {
-        event.preventDefault();toggle();
-      }
-      event.stopPropagation();
-    }}>
-    <div className="stage-title"><strong data-region="title">{stage.title}</strong>
-      <span>{String(index+1).padStart(2,"0")} / {String(stage.cues.length).padStart(2,"0")}</span></div>
+    data-progress={progress}>
+    <div className="stage-title"><strong data-region="title">{stage.title}</strong></div>
     <div className="stage-area" ref={area} tabIndex={interactive?0:undefined} role="group" aria-label="Live explanation">
       {stage.studio?<StudioView scene={stage.studio} time={sample.art} progress={reduced?1:progress} {...{index,interactive,selected,hold}}/>:
        stage.trace?<TraceView trace={stage.trace} {...{index,interactive,selected,hold}}/>:
@@ -361,30 +271,14 @@ export function LiveStage({stage:program,interactive,selected,storageKey}:{
         </div>
       </div>}
     </div>
-    <div className="stage-description" aria-live={interactive?"polite":"off"}>
+    <div className="stage-description">
       {current && !stage.structure && !stage.cinema && <small>{[current.from,current.to].map(id=>stage.actors.find(a=>a.id===id)?.label).join(" → ")}{current.label && " · "+current.label}</small>}
-      <div data-region={"cue-"+index} onClick={hold}>{cue.caption}</div>
+      <div data-region={"cue-"+index} hidden={!!player} onClick={hold}>{cue.caption}</div>
       {arrived && routes.map(r=>r.label && (!r.tag || relocated.includes(r.index)) &&
         (stage.structure || stage.cinema || r!==current) && <small className="route-note" key={r.index}>
           {stage.actors.find(a=>a.id===r.from)?.label} → {stage.actors.find(a=>a.id===r.to)?.label} · {r.label}
         </small>)}
     </div>
-    {interactive && <div className="stage-controls" onClick={e=>e.stopPropagation()} onPointerUp={e=>e.stopPropagation()}>
-      <button aria-label="Previous cue" disabled={!index} onClick={()=>stepTo(index-1)}>‹</button>
-      <button className="stage-play" onClick={toggle}>{running?"Pause":finished?"Replay":"Play"}</button>
-      <button aria-label="Next cue" disabled={last} onClick={()=>stepTo(index+1)}>›</button>
-      <div className="cue-list">{stage.cues.map((c,i)=><button key={i} title={c.caption} aria-label={"Cue "+(i+1)}
-        aria-current={i===index || undefined} onClick={()=>stepTo(i)}><i style={{width:(i===index?progress:i<index?1:0)*100+"%"}}/></button>)}</div>
-      <button aria-pressed={voice} onClick={()=>{
-        setError("");
-        if(!voice){
-          dispatch({kind:"mute"});
-          setSpoken(false);
-          if(!running && !last)setPositioned(true);
-        }
-        setVoice(!voice);
-      }}>Voice {voice?"on":"off"}</button>
-    </div>}
-    {error && <div role="status">{error}</div>}
+
   </div>;
 }

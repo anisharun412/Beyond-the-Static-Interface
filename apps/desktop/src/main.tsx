@@ -92,6 +92,9 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
   const [watching,setWatching]=useState(Boolean(initial.playback?.held));
   const [playing,setPlaying]=useState(false);
   const [narration, setNarration] = useState(false);
+  const [dock,setDock]=useState<HTMLDivElement|null>(null);
+  const [cinematic,setCinematic]=useState(false);
+  const [rate,setRate]=useState(1);
   const [speaking, setSpeaking] = useState(false);
   const [voiceError, setVoiceError] = useState("");
   const [playerBusy,setPlayerBusy]=useState(false);
@@ -538,6 +541,13 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
     }catch{setLoadError("Could not return to the current scene.");}
     finally{playerLock.current=false;setPlayerBusy(false);}
   }
+  function continueGenerating(){
+    if(!player?.held || player.finished || !agentAvailable || asking)return;
+    if(watching){
+      setPlaying(false);setWatching(false);setRelease(undefined);setRestoring(true);
+      setResumeAfterRestore(player.turn);
+    }else void ask(true,player.turn);
+  }
   function togglePlayback(){
     if(!player?.beats.length)return;
     if(asking){
@@ -545,16 +555,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
       if(beat)void seekBeat(beat.ordinal);
       return;
     }
-    if(watching && held && !player.finished && agentAvailable){
-      setPlaying(false);setWatching(false);setRelease(undefined);setRestoring(true);
-      setResumeAfterRestore(player.turn);
-      return;
-    }
     if(watching){setPlaying(value=>!value);return;}
-    if(player.held && !player.finished && agentAvailable){
-      void ask(true,player.turn);
-      return;
-    }
     void seekBeat(player.held ?? player.beats[0].ordinal,true);
   }
   useEffect(()=>{
@@ -564,7 +565,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
     }
   },[resumeAfterRestore,watching,restoring,asking]);
   useEffect(()=>{
-    if(!watching || !playing || !held || !player || playerBusy)return;
+    if(cinematic || !watching || !playing || !held || !player || playerBusy)return;
     if(held.revision<revision && historyRevision!==held.revision)return;
     let elapsed = false;
     let spoken = !narration;
@@ -575,13 +576,15 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
       if(next)void seekBeat(next.ordinal,true);
       else setPlaying(false);
     };
-    const timer = window.setTimeout(() => { elapsed = true; advance(); }, 1800);
+    let timer:number|undefined;
     const pause = () => setPlaying(false);
     window.addEventListener("blur", pause);
     const frame = field.current;
     const start = performance.now();
     let stop: (() => void) | undefined;
     function read() {
+      if (timer!==undefined || frame?.querySelector(".cinematic,.live-stage"))return;
+      timer=window.setTimeout(()=>{elapsed=true;advance();},1800/rate);
       if (!narration || stop) return;
       const article = frame?.querySelector("article");
       const text = [...(article?.querySelectorAll<HTMLElement>("[data-region]") ?? [])]
@@ -594,7 +597,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
         if (!ok) setVoiceError("Local narration unavailable. Check your Windows speech voices.");
         spoken = true;
         advance();
-      });
+      },rate);
     }
     function presented(event: Event) {
       if ((event as CustomEvent).detail.phase === "settled") read();
@@ -608,7 +611,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
       stop?.();
       setSpeaking(false);
     };
-  },[watching,playing,held,player,playerBusy,historyRevision,revision,narration]);
+  },[cinematic,watching,playing,held,player,playerBusy,historyRevision,revision,narration,rate]);
   useEffect(() => {
     const navigate = (event: KeyboardEvent) => {
       if (event.isComposing || event.defaultPrevented || event.repeat) return;
@@ -777,7 +780,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
   return <section className={active ? "workspace open" : "workspace"} aria-label="DyUI workspace"
     data-surface={initial.viewId?workspace:undefined} style={{"--composer-height":size.boxH+"px"} as React.CSSProperties}
     onKeyDown={event => {
-      if (historyPosition !== undefined) return;
+      if (event.defaultPrevented || historyPosition !== undefined) return;
       if (!(event.target instanceof Element) || !field.current?.contains(event.target) ||
           event.target.closest("select,input,textarea") || !active || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
@@ -805,7 +808,12 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
       {asking && !active && <div className="pending-scene" role="status" aria-label="Preparing the first scene">
         <i/><i/><i/>
       </div>}
-      <SceneField onInterrupt={cancelPending} onReady={(display,rev)=>{
+      <SceneField cinema={{dock,active:workspace==="scene" && !switching && historyPosition===undefined,
+        voice:narration,setVoice:setNarration,rate,setRate,available:setCinematic,
+        review:watching && held && player?{id:player.turn+"/"+held.ordinal,play:playing,setPlaying,ended:()=>{
+          if(held.ordinal<player.beats.length)void seekBeat(held.ordinal+1,true);
+          else setPlaying(false);
+        }}:undefined}} onInterrupt={cancelPending} onReady={(display,rev)=>{
         readyDisplay.current=display && rev!==undefined ? {display,revision:rev} : undefined;
       }} onArrange={objects && canImport ? (node, action, degrees) => {
         void objects.arrange(node, action, degrees).catch(error =>
@@ -835,22 +843,27 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
       }}/>
     </section>
     <div ref={composer} className="composer" inert={switching || workspace==="work"}>
+      <div ref={setDock} className="cinema-dock"/>
       {(watching || historyPosition!==undefined) && commands}
       {watching && player && held ? <nav aria-label="Explanation playback">
         <strong aria-live="polite">Beat {held.ordinal} of {player.beats.length}</strong>
         {player.selection?.excerpt && <span aria-label="Held selection">Selected · {player.selection.excerpt}</span>}
-        <button aria-pressed={narration} onClick={() => {
+        {!cinematic && <><button aria-pressed={narration} onClick={() => {
           window.speechSynthesis?.getVoices();
           setVoiceError("");
           setNarration(value => !value);
         }}>Narration {narration ? "on" : "off"}</button>
         {speaking && <span role="status">Speaking</span>}
         {voiceError && <span role="alert">{voiceError}</span>}
+        <select aria-label="Playback speed" value={rate} onChange={e=>setRate(Number(e.currentTarget.value))}>
+          {[.5,.75,1,1.25,1.5,2].map(n=><option key={n} value={n}>{n}×</option>)}
+        </select></>}
         <button disabled={playerBusy || held.ordinal===1} onClick={()=>void seekBeat(held.ordinal-1)}>Previous beat</button>
-        <button disabled={playerBusy} onClick={()=>{
+        {!cinematic && <button disabled={playerBusy} onClick={()=>{
           if(player.finished && !playing && held.ordinal===player.beats.at(-1)?.ordinal)void seekBeat(player.beats[0].ordinal,true);
           else togglePlayback();
-        }}>{playing?"Pause":player.finished && held.ordinal===player.beats.at(-1)?.ordinal?"Replay from start":"Resume"}</button>
+        }}>{playing?"Pause":player.finished && held.ordinal===player.beats.at(-1)?.ordinal?"Replay from start":"Resume"}</button>}
+        {!player.finished && agentAvailable && <button disabled={playerBusy || asking} onClick={continueGenerating}>Continue generating</button>}
         <button disabled={playerBusy || held.ordinal===player.beats.length} onClick={()=>void seekBeat(held.ordinal+1)}>Next beat</button>
         <button disabled={playerBusy} onClick={()=>{setPlaying(false);setWatching(false);}}>Inspect scene</button>
         <button disabled={playerBusy} onClick={()=>void leavePlayer()}>Back to current scene</button>
@@ -867,7 +880,8 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
         Showing {items.length} of {total} saved items
       </div>}
       {active && workspace==="scene" && <nav aria-label="Scene navigation" inert={restoring || saving}>
-        {player && (asking || !player.finished || player.beats.length>1 || !(selected?.kind==="diagram" && selected.stage)) && <button disabled={playerBusy} onClick={togglePlayback}>{asking?"Pause explanation":held?"Resume explanation":"Replay explanation"}</button>}
+        {player && (asking || player.beats.length>1 || !cinematic) && <button disabled={playerBusy} onClick={togglePlayback}>{asking?"Pause explanation":cinematic?"Review beats":held?"Resume explanation":"Replay explanation"}</button>}
+        {player && held && !player.finished && !asking && agentAvailable && <button disabled={playerBusy} onClick={continueGenerating}>Continue generating</button>}
         {savedView && <button disabled={!canBrowse} aria-keyshortcuts="Control+Shift+H"
           title={saveCount < 2 ? "Save one more item to open history" : "History (Ctrl+Shift+H)"}
           onClick={() => browse(saveCount - 1)}>History</button>}

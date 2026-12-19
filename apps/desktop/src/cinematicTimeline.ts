@@ -1,0 +1,79 @@
+import {compileCue,type Mechanism} from "@ls/choreography";
+import type {Stage} from "@ls/catalog";
+import {displayStage} from "./stageLayout.ts";
+
+export type Channel = {id:string;stage:Stage;storageKey?:string};
+export type Position = {index:number;progress:number};
+
+// One ordinal across instrument, trace and companion views. Short tracks
+// hold their final image without repeating their last line of speech.
+export function timeline(channels:Channel[],motion?:Mechanism,description=""){
+  const tracks=channels.map(c=>({...c,stage:displayStage(c.stage)}));
+  const count=Math.max(motion?1:0,...tracks.map(t=>t.stage.cues.length));
+  const cues=Array.from({length:count},(_,index)=>{
+    const lines=new Map<string,string>();
+    let duration=0;
+    for(const {stage,id} of tracks){
+      const cue=stage.cues[index];
+      if(!cue)continue;
+      duration=Math.max(duration,compileCue(cue).duration);
+      const text=cue.caption.trim();
+      if(text && !lines.has(text))lines.set(text,id);
+    }
+    // The computed history repeats the model readout with a tick prefix.
+    // Keep the timestamped evidence and preserve any differing readings.
+    for(const line of lines.keys()){
+      const reading=line.replace(/^Tick \d+ · /,"");
+      if(reading!==line)lines.delete(reading);
+    }
+    const text=tracks.length?[...lines.keys()].join(" "):description;
+    if(lines.size>1)duration=Math.max(duration,compileCue({caption:text}).duration);
+    return {lines:[...lines],text,duration};
+  });
+  const reading=cues.reduce((n,c)=>n+c.duration,0);
+  const total=Math.max(reading,motion?.duration??0);
+  let elapsed=0;
+  const steps=cues.map(c=>{
+    const start=elapsed;
+    const duration=reading?c.duration*total/reading:total;
+    elapsed+=duration;
+    return {...c,duration,start};
+  });
+  // Stable ordering makes a focus change or a reflow transparent to playback.
+  const keys=tracks.map(t=>t.storageKey??t.id).sort();
+  const key=JSON.stringify([keys,motion?.key,count]);
+  const storage=tracks.length?tracks.every(t=>t.storageKey)?
+    tracks.length===1 && !motion?tracks[0].storageKey:"dyui.timeline."+key:undefined:
+    motion?"dyui.motion."+motion.key:undefined;
+  return {key,steps,total,storage,tracks,motion};
+}
+
+export type Timeline=ReturnType<typeof timeline>;
+
+export function restorePosition(plan:Timeline,read:(key:string)=>string|null):Position|undefined{
+  function readStage(key:string,count:number){
+    const raw=read(key);
+    if(raw===null)return;
+    const entry=JSON.parse(raw);
+    const index=typeof entry==="number"?entry:entry?.index;
+    const progress=typeof entry==="number"?1:entry?.progress;
+    if(index===0 && progress===0)return;
+    if(Number.isInteger(index) && index>=0 && index<count && Number.isFinite(progress) && progress>=0 && progress<=1)
+      return {index,progress};
+  }
+  if(!plan.storage)return;
+  if(!plan.tracks.length){
+    const value=read(plan.storage);
+    if(value!==null && Number.isFinite(+value) && +value>=0 && +value<=plan.total)
+      return {index:0,progress:+value/plan.total};
+    return;
+  }
+  const saved=readStage(plan.storage,plan.steps.length);
+  if(saved || plan.tracks.length===1)return saved;
+  // Prior releases saved independent positions. Prefer the longest track,
+  // break ties by identity and apply one validated position to the pair.
+  for(const t of [...plan.tracks].sort((a,b)=>b.stage.cues.length-a.stage.cues.length || a.id.localeCompare(b.id))){
+    const legacy=readStage(t.storageKey!,t.stage.cues.length);
+    if(legacy)return legacy;
+  }
+}

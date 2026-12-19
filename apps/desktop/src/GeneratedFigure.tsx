@@ -1,7 +1,7 @@
 import {useMemo,useState,type CSSProperties,type ReactNode} from "react";
 import {partTree,assemblyRegions,type Figure,type Member} from "@ls/catalog";
 import {samplePart} from "@ls/choreography";
-import {MotionControls,useMechanism} from "./MechanismPlayer";
+import {useMechanism} from "./MechanismPlayer";
 import "./figure.css";
 
 export function GeneratedFigure({nodeId,figure,focus,interactive,selected}:{
@@ -66,6 +66,5 @@ export function GeneratedFigure({nodeId,figure,focus,interactive,selected}:{
         })}
       </div>
     </div>
-    {interactive && track && <MotionControls/>}
   </section>;
 }
