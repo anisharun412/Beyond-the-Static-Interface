@@ -117,6 +117,19 @@ test("a malformed first generation and a compact retry are two physical calls",a
   assert.equal(report.outputTokens,10);
 });
 
+test("a locally rejected request cannot hide another request's retry",async()=>{
+  const meter=createTurnMeter({...settings,request:async()=>reply({prompt_tokens:4,completion_tokens:1})});
+  meter.beginRequest();
+  await assert.rejects(meter.generate(endpoint,{body:"{}"}),TurnBudgetError);
+  meter.beginRequest();
+  await meter.generate(endpoint,options);
+  await meter.generate(endpoint,options);
+  meter.beginRequest();
+  await meter.generate(endpoint,options);
+  assert.equal(meter.report().attempts.length,3);
+  assert.equal(meter.report().retries,1);
+});
+
 test("unreported counts stay unknown and conservatively consume the reserved output budget",async()=>{
   let n=0;
   const m=createTurnMeter({...settings,request:async()=>reply(++n===1?

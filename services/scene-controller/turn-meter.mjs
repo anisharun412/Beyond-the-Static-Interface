@@ -40,7 +40,7 @@ export function createTurnMeter({protocol,endpoint,model,sceneTurn,signal,reques
   const policy=providerPolicy(protocol,endpoint,model);
   const start=now();
   const elapsed=()=>Math.max(0,Math.round(now()-start));
-  let busy=false,available=outputLimit,logical=0,firstCommitMs=null;
+  let busy=false,available=outputLimit,submitted=false,retries=0,firstCommitMs=null;
   const attempts=[];
   const rejections={model:0,drawing:0,host:0};
   function wrap(review=false){
@@ -54,6 +54,10 @@ export function createTurnMeter({protocol,endpoint,model,sceneTurn,signal,reques
       const reserve=body.max_completion_tokens??body.max_tokens;
       if(!Number.isSafeInteger(reserve) || reserve<1 || reserve>available)throw new TurnBudgetError();
       busy=true;
+      if(!review){
+        if(submitted)retries++;
+        submitted=true;
+      }
       available-=reserve;
       const attempt={review,startMs:elapsed(),durationMs:0,status:0,input:null,output:null};
       attempts.push(attempt);
@@ -89,7 +93,7 @@ export function createTurnMeter({protocol,endpoint,model,sceneTurn,signal,reques
   }
   return {
     policy,generate:wrap(),review:wrap(true),
-    beginRequest(){logical++;},
+    beginRequest(){submitted=false;},
     rejected(kind){rejections[kind]++;},
     committed(){firstCommitMs??=elapsed();},
     report(){
@@ -98,7 +102,7 @@ export function createTurnMeter({protocol,endpoint,model,sceneTurn,signal,reques
       return {
         version:1,adapter:policy.adapter,elapsedMs:elapsed(),firstCommitMs,
         inputTokens:sum("input"),outputTokens:sum("output"),
-        retries:Math.max(0,attempts.filter(a=>!a.review).length-logical),
+        retries,
         rejections:{...rejections},attempts:attempts.map(a=>({...a}))
       };
     }
