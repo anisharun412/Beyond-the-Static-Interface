@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { narrate } from "../apps/desktop/src/narration.ts";
-import {timeline,restorePosition} from "../apps/desktop/src/cinematicTimeline.ts";
+import {timeline,restorePosition,heldCue} from "../apps/desktop/src/cinematicTimeline.ts";
 
 function track(id,...captions){
   return {id,storageKey:"stage."+id,stage:{cues:captions.map(caption=>({caption,seconds:4}))}};
@@ -16,6 +16,14 @@ test("shared narration keeps distinct evidence, reads repeated signals once and 
   assert.deepEqual(plan.steps.map(c=>c.start),[0,8000,16000]);
   assert.equal(plan.total,24000);
   assert.equal(plan.storage,timeline([trace,meter],plan.motion).storage);
+});
+
+test("paused review starts on the held mark only in its original node and content version",()=>{
+  const plan=timeline([{...track("cache","empty","miss","replacement"),contentVersion:"v3"},track("other","a","b","c","d")]);
+  const hit={nodeId:"cache",contentVersion:"v3",regionId:"cue-2-line0"};
+  assert.equal(heldCue(plan,hit),2);
+  for(const patch of [{nodeId:"other"},{contentVersion:"v2"},{regionId:"cue-3-line0"},{regionId:"title"}])
+    assert.equal(heldCue(plan,{...hit,...patch}),undefined);
 });
 
 test("group checkpoint wins over divergent legacy tracks and excludes other versions",()=>{

@@ -1,7 +1,7 @@
 import {createContext,useContext,useLayoutEffect,useRef,useState,type ReactNode} from "react";
 import {createPortal} from "react-dom";
-import type {PlaybackSample} from "@ls/presentation";
-import {restorePosition,type Timeline,type Position} from "./cinematicTimeline";
+import type {ExplanationPlayback,PlaybackSample} from "@ls/presentation";
+import {heldCue,restorePosition,type Timeline,type Position} from "./cinematicTimeline";
 import {narrate} from "./narration";
 import "./cinematic.css";
 
@@ -12,7 +12,7 @@ export type CinemaHost={
   bookmark?:PlaybackSample;
   cursor?:{current:PlaybackSample|undefined};
   persist?:(sample:PlaybackSample)=>void;
-  review?:{id:string;play:boolean;setPlaying:(v:boolean)=>void;ended:()=>void};
+  review?:{id:string;play:boolean;selection?:ExplanationPlayback["selection"];setPlaying:(v:boolean)=>void;ended:()=>void};
 };
 type Sample=Position & {running:boolean;reduced:boolean;fraction:number;pause:()=>void};
 const Clock=createContext<Sample|null>(null);
@@ -27,7 +27,8 @@ function initial(plan:Timeline,key:string,reduced:boolean,host?:CinemaHost){
     ?mark:restorePosition(plan,k=>localStorage.getItem(k));}
   catch{error="Could not read playback position.";}
   const play=review?review.play:!reduced && !saved && !document.hidden;
-  return {key,index:saved?.index??0,progress:reduced && !play?1:saved?.progress??(play?0:1),play,error};
+  const held=review && !play?heldCue(plan,review.selection):undefined;
+  return {key,index:held??saved?.index??0,progress:reduced && !play?1:saved?.progress??(play?0:1),play,error};
 }
 
 export function StageGroup({children,plan,host,ready=true,onCaption}:{

@@ -2,7 +2,7 @@ import {compileCue,type Mechanism} from "@ls/choreography";
 import type {Stage} from "@ls/catalog";
 import {displayStage} from "./stageLayout.ts";
 
-export type Channel = {id:string;stage:Stage;storageKey?:string};
+export type Channel = {id:string;stage:Stage;storageKey?:string;contentVersion?:string};
 export type Position = {index:number;progress:number};
 
 // One ordinal across instrument, trace and companion views. Short tracks
@@ -49,6 +49,17 @@ export function timeline(channels:Channel[],motion?:Mechanism,description=""){
 }
 
 export type Timeline=ReturnType<typeof timeline>;
+
+// A held selection belongs to a particular committed version. During review
+// it may seed the paused cue, without moving the live playback checkpoint.
+export function heldCue(plan:Timeline,selection?:{nodeId:string;contentVersion:string;regionId?:string}|null){
+  if(!selection?.contentVersion || !selection.regionId)return;
+  const match=/^cue-(\d+)(?:-|$)/.exec(selection.regionId);
+  if(!match)return;
+  const index=Number(match[1]);
+  const track=plan.tracks.find(t=>t.id===selection.nodeId && t.contentVersion===selection.contentVersion);
+  if(track?.stage.cues[index])return index;
+}
 
 export function restorePosition(plan:Timeline,read:(key:string)=>string|null):Position|undefined{
   function readStage(key:string,count:number){

@@ -282,7 +282,7 @@ export function SceneField({ cinema, onReady, onArrange, target, selection, onSe
     if(!plan || (frozen && !cinema.review))return timeline([]);
     const visible=plan.tracks.filter(t=>t.verb!=="contract" && t.item.band==="focus").map(t=>t.item);
     const channels=visible.flatMap(card=>card.kind==="diagram" && card.stage && !subjectOnly(card.stage)?
-      [{id:card.id,stage:card.stage,storageKey:card.contentVersion?"dyui.stage."+card.id+"/"+card.contentVersion:undefined}]:[]);
+      [{id:card.id,stage:card.stage,contentVersion:card.contentVersion,storageKey:card.contentVersion?"dyui.stage."+card.id+"/"+card.contentVersion:undefined}]:[]);
     channels.sort((a,b)=>a.id.localeCompare(b.id));
     const titles=plan.mechanism?.objects.slice().sort((a,b)=>a.start-b.start).flatMap(t=>{
       const item=visible.find(v=>v.id===t.id);

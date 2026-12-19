@@ -887,7 +887,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
       </div>}
       <SceneField cinema={{dock,cursor,bookmark:cursor.current,persist:persistSample,active:workspace==="scene" && !switching && historyPosition===undefined,
         voice:narration,setVoice:setNarration,rate,setRate,available:setCinematic,
-        review:watching && held && player?{id:player.turn+"/"+held.ordinal,play:playing,setPlaying,ended:()=>{
+        review:watching && held && player?{id:player.turn+"/"+held.ordinal,play:playing,selection:player.selection,setPlaying,ended:()=>{
           if(held.ordinal<player.beats.length)void seekBeat(held.ordinal+1,true);
           else setPlaying(false);
         }}:undefined}} onInterrupt={cancelPending} onReady={(display,rev)=>{
