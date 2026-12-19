@@ -1,5 +1,11 @@
 # DyUI · Dynamic UI with Agents
 
+## Cinematic workspace · Step 27
+
+Open a visual answer in **Scene**. The player sits above a compact input. Select an object to pause, then type a follow-up or use **Conversation** (`Ctrl+Shift+C`) to read the current chat alongside the scene. Press `Esc` to close the drawer. It shares the conversation and draft with **Chat**. On narrow displays, focusing the input closes the drawer.
+
+Open **Response options** next to Send to change models, adjust supported reasoning effort or choose **Text only** for one question. A text reply opens the conversation. Visual replies leave the stage clear. **Chat** and **Work** remain available at the upper left. See the [workspace and playback guide](docs/cinematic-playback.md).
+
 ## Shared playback · Step 26
 
 In a live explanation, use the single player above the composer. Select a cue to inspect it, press **Play** to watch it, or select a moving part to pause the whole scene. Use **Voice off** to turn on local narration. The speed menu applies to both motion and speech. When captions from paired views repeat the same measurements, the player reads them once. Select a caption to refer to its source.

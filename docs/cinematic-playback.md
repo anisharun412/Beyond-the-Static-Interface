@@ -1,4 +1,23 @@
-# Cinematic playback · Step 26
+# Cinematic playback and workspace · Steps 26–27
+
+## The conversation drawer
+
+In a live desktop scene, **Conversation** or `Ctrl+Shift+C` opens a transcript overlay. It uses the current session's existing message pages. The latest reply can appear while the native read catches up. Closing the drawer returns focus to its toggle. The input, draft and selected reference stay in the workspace.
+
+The drawer chooses a side using the selected region's bounds. At widths up to 800 pixels it uses space above or below the selection, including an actor's label. It can cover other content or part of an unusually large selection. Focus the input on narrow screens, press Escape or click back into the scene to dismiss it. Opening the drawer leaves the layout and timeline intact. Use Pause to hold an exact frame while reading.
+
+The player and input share one measured exclusion. Response options open over the workspace. A successful text reply opens the drawer, while generation errors stay beside the input. Saved history and beat review retain their separate navigation.
+
+## Installed Windows verification · 0.9.2
+
+The Windows x64 NSIS installer upgraded 0.6.0 to 0.9.2 after a SQLite backup. The executable matched the release binary except for Tauri's three-byte NSIS bundle marker. All 21 controller files matched by SHA-256. Post-test SQLite integrity passed, and every original session ID, draft, message and event hash was present.
+
+The installed executable used the normal native profile and saved DeepSeek connection with a separate WebView data directory shared by the test and restart. A new chat in Auto mode received the RC question below with an “RC timing” prefix. One turn on `deepseek-v4.1-flash:free` took 45.2 seconds across three HTTP 200 responses, with one model rejection and one retry. The result used the standard simulation layout. This run does not demonstrate a custom circuit illustration.
+
+- Both timed views shared one dock. Four cue readouts matched the ideal RC solution within 0.00001 V and 0.00001 mA. The 3 s values were 4.75106 V and 0.248935 mA.
+- Opening the drawer preserved both stage rectangles. The user prompt and one assistant response appeared. Escape, the keyboard shortcut, draft preservation, model identification and Auto mode passed.
+- At 1.5×, selecting a moving region paused both views at the same sample. The test observed two local speech start events. It did not assess audible quality. Replay produced no new turn report. Reopening the chat restored both views paused on cue four.
+- The isolated Windows fixture also exercised a scoped update, read-only history, restart and local examples. Browser tests separately checked selection and label clearance at 390 and 1280 pixels.
 
 ## Try it
 
@@ -21,6 +40,8 @@ The circuit and history can be separate interactive objects. Use the player abov
 With reduced motion enabled, timed stages start paused and show settled poses. Keyboard commands leave text editing, field controls and button activation alone. Leaving the scene or hiding the window stops narration. A missing local voice leaves the caption available. The speed selector requests a [speech rate](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesisUtterance/rate) from an eligible [on-device voice](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesisVoice/localService). Voice quality and supported rates depend on the Windows installation.
 
 ## Timing, ownership and recovery
+
+While playing, the renderer checkpoints every 750 ms and on exit. Pausing or seeking while paused saves the position immediately. Moving a mechanism slider to its beginning saves zero.
 
 A **beat** is an admitted scene change with a database receipt. A **cue** is a local step inside its performance. Replay issues no agent tools. A historical inspection exposes no live controls. Beat review uses a temporary cursor and does not overwrite the live checkpoint.
 

@@ -1,5 +1,11 @@
 # Living Scene alignment
 
+## Cinematic workspace · 0.9.2
+
+The live desktop scene keeps the shared timeline above a compact input. The conversation drawer uses the same native session and draft as Chat. Opening the drawer leaves the witnessed frame geometry unchanged. The selection guides drawer placement, and typing in a narrow window dismisses the overlay. The top workspace switch remains visible for access to Chat and Work. This is a deliberate departure from a composer-only display.
+
+The [workspace guide](cinematic-playback.md) describes how to try it. Checkpoints remain local to the WebView. A follow-up can still change the main scene. Separate durable return points for nested questions are scheduled for Step 28.
+
 ## Shared playback · 0.9.1
 
 The [player and Windows test record](cinematic-playback.md) address [§5.6 and §12.22](design/LIVING-SCENE-RECORD.md). The renderer uses compiled times, shared sample positions and a speech completion barrier. Clicking a part interrupts both views and cancels the utterance. Resuming starts the current line again. A separate action requests more work from the agent. The native host retains authority over scene revisions and selection.

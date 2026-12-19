@@ -18,11 +18,17 @@
 - [x] Verify an isolated Windows release with a live circuit and companion graph, local narration events, interruption and restart. See the [test record and limits](docs/cinematic-playback.md).
 - [ ] Extend prompt-to-equation checks beyond the recognized RC case and evaluate authored narration and synchronization with listeners.
 
+## Step 27 · Cinematic workspace
+
+- [x] Review Step 26. Save paused seeks immediately, including a mechanism scrubbed back to zero. Keep timeline shortcuts inactive until the scene is ready.
+- [x] Share the current transcript, paging and draft between Chat and the scene drawer. Keep model, reasoning effort and one-turn text options accessible from the compact input.
+- [x] Test keyboard toggling, draft recovery, stage size, selection and label clearance at 390 and 1280 pixels. Keep the drawer outside the measured player so opening it requests no new layout.
+- [x] Verify the [installed 0.9.2 release](docs/cinematic-playback.md#installed-windows-verification--092) with a saved DeepSeek connection. The standard simulation layout showed two synchronized views. The transcript, replay and paused final cue survived the checks.
+
 ## Next milestones
 
 | Step | User-visible result | Acceptance check |
 | --- | --- | --- |
-| 27 · Cinematic workspace | Compact composer and optional conversation drawer | Keep the selected object visible at a narrow width while typing. |
 | 28 · Nested explorations | Each breadcrumb has its own durable return point | Reopen CPU → Cache → SRAM after restart. A stale sibling response cannot change it. |
 | 29 · Director | Steps share a learning objective, object identities and a narration plan | Dry run an unfamiliar algorithm with a coherent explanation. |
 | 30 · Adaptive delegation | Optional specialist proposals under one director | Verify capability checks and cost accounting on supported routes. Plain greetings use no specialist. |
