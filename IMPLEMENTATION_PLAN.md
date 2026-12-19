@@ -25,11 +25,18 @@
 - [x] Test keyboard toggling, draft recovery, stage size, selection and label clearance at 390 and 1280 pixels. Keep the drawer outside the measured player so opening it requests no new layout.
 - [x] Verify the [installed 0.9.2 release](docs/cinematic-playback.md#installed-windows-verification--092) with a saved DeepSeek connection. The standard simulation layout showed two synchronized views. The transcript, replay and paused final cue survived the checks.
 
+## Step 28 · Nested visual explorations
+
+- [x] Check Step 27 drawer geometry and selection clearance. Add a compact bottom dock for ancestor jumps, returning one level and reopening children.
+- [x] Persist independent event streams, linked chats, selected detail, focus and playback sample with schema 10. Preserve the existing draft and project rules.
+- [x] Reject forged selection details, stale view writes and invalid sibling transitions. Exercise recovery in the controller and SQLite tests.
+- [x] Verify CPU → Cache → SRAM, sibling creation and restart in a Windows executable. Test the installed upgrade with DeepSeek and a fresh WebView directory. See the [results and limitations](docs/nested-explorations.md#verification-results).
+- [ ] Evaluate scene quality and provider reliability separately. The first cache request returned malformed tool data. A simplified question produced a generic stage graph.
+
 ## Next milestones
 
 | Step | User-visible result | Acceptance check |
 | --- | --- | --- |
-| 28 · Nested explorations | Each breadcrumb has its own durable return point | Reopen CPU → Cache → SRAM after restart. A stale sibling response cannot change it. |
 | 29 · Director | Steps share a learning objective, object identities and a narration plan | Dry run an unfamiliar algorithm with a coherent explanation. |
 | 30 · Adaptive delegation | Optional specialist proposals under one director | Verify capability checks and cost accounting on supported routes. Plain greetings use no specialist. |
 | 31 · Authoring reliability | Verified cache states and original explanatory motion | Repeat the failing cache question with different inputs and check each reading. |

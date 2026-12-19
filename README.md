@@ -1,5 +1,13 @@
 # DyUI · Dynamic UI with Agents
 
+## Nested visual explorations · Step 28
+
+Open a saved scene and select a detail. **Explore** opens a child chat with the topic and selected excerpt. Type your question there. **Send** in the original scene still updates that scene. Each level has its own conversation, draft and scene history.
+
+Use the arrow in the bottom dock to return one level, choose a breadcrumb to jump back several levels or use **Branches** to reopen a child. Narrow displays let you scroll along the breadcrumb trail. The return position belongs to the unchanged saved scene. Press Play when you are ready to resume.
+
+Try this offline with **Ctrl+K → Write a local note**. Save “CPU”, choose **Explore**, then save “Cache” in the new chat. Explore again and save “SRAM”. Reopen CPU and use Branches to revisit Cache and SRAM. [Storage, recovery and test procedure](docs/nested-explorations.md).
+
 ## Cinematic workspace · Step 27
 
 Open a visual answer in **Scene**. The player sits above a compact input. Select an object to pause, then type a follow-up or use **Conversation** (`Ctrl+Shift+C`) to read the current chat alongside the scene. Press `Esc` to close the drawer. It shares the conversation and draft with **Chat**. On narrow displays, focusing the input closes the drawer.

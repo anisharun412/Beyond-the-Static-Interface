@@ -21,3 +21,5 @@ Run `cargo test --locked -p dyui-scene-store` from the repository root. Tests us
 [008_familiarity.sql](008_familiarity.sql) indexes the existing pattern table by last witnessed time. A unique delivery records exposure once alongside the decayed count. Neither historical browsing nor a retry increments it.
 
 [009_work_draft.sql](009_work_draft.sql) adds a separate Work draft to each session. Existing drafts, messages, project memberships and event hashes remain unchanged. The host limits the draft to 4,096 UTF-16 units. A schema 8 executable cannot open a schema 9 profile.
+
+[010_explorations.sql](010_explorations.sql) links each new child session to a specific parent event and stores a separate return position at the current revision. Existing event chains remain unchanged. Back up the SQLite profile before upgrading. A schema 9 executable cannot open a schema 10 profile. For rollback, retain the newer profile and restore a matching pre-upgrade backup separately.

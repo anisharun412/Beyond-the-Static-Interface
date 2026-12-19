@@ -1,8 +1,14 @@
 # Living Scene alignment
 
+## Nested exploration · 0.10.0
+
+[Step 28](nested-explorations.md) adds explicit user-controlled branches to saved scenes. The selected detail becomes a bounded context message. Each child has a separate controller fold, chat, draft and event chain. The original display is recovered through its saved focus, verified reference and timeline position. Ancestors and direct children are accessible from the bottom dock. Navigation does not invoke the model.
+
+An exploration is persistent and can be revisited. Ordinary Send still updates the current scene. This avoids splitting every correction into a new conversation. There is no automatic merge of a child's objects into its parent. Earlier revisions remain available in the parent's history.
+
 ## Cinematic workspace · 0.9.2
 
-The live desktop scene keeps the shared timeline above a compact input. The conversation drawer uses the same native session and draft as Chat. Opening the drawer leaves the witnessed frame geometry unchanged. The selection guides drawer placement, and typing in a narrow window dismisses the overlay. The top workspace switch remains visible for access to Chat and Work. This is a deliberate departure from a composer-only display.
+The live desktop scene keeps the shared timeline above a compact input. The conversation drawer uses the same native session and draft as Chat. Opening the drawer leaves the witnessed frame geometry unchanged. The selection guides drawer placement, and focusing the input in a narrow window dismisses the overlay. The top workspace switch remains visible for access to Chat and Work. This is a deliberate departure from a composer-only display.
 
 The [workspace guide](cinematic-playback.md) describes how to try it. Checkpoints remain local to the WebView. A follow-up can still change the main scene. Separate durable return points for nested questions are scheduled for Step 28.
 
