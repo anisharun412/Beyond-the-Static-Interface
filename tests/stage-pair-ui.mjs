@@ -18,7 +18,9 @@ const bundle=await build({
     ]};
     const root=createRoot(document.getElementById("root"));
     const longer={...data,cues:data.cues.map((cue,i)=>i===1?{...cue,seconds:6}:cue)};
-    root.render(<StageGroup plan={timeline([{id:"a",stage:data},{id:"b",stage:longer}])}>
+    const plan=timeline([{id:"a",stage:data,storageKey:"a"},{id:"b",stage:longer,storageKey:"b"}]);
+    window.position=()=>JSON.parse(localStorage.getItem(plan.storage));
+    root.render(<StageGroup plan={plan}>
       <LiveStage stage={data} interactive/>
       <LiveStage stage={longer} interactive/>
       <LiveStage stage={data} interactive={false}/>
@@ -34,6 +36,8 @@ try {
   await page.emulateMedia({reducedMotion:"reduce"});
   const errors=[];
   page.on("pageerror",error=>errors.push(error.message));
+  await page.route("https://fixture.invalid/**",route=>route.fulfill({contentType:"text/html",body:"<html></html>"}));
+  await page.goto("https://fixture.invalid/");
   await page.setContent('<style>body{margin:0}button{padding:0;border:0}#root{display:grid;grid-template-columns:repeat(2,1fr);grid-auto-rows:380px}</style><div id="root"></div>');
   for(const file of bundle.outputFiles){
     if(file.path.endsWith(".css"))await page.addStyleTag({content:file.text});
@@ -52,6 +56,7 @@ try {
   await dock.getByRole("button",{name:"Pause"}).click();
   assert.deepEqual(await state(),[["0","false"],["0","false"],["0","false"]]);
   await second.locator(".stage-area").press("ArrowRight");
+  assert.deepEqual(await page.evaluate(()=>window.position()),{index:1,progress:1});
   assert.deepEqual(await state(),[["1","false"],["1","false"],["0","false"]]);
   const samples=await first.evaluate(async stage=>{
     const play=document.querySelector(".stage-play");

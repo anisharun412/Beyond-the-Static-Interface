@@ -123,11 +123,13 @@ export function StageGroup({children,plan,host,ready=true,onCaption}:{
         localStorage.setItem(saveKey!,stage?JSON.stringify({index:p.index,progress:p.progress}):String(p.fraction*plan.total));
       }catch{set(s=>({...s,error:"Playback position could not be saved."}));}
     }
-    if(!play)checkpoint();
+    // A seek while paused does not change play. Save the new sample before
+    // another view can open, and avoid a timer writing the same idle frame.
+    if(!play){checkpoint();return;}
     const id=window.setInterval(checkpoint,750);
     window.addEventListener("pagehide",checkpoint);
     return ()=>{clearInterval(id);window.removeEventListener("pagehide",checkpoint);checkpoint();};
-  },[saveKey,play,stage,plan.total,key]);
+  },[saveKey,play,stage,plan.total,key,play?null:index,play?null:progress]);
 
   useLayoutEffect(()=>{
     speechDone.current=!(running && voice && cue?.text);
