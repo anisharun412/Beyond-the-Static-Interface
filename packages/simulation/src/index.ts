@@ -1,4 +1,7 @@
 import {z} from "zod";
+import {InvalidSimulation} from "./expressions.ts";
+export {InvalidSimulation};
+export {modelSchema,parseModel,executeModel,formatReading,type Model,type ModelFrame,type ModelRun} from "./model.ts";
 
 const style={
   layout:z.string().trim().min(1).max(8192).optional(),
@@ -31,7 +34,6 @@ export type State={
   items:Element[];step:number;caption:string;action:string;
   result?:Element;blocked?:boolean;
 };
-export class InvalidSimulation extends Error {}
 
 // A stable insertion identity distinguishes equal values at different positions.
 // The input language describes actions only. No supplied counts or results.
