@@ -11,7 +11,7 @@ import {emptyScene,replay} from "@ls/core";
 import {batch,fixture} from "./scene-fixture.mjs";
 import {drawModel,drawSimulation} from "../services/agent-runtime/src/author.ts";
 import {simulateModel} from "../services/scene-controller/src/simulation/model.ts";
-import {cache,circuit} from "./model-fixtures.mjs";
+import {cache,circuit,cooling} from "./model-fixtures.mjs";
 import {layouts} from "./bound-layouts.mjs";
 import {auditBindings} from "../services/scene-controller/src/simulation/bindings.ts";
 
@@ -168,7 +168,7 @@ test("semantic review catches plausible but incorrect readouts and desynchronize
 
 test("verified paired snapshots are atomic and resolve selectable regions after replay",async()=>{
   const catalog=await createCatalog(...Array.from({length:14},(_,i)=>i.toString(16).repeat(64)));
-  for(const p of [stack,queue,tcp,{kind:"uart",byte:65},{kind:"arm"},{kind:"crank"},...layouts,circuit,cache]){
+  for(const p of [stack,queue,tcp,{kind:"uart",byte:65},{kind:"arm"},{kind:"crank"},...layouts,circuit,cache,cooling]){
     const {host,writer}=fixture();
     const admit=host.admit.bind(host);
     const display={epoch:"main",w:1440,h:900,boxW:620,boxH:140,bottom:24,generation:4,reducedMotion:false};
@@ -300,6 +300,29 @@ test("art follows scaled physical poses at all 13 samples without changing the j
     t.points[6][0]+=3;
     assert.throws(()=>auditBindings(p,v,false,out[0].ports),/linkage pose/);
   }
+});
+
+test("DeepSeek can recover a broken custom model as a safe program without executing repeated layout code",async()=>{
+  let requests=0;
+  const prompt="How does a cache work?";
+  const send=chatCompletions("https://example.test","fixture","deepseek-v4",async(_,opts)=>{
+    const body=JSON.parse(opts.body);
+    assert.equal(body.tools[0].function.name,"simulate_model");
+    if(++requests===2){
+      assert.equal(body.tools.length,1);
+      assert.equal(body.tools[0].function.parameters.properties.layout,undefined);
+      assert.doesNotMatch(opts.body,/MALFORMED/);
+    }
+    return Response.json({choices:[{finish_reason:"tool_calls",message:{tool_calls:[
+      {id:"m"+requests,type:"function",function:{name:"simulate_model",arguments:requests===1?"MALFORMED":JSON.stringify(cache)}}
+    ]}}]});
+  },0,prompt);
+  const response=await (await send({messages:[{role:"user",content:prompt}],system:"Auto",tools})).json();
+  assert.equal(requests,2);
+  const {program,type}=response.content[0].input.ops[0].content;
+  assert.equal(type,"simulate_model");
+  assert.equal(program.layout,undefined);
+  assert.match(simulateModel(program).summary,/1 hit, 3 misses/);
 });
 
 test("malformed simulation repair gets one fresh input-only request, with no bad arguments replayed",async()=>{

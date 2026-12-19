@@ -1,11 +1,29 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {executeModel,parseModel} from "@ls/simulation";
-import {circuit,cache} from "./model-fixtures.mjs";
+import {circuit,cache,cooling} from "./model-fixtures.mjs";
 import {drawModel} from "../services/agent-runtime/src/author.ts";
 import {auditModel,simulateModel} from "../services/scene-controller/src/simulation/model.ts";
 
 const run=input=>executeModel(parseModel(input));
+test("shape expressions follow calculated state, with immutable identities and automatic labels",()=>{
+  const {views,standard}=simulateModel(cooling);
+  assert.equal(standard,false);
+  assert.equal(views.length,2);
+  const [model]=views;
+  for(const [i,frame] of model.frames.entries()){
+    const gap=70/2**i;
+    // Only display coordinates are rounded to hundredths of a pixel.
+    assert.ok(Math.abs(frame.find(m=>m[1]==="art-core")[4]-(12+gap/2))<.00501);
+    assert.equal(frame.find(m=>m[1]==="art-indicator")[3],155-gap*1.8);
+    assert.equal(frame.find(m=>m[1]==="v-T")[4],"Part "+(20+gap)+" °C");
+  }
+  for(const shape of [
+    ["text","fake",10,20,"42","#eee",14],["circle","bad","Math.random()",30,5,"#eee"],
+    ["circle","bad",30,30,"gap-10","#eee"],["circle","bad","T.__proto__",0,2,"#ddd"]
+  ])assert.throws(()=>simulateModel({...cooling,art:[shape]}));
+  assert.throws(()=>simulateModel({...cooling,layout:"bind('T',40,40)"}),/Choose/);
+});
 test("art, meters and paired histories use broker samples despite guest mutations",async()=>{
   const input={...circuit,layout:"state.v=999;state.current=-1;"+circuit.layout};
   const {views,summary,standard}=simulateModel(input,await drawModel(input));

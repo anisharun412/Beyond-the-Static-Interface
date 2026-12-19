@@ -7,6 +7,7 @@ import { createInterface } from "node:readline";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runWindowsTurn } from "../services/scene-controller/windows-turn.mjs";
+import {circuit} from "./model-fixtures.mjs";
 
 const profile = process.env.DYUI_TEST_RELEASE === "1" ? "release" : "debug";
 // Bridge mode never opens the desktop profile. The runner gets only fixture
@@ -94,6 +95,40 @@ test("packaged simulation rejects a supplied count, repairs the inputs and commi
     assert.equal(stack.content.layout,undefined);
   assert.equal(meter.content.frames.at(-1).find(m=>m[1]==="number")[4],"1");
   assert.match(answer.text,/Pop returns 7.*Top is 2. Size is 1/);
+});
+
+test("packaged model tool repairs a failed invariant before committing custom artwork",async t=>{
+  const requests=[],beats=[];
+  const server=createServer(async(req,res)=>{
+    const chunks=[];
+    for await(const chunk of req)chunks.push(chunk);
+    requests.push(JSON.parse(Buffer.concat(chunks)));
+    if(requests.length>2){res.writeHead(400);res.end();return;}
+    const input=requests.length===1?{...circuit,checks:["v<1"]}:circuit;
+    const call={id:"rc_"+requests.length,type:"function",function:{name:"simulate_model",arguments:JSON.stringify(input)}};
+    res.writeHead(200,{"Content-Type":"application/json"});
+    res.end(JSON.stringify({choices:[{finish_reason:"tool_calls",message:{role:"assistant",content:null,tool_calls:[call]}}]}));
+  });
+  server.listen(0,"127.0.0.1");
+  await once(server,"listening");
+  t.after(()=>server.close());
+  const answer=await packagedQuestion(t,{
+    handoff:{...handoff,revision:0,nodes:[]},utterance:"How does a capacitor charge?",sceneTurn:true,createNote:true
+  },beat=>{
+    beats.push(beat);
+    return {revision:2,beatNo:1,nodeId:"circuit",refMap:{simulation:"circuit",output:"history"}};
+  },"http://127.0.0.1:"+server.address().port+"/v1/chat/completions",0,[],"deepseek-v4");
+  assert.equal(requests.length,2);
+  assert.equal(requests[0].tools[0].function.name,"simulate_model");
+  assert.match(requests[1].messages.at(-1).content,/tick 1/);
+  assert.equal(beats.length,1);
+  const [scene,history]=beats[0].ops;
+  assert.equal(history.cause,"@simulation");
+  assert.equal(scene.content.type,"spawn_studio");
+  assert.ok(scene.content.frames[0].some(m=>m[1]==="art-electron"));
+  assert.equal(scene.content.frames.at(-1).find(m=>m[1]==="v-v")[4],"Charge voltage 4.75106 V");
+  assert.doesNotMatch(JSON.stringify(beats),/drive\(|exp\(|"layout"/);
+  assert.match(answer.text,/4.75106 V/);
 });
 
 test("Gemini has room for reasoning and completes a signed scene through the packaged runner",async t=>{

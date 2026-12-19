@@ -18,7 +18,9 @@ export const modelTool={type:"function",function:{
       signals:{type:"array",minItems:1,maxItems:6,items:{type:"object",additionalProperties:false,
         required:["key","label"],properties:{key:string,label:string,unit:string,min:number,max:number}}},
       steps:{type:"array",minItems:2,maxItems:8,items:string,description:"Initial caption first. Use {name} placeholders for computed values."},
-      layout:{type:"string",description:"JS drawing body using state, i, n, bind, bar, drive and drawing helpers. No wrapper."},
+      art:{type:"array",maxItems:32,items:{type:"array",items:{anyOf:[number,string]}},
+        description:"Preferred original drawing. Each shape is an array. Coordinates are numbers or equation strings in the current state. Readouts added automatically."},
+      layout:{type:"string",description:"Advanced alternative to art. JS drawing body using state, i, n, bind, bar, drive and drawing helpers. No wrapper."},
       paired:{type:"boolean",description:"Add a second synchronized signal history."},
       companionLayout:{type:"string",description:"Optional second JS drawing body instead of history."},
       background:{type:"string",description:"#RRGGBB"},accent:{type:"string",description:"#RRGGBB"}
@@ -35,4 +37,4 @@ export function likelyModel(prompt:string){
 export const modelGuide="Use simulate_model first if a worked example fits. Send fields directly. No kind, program wrapper or supplied results. " +
   "State names are short ASCII identifiers. Write plain math strings, not JS, in next, derive and checks. Use + - * / % ^, comparisons == != < <= > >=, && ||, condition ? a : b, abs sqrt exp log sin cos floor min max, vector[index], len sum find set(a,i,x) swap(a,i,j), pi and tick. " +
   "tick=0 on initial. Each next reads OLD values then increments tick. Declare every updated variable in initial. Derive new names from current state. Use meaningful checks including initial. Keep input numbers and assumptions explicit. Each signal names one scalar key with a short label and optional unit and bounds. " +
-  "Design an original layout as one short JS body using single quotes. Use 480x240 local art, i, n, state.key and rect, circle, line or path. Bind every signal once per cue with bind('key',x,y,14,'#ffffff'). All text comes from bind. No literal text calls. Use bar('key',x,y,w,h,color) or drive('artId','key',dx,dy) to animate your stationary art from the signal minimum to maximum. Use paired:true for a synchronized history, omit companionLayout. Limit to 4–6 short captions and 12 marks per cue. If layout fails, simplify it or omit layout for a computed instrument view. Respect text-only requests.";
+  "Use art for an original depiction of the mechanism. Omit layout and companionLayout. Design 4–12 shapes on a 480 by 174 canvas. Use JSON arrays [rect,id,x,y,w,h,color,radius], [circle,id,x,y,r,color], [line,id,x1,y1,x2,y2,color,width], [path,id,svgPath,color,width]. Quote shape names, unique short ids and #RRGGBB colors. Size must stay positive. Animate numeric fields using math strings in current variables, e.g. [\"circle\",\"probe\",\"50+30*tick\",80,8,\"#ffb342\"]. No state. prefix. No code or text shapes. Labels and values are added automatically. Use paired:true for a synchronized history. Keep the response short, valid JSON. Respect text-only requests.";

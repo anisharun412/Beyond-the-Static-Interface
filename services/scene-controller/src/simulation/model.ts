@@ -3,6 +3,7 @@ import {executeModel,formatReading,InvalidSimulation,parseModel,type ModelRun} f
 import {drawingIssue} from "../drawing-review.ts";
 import {dark,drawing,move,pen,round} from "./art.ts";
 import {placeArtwork} from "./bindings.ts";
+import {equationArtwork} from "./model-art.ts";
 
 type Signal=ModelRun["signals"][number];
 function fail(message:string):never{throw new InvalidSimulation(message);}
@@ -108,16 +109,17 @@ export function simulateModel(input:unknown,output?:unknown,allowFallback=false)
   const paired=p.paired || !!p.companionLayout;
   const background=p.background??dark,light=luminance(background)>.179;
   const ink=light?"#12233b":"#eff8ff",accent=p.accent??(light?"#006e77":"#52e3cc");
-  let standard=!p.layout;
-  const views=[p.layout,...(paired?[p.companionLayout]:[])].map((layout,j)=>{
+  let standard=!p.layout && !p.art;
+  const views=[p.layout??p.art,...(paired?[p.companionLayout]:[])].map((layout,j)=>{
     const title=(j?"Signals · ":"Model · ")+p.title;
     const steps=j?run.frames.map((_,i)=>"Tick "+i*run.stride+" · "+run.signals.map(s=>
       s.label+" "+read(s,i*run.stride)).join(" · ")).map((s,i)=>s.length>230?"Tick "+i*run.stride+" · Signal history":s):run.steps;
     const compile=(custom:boolean)=>{
       const view=drawing(title,steps,background);
       if(custom){
-        if(!Array.isArray(output) || !output[j])fail("Layout evaluation failed. Use a short JS body with bind and valid shapes.");
-        authored(view,run,output[j],ink,accent);
+        const geometry=Array.isArray(layout)?equationArtwork(layout,run):Array.isArray(output)?output[j]:null;
+        if(!geometry)fail("Layout evaluation failed. Use a short JS body with bind and valid shapes.");
+        authored(view,run,geometry,ink,accent);
       }else instruments(view,run,ink,accent);
       auditModel(view,run);
       const checked=checkStudio(view);

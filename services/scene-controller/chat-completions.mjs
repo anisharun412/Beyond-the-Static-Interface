@@ -379,7 +379,12 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
       }
       if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Invalid tool arguments");
       if(direct && ["simulate_model","simulate_system"].includes(call.function.name)){
-        if(inputsOnly && ("layout" in input || "companionLayout" in input))throw new ChatResponseError("provider_tool_arguments");
+        if(inputsOnly==="simulate_model"){
+          // A recovery may repeat optional JS despite the compact schema.
+          // Never execute that code. The full numeric model must still validate.
+          delete input.layout;
+          delete input.companionLayout;
+        }else if(inputsOnly && ("layout" in input || "companionLayout" in input))throw new ChatResponseError("provider_tool_arguments");
         const beat={version:1,beatNo:1,baseRev:0,ops:[{type:"create",alias:"simulation",
           content:{type:call.function.name,program:input}}]};
         const id="toolu_"+randomUUID().replaceAll("-","");

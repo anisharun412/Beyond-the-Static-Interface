@@ -4,7 +4,7 @@ import {build} from "esbuild";
 import {chromium} from "playwright-core";
 import {drawFrames,drawModel,drawSimulation} from "../services/agent-runtime/src/author.ts";
 import {simulateModel} from "../services/scene-controller/src/simulation/model.ts";
-import {cache,circuit as rcModel} from "./model-fixtures.mjs";
+import {cache,cooling,circuit as rcModel} from "./model-fixtures.mjs";
 import {layouts} from "./bound-layouts.mjs";
 import {simulate} from "../services/scene-controller/src/simulation/index.ts";
 import {mkdir,writeFile,readFile} from "node:fs/promises";
@@ -235,7 +235,7 @@ try{
     {kind:"stack",operations:["push 2","push 7","pop"]},
     {kind:"queue",capacity:4,operations:["enqueue A","enqueue B","dequeue"]},
     {kind:"tcp",start:1000,sent:300,window:1000,ack:1300},
-    {kind:"crank"},{kind:"arm"},{kind:"uart",byte:65},...layouts,rcModel,cache
+    {kind:"crank"},{kind:"arm"},{kind:"uart",byte:65},...layouts,rcModel,cache,cooling
   ]){
     const pair={...program,paired:true};
     const views=program.kind?simulate(pair,"",await drawSimulation(pair)):simulateModel(pair,await drawModel(pair)).views;

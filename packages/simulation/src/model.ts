@@ -18,6 +18,7 @@ export const modelSchema=z.strictObject({
   })).min(1).max(6),
   steps:z.array(line(200)).min(2).max(8),
   substeps:z.number().int().min(1).max(12).optional(),
+  art:z.array(z.array(z.union([line(320),numeric])).min(4).max(8)).min(1).max(32).optional(),
   layout:z.string().trim().min(1).max(8192).optional(),
   companionLayout:z.string().trim().min(1).max(8192).optional(),
   paired:z.boolean().optional(),background:color.optional(),accent:color.optional()
@@ -46,6 +47,7 @@ export function executeModel(p:Model){
   const derived=Object.entries(p.derive??{});
   if(!updates.length || names.length+derived.length>32)fail("Use at least one update and at most 32 variables.");
   if(p.paired===false && p.companionLayout)fail("Enable paired mode for a companion.");
+  if(p.art && p.layout)fail("Choose art or layout for the primary view.");
   const known=new Set([...names,"tick","pi"]);
   const observations=derived.map(([key,expr])=>{
     if(known.has(key))fail("Derived variables need distinct names.");

@@ -30,3 +30,19 @@ export const cache={
     circle('request',60+90*i,38,10,'#fff')
   `
 };
+
+export const cooling={
+  title:"Cooling part",assumption:"Each minute the temperature difference halves in a 20 °C room.",
+  initial:{T:90,room:20},next:{T:"room+(T-room)/2"},derive:{gap:"T-room"},
+  checks:["T>=room","gap<=70"],signals:[{key:"T",label:"Part",unit:"°C"},{key:"gap",label:"Difference",unit:"°C"}],
+  steps:["Hot part","After one minute {T} °C","Two minutes {T} °C","Three minutes {T} °C"],
+  paired:true,
+  art:[
+    ["rect","probe",70,18,30,148,"#25425f",14],
+    ["rect","column",80,"155-gap*1.8",10,"gap*1.8","#fd9953",4],
+    ["circle","bulb",85,150,15,"#ff9944"],
+    ["path","body","M200 100 L260 34 L345 34 L405 100 L345 150 L260 150 Z","#384b65",0],
+    ["circle","core",300,95,"12+gap/2","#fe834d"],
+    ["line","indicator",107,"155-gap*1.8",158,"155-gap*1.8","#fff",2]
+  ]
+};
