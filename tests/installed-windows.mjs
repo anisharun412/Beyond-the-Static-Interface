@@ -13,6 +13,8 @@ assert.equal(process.platform, "win32");
 // A second, debug-only Tauri identifier permits settings regression tests
 // without interrupting a running production instance. Require its own DB.
 const isolated=process.argv.includes("--isolated-build");
+const metricsSmoke=process.argv.includes("--turn-metrics");
+if(metricsSmoke)assert.ok(isolated,"Use a separate debug identifier for request diagnostics");
 const exe = isolated ? join(process.cwd(),"target","debug","dyui-desktop.exe")
   : join(process.env.LOCALAPPDATA, "DyUI", "dyui-desktop.exe");
 const id = randomUUID().replaceAll("-", "");
@@ -33,6 +35,7 @@ async function launch(run) {
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=" + port };
   delete env.DYUI_AGENT_MODEL;
   delete env.DYUI_ANTHROPIC_API_KEY;
+  if(metricsSmoke)env.DYUI_OFFLINE_SCENE_SMOKE="1";
   if (["--chat-auto","--markdown","--desktop", "--shell-scenes", "--living", "--diagrams", "--freeform", "--stories", "--greeting", "--csv-evidence", "--tasks", "--scene-turns", "--interrupt", "--redirect", "--keyboard-redirect"].some(flag => process.argv.includes(flag))) {
     env.DYUI_OFFLINE_SCENE_SMOKE = "1";
   }
@@ -134,6 +137,28 @@ function eventHashes(path){
     "import pathlib,sqlite3,sys,json; db=sqlite3.connect(pathlib.Path(sys.argv[1]).as_uri()+'?mode=ro',uri=True); print(json.dumps(db.execute('SELECT session_id,seq,hash FROM event ORDER BY session_id,seq').fetchall()))",
     path],{encoding:"utf8"}).trim();
 }
+if(metricsSmoke){
+  await launch(async({page,input,button,foreground})=>{
+    await foreground();
+    await input.fill("hi");
+    await button("Send").click();
+    await page.locator(".desk-thread").getByText("Hello! What would you like to explore?").waitFor({timeout:120000});
+    const report=await page.evaluate(()=>performance.getEntriesByName("dyui:turn").at(-1)?.detail);
+    assert.equal(report.version,1);
+    assert.deepEqual(report.attempts,[]);
+    assert.equal(report.inputTokens,null);
+    assert.equal(report.outputTokens,null);
+    assert.equal(report.firstCommitMs,null);
+    assert.ok(report.elapsedMs>0);
+    await page.keyboard.press("Control+,");
+    await page.getByText("Last request details").click();
+    await page.getByText("Input tokens unavailable · Output tokens unavailable").waitFor();
+    await page.screenshot({path:output+"/turn-metrics.png"});
+  });
+  console.log("Offline SDK through native metrics channel and Settings passed");
+  process.exit(0);
+}
+
 if(process.argv.includes("--chat-auto")){
   await launch(async({page,input,button,settled,foreground})=>{
     page.setDefaultTimeout(120000);

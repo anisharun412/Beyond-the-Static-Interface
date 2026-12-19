@@ -287,6 +287,9 @@ try {
           args.started.onmessage("provider_request");
           await new Promise(resolve => { window.providerReplied = resolve; });
           args.started.onmessage("provider_response");
+          args.started.onmessage({metrics:{version:1,adapter:"chat",elapsedMs:345,firstCommitMs:null,
+            inputTokens:28,outputTokens:null,retries:0,rejections:{model:0,drawing:0,host:0},
+            attempts:[{status:200,durationMs:275,startMs:50,review:false,input:28,output:null}]}});
           await new Promise(resolve => { window.finishGreeting = resolve; });
           return { conversational:true, revision:0, answer:"Hello there!" };
         }
@@ -554,6 +557,11 @@ try {
   await page.getByText("Provider responded. Preparing your answer…").waitFor();
   await page.evaluate(() => window.finishGreeting());
   await page.getByText("Hello there!").waitFor();
+  await page.keyboard.press("Control+,");
+  await page.getByText("Last request details").click();
+  await page.getByText("Input tokens 28 · Output tokens unavailable").waitFor();
+  assert.equal(await page.evaluate(()=>performance.getEntriesByName("dyui:turn").at(-1).detail.elapsedMs),345);
+  await page.keyboard.press("Escape");
   assert.equal(await input.inputValue(), "hi");
   assert.equal(await focus.count(), 0);
   assert.equal(await button("Show saved item").count(), 0);

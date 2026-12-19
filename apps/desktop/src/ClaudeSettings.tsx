@@ -32,7 +32,34 @@ function Icon({ name }: { name: "settings" | "claude" | "keys" | "close" | "lock
     stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]}/></svg>;
 }
 
-export function ClaudeSettings({ status, onChange, disabled }: {
+export interface TurnMetrics {
+  version:1;
+  adapter:"chat"|"messages"|"groq"|"gemini";
+  elapsedMs:number;
+  firstCommitMs:number|null;
+  inputTokens:number|null;
+  outputTokens:number|null;
+  retries:number;
+  rejections:{model:number;drawing:number;host:number};
+  attempts:Array<{review:boolean;status:number;startMs:number;durationMs:number;input:number|null;output:number|null}>;
+}
+
+function LastRequest({metrics:m}:{metrics:TurnMetrics}){
+  const count=(value:number|null)=>value===null?"unavailable":value.toLocaleString();
+  return <details className="prefs-info">
+    <summary>Last request details</summary>
+    <p>Input tokens {count(m.inputTokens)} · Output tokens {count(m.outputTokens)}</p>
+    <p>Provider calls {m.attempts.length} · Transport retries {m.retries} · Runner time {m.elapsedMs} ms
+      {m.firstCommitMs!==null && <> · First scene saved at {m.firstCommitMs} ms</>}</p>
+    <p>Rejected proposals · Simulation {m.rejections.model} · Drawing {m.rejections.drawing} · Host {m.rejections.host}</p>
+    <ol>{m.attempts.map((a,i)=><li key={i}>{a.review?"Visual review":"Generation"} · {a.status?"HTTP "+a.status:"No response"} · {a.durationMs} ms
+      <br/>Input {count(a.input)} · Output {count(a.output)}</li>)}</ol>
+    <p>Totals require usage from every call. These counts include retries and reviews.</p>
+  </details>;
+}
+
+export function ClaudeSettings({ status, onChange, disabled, metrics }: {
+  metrics?: TurnMetrics;
   status: ProviderStatus; onChange: (status: ProviderStatus) => void; disabled: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -168,6 +195,7 @@ export function ClaudeSettings({ status, onChange, disabled }: {
             </span>
           </div>
           <p>Choose the service that hosts your model. Scene generation uses a chat model that supports function calling.</p>
+          {metrics && <LastRequest metrics={metrics}/>}
           {status.route?.endpoint===endpoints.groq && status.route.protocol==="openai" &&
             <div className="prefs-info">
               <label>Visual review

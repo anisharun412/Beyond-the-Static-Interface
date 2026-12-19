@@ -15,6 +15,8 @@ mod provider_config;
 #[cfg(test)]
 mod tests;
 mod transport;
+#[cfg(windows)]
+mod turn_metrics;
 mod workflow;
 use tauri::Manager;
 
@@ -293,7 +295,7 @@ async fn scene_ask(
     display: serde_json::Value,
     utterance: String,
     reference: Option<serde_json::Value>,
-    started: tauri::ipc::Channel<String>,
+    started: tauri::ipc::Channel<serde_json::Value>,
     effort: Option<ReasoningEffort>,
 ) -> Result<serde_json::Value, &'static str> {
     run_agent(
@@ -308,7 +310,7 @@ async fn scene_create_content(
     display: serde_json::Value,
     utterance: String,
     reference: Option<serde_json::Value>,
-    started: tauri::ipc::Channel<String>,
+    started: tauri::ipc::Channel<serde_json::Value>,
     effort: Option<ReasoningEffort>,
     beats: tauri::ipc::Channel<serde_json::Value>,
     resume: Option<String>,
@@ -430,7 +432,7 @@ async fn run_agent(
     display: serde_json::Value,
     utterance: String,
     reference: Option<serde_json::Value>,
-    started: tauri::ipc::Channel<String>,
+    started: tauri::ipc::Channel<serde_json::Value>,
     effort: Option<ReasoningEffort>,
     beats: Option<tauri::ipc::Channel<serde_json::Value>>,
     resume: Option<String>,
@@ -485,14 +487,14 @@ async fn run_agent(
         let mut remaining_repairs = 2u8;
         let mut reviews_left=3u8;
         let result = started
-            .send(question.cancel_token.clone())
+            .send(question.cancel_token.clone().into())
             .map_err(|_| "Question cancelled")
             .and_then(|_| {
                 question
                     .run(
                         utterance,
                         effort,
-                        |phase| { let _ = started.send(phase.into()); },
+                        |event| { let _ = started.send(event); },
                         |beat,reviewer| {
                             let vision=reviews_left>0 && visual_review::eligible(&question,visual_review.as_deref(),&beat);
                             let receipt = submit_visual_beat(&state, &question, beat, beats.as_ref(), remaining_repairs,vision,

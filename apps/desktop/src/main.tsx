@@ -20,7 +20,7 @@ import { HistoryBar } from "./HistoryBar";
 import type { ObjectControls } from "./SceneObjects";
 import { ChatControls, type Mode } from "./ChatControls";
 import { effortLevels, textOnlyRequest } from "@ls/protocol";
-import { ClaudeSettings, reviewPolicy, specialistModel, type ProviderStatus } from "./ClaudeSettings";
+import { ClaudeSettings, reviewPolicy, specialistModel, type ProviderStatus, type TurnMetrics } from "./ClaudeSettings";
 import {reviewFrame,type ReviewFrame} from "./reviewFrame";
 import type { Release, Target } from "./SceneField";
 import "./style.css";
@@ -141,6 +141,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
   const savePending = useRef(false);
   const [total, setTotal] = useState(initial.total);
   const [asking, setAsking] = useState(false);
+  const [metrics,setMetrics] = useState<TurnMetrics>();
   const [progress, setProgress] = useState("");
   const [answer, setAnswer] = useState("");
   const [answerError,setAnswerError]=useState(false);
@@ -274,8 +275,17 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
       admitted=true;
       setDraft(current=>current===draft?"":current);
     }
-    const started = new Channel<string>();
+    setMetrics(undefined);
+    const started = new Channel<string | {metrics:TurnMetrics}>();
     started.onmessage = turn => {
+      if(typeof turn!=="string"){
+        if(questionPending.current===request && !request.cancelled && turn.metrics?.version===1){
+          setMetrics(turn.metrics);
+          performance.clearMarks("dyui:turn");
+          performance.mark("dyui:turn",{detail:turn.metrics});
+        }
+        return;
+      }
       if (turn === "provider_request" || turn === "provider_response" || turn === "provider_backoff") {
         if (questionPending.current === request && !request.cancelled) {
           setProgress(turn === "provider_backoff" ? "Groq is busy. Waiting for its retry window…" :
@@ -954,7 +964,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
       </button>}
       </>}
     </div>
-    {isTauri() && <ClaudeSettings status={provider} onChange={setProvider} disabled={saving}/>}
+    {isTauri() && <ClaudeSettings status={provider} onChange={setProvider} disabled={saving} metrics={metrics}/>}
   </section>;
 }
 

@@ -26,6 +26,7 @@ pub struct Question {
 }
 fn provider_message(code: Option<&str>) -> &'static str {
     match code {
+        Some("turn_budget") => "This turn reached its request or output budget. Try a shorter explanation.",
         Some("startup") => {
             "The local agent stopped before contacting the provider. Restart DyUI and retry."
         }
@@ -77,7 +78,7 @@ impl Question {
         &self,
         utterance: String,
         effort: Option<crate::ReasoningEffort>,
-        mut progress: impl FnMut(&'static str),
+        mut progress: impl FnMut(Value),
         mut submit: impl FnMut(Value, &mut dyn FnMut(Value)->Result<Value>) -> Result<Value>,
     ) -> Result<Value> {
         let checks: Value =
@@ -179,7 +180,7 @@ impl Question {
             serde_json::to_writer(
                 &mut *pipe,
                 &json!({"handoff":self.handoff,"utterance":utterance,"evidence":self.evidence,
-                    "effort":effort,"reportProgress":true,"createNote":self.create_note,"sceneTurn":self.create_note}),
+                    "effort":effort,"reportProgress":true,"reportMetrics":true,"createNote":self.create_note,"sceneTurn":self.create_note}),
             )?;
             pipe.write_all(b"\n")?;
             loop {
@@ -193,10 +194,14 @@ impl Question {
                 }
                 use std::sync::mpsc::RecvTimeoutError;
                 match frames.recv_timeout(Duration::from_millis(50)) {
+                    Ok(mut frame) if frame["kind"] == "metrics" => {
+                        let metrics = crate::turn_metrics::checked(frame["metrics"].take())?;
+                        progress(json!({"metrics":metrics}));
+                    }
                     Ok(frame) if frame["kind"] == "progress" => match frame["phase"].as_str() {
-                        Some("request") => progress("provider_request"),
-                        Some("backoff") => progress("provider_backoff"),
-                        Some("response") => progress("provider_response"),
+                        Some("request") => progress("provider_request".into()),
+                        Some("backoff") => progress("provider_backoff".into()),
+                        Some("response") => progress("provider_response".into()),
                         _ => return Err(Error::Protocol),
                     },
                     Ok(frame) if frame["kind"] == "turn_error" => {
