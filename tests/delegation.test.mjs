@@ -31,6 +31,22 @@ test("simple, scoped, resumed, unsupported and text-only requests never enlist a
   }
 });
 
+test("a standalone DeepSeek greeting omits visual tools without swallowing a question",async()=>{
+  for(const text of ["Hello!", "Hi DyUI", "Hello! Animate a pendulum"]){
+    const send=chatCompletions(setup.endpoint,setup.key,setup.model,async(_,options)=>{
+      const body=JSON.parse(options.body);
+      if(text.includes("pendulum"))assert.ok(body.tools.length);
+      else{
+        assert.equal(body.tools,undefined);
+        assert.equal(body.tool_choice,undefined);
+        assert.ok(options.body.length<700);
+      }
+      return Response.json({choices:[{finish_reason:"stop",message:{content:"Hello"}}]});
+    },0,text);
+    await send({system:"long".repeat(500),messages:[{role:"user",content:text}],tools:[{name:"mcp__scene__submit_beat"}]});
+  }
+});
+
 test("a single metered art specialist sees only bounded task data and locally computed samples",async()=>{
   const bodies=[];
   const {meter,delegate}=init(async(url,options)=>{
@@ -82,12 +98,13 @@ test("repair can propose equations but cannot write, add code or bypass executio
 });
 
 test("bad art, an unsupported route and a tight budget retain the verified director model",async()=>{
-  for(const response of [()=>reply("propose_visual",{art,ops:[]}),
-    ()=>reply("propose_visual",{art:[["circle","fixed",20,20,10,"#fff"]]}),
-    ()=>new Response(null,{status:429}),()=>{throw Error("connection");}]){
+  for(const [reason,response] of [["format",()=>reply("propose_visual",{art,ops:[]})],
+    ["validation",()=>reply("propose_visual",{art:[["circle","fixed",20,20,10,"#fff"]]})],
+    ["transport",()=>new Response(null,{status:429})],["transport",()=>{throw Error("connection");}]]){
     const {meter,delegate}=init(response);
     assert.equal((await delegate.model(program)).standard,true);
     assert.equal(meter.report().attempts[0].outcome,"fallback");
+    assert.equal(meter.report().attempts[0].reason,reason);
   }
   const {meter,delegate}=init(()=>assert.fail(),{outputLimit:2048});
   assert.equal((await delegate.model(program)).standard,true);

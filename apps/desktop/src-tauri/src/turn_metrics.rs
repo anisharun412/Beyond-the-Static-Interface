@@ -28,6 +28,14 @@ enum Outcome {
 }
 
 #[derive(Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum FallbackReason {
+    Transport,
+    Format,
+    Validation,
+}
+
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Attempt {
     review: bool,
@@ -35,6 +43,8 @@ struct Attempt {
     specialist: Option<Specialist>,
     #[serde(skip_serializing_if = "Option::is_none")]
     outcome: Option<Outcome>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reason: Option<FallbackReason>,
     start_ms: u32,
     duration_ms: u32,
     status: u16,
@@ -81,6 +91,7 @@ pub fn checked(value: Value) -> Result<Value> {
         || (specialists > 0 && !matches!(report.adapter, Adapter::Chat))
         || attempts.iter().any(|a| {
             a.specialist.is_some() != a.outcome.is_some()
+                || matches!(a.outcome, Some(Outcome::Fallback)) != a.reason.is_some()
                 || (a.specialist.is_some() && a.review)
                 || (matches!(a.outcome, Some(Outcome::Accepted)) && a.status != 200)
         })
@@ -114,6 +125,10 @@ mod tests {
         delegated["attempts"][0]["specialist"] = json!("visual");
         assert!(checked(delegated.clone()).is_err());
         delegated["attempts"][0]["outcome"] = json!("accepted");
+        assert_eq!(checked(delegated.clone()).unwrap(), delegated);
+        delegated["attempts"][0]["outcome"] = json!("fallback");
+        assert!(checked(delegated.clone()).is_err());
+        delegated["attempts"][0]["reason"] = json!("validation");
         assert_eq!(checked(delegated.clone()).unwrap(), delegated);
         delegated["attempts"][0]["specialist"] = json!("untrusted");
         assert!(checked(delegated).is_err());

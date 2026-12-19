@@ -5,7 +5,7 @@ import {textOnlyRequest} from "@ls/protocol";
 import {executeModel,parseModel,InvalidSimulation} from "@ls/simulation";
 import {parseJob,matchProposal,staging} from "./src/turn-policy.ts";
 import {wantsDirector} from "./src/explanation-director.ts";
-import {computationGuide,computationTool,modelTool,artGuide,likelyModel} from "./src/simulation/model-guide.ts";
+import {computationGuide,computationTool,modelTool,likelyModel} from "./src/simulation/model-guide.ts";
 import {likelySystem} from "./src/simulation/index.ts";
 import {simulateModel} from "./src/simulation/model.ts";
 
@@ -20,7 +20,13 @@ const tasks={
   visual:{
     parameters:{type:"object",required:["art"],additionalProperties:false,
       properties:{art:modelTool.function.parameters.properties.art}},
-    brief:artGuide+" Return only art. The background is dark navy. Depict the actual mechanism, not a generic chart. Use the supplied frame variables for visible movement. Keep every shape inside x=5..475 and y=5..165 at all times."
+    brief:[
+      "Draw the mechanism on a dark navy canvas. Only return {art:[...]} with 4–12 shapes. The Director separately supplies text, labels and history.",
+      'Use flat arrays like ["rect","body",80,40,120,80,"#405675",10], ["circle","tip",250,70,8,"#FFB347"], ["line","arm",220,70,250,70,"#B2DDF0",3].',
+      "Use unique ASCII IDs beginning with a letter. Paint must be a constant #RRGGBB. Radius, width, height and stroke must stay positive.",
+      'Make motion visible. Replace numeric coordinates with simple math strings using exact case-sensitive scalar keys in verifiedFrames, e.g. "50+20*tick". Only + - * / are needed. No JS, state prefixes, braces, text or color expressions.',
+      "Keep every shape, including its radius, inside x=5..475 and y=5..165 on every sample. Use a clear visual hierarchy and contrasting colors."
+    ].join(" ")
   },
   simulation:{
     parameters:simulation,
@@ -47,6 +53,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
     const identity={version:1,session:sessionId,exploration:sessionId,turn:handoff.turn,
       revision:handoff.revision,role,requestId:randomUUID()};
     const task=tasks[role];
+    let reason="transport";
     try{
       const job=parseJob({...identity,...data});
       const {objective,...rest}=job;
@@ -63,17 +70,20 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       const response=await meter.specialist(role,endpoint,{method:"POST",signal:deadline,redirect:"error",
         headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},body:JSON.stringify(body)});
       if(response.status!==200){await response.body?.cancel();return;}
+      reason="format";
       const {choices}=await response.json();
       deadline.throwIfAborted();
       const calls=choices?.[0]?.message?.tool_calls;
       if(choices?.length!==1 || choices[0].finish_reason!=="tool_calls" || calls?.length!==1 ||
-        calls[0].type!=="function" || calls[0].function?.name!==name)return;
+        calls[0].type!=="function" || calls[0].function?.name!==name)throw Error("Expected one proposal");
       const raw=calls[0].function.arguments;
-      if(typeof raw!=="string" || Buffer.byteLength(raw)>16384)return;
+      if(typeof raw!=="string" || Buffer.byteLength(raw)>16384)throw Error("Invalid proposal envelope");
       const proposal=JSON.parse(raw);
       const field=role==="simulation"?"program":role==="visual"?"art":"design";
       const payload=role==="visual"?z.strictObject({art:z.unknown()}).parse(proposal).art:proposal;
-      const accepted=validate(matchProposal(job,{...identity,[field]:payload}));
+      const candidate=matchProposal(job,{...identity,[field]:payload});
+      reason="validation";
+      const accepted=validate(candidate);
       deadline.throwIfAborted();
       meter.accepted(role);
       return accepted;
@@ -81,6 +91,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       // A specialist failure is visible in the meter. Never convert parent
       // cancellation into permission to submit the original candidate.
       signal.throwIfAborted();
+      meter.fallback(role,reason);
     }
   }
 

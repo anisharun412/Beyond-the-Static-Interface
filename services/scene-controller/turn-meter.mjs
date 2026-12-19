@@ -60,7 +60,7 @@ export function createTurnMeter({protocol,endpoint,model,sceneTurn,signal,reques
       }
       available-=reserve;
       const attempt={review,startMs:elapsed(),durationMs:0,status:0,input:null,output:null};
-      if(specialist)Object.assign(attempt,{specialist,outcome:"fallback"});
+      if(specialist)Object.assign(attempt,{specialist,outcome:"fallback",reason:"transport"});
       attempts.push(attempt);
       try{
         const response=await request(url,{...init,signal:AbortSignal.any([signal,...(init.signal?[init.signal]:[])])});
@@ -108,7 +108,14 @@ export function createTurnMeter({protocol,endpoint,model,sceneTurn,signal,reques
     },
     accepted(role){
       const attempt=attempts.find(a=>a.specialist===role);
-      if(attempt?.status===200)attempt.outcome="accepted";
+      if(attempt?.status===200){
+        attempt.outcome="accepted";
+        delete attempt.reason;
+      }
+    },
+    fallback(role,reason){
+      const attempt=attempts.find(a=>a.specialist===role);
+      if(attempt)attempt.reason=reason;
     },
     beginRequest(){submitted=false;},
     rejected(kind){rejections[kind]++;},
