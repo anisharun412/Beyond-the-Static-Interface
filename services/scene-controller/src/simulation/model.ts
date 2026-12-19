@@ -64,7 +64,7 @@ function authored(view:Studio,run:ModelRun,output:unknown,ink:string,accent:stri
 
 // This view can stand alone after a failed layout or accompany a custom
 // drawing. Histories contain only the calculated samples up to this cue.
-function instruments(view:Studio,run:ModelRun,ink:string,accent:string){
+function instruments(view:Studio,run:ModelRun,ink:string,accent:string,gauges:boolean){
   const count=run.signals.length;
   for(const [i,frame] of view.frames.entries()){
     const tick=i*run.stride,a=pen(frame);
@@ -73,6 +73,13 @@ function instruments(view:Studio,run:ModelRun,ink:string,accent:string){
       const y=28+(j+.5)*202/count,h=Math.min(116,148/count);
       const label=read(s,tick),size=Math.min(16,360/(s.label.length+label.length+2));
       a.value("v-"+s.key,124,y,s.label,label,ink,Math.max(8,size));
+      if(gauges){
+        const end=248+208*level(s,tick);
+        a.line("rail"+j,248,y,456,y,ink,2);
+        if(end>248.01)a.line("level"+j,248,y,end,y,accent,9);
+        a.dot("indicator"+j,end,y,7,accent);
+        continue;
+      }
       const x=(k:number)=>248+208*k/(s.values.length-1);
       const at=(k:number)=>y+h*(.5-level(s,k));
       a.line("axis"+j,248,y+h/2,456,y+h/2,ink,.75);
@@ -120,7 +127,7 @@ export function simulateModel(input:unknown,output?:unknown,allowFallback=false)
         const geometry=Array.isArray(layout)?equationArtwork(layout,run):Array.isArray(output)?output[j]:null;
         if(!geometry)fail("Layout evaluation failed. Use a short JS body with bind and valid shapes.");
         authored(view,run,geometry,ink,accent);
-      }else instruments(view,run,ink,accent);
+      }else instruments(view,run,ink,accent,paired && j===0);
       auditModel(view,run);
       const checked=checkStudio(view);
       const issue="error" in checked?checked.error:drawingIssue(view);
@@ -134,7 +141,6 @@ export function simulateModel(input:unknown,output?:unknown,allowFallback=false)
       return compile(false);
     }
   });
-  if(standard && !p.companionLayout)views.splice(1);
   const summary="Illustrative model · "+p.assumption+"\n\n"+run.steps.join("\n\n")+
     "\n\nFinal readings · "+run.signals.map(s=>s.label+" "+read(s,s.values.length-1)).join(" · ");
   return {views,summary,standard};

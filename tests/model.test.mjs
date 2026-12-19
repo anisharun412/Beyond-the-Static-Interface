@@ -6,6 +6,14 @@ import {drawModel} from "../services/agent-runtime/src/author.ts";
 import {auditModel,simulateModel} from "../services/scene-controller/src/simulation/model.ts";
 
 const run=input=>executeModel(parseModel(input));
+test("unbound measurements and ratio claims yield computed readings on both surfaces",()=>{
+  const steps=["Initial charge {v} V","Current is 99 mA.","At two seconds, a quarter of the start.","Charge is 93.4%."];
+  const result=simulateModel({...circuit,layout:undefined,steps});
+  assert.equal(result.views[0].steps[0],"Initial charge 0 V");
+  assert.equal(result.views[0].steps[2],"Charge voltage 4.32332 V · Current 0.676676 mA");
+  assert.doesNotMatch(result.summary,/quarter|99 mA|93\.4%/);
+  assert.match(result.summary,/Current 0.676676 mA/);
+});
 test("shape expressions follow calculated state, with immutable identities and automatic labels",()=>{
   const {views,standard}=simulateModel(cooling);
   assert.equal(standard,false);
@@ -49,10 +57,20 @@ test("layout recovery never repairs failed math or admits unbound art",async()=>
     assert.throws(()=>simulateModel(p,out));
     const {standard,views}=simulateModel(p,out,true);
     assert.ok(standard);
-    assert.equal(views.length,1);
-    assert.ok(views[0].frames.at(-1).some(m=>m[1]==="trace0"));
+    assert.equal(views.length,2);
+    assert.ok(views[0].frames.at(-1).some(m=>m[1]==="indicator0"));
+    assert.ok(views[1].frames.at(-1).some(m=>m[1]==="trace0"));
     assert.throws(()=>simulateModel({...p,checks:["v<1"]},out,true),/tick 1/);
   }
+});
+
+test("paired layout failures yield distinct meters and history, including a bad companion",()=>{
+  const {views,standard}=simulateModel({...cooling,art:undefined,companionLayout:"bad()"},null,true);
+  assert.equal(standard,true);
+  assert.equal(views.length,2);
+  assert.notDeepEqual(views[0].frames,views[1].frames);
+  assert.ok(views[0].frames.at(-1).some(m=>m[1]==="indicator0" && m[2]<320));
+  assert.ok(views[1].frames.at(-1).some(m=>m[1]==="trace0"));
 });
 test("closed form circuit response and intermediate checks match analytical values",()=>{
   const result=run(circuit);

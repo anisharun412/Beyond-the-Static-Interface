@@ -235,7 +235,7 @@ try{
     {kind:"stack",operations:["push 2","push 7","pop"]},
     {kind:"queue",capacity:4,operations:["enqueue A","enqueue B","dequeue"]},
     {kind:"tcp",start:1000,sent:300,window:1000,ack:1300},
-    {kind:"crank"},{kind:"arm"},{kind:"uart",byte:65},...layouts,rcModel,cache,cooling
+    {kind:"crank"},{kind:"arm"},{kind:"uart",byte:65},...layouts,rcModel,cache,cooling,{...cooling,art:undefined}
   ]){
     const pair={...program,paired:true};
     const views=program.kind?simulate(pair,"",await drawSimulation(pair)):simulateModel(pair,await drawModel(pair)).views;

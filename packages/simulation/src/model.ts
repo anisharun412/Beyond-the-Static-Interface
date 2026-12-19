@@ -39,6 +39,16 @@ export function formatReading(x:number){
   return String(Number(x.toPrecision(6)));
 }
 
+// Quantities in prose are not checked by the expression interpreter. If a
+// caption asserts a literal measurement or ratio, use the model's readings
+// instead. Keep integer identifiers (block 2, lane 3) and qualitative prose.
+function unboundQuantity(template:string,units:string[]){
+  const text=template.replace(/\{\w+\}/g,"#");
+  if(/\b(?:half|halves|quarters?|thirds?|twice|double|triple|[a-z]+-fold)\b|[¼½¾⅓⅔]/i.test(text))return true;
+  if(/\d[.,]\d|\d\s*(?:%|°|\/\s*\d)|(?:=|≈|:|\bis\b|\bto\b|\bof\b)\s*[+-]?\d/i.test(text))return true;
+  return Array.from(text.matchAll(/\d+\s*([a-zA-ZµΩ]+)/g)).some(m=>units.includes(m[1]));
+}
+
 // Initial state is the first cue. Updates read one immutable prior snapshot,
 // then all destinations advance together. Derived values and assertions run
 // on every intermediate tick, even when the drawing displays fewer cues.
@@ -106,6 +116,11 @@ export function executeModel(p:Model){
       return formatReading(v);
     });
     if(/[{}]/.test(caption) || caption.length>230)fail("Use short captions with {variable} substitutions.");
+    if(unboundQuantity(template,signals.map(s=>s.unit??""))){
+      const readings=signals.map(s=>s.label+" "+formatReading(s.values[i*stride])+(s.unit?" "+s.unit:""));
+      const result=readings.join(" · ");
+      return result.length<=230?result:"Tick "+i*stride+" · "+readings.slice(0,3).join(" · ");
+    }
     return caption;
   });
   return {frames,signals,steps,stride};
