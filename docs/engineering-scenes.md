@@ -1,5 +1,7 @@
 # Engineering explanations in Living Scene
 
+Step 31 adds a [verified direct-mapped cache route](cache-walkthroughs.md). The earlier cache failures documented below are historical observations. General vector models and other cache policies still require separate verification.
+
 ## Writing an executable visual model in 0.9.0
 
 Ask a new Auto chat about a process with specific input values, an initial state and a time interval or sequence of events. Look for **Model** and an answer beginning with **Illustrative model**. If you see only an illustration, its labels may have been drawn directly. A computed model should state assumptions you can check.

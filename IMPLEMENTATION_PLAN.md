@@ -55,11 +55,19 @@
 - [ ] Improve acceptance of valid custom art, correspondence between requested and rendered shapes, and time to first visual. The last cooling run used standard views.
 - [ ] Evaluate specialist effectiveness across a larger prompt set and validate additional adapters before enabling them.
 
+## Step 31 · Authoring reliability and explanatory motion
+
+- [x] Review Step 30. Move specialist assemblies together, reject conflicting motion channels, protect signal labels and honor delegation opt-outs.
+- [x] Compute cold direct-mapped cache traces from the original question. Verify the compiled readings independently before display.
+- [x] Let the visual director shape the packet, flight path, colors and history style. Animate fills, evictions and hits across two synchronized views.
+- [x] Run the original failing two-line example and a different three-line trace through installed DeepSeek Auto chats. Check every line and cumulative total at each cue. See [evidence and limits](docs/cache-walkthroughs.md).
+- [x] Reopen the three-line trace after an upgrade. Match the paused review to the held replacement, verify linked motion and test a fresh live visual variation.
+- [ ] Validate more cache policies, broader engineering prompts and original layouts with the same level of independent checking.
+
 ## Next milestones
 
 | Step | User-visible result | Acceptance check |
 | --- | --- | --- |
-| 31 · Authoring reliability | Verified cache states and original explanatory motion | Repeat the failing cache question with different inputs and check each reading. |
 | 32 · Adaptive generation | Start a verified opening and prepare the next step during playback | Delay the next drawing. Retain correct state and never replace an inspected frame. |
 | 33 · Evaluation | Compare original, single-director and delegated variants | Report failed trials, latency, cost per successful scene and measured comprehension separately. |
 | 34 · Release hardening | Reproducible Windows build and safe upgrades | Run full CI, test a copied profile and verify an installed build with authorized live checks. |

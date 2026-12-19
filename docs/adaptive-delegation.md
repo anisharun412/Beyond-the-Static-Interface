@@ -1,5 +1,7 @@
 # Adaptive delegation · Step 30
 
+Step 31 extends the visual specialist with rigid companion translations. For x or y motion, the model can name attached circles, rectangles and lines. Their original offsets are preserved at every sampled reading. Conflicting channels and missing members are rejected. Specialist paths are restricted to absolute M, L, Q, C and Z commands with sufficient clearance from the signal labels. This restriction applies only to this specialist route.
+
 ## Decision boundary
 
 The [trusted broker](../services/scene-controller/delegation.mjs) can ask one specialist to work in a separate conversation on the same saved DeepSeek Chat Completions connection. This is serial, role-specific delegation. The Claude SDK worker keeps its existing scene tools. The broker never enables native SDK Agent, sends credentials in a task, or gives the specialist a desktop or scene tool.

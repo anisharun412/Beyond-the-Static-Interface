@@ -1,5 +1,9 @@
 # Living Scene runtime
 
+## Bounded cache authoring · Step 31
+
+The [cache compiler](services/scene-controller/src/simulation/cache.ts) extracts one explicit cold direct-mapped example from the original question. On the DeepSeek first-turn route the agent supplies art direction. The [simulator](packages/simulation/src/direct-cache.ts) supplies the readings. An independent backward scan verifies the rendered slot labels, outcomes and totals. The controller lowers the pair into ordinary linked Studio nodes before the existing presentation, validation and receipt checks. No new executable guest, renderer, database schema or native privilege is required.
+
 ## Turn accounting and specialist boundaries · Steps 25 and 30
 
 The trusted provider runner owns one [meter](services/scene-controller/turn-meter.mjs) for generation, adapter retries and eligible visual review. The SDK sees the normalized response for its own call. Only the runner sees every physical attempt. The native host validates a separate, content-free report before sending it to Settings. This does not change scene receipts or grant any new agent tool.

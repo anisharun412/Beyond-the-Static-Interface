@@ -1,5 +1,11 @@
 # DyUI · Dynamic UI with Agents
 
+## Verified cache walkthroughs · Step 31
+
+In a fresh Auto chat, try *“How does a two-line direct mapped cache starting empty handle block numbers 0, 1, 2, 1? Track cumulative hits and misses.”*
+
+Watch the packet travel to the selected line. A miss fills an empty line or displaces the previous resident. A hit returns the packet. The second view records the access history. Step back to the third request and select line 0 to inspect the replacement. [Supported inputs and verification](docs/cache-walkthroughs.md).
+
 ## Adaptive delegation · Step 30
 
 With a DeepSeek chat connection, start a new chat in **Auto**. Try *“Animate the cooling of a metal part over time with a moving thermometer and synchronized history. It starts at 90 C in a 20 C room. Halve the temperature difference each minute for three minutes.”*

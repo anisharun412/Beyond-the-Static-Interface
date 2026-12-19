@@ -1,5 +1,9 @@
 # Living Scene alignment
 
+## Verified cache scenes · 0.13.1
+
+[Step 31](cache-walkthroughs.md) separates the choice of artwork from the cache state. Two independently selectable objects share a timeline. The same slot identity survives replacement while its value and cue-specific reference change. The mapping and history layouts are locally authored. This remains a bounded engineering example, with free-form authoring still available outside the recognized request.
+
 ## Adaptive delegation · 0.12.3
 
 [Step 30](adaptive-delegation.md) lets the Director request one limited contribution on a new DeepSeek scene. The specialist can stage a validated walkthrough, draw a mechanism using computed states or repair a failed numeric proposal. The Director and controller retain responsibility for state, narration, validation and submission. The same native admission and receipt checks apply. The release measures requests and tokens. Effects on visual quality and comprehension still need controlled evaluation.
