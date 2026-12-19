@@ -4,6 +4,8 @@ import {likelySystem,simulationTool} from "./src/simulation/index.ts";
 import {layoutGuide} from "./src/simulation/guide.ts";
 import {likelyModel,modelTool,modelGuide} from "./src/simulation/model-guide.ts";
 import { randomUUID } from "node:crypto";
+import {providerPolicy} from "./src/turn-policy.ts";
+import {chatUsage} from "./turn-meter.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { animationTool, animationHint, animationBeat, figureTool, figureBeat, cycleTool, cycleHint, cycleBeat, cycleFormat } from "./groq-animation.mjs";
 
@@ -181,9 +183,10 @@ function closedTransfer(prompt){
 }
 
 export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,utterance) {
-  const google=endpoint===geminiEndpoint ? geminiTurn() : undefined;
+  const policy=providerPolicy("openai",endpoint,model);
+  const google=policy.adapter==="gemini" ? geminiTurn() : undefined;
   const animations=new Map();
-  const groq=endpoint===groqEndpoint;
+  const groq=policy.adapter==="groq";
   const wireIds=new Map();
   let proposedSummary, uiSummary;
   let triedFormat=false;
@@ -205,7 +208,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
       });
     // A first-turn shorthand for a self-contained scene. Never substitute
     // this for a selection, continuation, update or multi-node request.
-    const direct=!google && !groq && /(?:^|\/)deepseek[-/]/i.test(model) && firstRevision===0 &&
+    const direct=policy.directScenes && firstRevision===0 &&
       message.tools?.length===1 && message.tools[0].name===beatName &&
       previous.length<3 && previous.every(call=>{
         const result=history.find(b=>b.type==="tool_result" && b.tool_use_id===call.id);
@@ -311,9 +314,11 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
     }
     let size=0;const chunks=[];
     for await(const chunk of response.body){size+=chunk.length;if(size>1024*1024)throw new Error("Provider response too large");chunks.push(chunk);}
-    let choice;
+    let choice,usage;
     try {
-      choice=JSON.parse(Buffer.concat(chunks).toString("utf8"))?.choices?.[0];
+      const payload=JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      choice=payload?.choices?.[0];
+      usage=chatUsage(payload?.usage);
     } catch(error) {
       if(google)throw new GeminiResponseError("gemini_format");
       if(groq)throw new GroqResponseError("groq_format");
@@ -446,13 +451,16 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
     if (!content.length && groq)throw new GroqResponseError("groq_empty");
     if (!content.length) throw new ChatResponseError("provider_empty");
     const stop_reason=calls.length?"tool_use":choice.finish_reason==="length"?"max_tokens":"end_turn";
-    const base={id:"msg_"+randomUUID(),type:"message",role:"assistant",model:message.model,usage:{input_tokens:0,output_tokens:0}};
+    // The SDK wire format requires numbers. Only the native turn report
+    // describes missing usage and counts discarded provider attempts.
+    const base={id:"msg_"+randomUUID(),type:"message",role:"assistant",model:message.model,
+      usage:{input_tokens:usage.input??0,output_tokens:message.stream?0:usage.output??0}};
     if(!message.stream)return Response.json({...base,content,stop_reason,stop_sequence:null});
     const events=[{type:"message_start",message:{...base,content:[],stop_reason:null,stop_sequence:null}}];
     content.forEach((b,index)=>events.push({type:"content_block_start",index,content_block:b.type==="text"?{type:"text",text:""}:{...b,input:{}}},
       {type:"content_block_delta",index,delta:b.type==="text"?{type:"text_delta",text:b.text}:{type:"input_json_delta",partial_json:JSON.stringify(b.input)}},
       {type:"content_block_stop",index}));
-    events.push({type:"message_delta",delta:{stop_reason,stop_sequence:null},usage:{output_tokens:0}},{type:"message_stop"});
+    events.push({type:"message_delta",delta:{stop_reason,stop_sequence:null},usage:{output_tokens:usage.output??0}},{type:"message_stop"});
     return new Response(events.map(e=>"event: "+e.type+"\ndata: "+JSON.stringify(e)+"\n\n").join(""),{headers:{"content-type":"text/event-stream"}});
   };
   // A verified receipt for this exact model proposal is the only point at

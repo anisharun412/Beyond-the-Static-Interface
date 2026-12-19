@@ -22,7 +22,7 @@ const handoff = { type: "open", version: 1, revision: 7, turn: "01J0000000000000
   nodes: [{ id: "note", kind: "prose", excerpt: "Apples ripen in September." }], scope: null, tools: [] };
 const options = { executable, resources, model, handoff, utterance: "When do the apples ripen?" };
 
-async function packagedQuestion(t, question, onBeat, endpoint, expectedCode = 0, phases = [], fixtureModel="openai/gpt-oss-120b") {
+async function packagedQuestion(t, question, onBeat, endpoint, expectedCode = 0, phases = [], fixtureModel="openai/gpt-oss-120b", reports=[]) {
   const env = { DYUI_AGENT_MODEL: model, DYUI_ANTHROPIC_API_KEY: "fixture-only" };
   if(process.env.DYUI_TEST_TRACE)env.NODE_DEBUG="dyui-turn";
   for (const key of ["SystemRoot", "LOCALAPPDATA", "APPDATA", "USERPROFILE", "TEMP", "TMP"]) {
@@ -45,6 +45,7 @@ async function packagedQuestion(t, question, onBeat, endpoint, expectedCode = 0,
     lines.on("line",line=>{
       const frame=JSON.parse(line);
       if(frame.kind==="progress") phases.push(frame.phase);
+      else if(frame.kind==="metrics")reports.push(frame.metrics);
       else if(frame.kind==="beat"){
         if(process.env.DYUI_TEST_TRACE)console.log("Fixture received beat",frame.beat.beatNo);
         child.stdin.write(JSON.stringify({kind:"receipt",receipt:onBeat(frame.beat)})+"\n");
@@ -98,7 +99,7 @@ test("packaged simulation rejects a supplied count, repairs the inputs and commi
 });
 
 test("packaged model tool repairs a failed invariant before committing custom artwork",async t=>{
-  const requests=[],beats=[];
+  const requests=[],beats=[],reports=[];
   const server=createServer(async(req,res)=>{
     const chunks=[];
     for await(const chunk of req)chunks.push(chunk);
@@ -107,17 +108,25 @@ test("packaged model tool repairs a failed invariant before committing custom ar
     const input=requests.length===1?{...circuit,checks:["v<1"]}:circuit;
     const call={id:"rc_"+requests.length,type:"function",function:{name:"simulate_model",arguments:JSON.stringify(input)}};
     res.writeHead(200,{"Content-Type":"application/json"});
-    res.end(JSON.stringify({choices:[{finish_reason:"tool_calls",message:{role:"assistant",content:null,tool_calls:[call]}}]}));
+    res.end(JSON.stringify({usage:{prompt_tokens:100*requests.length,completion_tokens:50},
+      choices:[{finish_reason:"tool_calls",message:{role:"assistant",content:null,tool_calls:[call]}}]}));
   });
   server.listen(0,"127.0.0.1");
   await once(server,"listening");
   t.after(()=>server.close());
   const answer=await packagedQuestion(t,{
-    handoff:{...handoff,revision:0,nodes:[]},utterance:"How does a capacitor charge?",sceneTurn:true,createNote:true
+    handoff:{...handoff,revision:0,nodes:[]},utterance:"How does a capacitor charge?",sceneTurn:true,createNote:true,reportMetrics:true
   },beat=>{
     beats.push(beat);
     return {revision:2,beatNo:1,nodeId:"circuit",refMap:{simulation:"circuit",output:"history"}};
-  },"http://127.0.0.1:"+server.address().port+"/v1/chat/completions",0,[],"deepseek-v4");
+  },"http://127.0.0.1:"+server.address().port+"/v1/chat/completions",0,[],"deepseek-v4",reports);
+  assert.equal(reports.length,1);
+  assert.equal(reports[0].inputTokens,300);
+  assert.equal(reports[0].outputTokens,100);
+  assert.equal(reports[0].rejections.model,1);
+  assert.equal(reports[0].retries,0);
+  assert.ok(Number.isInteger(reports[0].firstCommitMs));
+  assert.doesNotMatch(JSON.stringify(reports),/fixture-only|capacitor|127\.0\.0\.1/i);
   assert.equal(requests.length,2);
   assert.equal(requests[0].tools[0].function.name,"simulate_model");
   assert.match(requests[1].messages.at(-1).content,/tick 1/);
@@ -256,11 +265,16 @@ test("the packaged provider runner answers while its native cancellation pipe st
 });
 
 test("the packaged SDK receives native receipts between two visual beats",async t=>{
-  const beats=[];
-  const answer=await packagedQuestion(t,{handoff,utterance:"Animate an eclipse",sceneTurn:true,createNote:true,effort:"high"},beat=>{
+  const beats=[],reports=[];
+  const answer=await packagedQuestion(t,{handoff,utterance:"Animate an eclipse",sceneTurn:true,createNote:true,effort:"high",reportMetrics:true},beat=>{
     beats.push(beat);
     return {revision:7+beats.length,beatNo:beats.length,refMap:{}};
-  });
+  },undefined,0,[],model,reports);
+  assert.equal(reports.length,1);
+  assert.equal(reports[0].adapter,"messages");
+  assert.equal(reports[0].attempts.length,3);
+  assert.equal(reports[0].inputTokens,60);
+  assert.equal(reports[0].outputTokens,12);
   assert.deepEqual(beats.map(b=>[b.beatNo,b.baseRev,b.ops[0].type]),[[1,7,"create"],[2,8,"update"]]);
   assert.equal(answer.text,"The Moon crosses the Sun.");
 });

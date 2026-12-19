@@ -20,7 +20,7 @@
     "desktop:build": "npm run tauri -w @ls/desktop -- build",
     "component": "node --experimental-strip-types tools/component-author/register.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test --test-concurrency=1 tests/repository.test.mjs tests/scene.test.mjs tests/catalog.test.mjs tests/composition.test.mjs tests/studio.test.mjs tests/simulation.test.mjs tests/model.test.mjs tests/layout.test.mjs tests/choreography.test.mjs tests/performance.test.mjs tests/agent.test.mjs tests/data-plane.test.mjs tests/guest.test.mjs tests/narration.test.mjs",
+    "test": "node --experimental-strip-types --test --test-concurrency=1 tests/repository.test.mjs tests/scene.test.mjs tests/catalog.test.mjs tests/composition.test.mjs tests/studio.test.mjs tests/simulation.test.mjs tests/model.test.mjs tests/layout.test.mjs tests/choreography.test.mjs tests/performance.test.mjs tests/agent.test.mjs tests/turn-meter.test.mjs tests/data-plane.test.mjs tests/guest.test.mjs tests/narration.test.mjs",
     "test:live": "node tests/live-ui.mjs",
     "test:composition": "node tests/composition-ui.mjs",
     "review:motion": "node --experimental-strip-types tests/review-motion.mjs",

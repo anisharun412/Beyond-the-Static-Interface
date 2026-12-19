@@ -4,6 +4,7 @@ import {reviewPreview,reviewedTurnSender} from "./vision-review.mjs";
 import { ChatResponseError, chatCompletions, geminiEndpoint, GeminiResponseError, GroqResponseError, usesGeminiThinking } from "./chat-completions.mjs";
 import { anthropicMessages, withEffort } from "./provider-gateway.mjs";
 import { offlineProvider } from "../../tests/desktop-provider.mjs";
+import { createTurnMeter, TurnBudgetError } from "./turn-meter.mjs";
 
 // Native stdin stays open for the lifetime of the admitted turn. Closing it
 // cancels provider I/O and closes the bridge, including both Windows jobs.
@@ -17,6 +18,10 @@ let review;
 let reviews=0;
 let localRejection=false;
 let failure = "startup";
+let meter,reportMetrics;
+function report(){
+  if(reportMetrics && meter)process.stdout.write(JSON.stringify({kind:"metrics",metrics:meter.report()})+"\n");
+}
 function submitBeat(beat){
   if(pending)throw new Error("Unexpected concurrent beat");
   pending=Promise.withResolvers();
@@ -44,16 +49,19 @@ void (async()=>{
   controller.abort();pending?.reject(new Error("Turn closed"));
 });
 try {
-  const { handoff, utterance, evidence, createNote,sceneTurn,reportProgress,effort } = JSON.parse(first.value);
+  const inputTurn=JSON.parse(first.value);
+  const { handoff, utterance, evidence, createNote,sceneTurn,reportProgress,effort } = inputTurn;
+  reportMetrics=inputTurn.reportMetrics===true;
   const protocol=process.env.DYUI_PROVIDER_PROTOCOL, endpoint=process.env.DYUI_PROVIDER_ENDPOINT;
   const model=process.env.DYUI_AGENT_MODEL, key=process.env.DYUI_ANTHROPIC_API_KEY;
-  if(sceneTurn && !(DYUI_DEBUG_BUILD && process.env.DYUI_OFFLINE_SCENE_SMOKE==="1"))
+  meter=createTurnMeter({protocol,endpoint,model,sceneTurn,signal:controller.signal});
+  if(sceneTurn && meter.policy.previewEligible && !(DYUI_DEBUG_BUILD && process.env.DYUI_OFFLINE_SCENE_SMOKE==="1"))
     review=preview=>reviewPreview({protocol,endpoint,key,prompt:handoff.continuation?.originalPrompt??utterance,
-      preview,userSelection:!!handoff.scope,signal:controller.signal});
+      preview,userSelection:!!handoff.scope,signal:controller.signal,request:meter.review});
   const upstream=DYUI_DEBUG_BUILD && process.env.DYUI_OFFLINE_SCENE_SMOKE==="1"
     ? offlineProvider(handoff,utterance) : protocol==="openai"
-      ? chatCompletions(endpoint,key,model,fetch,sceneTurn && !handoff.continuation ? handoff.revision : undefined,utterance)
-      : anthropicMessages(key,endpoint,model);
+      ? chatCompletions(endpoint,key,model,meter.generate,sceneTurn && !handoff.continuation ? handoff.revision : undefined,utterance)
+      : anthropicMessages(key,endpoint,model,meter.generate);
   // Expose only a local, bounded error class. An upstream body may contain private data.
   function progress(phase) {
     if (reportProgress) process.stdout.write(JSON.stringify({kind:"progress",phase})+"\n");
@@ -61,6 +69,7 @@ try {
   const generate=reviewedTurnSender(upstream,progress);
   async function send(message, signal) {
     failure = "worker";
+    meter.beginRequest();
     progress("request");
     let response;
     try {
@@ -68,7 +77,8 @@ try {
         endpoint==="https://api.groq.com/openai/v1/chat/completions");
       response = await generate(withEffort(message,model,protocol?{protocol,endpoint}:undefined,effort), signal, afterCheck);
     } catch (error) {
-      failure = error instanceof ChatResponseError || error instanceof GeminiResponseError || error instanceof GroqResponseError ? error.code
+      failure = error instanceof TurnBudgetError ? "turn_budget"
+        : error instanceof ChatResponseError || error instanceof GeminiResponseError || error instanceof GroqResponseError ? error.code
         : error instanceof TypeError ? "connection" : endpoint===geminiEndpoint ? "gemini_format" : "response";
       throw error;
     }
@@ -91,18 +101,20 @@ try {
   async function submitDrawingOrBeat(beat){
     savedDrawing=undefined;
     const receipt=await submitBeat(beat);
+    if(!receipt.error && Number.isSafeInteger(receipt.revision))meter.committed();
     savedDrawing=committedDrawingAnswer(handoff,beat,receipt);
     return receipt;
   }
   const answer = await runWindowsTurn({ executable: process.argv[2], resources: process.argv[3],
     geminiThinking:protocol==="openai" && usesGeminiThinking(endpoint,model),
-    model:protocol ? "claude-sonnet-4-6" : model, send, completeBeat:upstream.completeBeat,
+    model:protocol ? "claude-sonnet-4-6" : model, send, completeBeat:upstream.completeBeat, meter,
     signal: controller.signal, handoff, utterance, evidence, createNote,submitBeat:sceneTurn?submitDrawingOrBeat:undefined })
     .catch(error=>{
       if(savedDrawing && failure==="response" && !controller.signal.aborted &&
           error?.name!=="TimeoutError" && error?.name!=="AbortError")return savedDrawing;
       throw error;
     });
+  report();
   process.stdout.write(JSON.stringify(sceneTurn?{kind:"answer",answer}:answer)+"\n");
 } catch (error) {
   if (DYUI_DEBUG_BUILD && process.env.DYUI_OFFLINE_SCENE_SMOKE === "1") {
@@ -113,6 +125,7 @@ try {
   }
   if (!controller.signal.aborted) {
     if (error?.name === "TimeoutError") failure = "timeout";
+    report();
     process.stdout.write(JSON.stringify({kind:"turn_error", code:failure}) + "\n");
   }
   process.exitCode = 1;

@@ -1,0 +1,106 @@
+import {providerPolicy} from "./src/turn-policy.ts";
+
+const tokens=n=>Number.isSafeInteger(n) && n>=0 && n<=1_000_000_000 ? n:null;
+export function chatUsage(usage){
+  return {input:tokens(usage?.prompt_tokens),output:tokens(usage?.completion_tokens)};
+}
+
+function messageUsage(body,stream){
+  let usage;
+  if(!stream)usage=JSON.parse(body).usage;
+  else{
+    // Anthropic message_delta usage is cumulative. Never sum deltas or
+    // treat the initial output count as final on a truncated stream.
+    let complete=false,finalOutput;
+    for(const block of body.split(/\r?\n\r?\n/)){
+      const data=block.split(/\r?\n/).filter(line=>line.startsWith("data:")).map(line=>line.slice(5)).join("\n");
+      if(!data.trim())continue;
+      const event=JSON.parse(data);
+      if(event.type==="message_start")usage=event.message?.usage;
+      if(event.type==="message_delta" && event.usage){
+        usage={...usage,...event.usage};
+        finalOutput=event.usage.output_tokens;
+      }
+      if(event.type==="message_stop")complete=true;
+    }
+    if(!complete || finalOutput===undefined)return {input:null,output:null};
+  }
+  // Messages reports cached input separately. Chat Completions includes it
+  // in prompt_tokens. Neither protocol needs additional reasoning tokens.
+  const parts=[usage?.input_tokens,usage?.cache_read_input_tokens??0,usage?.cache_creation_input_tokens??0].map(tokens);
+  return {input:parts.includes(null)?null:parts.reduce((a,b)=>a+b,0),output:tokens(usage?.output_tokens)};
+}
+
+export class TurnBudgetError extends Error {}
+
+// This wraps the actual HTTP boundary. Adapter recovery, rate-limit retries
+// and separately authorized image reviews can each make another request.
+export function createTurnMeter({protocol,endpoint,model,sceneTurn,signal,request=fetch,
+  now=()=>performance.now(),outputLimit=sceneTurn?98304:32768}){
+  const policy=providerPolicy(protocol,endpoint,model);
+  const start=now();
+  const elapsed=()=>Math.max(0,Math.round(now()-start));
+  let busy=false,available=outputLimit,logical=0,firstCommitMs=null;
+  const attempts=[];
+  const rejections={model:0,drawing:0,host:0};
+  function wrap(review=false){
+    return async(url,init)=>{
+      signal.throwIfAborted();
+      init.signal?.throwIfAborted();
+      const count=attempts.filter(a=>a.review===review).length;
+      if(busy || (review && (!sceneTurn || !policy.previewEligible)) ||
+        count>=(review?3:sceneTurn?12:4))throw new TurnBudgetError();
+      const body=JSON.parse(init.body);
+      const reserve=body.max_completion_tokens??body.max_tokens;
+      if(!Number.isSafeInteger(reserve) || reserve<1 || reserve>available)throw new TurnBudgetError();
+      busy=true;
+      available-=reserve;
+      const attempt={review,startMs:elapsed(),durationMs:0,status:0,input:null,output:null};
+      attempts.push(attempt);
+      try{
+        const response=await request(url,{...init,signal:AbortSignal.any([signal,...(init.signal?[init.signal]:[])])});
+        attempt.status=response.status;
+        if(!response.ok || !response.body)return response;
+        // The bridge already requires a complete bounded response before
+        // forwarding to the CLI. Keep the original bytes, including SSE.
+        const chunks=[];
+        let bytes=0;
+        for await(const chunk of response.body){
+          bytes+=chunk.byteLength;
+          if(bytes>(review?16384:1024*1024))throw Error("Provider response too large");
+          chunks.push(chunk);
+        }
+        const raw=Buffer.concat(chunks);
+        try{
+          const text=raw.toString("utf8");
+          const usage=policy.adapter==="messages"?messageUsage(text,body.stream):chatUsage(JSON.parse(text).usage);
+          Object.assign(attempt,usage);
+          if(usage.output!==null)available+=reserve-usage.output;
+        }catch{
+          // Missing accounting never masks the adapter's own format error.
+          // Keep the reservation when actual output is unknown.
+        }
+        return new Response(raw,{status:response.status,headers:response.headers});
+      }finally{
+        attempt.durationMs=elapsed()-attempt.startMs;
+        busy=false;
+      }
+    };
+  }
+  return {
+    policy,generate:wrap(),review:wrap(true),
+    beginRequest(){logical++;},
+    rejected(kind){rejections[kind]++;},
+    committed(){firstCommitMs??=elapsed();},
+    report(){
+      const sum=key=>attempts.length && attempts.every(a=>a[key]!==null)
+        ?attempts.reduce((n,a)=>n+a[key],0):null;
+      return {
+        version:1,adapter:policy.adapter,elapsedMs:elapsed(),firstCommitMs,
+        inputTokens:sum("input"),outputTokens:sum("output"),
+        retries:Math.max(0,attempts.filter(a=>!a.review).length-logical),
+        rejections:{...rejections},attempts:attempts.map(a=>({...a}))
+      };
+    }
+  };
+}

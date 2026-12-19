@@ -54,7 +54,7 @@ function drawingFeedback(error,frames){
 
 // Scope retries to this admitted turn. A claimed ordinal change must not
 // refresh the allowance. Only a successful host receipt starts a new beat.
-export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{}) {
+export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter) {
   let failures=0;
   const stop="Visual repair limit reached. Explain the limitation in text and finish without further tool calls.";
   return async (beat,drawings)=>{
@@ -147,6 +147,10 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{}) {
     if(rendered && !error && Buffer.byteLength(JSON.stringify(ops))>28672)
       error="Simplify the drawing pair to fit a combined 28 KiB.";
     let receipt=error?{error}:await submit(rendered?{...beat,ops}:beat);
+    if(receipt.error){
+      const kind=beat.ops?.[0]?.content?.type;
+      meter?.rejected(!error?"host":kind==="simulate_model" || kind==="simulate_system"?"model":"drawing");
+    }
     if(simulation && !receipt.error && receipt.beatNo===beat.beatNo && receipt.revision===beat.baseRev+ops.length){
       const ids=ops.map(op=>receipt.refMap?.[op.alias]);
       if(ids.every(id=>typeof id==="string" && id) && ids.includes(receipt.nodeId) && new Set(ids).size===ids.length){
@@ -181,7 +185,7 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{}) {
 
 // One native bridge per turn. The caller owns admission, model selection and
 // the provider credential. The Windows child receives a private environment.
-export async function runWindowsTurn({ executable, resources, handoff, utterance, evidence, createNote = false, submitBeat, completeBeat, model, send, signal, geminiThinking = false }) {
+export async function runWindowsTurn({ executable, resources, handoff, utterance, evidence, createNote = false, submitBeat, completeBeat, model, send, signal, geminiThinking = false, meter }) {
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(180_000)]);
   deadline.throwIfAborted();
   const scoped = evidence != null;
@@ -194,7 +198,7 @@ export async function runWindowsTurn({ executable, resources, handoff, utterance
   let releasedEvidence;
   const beatHistory=submitBeat?[]:undefined;
   let simulationAnswer;
-  const admitBeat=submitBeat && limitBeatRepairs(submitBeat,utterance,text=>{simulationAnswer=text;});
+  const admitBeat=submitBeat && limitBeatRepairs(submitBeat,utterance,text=>{simulationAnswer=text;},meter);
   const bridge = spawn(executable, ["--agent-bridge", resources], {
     windowsHide: true, stdio: ["pipe", "pipe", "ignore"], env: { SystemRoot: process.env.SystemRoot,
       TEMP: process.env.TEMP, TMP: process.env.TMP, LOCALAPPDATA: process.env.LOCALAPPDATA,
