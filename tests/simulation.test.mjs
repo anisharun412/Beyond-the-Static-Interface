@@ -302,7 +302,7 @@ test("art follows scaled physical poses at all 13 samples without changing the j
   }
 });
 
-test("DeepSeek can recover a broken custom model as a safe program without executing repeated layout code",async()=>{
+for(const tool of ["simulate_model",tools[0].name])test("DeepSeek recovers a malformed "+tool+" engineering request without executing repeated art",async()=>{
   let requests=0;
   const prompt="How does a cache work?";
   const send=chatCompletions("https://example.test","fixture","deepseek-v4",async(_,opts)=>{
@@ -310,11 +310,12 @@ test("DeepSeek can recover a broken custom model as a safe program without execu
     assert.equal(body.tools[0].function.name,"simulate_model");
     if(++requests===2){
       assert.equal(body.tools.length,1);
-      assert.equal(body.tools[0].function.parameters.properties.layout,undefined);
+      for(const key of ["layout","companionLayout","art","accent","background"])
+        assert.equal(body.tools[0].function.parameters.properties[key],undefined);
       assert.doesNotMatch(opts.body,/MALFORMED/);
     }
     return Response.json({choices:[{finish_reason:"tool_calls",message:{tool_calls:[
-      {id:"m"+requests,type:"function",function:{name:"simulate_model",arguments:requests===1?"MALFORMED":JSON.stringify(cache)}}
+      {id:"m"+requests,type:"function",function:{name:requests===1?tool:"simulate_model",arguments:requests===1?"MALFORMED":JSON.stringify({...cache,art:cooling.art})}}
     ]}}]});
   },0,prompt);
   const response=await (await send({messages:[{role:"user",content:prompt}],system:"Auto",tools})).json();
@@ -322,6 +323,7 @@ test("DeepSeek can recover a broken custom model as a safe program without execu
   const {program,type}=response.content[0].input.ops[0].content;
   assert.equal(type,"simulate_model");
   assert.equal(program.layout,undefined);
+  assert.equal(program.art,undefined);
   assert.match(simulateModel(program).summary,/1 hit, 3 misses/);
 });
 
