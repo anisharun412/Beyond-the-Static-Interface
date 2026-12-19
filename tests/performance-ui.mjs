@@ -2,11 +2,14 @@
 import assert from "node:assert/strict";
 import {build} from "esbuild";
 import {chromium} from "playwright-core";
-import {mkdir,writeFile} from "node:fs/promises";
-import {createCatalog} from "@ls/catalog";
+import {drawFrames,drawSimulation} from "../services/agent-runtime/src/author.ts";
+import {layouts} from "./bound-layouts.mjs";
+import {simulate} from "../services/scene-controller/src/simulation/index.ts";
+import {mkdir,writeFile,readFile} from "node:fs/promises";
+import {createCatalog,prepareStudio,auditContrast} from "@ls/catalog";
 
 import {cinema} from "./cinema-fixture.mjs";
-const catalog=await createCatalog(..."abcdefghijk".split("").map(c=>c.charCodeAt(0).toString(16).repeat(32)));
+const catalog=await createCatalog(..."abcdefghijklmn".split("").map(c=>c.charCodeAt(0).toString(16).repeat(32)));
 import {circuit} from "../apps/desktop/src/circuitSample.ts";
 const loop={title:"From ocean to atmosphere and back",structure:"cycle",
   actors:[["o","Ocean","@water"],["v","Vapor","@sun"],["c","Cloud","@cloud"],["r","Rain","@rain"]]
@@ -172,6 +175,107 @@ try{
   await page.setViewportSize({width:340,height:500});
   await page.waitForFunction(()=>document.querySelector(".stage-board").offsetWidth<400);
   await inspect("film-narrow");
+  await page.setViewportSize({width:1040,height:630});
+  const trace=catalog.resolve(catalog.traceRef,{title:"Two Sum",program:{kind:"two_sum",values:[3,2,4],target:6}}).stage;
+  await page.evaluate(s=>window.loadStage(s,"trace"),trace);
+  await page.locator('[data-look="trace"] .cue-list button').last().click();
+  assert.equal(await page.locator('.execution-view [data-match="true"]').count(),2);
+  assert.equal(await page.locator('.source-lines button').getAttribute("data-region"),"cue-5-line5");
+  await page.screenshot({path:output+"/trace.png"});
+  const props={title:"Sliding window",background:"#13233a",steps:["Start at index zero","Advance by two positions"],
+    ...await drawFrames("for(let j=0;j<4;j++){text('cell'+j,120+80*j,120,j+1,'#122333',22)} motion('cell1',t=>[0,-18*Math.sin(t*Math.PI)]); rect('cursor',92+160*i,148,56,5,'#2dd4bf',2)",2)};
+  const studio=catalog.resolve(catalog.studioRef,props).stage;
+  await page.evaluate(s=>window.loadStage(s,"studio"),studio);
+  await page.locator('[data-look="studio"] .cue-list button').last().click();
+  const cursor=page.locator('[data-region="cue-1-cursor"]');
+  assert.equal(await cursor.locator("rect").getAttribute("x"),"252");
+  const paint=await page.locator('[data-region="cue-1-cell1"] text').getAttribute("fill");
+  assert.ok(auditContrast(paint,props.background)>=4.5);
+  await cursor.focus();
+  await page.keyboard.press("Enter");
+  assert.equal(await page.locator(".live-stage").getAttribute("data-running"),"false");
+  const review=await page.evaluate(stage=>window.reviewFrame({width:1040,height:630,
+    objects:[{op:1,band:"focus",rect:{x:0,y:0,w:1040,h:630},stage}]}),studio);
+  assert.match(review,/^data:image\/png;base64,iVBOR/);
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  await page.locator(".stage-play").click();
+  await page.waitForFunction(()=>Number(document.querySelector('[data-region="cue-0-cell1"]')?.getAttribute("opacity"))>.5);
+  // Locator.click waits for a stationary element. Hit the moving mark at
+  // its witnessed position before it settles or the next cue starts.
+  const box=await page.locator('[data-region="cue-0-cell1"]').boundingBox();
+  await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
+  assert.equal(await page.locator(".live-stage").getAttribute("data-cue"),"0");
+  assert.equal(await page.locator(".live-stage").getAttribute("data-running"),"false");
+  const transform=()=>page.locator('[data-region="cue-0-cell1"]').evaluate(el=>el.style.transform);
+  const frozen=await transform();
+  assert.match(frozen,/translate\(0px, -[\d.]+px\)/);
+  await page.waitForTimeout(120);
+  assert.equal(await transform(),frozen);
+  const coupled={...props,...await drawFrames("rect('body',80,80,90,60,'#38b');circle('hub',120,110,12,'#fff');groupMotion(['body','hub'],120,110,t=>[50*t,0,20*t]);motion('hub',t=>[0,-10*t]);",2)};
+  await page.evaluate(s=>window.loadStage(s,"group-motion"),catalog.resolve(catalog.studioRef,coupled).stage);
+  await page.locator('[data-region="cue-0-body"]').waitFor({state:"attached"});
+  await page.locator(".cue-list button").last().click();
+  const transforms=await page.locator('.authored-view [data-region]').evaluateAll(ns=>ns.map(n=>[n.parentNode.getAttribute("transform"),n.style.transform]));
+  assert.equal(transforms[0][0],transforms[1][0]);
+  assert.match(transforms[0][0],/rotate\(20\)/);
+  assert.match(transforms[1][1],/-10px/);
+    const annotated={title:"Slots",steps:props.steps,background:props.background,
+      ...await drawFrames("text('slot',210,100,'Slot','#fff');line('pointer',80,100,260+i*30,100,'#fa0');",2)};
+    await page.evaluate(s=>window.loadStage(s,"pointer-label"),catalog.resolve(catalog.studioRef,annotated).stage);
+    const slot=page.locator('[data-region="cue-0-slot"] text');
+    await slot.waitFor({state:"attached"});
+    assert.equal(await slot.getAttribute("paint-order"),"stroke");
+    assert.equal(await slot.evaluate(el=>el.closest("svg").lastElementChild.contains(el)),true);
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.setViewportSize({width:560,height:520});
+  let simulatedFrames=0;
+  for(const program of [
+    {kind:"stack",operations:["push 2","push 7","pop"]},
+    {kind:"queue",capacity:4,operations:["enqueue A","enqueue B","dequeue"]},
+    {kind:"tcp",start:1000,sent:300,window:1000,ack:1300},
+    {kind:"crank"},{kind:"arm"},{kind:"uart",byte:65},...layouts
+  ]){
+    for(const [j,view] of simulate({...program,paired:true},"",await drawSimulation(program)).entries()){
+      const id=(program.layout?"bound-":"simulation-")+program.kind+"-"+j;
+      await page.evaluate(({stage,id})=>window.loadStage(stage,id),{stage:catalog.resolve(catalog.studioRef,view).stage,id});
+      await page.waitForFunction(title=>document.querySelector(".stage-title strong")?.innerText===title,view.title);
+      for(const [i,frame] of view.frames.entries()){
+        await page.locator(".cue-list button").nth(i).click();
+        await page.locator('[data-region="cue-'+i+'-'+frame[0][1]+'"]').waitFor({state:"attached"});
+        const result=await page.locator(".authored-view").evaluate(svg=>{
+          const labels=[...svg.querySelectorAll("[data-region] text")].map(e=>e.getBoundingClientRect());
+          const bounds=svg.getBoundingClientRect();
+          const problems=[];
+          for(const [k,a] of labels.entries()){
+            if(a.top<bounds.top-1 || a.left<bounds.left-1 || a.right>bounds.right+1 || a.bottom>bounds.bottom+1)
+              problems.push("clipped "+k);
+            for(const [l,b] of labels.slice(0,k).entries()){
+              if(Math.min(a.right,b.right)-Math.max(a.left,b.left)>2 && Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>2)
+                problems.push("overlap "+k+" with "+l);
+            }
+          }
+          return {problems,targets:svg.querySelectorAll('[role="button"]').length};
+        });
+        assert.deepEqual(result.problems,[],id+" step "+i);
+        assert.equal(result.targets,frame.length,id+" step "+i);
+        simulatedFrames++;
+      }
+    }
+  }
+  console.log("Verified selectable marks and rendered text bounds in",simulatedFrames,"simulation frames");
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  await page.setViewportSize({width:1040,height:630});
+  if(process.env.DYUI_TEST_STUDIO_OUTPUT){
+    const live=JSON.parse(await readFile(process.env.DYUI_TEST_STUDIO_OUTPUT,"utf8"));
+    const art=catalog.resolve(catalog.studioRef,prepareStudio(live).data).stage;
+    await page.evaluate(s=>window.loadStage(s,"generated"),art);
+    await page.getByText(live.title,{exact:true}).waitFor();
+    for(const i of live.steps.keys()){
+      await page.locator(".cue-list button").nth(i).click();
+      assert.equal(await page.locator(".authored-view [data-region]").count(),live.frames[i].length);
+      await page.screenshot({path:output+"/"+(process.env.DYUI_TEST_ROTOR?"encoder":"cache")+"-"+i+".png"});
+    }
+  }
   assert.deepEqual(errors,[]);
   await writeFile(output+"/report.json",JSON.stringify(report,null,2));
   console.log(report);

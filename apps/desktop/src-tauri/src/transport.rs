@@ -83,6 +83,9 @@ impl Controller {
             "figure.mjs",
             "assembly.mjs",
             "cinema.mjs",
+            "trace.mjs",
+            "composition.mjs",
+            "studio.mjs",
             "csv.mjs",
         ] {
             verify_resource(&mut fs::File::open(dir.join(name))?, &checks[name])?;
@@ -132,7 +135,7 @@ impl Controller {
             child,
             input,
             output,
-            module_digests: serde_json::json!({"prose": checks["prose.mjs"], "flow": checks["flow.mjs"], "csv": checks["csv.mjs"], "story": checks["story.mjs"], "portal": checks["portal.mjs"], "mermaid": checks["mermaid.mjs"], "stage": checks["stage.mjs"], "performance": checks["performance.mjs"], "figure": checks["figure.mjs"], "assembly": checks["assembly.mjs"], "cinema": checks["cinema.mjs"]}),
+            module_digests: serde_json::json!({"prose": checks["prose.mjs"], "flow": checks["flow.mjs"], "csv": checks["csv.mjs"], "story": checks["story.mjs"], "portal": checks["portal.mjs"], "mermaid": checks["mermaid.mjs"], "stage": checks["stage.mjs"], "performance": checks["performance.mjs"], "figure": checks["figure.mjs"], "assembly": checks["assembly.mjs"], "cinema": checks["cinema.mjs"], "execution-trace": checks["trace.mjs"], "composition": checks["composition.mjs"], "studio": checks["studio.mjs"]}),
         })
     }
 

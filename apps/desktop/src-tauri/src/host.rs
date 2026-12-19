@@ -180,6 +180,25 @@ pub enum SceneContent {
     Flow { steps: Vec<String> },
     // The registered performance module validates the nested semantic schema
     // before any of these fields can be persisted or enter a display plan.
+    #[serde(rename = "spawn_studio")]
+    Studio {
+        title: String,
+        background: String,
+        steps: Vec<String>,
+        frames: Vec<Value>,
+        tracks: Option<Vec<Value>>,
+    },
+    #[serde(rename = "spawn_composition")]
+    Composition {
+        title: String,
+        background: Option<String>,
+        accent: Option<String>,
+        font: Option<String>,
+        views: Option<Vec<String>>,
+        parts: Vec<Value>,
+    },
+    #[serde(rename = "spawn_trace")]
+    Trace { title: String, program: Value },
     #[serde(rename = "spawn_cinema")]
     Cinema {
         title: String,
@@ -263,6 +282,30 @@ impl SceneContent {
                 if !text.trim().is_empty() && text.encode_utf16().count() <= 8192 =>
             {
                 Ok(("prose", json!({"text":text})))
+            }
+            Self::Studio { title, background, steps, frames, tracks } => {
+                let mut props = json!({"title":title,"background":background,"steps":steps,"frames":frames});
+                if let Some(tracks) = tracks {
+                    props["tracks"] = json!(tracks);
+                }
+                Ok(("studio", props))
+            }
+            Self::Composition { title, background, accent, font, views, parts }
+                if story_line(&title, 80) && (1..=40).contains(&parts.len()) =>
+            {
+                let mut props = json!({"title":title,"parts":parts});
+                for (key, value) in [("background", background), ("accent", accent), ("font", font)] {
+                    if let Some(token) = value {
+                        props[key] = json!(token);
+                    }
+                }
+                if let Some(labels) = views {
+                    props["views"] = json!(labels);
+                }
+                Ok(("composition", props))
+            }
+            Self::Trace { title, program } if story_line(&title, 64) => {
+                Ok(("execution-trace", json!({"title":title,"program":program})))
             }
             Self::Cinema { title, background, scenery, actors, cues }
                 if story_line(&title, 80)
@@ -1341,6 +1384,21 @@ impl SceneHost {
                         .iter().map(|p| json!({"id":p["id"],"label":p["label"]})).collect::<Vec<_>>());
                     if scope.as_ref().is_some_and(|s| s["nodeId"] == node["id"]) {
                         item["figure"] = props.clone();
+                    }
+                } else if node["component"]["componentId"] == "studio" {
+                    item["format"] = json!("studio");
+                    if scope.as_ref().is_some_and(|s| s["nodeId"] == node["id"]) {
+                        item["studio"] = props.clone();
+                    }
+                } else if node["component"]["componentId"] == "composition" {
+                    item["format"] = json!("composition");
+                    if scope.as_ref().is_some_and(|s| s["nodeId"] == node["id"]) {
+                        item["composition"] = props.clone();
+                    }
+                } else if node["component"]["componentId"] == "execution-trace" {
+                    item["format"] = json!("trace");
+                    if scope.as_ref().is_some_and(|s| s["nodeId"] == node["id"]) {
+                        item["trace"] = props.clone();
                     }
                 } else if node["component"]["componentId"] == "cinema" {
                     item["format"] = json!("cinema");

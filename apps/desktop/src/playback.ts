@@ -22,6 +22,13 @@ export function play(layer: HTMLElement, tracks: Track<Card>[], reduced: boolean
       return {stage, cue, value};
     });
     const ink = Array.from(face.querySelectorAll<SVGGElement>("g[data-ink]"));
+    const parts = t.item.kind === "diagram" ? t.item.composition?.parts : undefined;
+    const interior = Array.from(face.querySelectorAll<HTMLElement>("[data-part]")).map(element => {
+      const part = parts?.find(p => p.id === element.dataset.part);
+      const track = t.composition?.find(p => p.id === element.dataset.part);
+      const layers = Array.from(element.querySelectorAll<SVGGElement>("[data-layer]"));
+      return {element, part, track, layers};
+    });
     const progress = motionValue(!reduced && t.drawingMs ? 0 : 1);
     const keys = Object.keys(t.from) as (keyof Pose)[];
     const channels = keys.map(key => ({ key, value: motionValue(t.from[key]) }));
@@ -34,6 +41,19 @@ export function play(layer: HTMLElement, tracks: Track<Card>[], reduced: boolean
       }
       for (const {stage,value} of reveals) {
         stage.style.setProperty("--reveal",String(value.get()));
+      }
+      for (const {element,part,track,layers} of interior) {
+        if (!part) continue;
+        const u = track ? Math.max(0,Math.min(1,(progress.get()-track.start)/(track.end-track.start))) : 1;
+        element.style.setProperty("--arrival",String(u));
+        part.layers?.forEach((l,i)=>{
+          const g = layers[i];
+          if (!g) return;
+          const [x,y,a,s,o] = sampleLayer(l.frames ?? [],u);
+          g.setAttribute("transform", `translate(${50+x} ${50+y}) rotate(${a}) scale(${s/100}) translate(-50 -50)`);
+          g.setAttribute("opacity",String(o/100));
+          if (l.draw) g.setAttribute("stroke-dashoffset",String(1-u));
+        });
       }
       if (t.item.kind==="diagram" && t.item.figure) {
         face.style.setProperty("--figure-progress",String(progress.get()));

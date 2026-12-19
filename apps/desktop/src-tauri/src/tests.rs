@@ -9,6 +9,198 @@ fn resources() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("gen/controller")
 }
 
+#[cfg(windows)]
+#[test]
+fn composition_validates_replays_and_grounds_by_view() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let view = display();
+    let q = host.begin_question(&view, None, true).unwrap();
+    host.start_scene_stream(&q).unwrap();
+    let mut beat = json!({"version":1,"beatNo":1,"baseRev":0,"ops":[
+        {"type":"create","alias":"mix","content":{"type":"spawn_composition","title":"Mix",
+         "views":["Dry","Wet"],"parts":[{"id":"fx","kind":"meter","text":"Effect","level":[0,180]}]}}
+    ]});
+    assert!(host.stream_beat(&q, &beat).is_err());
+    assert_eq!(host.projection().unwrap()["rev"], 0);
+    beat["ops"][0]["content"]["parts"][0]["level"] = json!([0,85]);
+    let receipt = host.stream_beat(&q, &beat).unwrap().unwrap();
+    let id = &receipt["refMap"]["mix"];
+    drop(host);
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let plan = host.restore_plan(&view, 1, id.as_str(), None).unwrap();
+    for (phase, frame) in [("started",1), ("settled",2)] {
+        assert!(host.acknowledge(&json!({"stamp":plan["stamp"],"revision":1,"phase":phase,"frameId":frame})));
+    }
+    let hit = json!({"nodeId":id,"stamp":plan["stamp"],"frameId":2,"revision":1,
+        "modality":"keyboard","regionId":"view-1-fx"});
+    let reference = host.ground(&hit).unwrap();
+    assert_eq!(reference["excerpt"], "Effect · 85%");
+    let next = host.begin_question(&view, Some(&reference), true).unwrap();
+    assert_eq!(next.handoff["nodes"][0]["composition"]["views"][1], "Wet");
+}
+
+#[cfg(windows)]
+#[test]
+#[ignore = "Makes a live request using the configured DeepSeek account after cargo build"]
+fn live_deepseek_composition() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let q = host.begin_question(&display(), None, true).unwrap();
+    let provider = q.provider.as_ref().expect("No configured provider");
+    assert!(provider.model.to_ascii_lowercase().contains("deepseek"));
+    host.start_scene_stream(&q).unwrap();
+    q.run(
+        "Design an interactive tide explorer UI. Let me switch between low and high tide, with an original animated coastal illustration and changing sample readings.".into(),
+        None,
+        |phase| eprintln!("{phase}"),
+        |beat, _| match host.stream_beat(&q, &beat) {
+            Ok(Some(receipt)) => {
+                eprintln!("Committed revision {}", receipt["revision"]);
+                Ok(receipt)
+            }
+            Err(Error::Rejected(message)) => {
+                eprintln!("Proposal rejected");
+                Ok(json!({"error":message}))
+            }
+            _ => Err(Error::Protocol),
+        },
+    ).unwrap();
+    let scene = host.projection().unwrap();
+    assert!(scene["nodes"].as_array().unwrap().iter().any(|n| {
+        let props = &n["props"];
+        n["component"]["componentId"] == "composition" && props["views"].is_array()
+            && props["parts"].as_array().unwrap().iter().any(|p| p["kind"] == "art")
+    }));
+}
+
+#[test]
+fn linked_drawings_commit_together_and_recover_their_part_ids() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let view = display();
+    let q = host.begin_question(&view, None, true).unwrap();
+    host.start_scene_stream(&q).unwrap();
+    let points: Vec<_> = (0..=12).map(|x| json!([x,0,0,1,1])).collect();
+    let mut beat = json!({"version":1,"beatNo":1,"baseRev":0,"ops":[
+        {"type":"create","alias":"film","content":{"type":"spawn_studio","title":"Queue",
+         "background":"#123","steps":["Insert A","Insert B"],
+         "frames":[[["circle","a",24,50,8,"#fff"]],[["circle","a",120,50,8,"#fff"],["circle","b",80,50,8,"#abc"]]],
+         "tracks":[{"frame":1,"members":["a","b"],"pivot":[100,50],"points":points}]}},
+        {"type":"create","alias":"effect","cause":"@film","content":{"type":"spawn_studio","title":"Meter",
+         "background":"#123","steps":["One item","Two items"],
+         "frames":[[["text","count",90,100,"Size 1","#fff",14,"Size"]],[["text","count",90,100,"Size 2","#fff",14,"Wrong"]]]}}
+    ]});
+    assert!(host.stream_beat(&q, &beat).is_err());
+    assert_eq!(host.projection().unwrap()["rev"], 0);
+    beat["ops"][1]["content"]["frames"][1][0][7] = json!("Size");
+    let receipt = host.stream_beat(&q, &beat).unwrap().unwrap();
+    assert_eq!(receipt["revision"], 2);
+    let ids = &receipt["refMap"];
+    assert_ne!(ids["film"], ids["effect"]);
+    drop(host);
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let plan = host.restore_plan(&view, 2, ids["film"].as_str(), None).unwrap();
+    for (phase, frame) in [("started", 1), ("settled", 2)] {
+        assert!(host.acknowledge(&json!({"stamp":plan["stamp"],"revision":2,"phase":phase,"frameId":frame})));
+    }
+    for (alias, region, text) in [("film", "cue-1-b", "Insert B"), ("effect", "cue-1-count", "Size 2")] {
+        let reference = host.ground(&json!({"nodeId":ids[alias],"stamp":plan["stamp"],"frameId":2,
+            "revision":2,"modality":"pointer","regionId":region})).unwrap();
+        assert!(reference["excerpt"].as_str().unwrap().contains(text));
+    }
+}
+
+#[test]
+fn authored_motion_recovers_and_grounds_a_selected_mark() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let view = display();
+    let q = host.begin_question(&view, None, true).unwrap();
+    host.start_scene_stream(&q).unwrap();
+    let points = vec![json!([0,0,0,1,1]);13];
+    let mut beat = json!({"version":1,"beatNo":1,"baseRev":0,"ops":[
+        {"type":"create","alias":"demo","content":{"type":"spawn_studio","title":"Cache",
+         "background":"#123","steps":["Look up the address","Fetch a line"],
+         "frames":[[["circle","line",24,50,8,"#fff"]],[["circle","line",120,50,8,"#abc"]]],
+         "tracks":[{"frame":1,"id":"unknown","points":points}]}}
+    ]});
+    assert!(host.stream_beat(&q, &beat).is_err());
+    assert_eq!(host.projection().unwrap()["rev"], 0);
+    beat["ops"][0]["content"]["tracks"][0]["id"] = json!("line");
+    let receipt = host.stream_beat(&q, &beat).unwrap().unwrap();
+    let id = &receipt["refMap"]["demo"];
+    drop(host);
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let plan = host.restore_plan(&view, 1, id.as_str(), None).unwrap();
+    for (phase, frame) in [("started",1), ("settled",2)] {
+        assert!(host.acknowledge(&json!({"stamp":plan["stamp"],"revision":1,"phase":phase,"frameId":frame})));
+    }
+    let hit = json!({"nodeId":id,"stamp":plan["stamp"],"frameId":2,"revision":1,
+        "modality":"pointer","regionId":"cue-1-line"});
+    let reference = host.ground(&hit).unwrap();
+    assert_eq!(reference["excerpt"], "Step 2 · line · Fetch a line");
+    let next = host.begin_question(&view, Some(&reference), true).unwrap();
+    assert_eq!(next.handoff["nodes"][0]["studio"]["tracks"][0]["id"], "line");
+}
+
+#[test]
+#[ignore = "Uses saved DeepSeek connection and a synthetic engineering question after cargo build"]
+fn live_deepseek_studio() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let q = host.begin_question(&display(), None, true).unwrap();
+    assert!(q.provider.as_ref().unwrap().model.to_ascii_lowercase().contains("deepseek"));
+    host.start_scene_stream(&q).unwrap();
+    let prompt = if std::env::var_os("DYUI_TEST_ROTOR").is_some() {
+        "Explain how a quadrature rotary encoder determines direction. Animate a rotating slotted disk and two offset sensors, then show how the signal order tells us which way it turned."
+    } else {
+        "How does a CPU cache miss work? Walk me through the journey of a cache line from main memory to the CPU."
+    };
+    q.run(
+        prompt.into(),
+        None,
+        |phase| eprintln!("{phase}"),
+        |beat, _| match host.stream_beat(&q, &beat) {
+            Ok(Some(receipt)) => {
+                eprintln!("Committed revision {}", receipt["revision"]);
+                Ok(receipt)
+            }
+            Err(Error::Rejected(message)) => Ok(json!({"error":message})),
+            _ => Err(Error::Protocol),
+        },
+    ).unwrap();
+    let scene = host.projection().unwrap();
+    let nodes = scene["nodes"].as_array().unwrap();
+    for node in nodes {
+        eprintln!("Saved {}", node["component"]["componentId"]);
+    }
+    let props = &nodes.iter().find(|n| n["component"]["componentId"]=="studio")
+        .expect("Expected original animation")["props"];
+    eprintln!("Motion tracks {}",props["tracks"].as_array().map_or(0, Vec::len));
+    assert!(props.get("draw").is_none());
+    assert!(props["frames"].as_array().unwrap().len()>=2);
+    if let Some(path) = std::env::var_os("DYUI_TEST_STUDIO_OUTPUT") {
+        std::fs::write(path, serde_json::to_vec_pretty(props).unwrap()).unwrap();
+    }
+}
+
 #[test]
 fn vision_preview_rolls_back_then_commits_only_the_reviewed_frame() {
     let dir = tempfile::tempdir().unwrap();
@@ -315,6 +507,40 @@ fn rejected_cycle_can_be_repaired_on_the_same_turn_after_refocus() {
     let scene = host.projection().unwrap();
     assert_eq!(scene["nodes"].as_array().unwrap().len(), 1);
     assert_eq!(scene["nodes"][0]["id"], receipt["refMap"]["water"]);
+}
+
+#[cfg(windows)]
+#[test]
+fn execution_trace_replays_and_grounds_the_exact_iteration() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let view = display();
+    let q = host.begin_question(&view, None, true).unwrap();
+    host.start_scene_stream(&q).unwrap();
+    let mut beat = json!({"version":1,"beatNo":1,"baseRev":0,"ops":[
+        {"type":"create","alias":"demo","content":{"type":"spawn_trace","title":"Pair",
+            "program":{"kind":"binary_search","target":6,"values":[4,2]}}}]});
+    assert!(host.stream_beat(&q,&beat).is_err());
+    assert_eq!(host.projection().unwrap()["rev"],0);
+    beat["ops"][0]["content"]["program"]=json!({"kind":"two_sum","target":6,"values":[3,3]});
+    let receipt=host.stream_beat(&q,&beat).unwrap().unwrap();
+    let id=&receipt["refMap"]["demo"];
+    drop(host);
+    let mut host=SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    let plan=host.restore_plan(&view,1,id.as_str(),None).unwrap();
+    for (phase,frame) in [("started",1),("settled",2)] {
+        assert!(host.acknowledge(&json!({"stamp":plan["stamp"],"revision":1,"phase":phase,"frameId":frame})));
+    }
+    let hit=json!({"nodeId":id,"stamp":plan["stamp"],"frameId":2,"revision":1,
+        "modality":"keyboard","regionId":"cue-3-cell1"});
+    let reference=host.ground(&hit).unwrap();
+    assert_eq!(reference["excerpt"],"Step 4 · a[1] = 3");
+    let next=host.begin_question(&view,Some(&reference),true).unwrap();
+    assert_eq!(next.handoff["scope"]["regionId"],"cue-3-cell1");
 }
 
 #[cfg(windows)]

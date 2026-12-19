@@ -1,5 +1,35 @@
 # DyUI · Dynamic UI with Agents
 
+## Agent-designed simulations · 0.8.0
+
+In **Chat → Auto**, ask “How does a stack work? Push 2, push 7, then pop. Show the result in a retro arcade with a glowing curved row of storage pods.” Try the same steps in a new chat with an industrial lift. The artwork, placement and movement can change. The stack should always return 7 and retain 2. Select an object to pause or use the cue buttons to inspect a step.
+
+For [six supported systems](docs/engineering-scenes.md#agent-designed-simulations-in-080), the model can create both views and anchor artwork to computed state. DyUI calculates values and captions locally. A standard simulation remains available when the model omits a custom layout or a drawing repeatedly fails validation. The agent can still illustrate other topics, where the numerical guarantees of these simulations do not apply.
+
+## Executable explanations · 0.7.0
+
+The standard stack display moves the original value into the return tray. It separates the three operations from the one remaining element. Click a part to pause, use the arrow keys to inspect another step, or reopen the saved scene later.
+
+For a paired example, try “How does a rotating crank drive a slider? Show the displacement graph alongside it.” The two views share one playback clock. The [simulation guide](docs/engineering-scenes.md#executable-simulations-in-070) lists the supported inputs and checks for stacks, queues, TCP, UART, slider–cranks and planar arms. Other subjects can still use original artwork and existing visual tools. Model choice, input interpretation and availability depend on your provider.
+
+## Engineering explanations · 0.6.1
+
+Try “Explain a FIFO queue. Show the slots and a synchronized occupancy meter in separate views.” A connected agent can draw two linked views, move groups around a shared pivot and animate a part inside its group. Pause either view to inspect both. Generation depends on the provider. The application checks visual structure and motion but cannot guarantee the model's technical explanation.
+
+Open a fresh **Auto** chat with a connected model. Try “How does a CPU cache miss work? Walk me through the journey of a cache line from main memory to the CPU.” The agent can now author an original animation with loops, equations, paths and per-part motion. Select a moving part to pause, ask a follow-up or choose a step to inspect. Use the arrow keys within the stage to move between steps. Ask for text only to skip visuals.
+
+Try “Dry run Two Sum with [3, 2, 4] and target 6.” A local simulator can compute the active line, array positions, variables and map entries. Binary search and maximum subarray also have local simulators. General code walkthroughs are illustrations. The desktop never runs pasted application code.
+
+The [engineering scene guide](docs/engineering-scenes.md) covers how drawings are generated, what can move, which details are checked and how to reproduce the live tests.
+
+## Interactive scenes
+
+Try **Ctrl+K → Explore the tides** for a local example. Switch between low, rising and high water. The coastline, reading and explanation change together. Select the reading to reference that specific view.
+
+For a live test, open a fresh chat in **Auto** and ask “Design an interactive tide explorer UI. Let me switch between low and high tide, with an original animated coastal illustration and changing sample readings.” Try another subject, such as a music mixer with dry and wet settings. A generated interface can simulate a change on screen. It cannot operate hardware or other apps.
+
+The model can compose a new hierarchy of text, artwork, meters and controls. The desktop validates the description, schedules its entrance and renders it with React, SVG and Motion. The [composition guide](docs/interactive-compositions.md) covers the contract, scope and evaluation steps.
+
 ## Original animated scenes in 0.5.2
 
 Try “How does a bee carry pollen from one flower to another in a meadow?” in **Auto**. The agent can draw a setting, animate separate subjects, guide the camera and change an object as it receives something. Select a subject to pause at its current cue. Use Play to continue or select a cue to inspect the settled drawing. With reduced motion enabled, cue changes show their final frames with a fixed wide view.

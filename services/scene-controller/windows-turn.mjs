@@ -2,20 +2,150 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { debuglog } from "node:util";
-import {cinemaIssue} from "@ls/catalog";
+import {cinemaIssue,parseComposition} from "@ls/catalog";
+import {drawingIssue,reviewArtwork} from "./src/drawing-review.ts";
+import {simulate} from "./src/simulation/index.ts";
+import {InvalidSimulation,program as simulationProgram} from "@ls/simulation";
+import {textOnlyRequest} from "@ls/protocol";
 import { boundedMessages } from "./provider-gateway.mjs";
 const trace = debuglog("dyui-turn");
 
+// Only recover a self-contained first drawing after a real host commit.
+// Never use guest code, unconfirmed proposals or a partial multi-beat answer.
+export function committedDrawingAnswer(handoff,beat,receipt){
+  if(handoff.revision!==0 || handoff.scope || handoff.continuation ||
+      beat?.baseRev!==0 || beat.beatNo!==1 || !Array.isArray(beat.ops) ||
+      ![1,2].includes(beat.ops.length) || receipt?.error!==undefined ||
+      receipt?.beatNo!==1 || receipt.revision!==beat.ops.length)return;
+  const ids=new Set(),views=[];
+  for(const op of beat.ops){
+    const id=receipt.refMap?.[op.alias],steps=op.content?.steps;
+    if(op.type!=="create" || op.content?.type!=="spawn_studio" ||
+       !Object.hasOwn(receipt.refMap??{},op.alias) || typeof id!=="string" || !id || ids.has(id) ||
+       !Array.isArray(steps) || steps.length<2 || steps.length>8 ||
+       steps.some(s=>typeof s!=="string" || !s.trim() || s.length>240) ||
+       (views.length && views[0].length!==steps.length))return;
+    ids.add(id);
+    views.push(steps);
+  }
+  if(!ids.has(receipt.nodeId))return;
+  const captions=views[0].map((_,i)=>views.map(steps=>steps[i]).join(" ")).join("\n\n");
+  return {turn:handoff.turn,revision:handoff.revision,
+    text:captions+"\n\nThe provider follow-up failed. These are the saved scene captions."};
+}
+
+function drawingFeedback(error,frames){
+  const field=/at frames\.(\d+)\.(\d+)\.(\d+)\./.exec(error);
+  if(!field)return error;
+  const mark=frames?.[field[1]]?.[field[2]];
+  if(!Array.isArray(mark))return error;
+  const [kind,id]=mark;
+  if(typeof id!=="string" || !/^[a-zA-Z][\w-]{0,30}$/.test(id))return error+" Use a short letter-led id.";
+  const where="Step "+(Number(field[1])+1)+", mark "+id+". ";
+  if(kind==="path" && field[3]==="2"){
+    const length=typeof mark[2]==="string"?mark[2].length:0;
+    return where+"Path length "+length+". Use a nonempty SVG path of at most 720 characters. Reduce samples or split the curve across distinct ids.";
+  }
+  if(field[3]==="2" || field[3]==="3")
+    return where+"Use finite numeric coordinates. Keep x within 0–480 and y within 0–240.";
+  return where+error;
+}
+
 // Scope retries to this admitted turn. A claimed ordinal change must not
 // refresh the allowance. Only a successful host receipt starts a new beat.
-export function limitBeatRepairs(submit) {
+export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{}) {
   let failures=0;
   const stop="Visual repair limit reached. Explain the limitation in text and finish without further tool calls.";
-  return async beat=>{
+  return async (beat,drawings)=>{
     if(failures>=3) return {error:stop};
-    let receipt=await submit(beat);
+    // Keep the original tool call for receipt matching. Only checked, inert
+    // snapshots can enter the native journal, including on an update.
+    let error;
+    let rendered=0;
+    let simulation;
+    let standardLayout=false;
+    let ops=Array.isArray(beat?.ops) && beat.ops.map((op,index)=>{
+      if(op?.content?.type==="simulate_system"){
+        if(beat.ops.length!==1 || op.type!=="create" || textOnlyRequest(prompt)){
+          error="Use a single create for a simulation and respect text-only requests.";
+          return op;
+        }
+        try{
+          simulation=simulate(op.content.program,prompt,drawings?.[index]);
+          standardLayout=!op.content.program.layout && !op.content.program.companionLayout;
+        }catch(e){
+          if(!(e instanceof InvalidSimulation))throw e;
+          error=e.message;
+          // After a retry, discard only the layout and revalidate the entire
+          // experiment. A failed input check must still block submission.
+          const parsed=simulationProgram.safeParse(op.content.program);
+          if(failures>=1 && parsed.success && (parsed.data.layout || parsed.data.companionLayout)){
+            const {layout,companionLayout,background,...inputs}=parsed.data;
+            if(companionLayout && inputs.paired===false)return op;
+            if(companionLayout)inputs.paired=true;
+            try{
+              simulation=simulate(inputs,prompt);
+              standardLayout=true;
+              error=undefined;
+            }catch(invalid){
+              if(!(invalid instanceof InvalidSimulation))throw invalid;
+              error=invalid.message;
+            }
+          }
+        }
+        return op;
+      }
+      if(op?.content?.type!=="author_scene")return op;
+      if(++rendered>2){error="Use at most two author_scene drawings per beat.";return op;}
+      const {title,background,steps}=op.content;
+      const drawing=drawings?.[index];
+      const prefix=(error?error+" ":"")+"Drawing "+rendered+": ";
+      if(!drawing || drawing.failure){
+        error=prefix+"Drawing failed. "+(drawing?.failure==="size"?"Reduce steps, marks and motion tracks to fit 16 KiB of output.":
+          drawing?.failure==="input"?"Supply 2–8 captions and a nonempty draw string.":
+          "Check syntax and undefined variables. Each view runs independently. Write bare JavaScript using only i, n, Math and drawing helpers, no wrapper or markdown.");
+        return op;
+      }
+      const result=reviewArtwork({title,background,steps,frames:drawing.frames,...(drawing.tracks!==undefined && {tracks:drawing.tracks})});
+      if(result.error){error=prefix+drawingFeedback(result.error,drawing.frames);return op;}
+      const issue=drawingIssue(result.data);
+      if(issue){error=prefix+issue;return op;}
+      return {...op,content:{type:"spawn_studio",...result.data}};
+    });
+    if(simulation){
+      const primary=ops[0];
+      rendered=simulation.length;
+      ops=simulation.map((view,i)=>({
+        ...(i?{type:"create",alias:primary.alias==="output"?"secondary":"output",cause:"@"+primary.alias}:primary),
+        content:{type:"spawn_studio",...view}
+      }));
+    }
+    if(rendered===2 && error)error+=" Resubmit both drawings. Keep valid parts unchanged.";
+    if(rendered===2 && !error && !simulation){
+      const [first,second]=ops.filter((_,i)=>beat.ops[i]?.content?.type==="author_scene");
+      if(first.content.steps.length!==second.content.steps.length)
+        error="Use the same number of steps for both linked drawings.";
+    }
+    if(rendered && !error && Buffer.byteLength(JSON.stringify(ops))>28672)
+      error="Simplify the drawing pair to fit a combined 28 KiB.";
+    let receipt=error?{error}:await submit(rendered?{...beat,ops}:beat);
+    if(simulation && !receipt.error && receipt.beatNo===beat.beatNo && receipt.revision===beat.baseRev+ops.length){
+      const ids=ops.map(op=>receipt.refMap?.[op.alias]);
+      if(ids.every(id=>typeof id==="string" && id) && ids.includes(receipt.nodeId) && new Set(ids).size===ids.length){
+        const summary=simulation[0].steps.map((step,i)=>[step,simulation[1]?.steps[i]].filter(Boolean).join(" ")).join("\n\n");
+        onSimulation(standardLayout?summary+"\n\nShown with the standard simulation layout.":summary);
+      }
+    }
     if(receipt.error && Array.isArray(beat?.ops)){
       for(const op of beat.ops){
+        if(op?.content?.type==="spawn_composition"){
+          const {type,...props}=op.content;
+          const {error}=parseComposition(props);
+          if(error){
+            receipt={...receipt,error:receipt.error+" "+error+" Resubmit the complete composition."};
+            break;
+          }
+        }
         if(op?.content?.type!=="spawn_cinema")continue;
         const {type,...props}=op.content;
         const issue=cinemaIssue(props);
@@ -45,7 +175,8 @@ export async function runWindowsTurn({ executable, resources, handoff, utterance
   }
   let releasedEvidence;
   const beatHistory=submitBeat?[]:undefined;
-  const admitBeat=submitBeat && limitBeatRepairs(submitBeat);
+  let simulationAnswer;
+  const admitBeat=submitBeat && limitBeatRepairs(submitBeat,utterance,text=>{simulationAnswer=text;});
   const bridge = spawn(executable, ["--agent-bridge", resources], {
     windowsHide: true, stdio: ["pipe", "pipe", "ignore"], env: { SystemRoot: process.env.SystemRoot,
       TEMP: process.env.TEMP, TMP: process.env.TMP, LOCALAPPDATA: process.env.LOCALAPPDATA,
@@ -100,9 +231,9 @@ export async function runWindowsTurn({ executable, resources, handoff, utterance
         sdkInput({ kind: "selection", text: releasedEvidence });
       } else if(spawned && event.kind==="submitBeat" && admitBeat && requests>0 &&
         event.turn===handoff.turn && beatHistory.length<18 && Buffer.byteLength(JSON.stringify(event.beat))<=32768){
-        const receipt=await admitBeat(event.beat);
+        const receipt=await admitBeat(event.beat,event.drawings);
         deadline.throwIfAborted();
-        const summary=completeBeat?.(event.beat,receipt);
+        const summary=simulationAnswer??completeBeat?.(event.beat,receipt);
         if(summary)return {turn:handoff.turn,revision:handoff.revision,text:summary};
         const text=JSON.stringify(receipt);
         beatHistory.push({beat:event.beat,text});

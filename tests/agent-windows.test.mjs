@@ -21,7 +21,7 @@ const handoff = { type: "open", version: 1, revision: 7, turn: "01J0000000000000
   nodes: [{ id: "note", kind: "prose", excerpt: "Apples ripen in September." }], scope: null, tools: [] };
 const options = { executable, resources, model, handoff, utterance: "When do the apples ripen?" };
 
-async function packagedQuestion(t, question, onBeat, endpoint, expectedCode = 0, phases = []) {
+async function packagedQuestion(t, question, onBeat, endpoint, expectedCode = 0, phases = [], fixtureModel="openai/gpt-oss-120b") {
   const env = { DYUI_AGENT_MODEL: model, DYUI_ANTHROPIC_API_KEY: "fixture-only" };
   if(process.env.DYUI_TEST_TRACE)env.NODE_DEBUG="dyui-turn";
   for (const key of ["SystemRoot", "LOCALAPPDATA", "APPDATA", "USERPROFILE", "TEMP", "TMP"]) {
@@ -32,7 +32,7 @@ async function packagedQuestion(t, question, onBeat, endpoint, expectedCode = 0,
   const flags = gemini ? ["--import",new URL("./gemini-provider-fixture.mjs",import.meta.url).href] :
     endpoint ? [] : ["--import", preload];
   if (endpoint) Object.assign(env, {
-    DYUI_PROVIDER_PROTOCOL: "openai", DYUI_PROVIDER_ENDPOINT: endpoint, DYUI_AGENT_MODEL: gemini?"gemini-3.8-flash":"openai/gpt-oss-120b",
+    DYUI_PROVIDER_PROTOCOL: "openai", DYUI_PROVIDER_ENDPOINT: endpoint, DYUI_AGENT_MODEL: gemini?"gemini-3.8-flash":fixtureModel,
   });
   const child = spawn(join(resources, "node.exe"), [...flags, join(resources, "provider-runner.mjs"), executable, resources],
     { env, windowsHide: true, timeout: 190_000, stdio: ["pipe", "pipe", process.env.DYUI_TEST_TRACE?"inherit":"ignore"] });
@@ -56,6 +56,45 @@ async function packagedQuestion(t, question, onBeat, endpoint, expectedCode = 0,
   assert.equal(code, expectedCode);
   return JSON.parse(Buffer.concat(chunks));
 }
+
+test("packaged simulation rejects a supplied count, repairs the inputs and commits only the recomputed pair",async t=>{
+  const requests=[],beats=[];
+  const server=createServer(async(req,res)=>{
+    const chunks=[];
+    for await(const chunk of req)chunks.push(chunk);
+    requests.push(JSON.parse(Buffer.concat(chunks)));
+    if(requests.length>2){res.writeHead(400);res.end();return;}
+    const input={kind:"stack",operations:["push 2","push 7","pop"],paired:true};
+    if(requests.length===1)input.size=3;
+    else input.layout="circle('orbit',240,120,92,'#084');bind('size',90,35);bind('result',370,35);for(let j=0;j<state.span;j++)bind('slot'+j,170+140*j,125)";
+    const call={id:"call_"+requests.length,type:"function",function:{name:"simulate_system",arguments:JSON.stringify(input)}};
+    res.writeHead(200,{"Content-Type":"application/json"});
+    res.end(JSON.stringify({choices:[{finish_reason:"tool_calls",message:{role:"assistant",content:null,tool_calls:[call]}}]}));
+  });
+  server.listen(0,"127.0.0.1");
+  await once(server,"listening");
+  t.after(()=>server.close());
+  const answer=await packagedQuestion(t,{
+    handoff:{...handoff,revision:0,nodes:[]},utterance:"Use a stack. Push 2, push 7, then pop.",sceneTurn:true,createNote:true
+  },beat=>{
+    beats.push(beat);
+    return {revision:2,beatNo:1,nodeId:"stack",refMap:{simulation:"stack",output:"counter"}};
+  },"http://127.0.0.1:"+server.address().port+"/v1/chat/completions",0,[],"deepseek-v4");
+  assert.equal(requests.length,2);
+  assert.equal(requests[0].tools[0].function.name,"simulate_system");
+  const feedback=requests[1].messages.at(-1);
+  assert.equal(feedback.tool_call_id,"call_1");
+  assert.match(JSON.parse(feedback.content).error,/Invalid simulation input/);
+  assert.equal(beats.length,1);
+  const [stack,meter]=beats[0].ops;
+  assert.equal(stack.content.type,"spawn_studio");
+  assert.equal(meter.cause,"@simulation");
+  assert.equal(stack.content.frames.at(-1).find(m=>m[1]==="size")[4],"Size 1");
+    assert.ok(stack.content.frames[0].some(m=>m[1]==="art-orbit"));
+    assert.equal(stack.content.layout,undefined);
+  assert.equal(meter.content.frames.at(-1).find(m=>m[1]==="number")[4],"1");
+  assert.match(answer.text,/Pop returns 7.*Top is 2. Size is 1/);
+});
 
 test("Gemini has room for reasoning and completes a signed scene through the packaged runner",async t=>{
   const beats=[];

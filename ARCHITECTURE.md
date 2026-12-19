@@ -1,5 +1,27 @@
 # Living Scene runtime
 
+## Executable state and visual verification · 0.8.0
+
+The model describes an experiment using bounded inputs. The provider runner interprets `simulate_system` inside an admitted visual turn. The [shared simulation package](packages/simulation/src/index.ts) validates the input and evaluates local collection operations, byte arithmetic, bit order or kinematic equations. Both the agent worker and controller depend on this pure package. DeepSeek also has a first-turn shorthand that maps to this same operation.
+
+The worker passes each optional layout body and a JSON projection of the cue states to a [fresh QuickJS guest](services/agent-runtime/src/author.ts). The guest proposes artwork, animations and named binding locations. The provider runner recomputes the states from the original program and [resolves these bindings](services/scene-controller/src/simulation/bindings.ts). It rejects arbitrary text, isolates artwork identifiers, checks coverage, assigns insertion identities, verifies readout locations and validates meter proportions. For mechanisms the [projection](services/scene-controller/src/simulation/projection.ts) uses a single scale factor and a fixed origin. It checks joint positions and angles at 13 samples per cue. Attached art can travel with a rigid body. Other shapes can move or rotate in proportion to a normalized reading.
+
+Malformed or truncated DeepSeek simulation arguments may trigger one fresh, input-only request within the turn deadline. The adapter discards the malformed arguments. After a rejected beat, a subsequent valid simulation program with an invalid layout can recover locally. The controller removes only the layout instructions, rechecks the inputs against the prompt and runs the standard simulation through the normal commit path. The assistant identifies standard layouts in the answer. There is no new persistence format or model permission.
+
+The [compiler](services/scene-controller/src/simulation/index.ts) translates the state into ordinary Studio snapshots, preserving per-item identities and sampling related parts on a shared timeline. An [independent pass over the output](services/scene-controller/src/simulation/verify.ts) recomputes expected bindings from the input and checks the marks and tracks. It shares the state functions with the compiler, so separate tests check the underlying mathematics and transition rules. Structural validation and sampled motion review still apply. A failed candidate enters the existing repair loop.
+
+The host receives one or two ordinary creation operations. A linked companion references the primary in the same transaction. The broker uses the computed captions as the response only after checking the revision, beat ordinal and distinct object references in the host receipt. Layout, storage and replay continue to use the existing scene protocol. No SQLite migration is required. The journal preserves rendered evidence. Reopening a scene neither re-executes the program nor contacts the provider. The original simulation input is not retained as a separately editable program.
+
+## Generated component interiors · 0.6.1
+
+An authored beat can bind two independent drawings with a causal reference. The worker samples each program separately. The broker reports validation failures per drawing and passes one complete operation batch to the host. The direct provider response can finish from captions only after the expected revision and distinct references come back. Explicit comparisons and pins retain priority over the paired focus suggestion.
+
+Stable identities follow ordinary text across steps, gaps and revisions. A readout carries an immutable visible role and a mutable value. The controller samples local motion before applying group motion about its pivot. These samples drive rejection of label collisions and primitive clipping, subject to the [review limits](docs/engineering-scenes.md). Replays use the committed marks and motion samples and never invoke the authoring program.
+
+The [authoring contract](docs/engineering-scenes.md) implements the research record's §5.2a distinction between registering a renderer and authoring what it shows. The visual agent proposes an isolated drawing program. The worker samples it in QuickJS/Wasm. The broker admits bounded data, then Rust and the controller verify and commit the scene. Only validated snapshots and numeric motion tracks travel to the display. The stage samples the choreography clock and exposes stable per-step part references.
+
+The controller still owns outer geometry and commit authority. Generated coordinates are local to the artboard. Several scene objects can share the display. A single drawing has selectable marks within one object. Responsive controls use [interactive compositions](docs/interactive-compositions.md). Exact supported dry runs derive frames locally from a structured program. These contracts remain separately versioned to preserve replay.
+
 ## Single-scene generation · 0.5.2
 
 For a new revision-zero chat on a DeepSeek model through the general Chat Completions adapter, the broker can additionally advertise `direct_scene`. The only other tool must be the admitted beat tool. Selection, continuation, Groq and Gemini use their established paths. The optional shortcut uses the catalog's JSON Schema and wraps a single response in a create operation. On rejection the provider sees the original call ID and arguments and a bounded correction. The catalog checks the complete candidate again at commit.

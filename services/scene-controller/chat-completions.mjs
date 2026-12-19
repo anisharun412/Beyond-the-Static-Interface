@@ -1,11 +1,43 @@
 // Only the trusted provider runner translates validated scene tools and evidence.
 import {cinemaParameters} from "@ls/catalog";
+import {likelySystem,simulationTool} from "./src/simulation/index.ts";
+import {layoutGuide} from "./src/simulation/guide.ts";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { animationTool, animationHint, animationBeat, figureTool, figureBeat, cycleTool, cycleHint, cycleBeat, cycleFormat } from "./groq-animation.mjs";
 
 import { geminiEndpoint, usesGeminiThinking, textOnlyRequest } from "@ls/protocol";
 export { geminiEndpoint, usesGeminiThinking };
+// First-turn shorthand only. The controller validates the complete scene.
+const drawingFields={type:"object",additionalProperties:false,required:["title","background","steps","draw"],properties:{
+    title:{type:"string"},background:{type:"string",description:"Canvas color in hex"},
+    steps:{type:"array",items:{type:"string"},minItems:2,maxItems:8},
+    draw:{type:"string",description:"JS body using i and n, rect, circle, line, path, plot, text, readout, motion and groupMotion. Keep ids with their roles. No wrapper."}
+  }};
+const authorTool={type:"function",function:{
+  name:"author_scene",
+  description:"Create an original animated explanation. For two distinct views such as a mechanism and signal, add companion with the same step count. Submit together.",
+  parameters:{...drawingFields,properties:{...drawingFields.properties,
+    companion:{...drawingFields,description:"Optional second synchronized drawing. Give it its own title and complementary content."}
+  }}
+}};
+const composeTool = {type:"function",function:{
+  name:"compose_ui",
+  description:"Finish one custom UI with responsive groups, art and optional interactive views. Include a brief plain-language answer in summary. No envelope.",
+  parameters:{type:"object",additionalProperties:false,required:["title","parts","summary"],properties:{
+    title:{type:"string",maxLength:80},summary:{type:"string",maxLength:600},
+    background:{type:"string"},accent:{type:"string"},font:{type:"string",enum:["sans","serif","mono"]},
+    views:{type:"array",minItems:2,maxItems:8,items:{type:"string"}},
+    parts:{type:"array",minItems:1,maxItems:40,items:{type:"object",required:["id","kind"],properties:{
+      id:{type:"string"},kind:{type:"string",enum:["row","stack","heading","label","body","value","meter","art"]},
+      parent:{type:"string"},after:{type:"string"},accent:{type:"string"},
+      surface:{type:"string",enum:["plain","tint","solid","line"]},
+      text:{anyOf:[{type:"string"},{type:"array",items:{type:"string"}}]},
+      level:{anyOf:[{type:"number"},{type:"array",items:{type:"number"}}]},
+      layers:{type:"array",items:{type:"object"}}
+    }}}
+  }}
+}};
 const beatName="mcp__scene__submit_beat";
 const groqEndpoint="https://api.groq.com/openai/v1/chat/completions";
 
@@ -152,11 +184,13 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
   const animations=new Map();
   const groq=endpoint===groqEndpoint;
   const wireIds=new Map();
-  let proposedSummary;
+  let proposedSummary, uiSummary;
   let triedFormat=false;
   let retriedCinema=false;
-  const send=async (message,signal)=>{
+  let retriedSimulation=false;
+  const send=async (message,signal,inputsOnly=false)=>{
     proposedSummary=undefined;
+    uiSummary=undefined;
     const messages=[];
     // The gateway builds tool results from actual host receipts. Only failed
     // attempts at beat one may reuse its shorthand and original base revision.
@@ -177,6 +211,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
         try{return typeof JSON.parse(text(result?.content))?.error==="string";}
         catch{return false;}
       });
+    const systemKind=direct && likelySystem(utterance);
     const requireVisual=animate && firstRevision===0 && message.tools.length===1 &&
       ["openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b"].includes(model) && closedTransfer(utterance);
     const saved=groq && history.some(block=>{
@@ -192,9 +227,12 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
         ? "\nFor Gemini function calls only, keep version, beatNo and baseRev as integers. Serialize the ops array shown in examples to one JSON string in the ops argument. Call one tool at a time and wait for its result. For large requests, submit a compact, complete first scene, then add detail in subsequent beats. Reuse actor IDs across cues. Keep the final summary brief."
         : "";
       const status=saved?"\nThe first visual tool succeeded. Its scene is saved. animate_scene and illustrate_parts are first-beat shortcuts, so they disappear after success. Do not recreate the scene, retry a success, or claim the tool was unsupported. Answer the original question in plain language now unless more distinct visuals are needed.":"";
-      const direction=direct?"\nFor a single complete animated explanation of a physical event, call direct_scene once, before text. Pass the cinema fields directly without type, ops, IDs for the outer node or a beat envelope. Include each subject named in the question as recognizable artwork. Draw what actually travels in cargo, never replace the moving subject with an unlabeled dot. Use simple filled silhouettes, uppercase paths and 3 short cues. Your captions together must answer the question. This tool finishes the answer on success. Keep other formats and written-only replies on their normal path.":"";
-      messages.push({role:"system",content:text(message.system)+transport+(animate?animationHint:"")+status+direction+
-        (direct && retriedCinema && !previous.length?"\nGenerate a fresh direct_scene call with valid JSON. Use 2 or 3 actors, 2 short shots and simple path silhouettes. Keep it compact.":"")});
+      const direction=direct?"\nPrefer the author_scene tool first for original animations, engineering mechanisms, and technical systems. Pass title, background, steps and draw directly, no type or ops. For separate views, supply a companion with its own title, background, steps and draw inside this tool. Keep both drawings compact. Use short labels, purposeful motion and visibly different visual treatments. The captions finish the answer. For a single custom or interactive UI call compose_ui once before text with the spawn_composition fields directly, no type or ops. Include summary in the language of the question. Keep it compact, with 5–10 parts and simple legible art. Use poses for animation between views. This finishes the answer on success. Only for a single complete animated explanation of a physical event, call direct_scene once, before text. Pass the cinema fields directly without type, ops, IDs for the outer node or a beat envelope. Include each subject named in the question as recognizable artwork. Draw what actually travels in cargo, never replace the moving subject with an unlabeled dot. Use simple filled silhouettes, uppercase paths and 3 short cues. Your captions together must answer the question. This tool finishes the answer on success. Keep other formats and written-only replies on their normal path.":"";
+      const exact=inputsOnly?"\nRecover the simulation with a new simulate_system call. Use valid JSON with only the original system inputs and paired flag. Omit all drawing bodies. The app will compute and render the standard view.":
+        systemKind?"\nFor this "+systemKind+" explanation, use simulate_system first when the inputs fit. Copy exact inputs. Pass fields directly, no program wrapper. It finishes the answer. Respect written-only requests. "+layoutGuide(systemKind):"";
+      messages.push({role:"system",content:text(message.system)+transport+(animate?animationHint:"")+status+(systemKind || inputsOnly?"":direction)+exact+
+        (direct && retriedCinema && !previous.length?(
+          retriedCinema==="author_scene"?"\nTry author_scene again with compact valid JSON and single quotes inside draw.":"\nGenerate a fresh direct_scene call with valid JSON. Use 2 or 3 actors, 2 short shots and simple path silhouettes. Keep it compact."):"")});
     }
     for(const item of message.messages){
       const blocks=Array.isArray(item.content)?item.content:[];
@@ -224,6 +262,16 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
     if(direct)tools.unshift({type:"function",function:{name:"direct_scene",
       description:"Complete one original cinematic explanation with illustrated actors, changing scenery, camera and meaningful transformations. Submit all cues at once.",
       parameters:cinemaParameters()}});
+    if(direct)tools.splice(1,0,composeTool,authorTool);
+    if(direct && !textOnlyRequest(utterance??""))tools.splice(systemKind?0:3,0,simulationTool);
+    if(inputsOnly){
+      const compact=structuredClone(simulationTool);
+      const fields=compact.function.parameters.properties;
+      delete fields.layout;
+      delete fields.companionLayout;
+      delete fields.background;
+      tools.splice(0,tools.length,compact);
+    }
     if(requireVisual)tools.splice(0,tools.length,cycleTool);
     else if(animate)tools.unshift(animationTool,figureTool);
     const effort=message.reasoning_effort ?? (usesGeminiThinking(endpoint,model) ? "low" : undefined);
@@ -276,6 +324,12 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
       name:cycleTool.function.name,arguments:reply.content}}] : reply.tool_calls ?? [];
     if(endpoint===groqEndpoint && choice.finish_reason==="length")
       throw new GroqResponseError("groq_length");
+    const recoverSimulation=()=>direct && !retriedSimulation && !signal?.aborted &&
+      !textOnlyRequest(utterance??"") && calls.length===1 && calls[0]?.function?.name==="simulate_system";
+    if(choice.finish_reason==="length" && recoverSimulation()){
+      retriedSimulation=true;
+      return send(message,signal,true);
+    }
     if(!google && !groq && choice.finish_reason==="length" && (calls.length || !reply.content))
       throw new ChatResponseError("provider_length");
     const figures=animate && Array.isArray(calls) && calls.length>=1 && calls.length<=6 &&
@@ -306,8 +360,12 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
       catch(error){
         // Discard malformed JSON entirely. There is no tool receipt to replay
         // and no model text, key or raw parse error in the correction.
-        if(direct && call.function.name==="direct_scene" && !previous.length && !retriedCinema && !signal?.aborted){
-          retriedCinema=true;
+        if(recoverSimulation()){
+          retriedSimulation=true;
+          return send(message,signal,true);
+        }
+        if(direct && ["direct_scene","author_scene"].includes(call.function.name) && !previous.length && !retriedCinema && !signal?.aborted){
+          retriedCinema=call.function.name;
           return send(message,signal);
         }
         if(endpoint===groqEndpoint)throw new GroqResponseError("groq_arguments");
@@ -315,10 +373,27 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
         throw error;
       }
       if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Invalid tool arguments");
-      if(direct && call.function.name==="direct_scene"){
-        const beat={version:1,beatNo:1,baseRev:0,ops:[{type:"create",alias:"film",content:{...input,type:"spawn_cinema"}}]};
+      if(direct && call.function.name==="simulate_system"){
+        if(inputsOnly && ("layout" in input || "companionLayout" in input))throw new ChatResponseError("provider_tool_arguments");
+        const beat={version:1,beatNo:1,baseRev:0,ops:[{type:"create",alias:"simulation",
+          content:{type:"simulate_system",program:input}}]};
         const id="toolu_"+randomUUID().replaceAll("-","");
-        animations.set(id,{calls:[{id:call.id,type:"function",function:{name:"direct_scene",arguments:call.function.arguments}}],beat});
+        animations.set(id,{calls:[{id:call.id,type:"function",function:{name:call.function.name,arguments:call.function.arguments}}],beat});
+        content.push({type:"tool_use",id,name:beatName,input:beat});
+        continue;
+      }
+      if(direct && ["direct_scene","compose_ui","author_scene"].includes(call.function.name)){
+        const authored=call.function.name==="author_scene";
+        const ui=call.function.name==="compose_ui";
+        const {summary,...props}=input;
+        if(ui && typeof summary==="string" && summary.trim() && summary.length<=600)uiSummary=summary.trim();
+        const {companion,...primary}=input;
+        const beat={version:1,beatNo:1,baseRev:0,ops:[{type:"create",alias:ui?"ui":"film",
+          content:authored?{...primary,type:"author_scene"}:ui?{...props,type:"spawn_composition"}:{...input,type:"spawn_cinema"}}]};
+        if(authored && companion!=null)beat.ops.push({type:"create",alias:"effect",cause:"@film",
+          content:{...companion,type:"author_scene"}});
+        const id="toolu_"+randomUUID().replaceAll("-","");
+        animations.set(id,{calls:[{id:call.id,type:"function",function:{name:call.function.name,arguments:call.function.arguments}}],beat});
         proposedSummary=structuredClone(beat);
         content.push({type:"tool_use",id,name:beatName,input:beat});
         continue;
@@ -368,7 +443,13 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
     const proposal=proposedSummary;
     proposedSummary=undefined;
     if(!proposal || !isDeepStrictEqual(proposal,beat) || receipt?.error!==undefined ||
-      receipt?.beatNo!==1 || receipt.revision!==firstRevision+1 || !receipt.nodeId)return;
+      receipt?.beatNo!==1 || receipt.revision!==firstRevision+proposal.ops.length || !receipt.nodeId)return;
+    if(proposal.ops.length===2){
+      if(!receipt.refMap?.film || !receipt.refMap?.effect || receipt.refMap.film===receipt.refMap.effect)return;
+      return proposal.ops[0].content.steps.map((step,i)=>step+" "+proposal.ops[1].content.steps[i]).join(" ");
+    }
+    if(proposal.ops[0].content.type==="author_scene")return proposal.ops[0].content.steps.join(" ");
+    if(proposal.ops[0].content.type==="spawn_composition")return uiSummary;
     return proposal.ops[0].content.cues.map(cue=>cue.caption).join(" ");
   };
   return send;

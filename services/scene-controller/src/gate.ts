@@ -52,6 +52,19 @@ export async function verifyPlan(state: SceneState, catalog: Catalog, view: View
     nodes.find(node=>node.id===state.focusId)?.id ?? nodes[0].id;
   if (!nodes.some(n => n.id === focusId)) throw new SceneError("INVALID_VIEW");
   const foci = [...new Set([focusId, ...nodes.filter(n => n.pinned || n.id === state.comparison).map(n => n.id)])];
+  // Keep two simultaneous, causally linked drawings visible. A user-selected
+  // comparison or pin takes priority. A follow-up from a later turn is separate.
+  if(foci.length===1 && !state.comparison){
+    const first=nodes.find(n=>n.id===focusId)!;
+    const peer=first.component.componentId==="studio" && nodes.find(n=>
+      n.component.componentId==="studio" && (n.causeOf===focusId || first.causeOf===n.id) &&
+      Math.abs(n.bornSeq-first.bornSeq)===1 && !first.reference && !n.reference &&
+      [...state.aliases.values()].some(scope=>{
+        const ids=new Set(scope.values());
+        return ids.has(n.id) && ids.has(first.id);
+      }));
+    if(peer)foci.push(peer.id);
+  }
   const stamp: SolveRequest["stamp"] = { version: 1, sessionId: state.sessionId, candidateId,
     baseRev, viewEpoch: epoch, displayGeneration: display.generation, layoutGeneration: generation };
   const q: SolveRequest = {
@@ -68,7 +81,7 @@ export async function verifyPlan(state: SceneState, catalog: Catalog, view: View
       const density = Math.min(1, Math.log1p(content.text.length)/Math.log(801));
       const prior = (content.kind==="prose" ? .26 : .36) + density*.3;
       return { id, intentQ, intentAtMs,
-        ...(content.kind==="diagram" && (content.mermaid || content.stage || content.figure) && {diagram:true}),
+        ...(content.kind==="diagram" && (content.mermaid || content.stage || content.composition || content.figure) && {diagram:true}),
         ...(content.kind === "portal" && {visual:true}),
         ...(content.kind === "diagram" && content.story && {preferredFocus:storySize}),
         ...(pinned && { pin: { minLOD: "focus" as const, salienceFloorQ: 700, maxRadiusQ: 1000 } }),

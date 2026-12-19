@@ -1,5 +1,27 @@
 # Testing and deploying the Windows app
 
+## Simulation checks · 0.8.0
+
+After upgrading a local checkout, refresh workspace links with `npm.cmd install --ignore-scripts` if `@ls/simulation` is missing. The [layout fixtures](../tests/bound-layouts.mjs) run through the real QuickJS guest in the simulation and browser tests. Check that replay returns equal snapshots and that corruption of labels, meters and physical samples fails before save. The packaged worker test also requires an agent-authored shape after a rejected count. A generic illustration passing the Studio checks does not establish that it used state bindings.
+
+To distinguish a custom layout in an isolated WebView test, inspect the rendered Studio region IDs. Guest artwork uses `cue-N-art-` followed by the mark identifier. Bound readouts have their own roles. Compare two prompts with the same action sequence and different design briefs. Confirm the same values, differing shapes, selection pause, synchronized seek and restored cue. Never export credentials or an existing user conversation into test fixtures.
+
+From the repository root run `npm.cmd ci` on a fresh checkout, then `npm.cmd run check`. For just the executable examples use `node --experimental-strip-types --test tests/simulation.test.mjs`. This suite runs locally using the project dependencies. It never reads saved credentials. Run `npm.cmd run test:performance`, `npm.cmd run test:composition` and `npm.cmd run test:stage-pair` with Microsoft Edge installed. Run `cargo +stable test --locked -p dyui-desktop -- --test-threads=1` before the installer build.
+
+For live verification, use a separate Tauri application identifier and a synthetic chat. A production build can still use the native saved connection and consume quota. Verify the model shown in Settings before sending a prompt. Use the examples in the [engineering guide](engineering-scenes.md) and record actual marks, responses, failures and the reopened position. Keep keys, user profiles and diagnostic logs outside source control.
+
+The agent bridge suite uses only local fixtures. Wait until the release build has finished packaging before running the following in PowerShell from the repository root. On Windows an active bridge process can prevent Tauri from restoring the executable after NSIS packaging.
+
+```powershell
+$env:DYUI_TEST_RELEASE = "1"
+node --experimental-strip-types --test tests/agent-windows.test.mjs
+Remove-Item Env:DYUI_TEST_RELEASE
+```
+
+## Engineering scenes · 0.6.0
+
+Follow the [offline and optional live checks](engineering-scenes.md). Run the native tests before packaging. The release and test builds both publish resource hashes in the generated controller directory. Build the Windows installer with `npm.cmd run desktop:build`. A local NSIS compression override can be passed with `-- --config ../../target/local049.json` when that file contains `{"bundle":{"windows":{"nsis":{"compression":"zlib"}}}}`. The installer includes the guest engine in the SDK worker. No remote script loader or WebView CSP exception is required.
+
 ## Cinematic scenes · 0.5.2
 
 Run `npm.cmd run typecheck`, `npm.cmd test` and `npm.cmd run build`. Once the web build finishes, run `npm.cmd run test:performance`. The Edge fixture renders an original spark and lamp, tracks a small particle, pauses the camera on selection, verifies the receiving lamp changes color, then checks reduced motion and narrow layout. Images and measurements are written under `target/performance`. The fixture is independent of live model quality.

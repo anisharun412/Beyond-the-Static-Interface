@@ -28,6 +28,7 @@ export function effortLevels(model:string|null, route?:{protocol:string;endpoint
 // contextual requests and other languages via its response policy.
 export function textOnlyRequest(prompt:string) {
   const text=prompt.toLowerCase().replaceAll("’","'").replace(/[\s-]+/g," ").trim();
+  if (/^(?:please )?(?:code only|(?:just|only) (?:the )?code)\b|(?:^|[.!?,] )(?:(?:please )?(?:give|show|return|output|provide) (?:me )?)?(?:code only|(?:just|only) (?:the )?code)[.!?,]*$/.test(text)) return true;
   if (/\b(?:text|words|prose) only\b|\b(?:only|just) (?:in |using )?(?:plain )?(?:text|words|prose)\b|\bin plain text\b/.test(text)) return true;
   if (/\b(?:stick|keep (?:it|this|the answer)) to plain text\b|(?:^|[.!?,] )(?:please )?plain text(?: please)?[.!?,]*$/.test(text)) return true;
   if (/\b(?:don't|do not) (?:visuali[sz]e|animate|draw|illustrate)\b|\bwithout (?:illustrating|drawing|visuali[sz]ing|animating) (?:this|it|anything)\b/.test(text)) return true;

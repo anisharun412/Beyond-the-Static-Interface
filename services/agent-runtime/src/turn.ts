@@ -41,7 +41,8 @@ export async function runAgentTurn(runtime: TurnRuntime, handoff: unknown, utter
   const abortController = new AbortController();
   const abort = () => abortController.abort(signal.reason);
   signal.addEventListener("abort", abort, { once: true });
-  const timeout = setTimeout(() => abortController.abort(new Error("Agent turn timed out")), 90_000);
+  // Leave room for repairs within the coordinator's 180 s deadline.
+  const timeout = setTimeout(() => abortController.abort(new Error("Agent turn timed out")), submit ? 165_000 : 90_000);
   let stream: ReturnType<typeof query> | undefined;
   try {
     stream = query({ prompt, options: {

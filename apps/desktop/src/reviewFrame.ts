@@ -6,6 +6,7 @@ import {StageArt,WaterMark} from "./StageArt";
 import {designStage,waterMark} from "./stageDesign";
 import {createRoot} from "react-dom/client";
 import {flushSync} from "react-dom";
+import {StudioView} from "./AuthoredView";
 import {Assembly} from "./Assembly";
 import {Art,artworkAt,Layers,palette as tones} from "./LiveStage";
 import {compileCue,frameShot,sampleCue} from "@ls/choreography";
@@ -72,6 +73,23 @@ async function paintStage(ctx:Ink,program:Stage,w:number,h:number){
       await image.decode();
       return image;
     }finally{root.unmount();}
+  }
+  if(stage.studio){
+    ctx.fillStyle=paper;
+    ctx.fillRect(0,0,w,h-40);
+    const drawing=createElement(StudioView,{scene:stage.studio,index:stage.cues.length-1,
+      interactive:false,time:1,progress:1,hold:()=>{}});
+    ctx.drawImage(await raster(drawing,w,h-40),0,0,w,h-40);
+    ctx.fillStyle="#183832";ctx.font="16px Segoe UI";ctx.fillText(cue.caption,0,h-8,w);
+    return;
+  }
+  if(stage.trace){
+    const frame=stage.trace.frames.at(-1)!;
+    ctx.fillStyle="#183832";ctx.font="16px Consolas";
+    ctx.fillText(stage.trace.code[frame.line-1],0,24,w);
+    ctx.fillText(frame.variables.map(v=>v.name+" = "+v.value).join("  "),0,52,w);
+    ctx.fillText(frame.caption,0,h-8,w);
+    return;
   }
   const topology=stage.cues.flatMap(c=>c.routes??[]);
   const layout=composeStage(stage,design,cue,w,h-40,36,stage.structure?topology:cue.routes);

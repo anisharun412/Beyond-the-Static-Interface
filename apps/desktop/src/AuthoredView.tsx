@@ -1,0 +1,126 @@
+import {sampleDrawing,sampleMotion} from "@ls/choreography";
+import {luminance,type Mark,type Studio,type Trace} from "@ls/catalog";
+import "./authored.css";
+
+type Controls={index:number;interactive:boolean;selected?:string;hold:()=>void};
+
+const rgb=(s:string)=>s.length===4?"#"+s.slice(1).replace(/./g,c=>c+c):s;
+
+// Check the actual tweened color. A transition between two readable endpoints
+// can still pass through an unreadable middle frame.
+function readable(ink:string,paper:string){
+  const base=luminance(rgb(paper));
+  const contrast=(hex:string)=>{
+    const value=luminance(hex);
+    return (Math.max(value,base)+.05)/(Math.min(value,base)+.05);
+  };
+  const source=rgb(ink);
+  if(contrast(source)>=4.5)return ink;
+  const target=base>.179?0:255;
+  for(let i=1;i<=16;i++){
+    const color="#"+[1,3,5].map(offset=>{
+      const start=parseInt(source.slice(offset,offset+2),16);
+      return Math.round(start+(target-start)*i/16).toString(16).padStart(2,"0");
+    }).join("");
+    if(contrast(color)>=4.5)return color;
+  }
+  return base>.179?"#000":"#fff";
+}
+
+function shape(m:Mark,paper:string){
+  switch(m[0]){
+    case "rect":return <rect x={m[2]} y={m[3]} width={m[4]} height={m[5]} fill={m[6]} rx={m[7]}/>;
+    case "circle":return <circle cx={m[2]} cy={m[3]} r={m[4]} fill={m[5]}/>;
+    case "line":return <line x1={m[2]} y1={m[3]} x2={m[4]} y2={m[5]} stroke={m[6]} strokeWidth={m[7]}/>;
+    case "text":return <text x={m[2]} y={m[3]} fill={readable(m[5],paper)} fontSize={m[6]}
+      stroke={paper} strokeWidth={Math.max(1,m[6]*.16)} paintOrder="stroke"
+      textAnchor="middle" dominantBaseline="central">{m[4]}</text>;
+    case "path":return <path d={m[2]} fill={m[4]?"none":m[3]} stroke={m[4]?m[3]:"none"} strokeWidth={m[4]}/>;
+  }
+}
+export function StudioView({scene,index,time,progress,interactive,selected,hold}:Controls & {scene:Studio;time:number;progress:number}){
+  const tracks=new Map<string,number[][]>();
+  const groups=new Map<string,{transform:string;alpha:number}>();
+  for(const track of scene.tracks??[]){
+    if(track.frame!==index)continue;
+    if("id" in track){tracks.set(track.id,track.points);continue;}
+    const [cx,cy]=track.pivot;
+    const [x,y,a,s,alpha]=sampleMotion(track.points,progress);
+    const transform="translate("+(cx+x)+" "+(cy+y)+") rotate("+a+") scale("+s+") translate("+(-cx)+" "+(-cy)+")";
+    for(const member of track.members)groups.set(member,{transform,alpha});
+  }
+  const layers=sampleDrawing(scene.frames[index-1]??[],scene.frames[index],time);
+  // Keep moving pointers and plotted curves behind the annotations.
+  // Stable ordering preserves the author's draw order within each layer.
+  layers.sort((a,b)=>Number(a.mark[0]==="text")-Number(b.mark[0]==="text"));
+  return <svg className="authored-view" viewBox="0 0 480 240" aria-label={scene.title}
+    strokeLinecap="round" strokeLinejoin="round">
+    {layers.map(({mark,opacity,departing},order)=>{
+      let paper=scene.background;
+      if(mark[0]==="text"){
+        const x=mark[2],y=mark[3];
+        for(let j=order-1;j>=0;j--){
+          const {mark:base,opacity}=layers[j];
+          if(opacity<.5)continue;
+          if(base[0]==="rect" && x>=base[2] && x<=base[2]+base[4] && y>=base[3] && y<=base[3]+base[5]){
+            paper=base[6];break;
+          }
+          if(base[0]==="circle" && Math.hypot(x-base[2],y-base[3])<=base[4]){
+            paper=base[5];break;
+          }
+        }
+      }
+      const id=mark[1],region="cue-"+index+"-"+id;
+      const points=tracks.get(id);
+      const [x,y,angle,scale,alpha]=points && !departing?sampleMotion(points,progress):[0,0,0,1,1];
+      const group=departing?undefined:groups.get(id);
+      const visible=opacity*alpha*(group?.alpha??1);
+      const active=interactive && !departing && visible>0;
+      return <g key={(departing?"old/":"")+id} transform={group?.transform}>
+        <g opacity={visible}
+        style={points && !departing?{transformBox:"fill-box",transformOrigin:"center",
+          transform:"translate("+x+"px,"+y+"px) rotate("+angle+"deg) scale("+scale+")"}:undefined}
+        pointerEvents={active?"visiblePainted":"none"}
+        aria-hidden={departing || undefined} role={active?"button":undefined} tabIndex={active?0:undefined}
+        aria-label={mark[0]==="text"?mark[4]:id.replace(/[_-]+/g," ")}
+        data-region={departing?undefined:region} aria-current={selected===region || undefined}
+        onPointerDown={active?hold:undefined} onClick={active?hold:undefined}
+        onKeyDown={e=>{
+          if(active && (e.key==="Enter" || e.key===" ")){
+            e.preventDefault();e.stopPropagation();hold();
+            if(e.key===" ")e.currentTarget.dispatchEvent(new MouseEvent("click",{bubbles:true}));
+          }
+        }}>{shape(mark,paper)}</g></g>;
+    })}
+  </svg>;
+}
+
+export function TraceView({trace,index,interactive,selected,hold}:Controls & {trace:Trace}){
+  const f=trace.frames[index];
+  const hit=(id:string)=>{
+    const region="cue-"+index+"-"+id;
+    return {"data-region":region,"aria-current":selected===region || undefined,
+      disabled:!interactive,onPointerDown:hold,onClick:hold};
+  };
+  return <div className="execution-view">
+    <div className="source-lines">
+      <strong>{trace.kind==="walkthrough"?"Illustrative walkthrough":"Local simulation"}</strong>
+      {trace.code.map((line,j)=>j+1===f.line
+        ? <button type="button" key={j} {...hit("line"+f.line)}><small>{j+1}</small>{line}</button>
+        : <div key={j}><small>{j+1}</small>{line}</div>)}
+    </div>
+    <div className="state-view">
+      {trace.values && <><strong>Array {trace.target!==undefined && " · Target "+trace.target}</strong>
+        <div>{trace.values.map((v,j)=><button type="button" key={j} {...hit("cell"+j)}
+          data-match={f.match?.includes(j)} data-cursor={j===f.cursor}
+          data-outside={f.range && (j<f.range[0] || j>f.range[1])}>
+          <small>{j}</small>{v}</button>)}</div></>}
+      <strong>Variables</strong>
+      <div>{f.variables.map(({name,value},j)=><button type="button" key={name} {...hit("var"+j)}>
+        <small>{name}</small>{value}</button>)}</div>
+      {f.entries && <><strong>Seen · value → index</strong>
+        <div>{!f.entries.length && "Empty"}{f.entries.map(([v,at],j)=><button type="button" key={v} {...hit("entry"+j)}>
+          {v} → {at}</button>)}</div></>}
+    </div>
+  </div>;
+}

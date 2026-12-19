@@ -42,7 +42,7 @@ export default defineConfig({
       });
     }
   }],
-  define: { CINEMA_DIGEST:digest("cinema"), PROSE_DIGEST: digest("prose"), FLOW_DIGEST: digest("flow"), CSV_DIGEST:digest("csv"), STORY_DIGEST:digest("story"), PORTAL_DIGEST:digest("portal"), STAGE_DIGEST:digest("stage"), PERFORMANCE_DIGEST:digest("performance"), FIGURE_DIGEST:digest("figure"), ASSEMBLY_DIGEST:digest("assembly"), MERMAID_DIGEST:digest("mermaid") },
+  define: { STUDIO_DIGEST:digest("studio"), COMPOSITION_DIGEST:digest("composition"), TRACE_DIGEST:digest("trace"), CINEMA_DIGEST:digest("cinema"), PROSE_DIGEST: digest("prose"), FLOW_DIGEST: digest("flow"), CSV_DIGEST:digest("csv"), STORY_DIGEST:digest("story"), PORTAL_DIGEST:digest("portal"), STAGE_DIGEST:digest("stage"), PERFORMANCE_DIGEST:digest("performance"), FIGURE_DIGEST:digest("figure"), ASSEMBLY_DIGEST:digest("assembly"), MERMAID_DIGEST:digest("mermaid") },
   clearScreen: false,
   // Discover the worker's CommonJS dependency before the first note is added.
   optimizeDeps: { include: ["webcola/dist/src/rectangle.js"] },

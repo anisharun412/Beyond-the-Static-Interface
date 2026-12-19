@@ -38,6 +38,8 @@ const provider = (await build({ ...options, define:{DYUI_DEBUG_BUILD:JSON.string
   entryPoints: ["services/scene-controller/provider-runner.mjs"] })).outputFiles[0].contents;
 publish("provider-runner.mjs", provider);
 const sdkWorker = (await build({ ...options, entryPoints: ["services/agent-runtime/sdk-worker.mjs"],
+  define:{DYUI_QUICKJS:JSON.stringify(readFileSync(resolve(root,
+    "node_modules/@jitl/quickjs-wasmfile-release-sync/dist/emscripten-module.wasm")).toString("base64"))},
   banner: { js: 'import { createRequire as createNodeRequire } from "node:module"; const require = createNodeRequire(import.meta.url);' },
 })).outputFiles[0].contents;
 const cliPackage = resolve(root, "node_modules/@anthropic-ai/claude-agent-sdk-win32-x64");
@@ -50,6 +52,9 @@ const agent = (await build({ ...options, entryPoints: ["services/agent-runtime/s
 writeFileSync(resolve(process.argv[2], "agent.base64"), Buffer.from(agent).toString("base64"));
 const prose = (await build({ ...options, entryPoints: ["packages/catalog/src/prose.ts"] })).outputFiles[0].contents;
 const flow = (await build({ ...options, entryPoints: ["packages/catalog/src/flow.ts"] })).outputFiles[0].contents;
+const studio = (await build({ ...options, entryPoints:["packages/catalog/src/studio.ts"] })).outputFiles[0].contents;
+const composition = (await build({ ...options, entryPoints:["packages/catalog/src/composition.ts"] })).outputFiles[0].contents;
+const traceModule = (await build({ ...options, entryPoints:["packages/catalog/src/trace.ts"] })).outputFiles[0].contents;
 const cinema = (await build({ ...options, entryPoints:["packages/catalog/src/cinema.ts"] })).outputFiles[0].contents;
 const assembly = (await build({ ...options, entryPoints:["packages/catalog/src/assembly.ts"] })).outputFiles[0].contents;
 const figure = (await build({ ...options, entryPoints:["packages/catalog/src/figure.ts"] })).outputFiles[0].contents;
@@ -61,7 +66,7 @@ const story = (await build({ ...options, entryPoints:["packages/catalog/src/stor
 const csv = (await build({ ...options, entryPoints:["packages/catalog/src/csv.ts"] })).outputFiles[0].contents;
 const controller = (await build({
   ...options, entryPoints: ["services/scene-controller/sidecar.mjs"],
-  define: { CINEMA_DIGEST: JSON.stringify(sha(cinema)), PROSE_DIGEST: JSON.stringify(sha(prose)), FLOW_DIGEST: JSON.stringify(sha(flow)), CSV_DIGEST:JSON.stringify(sha(csv)), STAGE_DIGEST:JSON.stringify(sha(stage)), PERFORMANCE_DIGEST: JSON.stringify(sha(performanceModule)), FIGURE_DIGEST: JSON.stringify(sha(figure)), ASSEMBLY_DIGEST: JSON.stringify(sha(assembly)), MERMAID_DIGEST:JSON.stringify(sha(mermaid)), PORTAL_DIGEST:JSON.stringify(sha(portal)), STORY_DIGEST:JSON.stringify(sha(story)) },
+  define: { STUDIO_DIGEST: JSON.stringify(sha(studio)), COMPOSITION_DIGEST: JSON.stringify(sha(composition)), TRACE_DIGEST: JSON.stringify(sha(traceModule)), CINEMA_DIGEST: JSON.stringify(sha(cinema)), PROSE_DIGEST: JSON.stringify(sha(prose)), FLOW_DIGEST: JSON.stringify(sha(flow)), CSV_DIGEST:JSON.stringify(sha(csv)), STAGE_DIGEST:JSON.stringify(sha(stage)), PERFORMANCE_DIGEST: JSON.stringify(sha(performanceModule)), FIGURE_DIGEST: JSON.stringify(sha(figure)), ASSEMBLY_DIGEST: JSON.stringify(sha(assembly)), MERMAID_DIGEST:JSON.stringify(sha(mermaid)), PORTAL_DIGEST:JSON.stringify(sha(portal)), STORY_DIGEST:JSON.stringify(sha(story)) },
   plugins: [{ name: "native-components", setup(api) {
     api.onLoad({ filter: /[\\/]catalog[\\/]src[\\/](prose|flow|csv|story|portal|mermaid|stage)\.ts$/ }, ({ path }) => ({
       contents: Buffer.from(path.endsWith("stage.ts") ? stage : path.endsWith("mermaid.ts") ? mermaid : path.endsWith("portal.ts") ? portal : path.endsWith("story.ts") ? story : path.endsWith("flow.ts") ? flow : path.endsWith("csv.ts") ? csv : prose).toString(), loader: "js",
@@ -80,8 +85,11 @@ publish("performance.mjs",performanceModule);
 publish("figure.mjs",figure);
 publish("assembly.mjs",assembly);
 publish("cinema.mjs",cinema);
+publish("composition.mjs",composition);
+publish("studio.mjs",studio);
+publish("trace.mjs",traceModule);
 writeFileSync(resolve(process.argv[2], "checksums.json"), JSON.stringify({
-  "node.exe": pinned, "controller.mjs": sha(controller), "prose.mjs": sha(prose), "flow.mjs": sha(flow), "csv.mjs":sha(csv), "story.mjs":sha(story), "portal.mjs":sha(portal), "mermaid.mjs":sha(mermaid), "stage.mjs":sha(stage), "performance.mjs":sha(performanceModule), "figure.mjs":sha(figure), "assembly.mjs":sha(assembly), "cinema.mjs":sha(cinema),
+  "node.exe": pinned, "controller.mjs": sha(controller), "prose.mjs": sha(prose), "flow.mjs": sha(flow), "csv.mjs":sha(csv), "story.mjs":sha(story), "portal.mjs":sha(portal), "mermaid.mjs":sha(mermaid), "stage.mjs":sha(stage), "performance.mjs":sha(performanceModule), "figure.mjs":sha(figure), "assembly.mjs":sha(assembly), "cinema.mjs":sha(cinema), "trace.mjs":sha(traceModule), "composition.mjs":sha(composition), "studio.mjs":sha(studio),
   "sdk-worker.mjs": sha(sdkWorker), "claude.exe": cliHash,
   "provider-runner.mjs": sha(provider),
 }));

@@ -9,6 +9,7 @@ import {StageArt,WaterMark} from "./StageArt";
 import { useStageClock, useStageControls } from "./StageGroup";
 import { Assembly } from "./Assembly";
 import "./stage.css";
+import {StudioView,TraceView} from "./AuthoredView";
 
 type Actor=Stage["actors"][number];
 export const palette=["#41cfc2","#ff9b63","#82abff","#ca96ff","#f8ce53","#7be097"];
@@ -248,7 +249,7 @@ export function LiveStage({stage:program,interactive,selected,storageKey}:{
   const clock=reduced?1:(index+progress)/stage.cues.length;
   const water=design?.name==="watershed";
   const style={backgroundColor:background,color:ink,"--paper":background,"--ink":ink,"--accent":accent} as CSSProperties;
-  return <div className="live-stage" data-structure={stage.structure} data-look={stage.cinema?"cinema":design?.name} data-camera={cue.camera} style={style} data-cue={index} data-running={running}
+  return <div className="live-stage" data-structure={stage.structure} data-look={stage.studio?"studio":stage.trace?"trace":stage.cinema?"cinema":design?.name} data-camera={cue.camera} style={style} data-cue={index} data-running={running}
     onKeyDown={event=>{
       if(!interactive || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       if(event.key==="ArrowLeft" || event.key==="ArrowRight"){
@@ -262,7 +263,9 @@ export function LiveStage({stage:program,interactive,selected,storageKey}:{
     <div className="stage-title"><strong data-region="title">{stage.title}</strong>
       <span>{String(index+1).padStart(2,"0")} / {String(stage.cues.length).padStart(2,"0")}</span></div>
     <div className="stage-area" ref={area} tabIndex={interactive?0:undefined} role="group" aria-label="Live explanation">
-      {panorama ?? <div className="stage-board" style={{width:layout.w,height:layout.h}}>
+      {stage.studio?<StudioView scene={stage.studio} time={sample.art} progress={reduced?1:progress} {...{index,interactive,selected,hold}}/>:
+       stage.trace?<TraceView trace={stage.trace} {...{index,interactive,selected,hold}}/>:
+       panorama ?? <div className="stage-board" style={{width:layout.w,height:layout.h}}>
         {stage.scenery && camera && <svg width={layout.w} height={layout.h} viewBox="0 0 100 100"
           data-scenery="" preserveAspectRatio="none" aria-hidden="true"
           style={{transformOrigin:"0 0",transform:`translate(${camera.x*.45}px,${camera.y*.45}px) scale(${1+(camera.zoom-1)*.45})`}}>

@@ -6,6 +6,7 @@ import { LiveStage } from "./LiveStage";
 import { StageGroup } from "./StageGroup";
 import { MechanismPlayer } from "./MechanismPlayer";
 import { TechnicalDiagram } from "./Diagram";
+import { CompositionView } from "./CompositionView";
 import { Drawing } from "./Drawing";
 import { GeneratedFigure } from "./GeneratedFigure";
 import { StoryVisual } from "./StoryVisual";
@@ -30,6 +31,10 @@ function body(card: Card, interactive = false, selectedRegion?: string, display?
   if(card.kind==="portal") return <Drawing visual={card.visual} selected={selectedRegion==="visual"}/>;
   if(card.kind==="chart")return <><span className="heading" data-region="dataset">{card.name}</span>{card.band==="focus" && display && <CsvVisual key={card.dataRef.snapshotId} reference={card.dataRef} selected={selectedRegion} interactive={interactive} {...display}/>}</>;
   if (card.kind === "diagram") {
+    if (card.composition) return card.band === "focus"
+      ? <CompositionView key={card.id+"/"+card.contentVersion} scene={card.composition} selected={selectedRegion}
+          storageKey={card.contentVersion ? "dyui.composition."+card.id+"/"+card.contentVersion : undefined} interactive={interactive}/>
+      : <span className="heading" data-region="title">{card.composition.title}</span>;
     if(card.figure)return <GeneratedFigure nodeId={card.id} figure={card.figure} focus={card.band==="focus"}
       interactive={interactive} selected={selectedRegion}/>;
     if (card.stage) {

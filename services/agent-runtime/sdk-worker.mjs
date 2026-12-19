@@ -33,10 +33,26 @@ let cli;
 let provider;
 let selection;
 let beatReply;
-function submitBeat(beat){
+import {drawFrames,drawSimulation} from "./src/author.ts";
+async function submitBeat(beat){
   if(beatReply) throw new Error("A scene beat is already pending");
   beatReply=Promise.withResolvers();
-  send({kind:"submitBeat",turn:handoff.turn,beat});
+  const drawings=[];
+  let programs=0;
+  for(const [index,op] of beat.ops.entries()){
+    if(op?.content?.type==="simulate_system" && beat.ops.length===1){
+      drawings[index]=await drawSimulation(op.content.program).catch(error=>({
+        failure:error.message==="Guest output limit"?"size":"evaluation"
+      }));
+      break;
+    }
+    if(op?.content?.type!=="author_scene")continue;
+    if(++programs>2)break;
+    drawings[index]=await drawFrames(op.content.draw,op.content.steps?.length).catch(error=>({
+      failure:error.message==="Guest output limit"?"size":error.message==="Invalid drawing input"?"input":"evaluation"
+    }));
+  }
+  send({kind:"submitBeat",turn:handoff.turn,beat,drawings});
   return beatReply.promise;
 }
 function readSelection() {

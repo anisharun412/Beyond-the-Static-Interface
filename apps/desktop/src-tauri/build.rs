@@ -6,8 +6,10 @@ fn main() {
         "../../../packages/layout/src",
         "../../../packages/choreography/src",
         "../../../packages/protocol/src",
+        "../../../packages/simulation/src",
         "../../../services/scene-controller",
         "../../../services/agent-runtime",
+        "../../../workers/component-guest/src",
         "../../../package-lock.json",
         "../../../tests/desktop-provider.mjs",
     ] {

@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { createCatalog } from "@ls/catalog";
 import { createSolver } from "@ls/layout-worker";
+import { tideSample } from "./tideSample";
 import { eclipseSample } from "./eclipseSample";
 import { circuitSample } from "./circuitSample";
 import { paymentSample } from "./paymentSample";
@@ -33,6 +34,9 @@ declare const CSV_DIGEST: string;
 declare const STAGE_DIGEST: string;
 declare const PERFORMANCE_DIGEST: string;
 declare const FIGURE_DIGEST: string;
+declare const STUDIO_DIGEST: string;
+declare const COMPOSITION_DIGEST: string;
+declare const TRACE_DIGEST: string;
 declare const CINEMA_DIGEST: string;
 declare const ASSEMBLY_DIGEST: string;
 declare const MERMAID_DIGEST: string;
@@ -751,13 +755,13 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
       if(workspace==="work")navigate("chat");
       setMode(next);
       requestAnimationFrame(()=>input.current?.focus());
-    }} circuit={()=>playExample("circuit")} eclipse={()=>playExample("eclipse")} liveExample={()=>playExample("live")} drawings={()=>playExample("prism")} illustrations={()=>playExample(true)} example={()=>playExample()} settings={settings} disabled={saving}/>;
+    }} tide={()=>playExample("tide")} circuit={()=>playExample("circuit")} eclipse={()=>playExample("eclipse")} liveExample={()=>playExample("live")} drawings={()=>playExample("prism")} illustrations={()=>playExample(true)} example={()=>playExample()} settings={settings} disabled={saving}/>;
   const commands=initial.viewId && <button type="button" className="command-trigger" aria-label="Commands"
     title="Commands (Ctrl+K)" aria-keyshortcuts="Control+K" aria-haspopup="dialog" disabled={saving} onClick={()=>menu.current?.()}><Glyph name="plus"/></button>;
-  function playExample(illustrated:boolean|"prism"|"live"|"eclipse"|"circuit"=false){
+  function playExample(illustrated:boolean|"prism"|"live"|"eclipse"|"circuit"|"tide"=false){
     setSurface("scene");
     setWatching(false);setPlaying(false);setHistoryPosition(undefined);
-    cancelPending();setResumeSaved(isTauri());setItems(illustrated==="circuit" ? circuitSample(catalog) : illustrated==="eclipse" ? eclipseSample(catalog) : illustrated==="live" ? paymentSample(catalog) : illustrated==="prism" ? prismSample(catalog) : illustrated ? illustratedSample(catalog) : sample(catalog));setRestoring(false);
+    cancelPending();setResumeSaved(isTauri());setItems(illustrated==="tide" ? tideSample(catalog) : illustrated==="circuit" ? circuitSample(catalog) : illustrated==="eclipse" ? eclipseSample(catalog) : illustrated==="live" ? paymentSample(catalog) : illustrated==="prism" ? prismSample(catalog) : illustrated ? illustratedSample(catalog) : sample(catalog));setRestoring(false);
     setRelease(undefined);setContext(undefined);setIndex(0);field.current?.focus();
   }
   return <section className={active ? "workspace open" : "workspace"} aria-label="DyUI workspace"
@@ -898,6 +902,8 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
           </select>}
           {context ? <button type="button" className="context" aria-label={"Clear reference: " + context.excerpt}
             title={"Clear reference: " + context.excerpt} onClick={() => { cancelPending(); setContext(undefined); }}>↳ {context.excerpt} ×</button> :
+          initial.viewId && workspace==="scene" && selected?.kind==="diagram" && selected.stage ?
+          <span className="selection-hint">Select a part to pause and inspect it.</span> :
           <span className="hint">{flow ? "Separate steps with → or ->" : persistent && agentAvailable && mode==="prompt" ? "Enter to ask "+agentName : persistent ? (saveCount === 1 ? "Saved · One more save unlocks history" :
             saveCount ? "Saved on this device" : "Enter to save · Shift+Enter for a new line") :
             full ? "Remove an item to add more" : "Local preview · Unsaved"}</span>}
@@ -932,6 +938,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
             <button type="submit" className="submit" aria-label="Add to preview" disabled={restoring || invalidFlow || !draft.trim() || full}><Arrow/></button>}
         </footer>
       </form>
+      {!active && !initial.viewId && <button type="button" className="tide-preview" onClick={()=>playExample("tide")}>Explore the tides</button>}
       {!active && !initial.viewId && <button type="button" className="sky-preview" onClick={()=>playExample("eclipse")}>Watch a solar eclipse</button>}
       {!active && !initial.viewId && <button type="button" className="live-preview" onClick={()=>playExample("live")}>Follow a live payment</button>}
       {!active && !initial.viewId && <button type="button" className="freeform-preview" onClick={()=>playExample("prism")}>Explore light through a prism</button>}
@@ -952,7 +959,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
 }
 
 async function start() {
-  const catalog = await createCatalog(PROSE_DIGEST, FLOW_DIGEST, CSV_DIGEST, STORY_DIGEST, PORTAL_DIGEST, MERMAID_DIGEST, STAGE_DIGEST, PERFORMANCE_DIGEST, FIGURE_DIGEST, ASSEMBLY_DIGEST, CINEMA_DIGEST);
+  const catalog = await createCatalog(PROSE_DIGEST, FLOW_DIGEST, CSV_DIGEST, STORY_DIGEST, PORTAL_DIGEST, MERMAID_DIGEST, STAGE_DIGEST, PERFORMANCE_DIGEST, FIGURE_DIGEST, ASSEMBLY_DIGEST, CINEMA_DIGEST, TRACE_DIGEST, COMPOSITION_DIGEST, STUDIO_DIGEST);
   const { color } = catalog.manifest().theme;
   for (const [key,token] of Object.entries(color)) document.documentElement.style.setProperty("--"+key.replace(".", "-"),token);
   let projection: Projection = { rev: 0, saveCount: 0, activeMs: 0, nodes: [], total: 0 };

@@ -1,5 +1,5 @@
 import { createInterface } from "node:readline";
-import { runWindowsTurn } from "./windows-turn.mjs";
+import { committedDrawingAnswer, runWindowsTurn } from "./windows-turn.mjs";
 import {reviewPreview,reviewedTurnSender} from "./vision-review.mjs";
 import { ChatResponseError, chatCompletions, geminiEndpoint, GeminiResponseError, GroqResponseError, usesGeminiThinking } from "./chat-completions.mjs";
 import { anthropicMessages, withEffort } from "./provider-gateway.mjs";
@@ -87,10 +87,22 @@ try {
     progress("response");
     return response;
   }
+  let savedDrawing;
+  async function submitDrawingOrBeat(beat){
+    savedDrawing=undefined;
+    const receipt=await submitBeat(beat);
+    savedDrawing=committedDrawingAnswer(handoff,beat,receipt);
+    return receipt;
+  }
   const answer = await runWindowsTurn({ executable: process.argv[2], resources: process.argv[3],
     geminiThinking:protocol==="openai" && usesGeminiThinking(endpoint,model),
     model:protocol ? "claude-sonnet-4-6" : model, send, completeBeat:upstream.completeBeat,
-    signal: controller.signal, handoff, utterance, evidence, createNote,submitBeat:sceneTurn?submitBeat:undefined });
+    signal: controller.signal, handoff, utterance, evidence, createNote,submitBeat:sceneTurn?submitDrawingOrBeat:undefined })
+    .catch(error=>{
+      if(savedDrawing && failure==="response" && !controller.signal.aborted &&
+          error?.name!=="TimeoutError" && error?.name!=="AbortError")return savedDrawing;
+      throw error;
+    });
   process.stdout.write(JSON.stringify(sceneTurn?{kind:"answer",answer}:answer)+"\n");
 } catch (error) {
   if (DYUI_DEBUG_BUILD && process.env.DYUI_OFFLINE_SCENE_SMOKE === "1") {

@@ -1,4 +1,6 @@
 import { verifyPlan } from "./gate.ts";
+import {checkStudio} from "@ls/catalog";
+import {drawingIssue} from "./drawing-review.ts";
 import type { View } from "./gate.ts";
 import { canonical, parseBatch, parseReceipt, prepare, replay, SceneError, sha256 } from "@ls/core";
 import type { CatalogReader, CommittedRange, SceneState, Stamps } from "@ls/core";
@@ -100,6 +102,16 @@ export class SceneController {
     }
 
     const candidate = await prepare(this.#state, batch, admission, this.#catalog);
+    // Direct native submissions must meet the same motion checks as the
+    // worker route. Do not reinterpret historical snapshots on replay.
+    for(const event of candidate.events){
+      const op=event.payload;
+      if((op.type==="spawn" || op.type==="update") &&
+          candidate.state.nodes.get(op.id)?.component.componentId==="studio"){
+        const checked=checkStudio(op.props);
+        if("error" in checked || drawingIssue(checked.data))throw new SceneError("E2003");
+      }
+    }
     const events = candidate.events;
     const opHash = await sha256(events.map(event => event.payload));
     const presentation = admission.view ? "pending" : "background";

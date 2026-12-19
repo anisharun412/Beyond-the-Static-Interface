@@ -1,4 +1,6 @@
 export * from "./compile.ts";
+export {sampleDrawing,sampleMotion} from "./studio.ts";
+export {compileComposition,viewTransition} from "./composition.ts";
 export {cameraAt,frameShot,arrival} from "./camera.ts";
 export {compileMechanism,samplePart,type Mechanism,type PartTrack} from "./mechanism.ts";
 export {sampleSignal} from "./signals.ts";

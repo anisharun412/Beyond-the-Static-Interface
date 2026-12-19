@@ -134,7 +134,7 @@ function fold(state: SceneState, event: AgentEvent): SceneState {
 
 export interface CatalogReader {
   // Match the full registered identity, then validate without coercion or defaults.
-  accepts(component: ComponentRef, props: Json): boolean;
+  accepts(component: ComponentRef, props: Json, previous?:Json): boolean;
 }
 
 export interface Stamps {
@@ -191,8 +191,8 @@ export async function prepare(state: SceneState, batch: SubmitBatch, stamps: Sta
       if (input.type === "arrange") {
         payload = input;
       } else if(input.type==="update"){
-        const component=working.nodes.get(id)!.component;
-        if(!catalog.accepts(component,input.props)) throw new SceneError("E2003",path+".props");
+        const {component,props}=working.nodes.get(id)!;
+        if(!catalog.accepts(component,input.props,props)) throw new SceneError("E2003",path+".props");
         payload={type:"update",id,props:input.props,semanticContentHash:await sha256({component,props:input.props})};
       }else if("source" in input){
         payload={type:input.type,id,source:resolve(input.source)};

@@ -1,5 +1,49 @@
 # Living Scene implementation plan
 
+## State-bound artwork · 0.8.0
+
+- [x] Share the six state engines between the worker and controller with a declared workspace dependency. Keep the existing Studio component digest and SQLite history.
+- [x] Run agent-authored main and companion layouts in separate bounded QuickJS contexts. Admit only checked artwork and named placements. Recompute the state in the broker.
+- [x] Bind labels, item identities, bit order, meters, physical linkages and motion to calculated values. Check readout positions, sampled poses and scale. Keep ambient art independent.
+- [x] Exercise alternate layouts, forged values and tracks, clipped bindings, missing slots, duplicate values, meter corruption, arm and slider projections and atomic replay.
+- [x] Limit malformed or truncated simulation recovery to one fresh compact request. Cover a failed repair and require a valid host receipt.
+- [x] Give the painter the physical rest point of the actuator. Reject a detached moving part and verify its projected motion under scaling.
+- [x] Check the shaft and output mounts separately. Recover from repeated layout failures with the standard simulation only after input validation.
+- [x] Run live Auto prompts for a stack and a slider–crank. Verify the moving pin, shared seek, saved cue recovery and release asset parity. See [Windows observations](docs/engineering-scenes.md#windows-verification-for-080).
+- [ ] Evaluate the semantic meaning of free artwork separately from exact numeric labels. Measure failed and standard-layout recoveries alongside the proportion of accepted original designs.
+
+## Executable visual explanations · 0.7.0
+
+- [x] Add a bounded simulation operation alongside the existing free-form, trace and composition tools. Keep computed outputs under application control.
+- [x] Check collection states, fixed-width TCP windows, UART bit order, planar arm poses and slider displacement against their rendered bindings.
+- [x] Connect the provider gateway to the simulation compiler, existing motion review and atomic host receipt. Test mismatched receipts and failed submissions.
+- [x] Preserve stable identities across removal, give counts distinct roles and align synchronized plots to sampled motion.
+- [x] Support a bounded retry for nearby static labels in generic authored scenes while keeping tracked labels fixed.
+- [x] Exercise all six simulations with the saved DeepSeek connection in a separate Windows profile. Restore each saved pair and verify a moving selection can pause and resume without shifting the scene.
+- [ ] Evaluate routing and input interpretation across paraphrases and languages.
+- [ ] Add more protocol and mechanics variants as separately tested programs. Measure model selection errors separately from render failures.
+
+## Part identity and linked drawings · 0.6.1
+
+- [x] Reproduce the 293 label exchanges against the frozen baseline. Reject relabeling cycles in new candidate frames and follow-up edits. Permit changing values with a stable readout role.
+- [x] Support a shared pivot and child motion while keeping each part selectable.
+- [x] Admit two synchronized drawings in one transaction. Require one receipt with distinct object references before completing the direct response.
+- [x] Check intermediate motion for label collisions and clipping of animated primitive bounds. Apply reduced-motion view poses immediately.
+- [ ] Extend motion review to arbitrary path outlines, moving backgrounds and text contrast. Measure the false-positive rate on independently annotated examples.
+- [ ] Evaluate the factual accuracy of free-form technical explanations independently of rendering success.
+- [x] Bind stack and queue values to local state transitions. Distinguish operation count from collection size. For the regression case, push 2, push 7, pop returns 7, leaving [2] with size 1 after three operations.
+
+## Engineering explanations · 0.6.0
+
+- [x] Expose a bounded drawing program to the live agent, isolate it in the Windows worker, and pin the renderer digest in the host and WebView.
+- [x] Commit the sampled output, support stable parts, per-part motion, keyboard controls, reduced motion, interruption and selection after reopening.
+- [x] Compute exact small examples of Two Sum, binary search and maximum subarray. Distinguish illustrative walkthroughs from local simulations.
+- [x] Test two real DeepSeek engineering responses in temporary profiles. Check the generated output in the desktop renderer and exercise custom curves with deterministic tests.
+- [ ] Compare varied prompts against the previous release in a blinded evaluation. Measure factual correctness, comprehension, visual preference, repair count and latency separately.
+- [x] Add two-object procedural compositions under a shared output budget. See the 0.6.1 checklist for limits of motion review.
+
+See [engineering scenes](docs/engineering-scenes.md) for limits and experiment details.
+
 The reference is the supplied Living Scene record and the [repository revision](docs/design/LIVING-SCENE-RECORD.md), including §§5.13–5.15 for admission, replay and SDK ownership. No separate research.md was present in the project. The [alignment review](docs/living-scene-alignment.md) maps the earlier requirements. The [architecture](ARCHITECTURE.md) and [verification guide](docs/testing-and-deployment.md) cover runtime contracts, commands and deployment.
 
 ## Cinematic scene direction · 0.5.2

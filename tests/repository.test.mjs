@@ -20,8 +20,9 @@ const allowed = {
   catalog: ["protocol"],
   "layout-worker": ["layout", "protocol"],
   "component-guest": ["catalog", "protocol"],
-  "scene-controller": ["core", "protocol", "catalog", "layout", "choreography", "data-plane"],
-  "agent-runtime": ["protocol"],
+  simulation: [],
+  "scene-controller": ["core", "protocol", "catalog", "layout", "choreography", "data-plane", "simulation"],
+  "agent-runtime": ["protocol", "component-guest", "simulation"],
   actuator: ["protocol"],
   "component-author": ["catalog", "protocol", "component-guest"],
 };

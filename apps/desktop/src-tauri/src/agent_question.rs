@@ -133,7 +133,13 @@ impl Question {
         }
         let mut child = command
             .arg(self.resources.join("provider-runner.mjs"))
-            .arg(std::env::current_exe()?)
+            .arg({
+                let executable = std::env::current_exe()?;
+                // The Cargo test harness has no --agent-bridge entry point.
+                #[cfg(test)]
+                let executable = executable.with_file_name("..").join("dyui-desktop.exe");
+                executable
+            })
             .arg(&self.resources)
             .creation_flags(0x08000000)
             .stdin(Stdio::piped())

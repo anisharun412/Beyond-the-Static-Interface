@@ -1,4 +1,5 @@
 import type { Band, Rect, SolveRequest } from "@ls/protocol";
+import { compileComposition } from "./composition.ts";
 import { routeChanges } from "./clearance.ts";
 import {compileMechanism,type Drawing} from "./mechanism.ts";
 
@@ -8,6 +9,7 @@ export interface Item {
   kind?: string;
   mermaid?: {title:string;code:string};
   figure?: Drawing;
+  composition?: {parts:Parameters<typeof compileComposition>[0]};
   story?: { relation: "sequence" | "cycle" | "compare"; stages: readonly unknown[] };
   contentVersion?: string;
   headingLevel?: number;
@@ -41,6 +43,7 @@ export interface Track<T extends Item> {
   route?: Pose[];
   // Milliseconds relative to track start. No independent component clock.
   drawingMs?: number;
+  composition?: ReturnType<typeof compileComposition>["tracks"];
   reveal?: { start:number; duration:number }[];
 }
 
@@ -117,7 +120,9 @@ export function compile<T extends Item>(req: Request<T>) {
         const pace = (mode==="restore" ? 0.66 : 1) * phi / speed;
         return {start:Math.round((110+(simultaneous ? 0 : 240*index))*pace),duration:Math.round(510*pace)};
       }) : undefined;
-    const drawingMs = !reducedMotion && (item.kind==="portal" || item.mermaid || item.figure) && mode!=="step" && mode!=="scrub" &&
+    const arrival = item.composition && item.band === "focus" && !reducedMotion && mode === "live" &&
+      (verb === "materialize" || verb === "morph" || verb === "advance") ? compileComposition(item.composition.parts) : undefined;
+    const drawingMs = arrival ? Math.round(arrival.duration * phi / speed) : !reducedMotion && (item.kind==="portal" || item.mermaid || item.figure) && mode!=="step" && mode!=="scrub" &&
       (verb==="materialize" || verb==="morph" || (previous && !sameContent(previous,item)))
       ? Math.round((mode==="restore" ? 640 : 940)*phi/speed) : 0;
     const pulse = reducedMotion && (verb === "advance" || verb === "recede");
@@ -129,7 +134,7 @@ export function compile<T extends Item>(req: Request<T>) {
     const back = sample?.back && previous?.band === item.band && sameContent(previous, item)
       ? sample.back : previous && (verb === "morph" || previous.band !== item.band) ? previous : undefined;
     tracks.push({ item, previous, ...(back && { back }), from, to, velocity: reducedMotion ? {} : sample?.velocity ?? {},
-      start: 0, duration, verb, pulse, ...(drawingMs && {drawingMs}), ...(reveal && {reveal}) });
+      start: 0, duration, verb, pulse, ...(drawingMs && {drawingMs}), ...(arrival && {composition:arrival.tracks}), ...(reveal && {reveal}) });
   }
 
   for (const item of [...next].sort(byId)) {
