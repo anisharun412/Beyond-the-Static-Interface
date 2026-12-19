@@ -1,0 +1,56 @@
+{
+  "two_sum": {
+    "cases": 35145,
+    "frames": 301095,
+    "wrong": 0,
+    "missingLine": 0,
+    "duplicateRegions": 0
+  },
+  "binary_search": {
+    "cases": 2259,
+    "frames": 11481,
+    "wrong": 0,
+    "missingLine": 0,
+    "duplicateRegions": 0
+  },
+  "max_subarray": {
+    "cases": 3905,
+    "frames": 37110,
+    "wrong": 0,
+    "missingLine": 0,
+    "duplicateRegions": 0
+  },
+  "studio-live.json": {
+    "counts": [
+      41,
+      43,
+      42,
+      43,
+      41
+    ],
+    "shared": 164,
+    "indexMatches": 100,
+    "rotatedMatches": 16,
+    "checks": 404,
+    "errors": 0,
+    "swaps": 253,
+    "accepted": 253,
+    "duplicatesRejected": 253
+  },
+  "rotor-live.json": {
+    "counts": [
+      26,
+      27,
+      27,
+      27
+    ],
+    "shared": 80,
+    "indexMatches": 79,
+    "rotatedMatches": 0,
+    "checks": 303,
+    "errors": 0,
+    "swaps": 40,
+    "accepted": 40,
+    "duplicatesRejected": 40
+  }
+}
