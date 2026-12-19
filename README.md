@@ -1,5 +1,11 @@
 # DyUI · Dynamic UI with Agents
 
+## Shared playback · Step 26
+
+In a live explanation, use the single player above the composer. Select a cue to inspect it, press **Play** to watch it, or select a moving part to pause the whole scene. Use **Voice off** to turn on local narration. The speed menu applies to both motion and speech. When captions from paired views repeat the same measurements, the player reads them once. Select a caption to refer to its source.
+
+**Play**, **Resume** and **Replay** work locally. **Continue generating** sends a new request for an unfinished explanation. The [playback guide](docs/cinematic-playback.md) covers keyboard controls, recovery and verification.
+
 ## Agent diagnostics · Step 25
 
 After a foreground question, open **Settings → Models → Last request details** to see provider calls, request timing, token usage and rejected visual proposals. Incomplete usage appears as unavailable. The report is kept in memory. No provider key or chat text is included. See the [agent architecture review and measurement guide](docs/agent-runtime-foundation.md) for the pilot design and limits. Specialist execution remains disabled.
@@ -122,7 +128,7 @@ Version 0.3.0 upgrades the SQLite profile to schema 9. Back up the closed profil
 
 The sample is temporary. Choose **Close sample** to return to the normal workspace before writing a note you want to keep. If verification fails and you choose the local preview, **Add to preview** only changes the preview. Look for **Save note** to confirm that you are in the persistent workspace.
 
-In a generated scene, **Pause explanation** holds the current beat. You can also select a moving stage and ask about it. **Inspect scene** opens the current scene for a follow-up. Reopen the chat to see the held beat and its highlighted stage. **Resume** continues an unfinished explanation with the configured model. **Replay explanation** plays completed beats locally. With the scene focused, Space controls playback and the left and right arrow keys step through the explanation. The composer keeps its usual text-editing shortcuts.
+In a generated scene, **Pause explanation** holds the current beat. You can also select a moving stage and ask about it. **Inspect scene** opens the current scene for a follow-up. Reopen the chat to see the held beat and its highlighted stage. **Continue generating** continues an unfinished explanation with the configured model. **Replay explanation** plays completed beats locally. With the scene focused, Space controls playback and the arrow keys step through cues in a timed scene or through saved beats elsewhere. The composer keeps its usual text-editing shortcuts.
 
 ## Work with your data
 

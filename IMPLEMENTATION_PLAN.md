@@ -9,11 +9,19 @@
 - [x] Add six engineering evaluation prompts with expected traces and automatic comparisons for the three existing model fixtures.
 - [ ] Collect a live provider baseline with repeated trials before drawing conclusions about cost or speed.
 
+## Step 26 · Shared cinematic playback
+
+- [x] Review Step 25, correct retry attribution after local rejection and verify diagnostics against live DeepSeek requests.
+- [x] Use one cue position, speed, caption and local narrator for focused timed stages and the compiled mechanism. Pause on selection and hidden views. Restore grouped progress without changing database history.
+- [x] Separate local replay and provider continuation. Keep text editing, keyboard controls, reduced motion and read-only history usable.
+- [x] Correct the first live restore loop and detect wrong units and sample counts for explicit single RC step questions.
+- [x] Verify an isolated Windows release with a live circuit and companion graph, local narration events, interruption and restart. See the [test record and limits](docs/cinematic-playback.md).
+- [ ] Extend prompt-to-equation checks beyond the recognized RC case and evaluate authored narration and synchronization with listeners.
+
 ## Next milestones
 
 | Step | User-visible result | Acceptance check |
 | --- | --- | --- |
-| 26 · Shared playback | One player, caption and local narrator for the active explanation | Pause a circuit and graph together and resume without a new model request. |
 | 27 · Cinematic workspace | Compact composer and optional conversation drawer | Keep the selected object visible at a narrow width while typing. |
 | 28 · Nested explorations | Each breadcrumb has its own durable return point | Reopen CPU → Cache → SRAM after restart. A stale sibling response cannot change it. |
 | 29 · Director | Steps share a learning objective, object identities and a narration plan | Dry run an unfamiliar algorithm with a coherent explanation. |

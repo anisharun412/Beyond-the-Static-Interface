@@ -1,5 +1,11 @@
 # Living Scene alignment
 
+## Shared playback · 0.9.1
+
+The [player and Windows test record](cinematic-playback.md) address [§5.6 and §12.22](design/LIVING-SCENE-RECORD.md). The renderer uses compiled times, shared sample positions and a speech completion barrier. Clicking a part interrupts both views and cancels the utterance. Resuming starts the current line again. A separate action requests more work from the agent. The native host retains authority over scene revisions and selection.
+
+The timed player aligns companion views by cue ordinal. It does not infer the meaning of unrelated events, synchronize individual words, or create a new narration script. Those require director-authored cues and timing evidence. The current usability evidence covers one corrected live circuit example and deterministic fixtures. Human comprehension, spoken delivery and generalization across domains remain open.
+
 ## Cinematic direction · 0.5.2
 
 The agent can choose local illustrations, relative staging, transformations and the subject of camera motion. The solver retains placement and the compiler retains timing under [§5.6](design/LIVING-SCENE-RECORD.md). A scene now has two kinds of identity. A saved node has a revision, history and salience. Each actor inside the node has a stable ID, its own artwork and a cue-specific hit region. Selecting it pauses the shared clock. Actors cannot yet be pinned or moved as independent top-level nodes inside a common camera view.
