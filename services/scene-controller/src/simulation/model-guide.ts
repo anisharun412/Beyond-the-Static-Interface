@@ -34,7 +34,8 @@ export function likelyModel(prompt:string){
     !/\b(?:mermaid|source code|write a function|implement|dashboard)\b/i.test(prompt) &&
     /\b(?:simulat\w*|time steps?|state machine|capacitor|resistor|inductor|circuit|voltage|spring|oscillator|cache|scheduler|pipeline|register|processor|flip.flop|feedback|control loop|counter|algorithm|discrete|throughput|conservation|kinematics|velocity|acceleration|cooling|decay)\b/i.test(prompt);
 }
-export const modelGuide="Use simulate_model first if a worked example fits. Send fields directly. No kind, program wrapper or supplied results. " +
+export const sampleGuide="Use exactly one step per requested time including zero. Compute signals in their display units (V/ohms gives A, multiply by 1000 for mA). Set paired:true for a requested history.";
+export const modelGuide="Use simulate_model first if a worked example fits. Send fields directly. No kind, program wrapper or supplied results. " +sampleGuide+" "+
   "Include every requested output as a computed signal, including cumulative totals. Match the requested sample times exactly. Use short qualitative captions with {variable} substitutions. Never estimate ratios or write out measurements in captions. Derive them and use placeholders. " +
   "State names are short ASCII identifiers. Write plain math strings, not JS, in next, derive and checks. Use + - * / % ^, comparisons == != < <= > >=, && ||, condition ? a : b, abs sqrt exp log sin cos floor min max, vector[index], len sum find set(a,i,x) swap(a,i,j), pi and tick. " +
   "tick=0 on initial. Each next reads OLD values then increments tick. Declare every updated variable in initial. Derive new names from current state. Use meaningful checks including initial. Keep input numbers and assumptions explicit. Each signal names one scalar key with a short label and optional unit and bounds. " +

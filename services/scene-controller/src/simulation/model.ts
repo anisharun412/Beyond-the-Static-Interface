@@ -4,6 +4,7 @@ import {drawingIssue} from "../drawing-review.ts";
 import {dark,drawing,move,pen,round} from "./art.ts";
 import {placeArtwork} from "./bindings.ts";
 import {equationArtwork} from "./model-art.ts";
+import {checkChargeTrace} from "./rc-reference.ts";
 
 type Signal=ModelRun["signals"][number];
 function fail(message:string):never{throw new InvalidSimulation(message);}
@@ -111,8 +112,9 @@ export function auditModel(view:Studio,run:ModelRun){
   }
 }
 
-export function simulateModel(input:unknown,output?:unknown,allowFallback=false){
+export function simulateModel(input:unknown,output?:unknown,allowFallback=false,prompt=""){
   const p=parseModel(input),run=executeModel(p);
+  checkChargeTrace(prompt,run);
   const paired=p.paired || !!p.companionLayout;
   const background=p.background??dark,light=luminance(background)>.179;
   const ink=light?"#12233b":"#eff8ff",accent=p.accent??(light?"#006e77":"#52e3cc");

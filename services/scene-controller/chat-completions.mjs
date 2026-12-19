@@ -2,7 +2,7 @@
 import {cinemaParameters} from "@ls/catalog";
 import {likelySystem,simulationTool} from "./src/simulation/index.ts";
 import {layoutGuide} from "./src/simulation/guide.ts";
-import {likelyModel,modelTool,modelGuide} from "./src/simulation/model-guide.ts";
+import {likelyModel,modelTool,modelGuide,sampleGuide} from "./src/simulation/model-guide.ts";
 import { randomUUID } from "node:crypto";
 import {providerPolicy} from "./src/turn-policy.ts";
 import {chatUsage} from "./turn-meter.mjs";
@@ -234,7 +234,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
       const status=saved?"\nThe first visual tool succeeded. Its scene is saved. animate_scene and illustrate_parts are first-beat shortcuts, so they disappear after success. Do not recreate the scene, retry a success, or claim the tool was unsupported. Answer the original question in plain language now unless more distinct visuals are needed.":"";
       const direction=direct?"\nPrefer the author_scene tool first for original animations, engineering mechanisms, and technical systems. Pass title, background, steps and draw directly, no type or ops. For separate views, supply a companion with its own title, background, steps and draw inside this tool. Keep both drawings compact. Use short labels, purposeful motion and visibly different visual treatments. The captions finish the answer. For a single custom or interactive UI call compose_ui once before text with the spawn_composition fields directly, no type or ops. Include summary in the language of the question. Keep it compact, with 5–10 parts and simple legible art. Use poses for animation between views. This finishes the answer on success. Only for a single complete animated explanation of a physical event, call direct_scene once, before text. Pass the cinema fields directly without type, ops, IDs for the outer node or a beat envelope. Include each subject named in the question as recognizable artwork. Draw what actually travels in cargo, never replace the moving subject with an unlabeled dot. Use simple filled silhouettes, uppercase paths and 3 short cues. Your captions together must answer the question. This tool finishes the answer on success. Keep other formats and written-only replies on their normal path.":"";
       const exact=inputsOnly?"\nRecover with a new "+inputsOnly+" call. Use valid JSON for the original computation. Omit all drawing bodies. The app will compute and render the standard view."+
-        (inputsOnly==="simulate_model"?" Only specify the equations and data. No art, layouts, colors, coordinates or JavaScript. Use short strings for steps with {variable} substitutions. Include the requested totals in signals. Keep it under 500 tokens.":""):
+        (inputsOnly==="simulate_model"?" Only specify the equations and data. No art, layouts, colors, coordinates or JavaScript. Use short strings for steps with {variable} substitutions. Include the requested totals in signals. "+sampleGuide+" Keep it under 500 tokens.":""):
         preferModel?"\n"+modelGuide:
         systemKind?"\nFor this "+systemKind+" explanation, use simulate_system first when the inputs fit. Copy exact inputs. Pass fields directly, no program wrapper. It finishes the answer. Respect written-only requests. "+layoutGuide(systemKind):"";
       messages.push({role:"system",content:text(message.system)+transport+(animate?animationHint:"")+status+(systemKind || inputsOnly || preferModel?"":direction)+exact+

@@ -6,6 +6,17 @@ import {drawModel} from "../services/agent-runtime/src/author.ts";
 import {auditModel,simulateModel} from "../services/scene-controller/src/simulation/model.ts";
 
 const run=input=>executeModel(parseModel(input));
+test("explicit RC sample times and SI current are checked independently of the model",()=>{
+  const prompt="How does a 1 kOhm resistor charge a 1000 microfarad capacitor from zero under a 5 V step? Use the exponential solution at 0, 1, 2 and 3 seconds. Show voltage and current with a synchronized history.";
+  const validate=(p,q=prompt)=>simulateModel({...circuit,layout:undefined,...p},undefined,true,q);
+  validate({});
+  const amps={derive:{current:"(source-v)/1000"},checks:["current>=0"]};
+  assert.throws(()=>validate(amps),/Incorrect RC reading/);
+  validate({...amps,signals:[circuit.signals[0],{key:"current",label:"Current",unit:"A"}]});
+  assert.throws(()=>validate({steps:[...circuit.steps,"extra"]}),/one step/);
+  assert.throws(()=>validate({},prompt.replace("1 kOhm","2 kΩ")),/Incorrect RC/);
+  validate(amps,"Compare two capacitors with leakage.");
+});
 test("unbound measurements and ratio claims yield computed readings on both surfaces",()=>{
   const steps=["Initial charge {v} V","Current is 99 mA.","At two seconds, a quarter of the start.","Charge is 93.4%."];
   const result=simulateModel({...circuit,layout:undefined,steps});

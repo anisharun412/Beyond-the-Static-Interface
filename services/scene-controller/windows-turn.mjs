@@ -73,7 +73,7 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter) {
           return op;
         }
         try{
-          const result=simulateModel(op.content.program,drawings?.[index],failures>=1);
+          const result=simulateModel(op.content.program,drawings?.[index],failures>=1,prompt);
           simulation=result.views;
           modelSummary=result.summary;
           standardLayout=result.standard;
