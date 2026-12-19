@@ -28,6 +28,8 @@ import { Glyph, Mark, type Surface } from "./Desktop";
 import { Reply } from "./Reply";
 import "./desktop.css";
 import "./reply.css";
+import {useSceneConversation} from "./SceneConversation";
+import "./scene-workspace.css";
 
 declare const PROSE_DIGEST: string;
 declare const CSV_DIGEST: string;
@@ -182,6 +184,8 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
   useEffect(()=>{
     if(initial.sessionId && !resumeSaved)localStorage.setItem("dyui.view."+initial.sessionId,workspace);
   },[workspace,initial.sessionId,resumeSaved]);
+  const studio=!!initial.viewId && active && workspace==="scene" && !watching && historyPosition===undefined;
+  const conversation=useSceneConversation(studio);
   function navigate(next:Surface){
     if (next==="chat" && workspace!=="chat" && !draft && agentAvailable) setMode("prompt");
     if(next!=="scene"){
@@ -261,6 +265,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
   async function ask(createItem = false,resume?:string) {
     if (questionPending.current || (!resume && !draft.trim())) return;
     setReviewNotice("");
+    conversation.setOpen(false);
     viewIntent.current++;
     const request = { revision, cancelled: false, turn: "" };
     questionPending.current = request;
@@ -333,6 +338,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
         const text = await invoke<string>("scene_ask", args);
         if (!request.cancelled) {
           setAnswer(text);
+          if(studio)conversation.setOpen(true);
           setTextOnly(false);
           acceptPrompt();
         }
@@ -424,7 +430,10 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
       if (request.cancelled) return;
       acceptPrompt();
       setAnswer(receipt.answer ?? "");
-      if ("conversational" in receipt) return;
+      if ("conversational" in receipt) {
+        if(studio)conversation.setOpen(true);
+        return;
+      }
       setContext(undefined);
       if(initial.viewId){
         const next=await invoke<ExplanationPlayback|null>("scene_chat",{view:initial.viewId,
@@ -638,7 +647,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
     if (switching || restoring || saving || asking || !text || invalidFlow) return;
     if (agentAvailable && mode==="prompt" && persistent) {
       if (text.length>4096) {setLoadError("Use up to 4096 characters for a prompt.");return;}
-      void ask(!(workspace==="chat" && textOnly) && !textOnlyRequest(text));
+      void ask(!textOnly && !textOnlyRequest(text));
       return;
     }
     if(items.length>=64){setLoadError("This scene is full. Start a new chat to save more items.");return;}
@@ -752,7 +761,8 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
     }
   } : undefined;
   const recoveryStart = useRef<number | undefined>(undefined);
-  const navigation=initial.viewId && <ChatControls objects={objects} menu={menu} surface={workspace} navigate={navigate}
+  const navigation=initial.viewId && <ChatControls conversation={{...conversation,selected:context?.nodeId??selected?.id,
+    region:context?.regionId,latest:answerError?"":answer,agent:agentName}} objects={objects} menu={menu} surface={workspace} navigate={navigate}
     workDraft={initial.workDraft??""} active={active} asking={asking} revision={revision} connected={agentAvailable}
     onBusy={setSwitching} hasDraft={!!draft} turnStarted={turnStarted}
     editDiagram={canImport && savedView && selected?.kind==="diagram" && selected.mermaid ? ()=>{setLoadError("");setEditingDiagram("edit");}:undefined}
@@ -777,7 +787,36 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
     cancelPending();setResumeSaved(isTauri());setItems(illustrated==="tide" ? tideSample(catalog) : illustrated==="circuit" ? circuitSample(catalog) : illustrated==="eclipse" ? eclipseSample(catalog) : illustrated==="live" ? paymentSample(catalog) : illustrated==="prism" ? prismSample(catalog) : illustrated ? illustratedSample(catalog) : sample(catalog));setRestoring(false);
     setRelease(undefined);setContext(undefined);setIndex(0);field.current?.focus();
   }
-  return <section className={active ? "workspace open" : "workspace"} aria-label="DyUI workspace"
+  const sceneNavigation=active && workspace==="scene" && historyPosition===undefined && !watching && <nav aria-label="Scene navigation" inert={restoring || saving}>
+        {player && (asking || player.beats.length>1 || !cinematic) && <button disabled={playerBusy} onClick={togglePlayback}>{asking?"Pause explanation":cinematic?"Review beats":held?"Resume explanation":"Replay explanation"}</button>}
+        {player && held && !player.finished && !asking && agentAvailable && <button disabled={playerBusy} onClick={continueGenerating}>Continue generating</button>}
+        {savedView && <button disabled={!canBrowse} aria-keyshortcuts="Control+Shift+H"
+          title={saveCount < 2 ? "Save one more item to open history" : "History (Ctrl+Shift+H)"}
+          onClick={() => browse(saveCount - 1)}>History</button>}
+        {items.length > 1 && <button aria-label="Previous item" onClick={() => cycle(-1)}><Arrow direction="left"/></button>}
+        <span aria-live="polite">{index + 1} / {items.length}</span>
+        {items.length > 1 && <button aria-label="Next item" onClick={() => cycle(1)}><Arrow direction="right"/></button>}
+        {selected.source !== "Saved" && <button className="dismiss" onClick={dismiss}>
+          {selected.source === "Sample" ? "Close sample" : "Remove item"}
+        </button>}
+  </nav>;
+  const modelPicker=initial.viewId && <button type="button" className="model-picker" disabled={asking || saving}
+    onClick={()=>{document.getElementById("scene-options")?.hidePopover();settings();}}
+    title={agentAvailable?provider.model??"Model settings":"Connect a model"}><span>{agentAvailable?provider.model:"Connect a model"}</span><Glyph name="down"/></button>;
+  const effortPicker=agentAvailable && mode==="prompt" && workspace!=="work" && (
+            <select className="chat-choice effort" aria-label="Reasoning effort"
+              title={levels.length?"Reasoning effort · Higher levels may take longer and use more tokens":"No verified reasoning control for this model and endpoint"}
+              disabled={asking || saving || !levels.length} value={effort??""}
+              onChange={event=>{
+                const value=event.target.value;
+                localStorage.setItem(effortKey,value);
+                setEfforts(old=>({...old,[effortKey]:value}));
+              }}>
+              <option value="">{levels.length?"Effort · Default":"Effort · Fixed"}</option>
+              {levels.map(level=><option key={level} value={level}>Effort · {level[0].toUpperCase()+level.slice(1)}</option>)}
+            </select>
+  );
+  return <section data-studio={studio || undefined} className={active ? "workspace open" : "workspace"} aria-label="DyUI workspace"
     data-surface={initial.viewId?workspace:undefined} style={{"--composer-height":size.boxH+"px"} as React.CSSProperties}
     onKeyDown={event => {
       if (event.defaultPrevented || historyPosition !== undefined) return;
@@ -795,6 +834,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
       }
     }}>
     {navigation}
+    {studio && cinematic && <div className="scene-actions">{sceneNavigation}</div>}
     {editingDiagram && <DiagramEditor saving={saving} error={loadError} initial={editingDiagram==="edit" && selected?.kind==="diagram"?selected.mermaid:undefined} close={()=>setEditingDiagram(false)} save={diagram=>{
       if(persistent) {void save({type:"spawn_diagram",...diagram},editingDiagram==="edit"?selected.id:undefined);return;}
       setEditingDiagram(false);
@@ -804,7 +844,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
       setIndex(items.length);setContext(undefined);
     }}/>}
     <input ref={csvPicker} hidden type="file" aria-label="CSV file" accept=".csv,text/csv" onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(file)void importCsv(file);}}/>
-    <section className="field" ref={field} tabIndex={0} aria-label="Scene" inert={saving || switching || workspace!=="scene"}>
+    <section className="field" onPointerDownCapture={()=>conversation.setOpen(false)} ref={field} tabIndex={0} aria-label="Scene" inert={saving || switching || workspace!=="scene"}>
       {asking && !active && <div className="pending-scene" role="status" aria-label="Preparing the first scene">
         <i/><i/><i/>
       </div>}
@@ -879,19 +919,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
       {total > items.length && savedView && <div className="notice">
         Showing {items.length} of {total} saved items
       </div>}
-      {active && workspace==="scene" && <nav aria-label="Scene navigation" inert={restoring || saving}>
-        {player && (asking || player.beats.length>1 || !cinematic) && <button disabled={playerBusy} onClick={togglePlayback}>{asking?"Pause explanation":cinematic?"Review beats":held?"Resume explanation":"Replay explanation"}</button>}
-        {player && held && !player.finished && !asking && agentAvailable && <button disabled={playerBusy} onClick={continueGenerating}>Continue generating</button>}
-        {savedView && <button disabled={!canBrowse} aria-keyshortcuts="Control+Shift+H"
-          title={saveCount < 2 ? "Save one more item to open history" : "History (Ctrl+Shift+H)"}
-          onClick={() => browse(saveCount - 1)}>History</button>}
-        {items.length > 1 && <button aria-label="Previous item" onClick={() => cycle(-1)}><Arrow direction="left"/></button>}
-        <span aria-live="polite">{index + 1} / {items.length}</span>
-        {items.length > 1 && <button aria-label="Next item" onClick={() => cycle(1)}><Arrow direction="right"/></button>}
-        {selected.source !== "Saved" && <button className="dismiss" onClick={dismiss}>
-          {selected.source === "Sample" ? "Close sample" : "Remove item"}
-        </button>}
-      </nav>}
+      {(!studio || !cinematic) && sceneNavigation}
       <form data-activity={asking || saving ? "working" : "ready"} onSubmit={e => { e.preventDefault(); add(); }}>
         {reviewNotice && !asking && <div className="notice" role="status">{reviewNotice}
           <button type="button" onClick={()=>setReviewNotice("")}>Dismiss</button></div>}
@@ -900,49 +928,55 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
           {(!active || savedView) && <button type="button" disabled={asking || restoring || saving}
             onClick={() => void showSavedNote(undisplayed)}>Show saved item</button>}
         </div>}
-        {answer && (workspace==="scene" || answerError) && <div className="agent-answer" role="status" aria-label={agentName+" response"}>
+        {answer && ((workspace==="scene" && !studio) || answerError) && <div className="agent-answer" role="status" aria-label={agentName+" response"}>
           {answerError?answer:<Reply text={answer}/>}
           {answerError && failedPrompt && !draft && <button type="button" onClick={()=>{
             setDraft(failedPrompt);setAnswer("");input.current?.focus();
           }}>Edit prompt</button>}
           <button type="button" onClick={() => setAnswer("")}>Dismiss</button></div>}
-        {selected?.reference && <small className="reference" title={selected.reference.excerpt}>In reply to “{selected.reference.excerpt}”</small>}
-        <textarea rows={2} aria-label="Scene input" ref={input} maxLength={8192}
+        {!studio && selected?.reference && <small className="reference" title={selected.reference.excerpt}>In reply to “{selected.reference.excerpt}”</small>}
+        {studio && <div className="scene-tools">
+          {commands}
+          <button type="button" className="conversation-toggle" aria-label="Conversation" title="Conversation (Ctrl+Shift+C)"
+            aria-controls="scene-conversation" aria-expanded={conversation.open} aria-keyshortcuts="Control+Shift+C"
+            data-response={!!answer && !answerError} onClick={()=>conversation.setOpen(!conversation.open)}><Glyph name="chat"/></button>
+        </div>}
+        <textarea onFocus={()=>{if(matchMedia("(max-width: 800px)").matches)conversation.setOpen(false);}} rows={2} aria-label="Scene input" ref={input} maxLength={8192}
           value={draft} onChange={e => setDraft(e.target.value)}
-          placeholder={flow ? "Build → Test → Deploy" : agentAvailable && mode==="prompt" ? "Ask anything or describe a scene…" : "Write a local note…"}
+          placeholder={studio && !persistent && !flow?"Write a preview note…":studio && mode==="prompt" && agentAvailable && persistent?(textOnly?"Ask for a text reply…":context?"Ask about the selection…":"Ask about this scene…"):flow ? "Build → Test → Deploy" : agentAvailable && mode==="prompt" ? "Ask anything or describe a scene…" : "Write a local note…"}
           aria-invalid={invalidFlow} aria-describedby={invalidFlow ? "flow-error" : undefined}
           onKeyDown={e => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); add(); }
           }}/>
         {invalidFlow && <small id="flow-error" role="alert">Enter 2–8 steps separated by →, {"->"} or new lines. Use up to 96 characters per step.</small>}
         <footer>
-          {commands}
-          {initial.viewId && <button type="button" className="model-picker" disabled={asking || saving} onClick={settings}
-            title={agentAvailable?provider.model??"Model settings":"Connect a model"}>{agentAvailable?provider.model:"Connect a model"}<Glyph name="down"/></button>}
+          {studio ? <>
+            <button type="button" className="options-trigger" popoverTarget="scene-options" aria-label="Response options"
+              title="Model, effort and response format">{textOnly && mode==="prompt"?"Text":null}<Glyph name="settings"/></button>
+            <div id="scene-options" popover="auto">
+              <strong>Response options</strong>
+              {modelPicker}
+              {persistent && effortPicker}
+              {agentAvailable && persistent && mode==="prompt" && <select className="chat-choice medium" aria-label="Response format"
+                disabled={asking || saving} value={textOnly?"text":"auto"} onChange={e=>setTextOnly(e.target.value==="text")}>
+                <option value="auto">Auto visuals</option><option value="text">Text only</option>
+              </select>}
+            </div>
+          </>:<>{commands}{modelPicker}</>}
           {!initial.viewId && !full && <button type="button" onClick={()=>{setLoadError("");setEditingDiagram("new");}}>Diagram</button>}
           {!initial.viewId && <select className="format" value={flow ? "flow" : "text"} aria-label="Local format" disabled={saving || asking}
             onChange={e => { setFlow(e.target.value === "flow"); input.current?.focus(); }}>
             <option value="text">Text</option><option value="flow">Flow</option>
           </select>}
           {context ? <button type="button" className="context" aria-label={"Clear reference: " + context.excerpt}
-            title={"Clear reference: " + context.excerpt} onClick={() => { cancelPending(); setContext(undefined); }}>↳ {context.excerpt} ×</button> :
+            title={"Clear reference: " + context.excerpt} onClick={() => { cancelPending(); setContext(undefined); }}>↳ {context.excerpt}{!studio && " ×"}</button> :
           initial.viewId && workspace==="scene" && selected?.kind==="diagram" && selected.stage ?
           <span className="selection-hint">Select a part to pause and inspect it.</span> :
           <span className="hint">{flow ? "Separate steps with → or ->" : persistent && agentAvailable && mode==="prompt" ? "Enter to ask "+agentName : persistent ? (saveCount === 1 ? "Saved · One more save unlocks history" :
             saveCount ? "Saved on this device" : "Enter to save · Shift+Enter for a new line") :
             full ? "Remove an item to add more" : "Local preview · Unsaved"}</span>}
-          {initial.viewId && agentAvailable && mode==="prompt" && workspace!=="work" && <>
-            <select className="chat-choice effort" aria-label="Reasoning effort"
-              title={levels.length?"Reasoning effort · Higher levels may take longer and use more tokens":"No verified reasoning control for this model and endpoint"}
-              disabled={asking || saving || !levels.length} value={effort??""}
-              onChange={event=>{
-                const value=event.target.value;
-                localStorage.setItem(effortKey,value);
-                setEfforts(old=>({...old,[effortKey]:value}));
-              }}>
-              <option value="">{levels.length?"Effort · Default":"Effort · Fixed"}</option>
-              {levels.map(level=><option key={level} value={level}>Effort · {level[0].toUpperCase()+level.slice(1)}</option>)}
-            </select>
+          {!studio && initial.viewId && agentAvailable && mode==="prompt" && workspace!=="work" && <>
+            {effortPicker}
             {workspace==="chat" && !asking && <select className="chat-choice medium" aria-label="Response format"
               title="Auto uses live visuals when helpful. Text only applies to this message."
               disabled={saving} value={textOnly?"text":"auto"} onChange={event=>setTextOnly(event.target.value==="text")}>
@@ -950,16 +984,16 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
               <option value="text">Text only</option>
             </select>}
           </>}
-          {agentAvailable && !flow && (asking || ((!initial.viewId || workspace!=="chat" || mode!=="prompt") && !resumeSaved && !undisplayed && (!active || savedView))) &&
+          {agentAvailable && !flow && (asking || ((!studio || mode!=="prompt") && (!initial.viewId || workspace!=="chat" || mode!=="prompt") && !resumeSaved && !undisplayed && (!active || savedView))) &&
             <><button type="button" className="agent-action" disabled={!asking && (saving || restoring || !draft.trim() || draft.length > 4096)}
               aria-label={asking?"Cancel request":"Ask "+agentName} title={asking?"Cancel request":"Ask for a text reply without changing the scene"}
               onClick={() => { if (asking) cancelPending(); else void ask(); }}>{asking ? "Cancel request" : "Text only"}</button>
               {(!initial.viewId || mode==="text") && <button type="button" disabled={asking || saving || restoring || !draft.trim() || draft.length > 4096}
                 onClick={() => void ask(true)}>Create with {agentName}</button>}</>}
-          {persistent ? <button type="submit" className="submit save" disabled={saving || asking || restoring || !!undisplayed || invalidFlow || !draft.trim()}>
+          {!(studio && asking) && (persistent ? <button type="submit" className="submit save" disabled={saving || asking || restoring || !!undisplayed || invalidFlow || !draft.trim()}>
             {agentAvailable && mode==="prompt" && !saving ? <><span className="sr-only">Send</span><Glyph name="arrow"/></> :
               saving ? "Saving…" : flow ? "Save flow" : "Save note"}</button> :
-            <button type="submit" className="submit" aria-label="Add to preview" disabled={restoring || invalidFlow || !draft.trim() || full}><Arrow/></button>}
+            <button type="submit" className="submit" aria-label="Add to preview" disabled={restoring || invalidFlow || !draft.trim() || full}><Arrow/></button>)}
         </footer>
       </form>
       {!active && !initial.viewId && <button type="button" className="tide-preview" onClick={()=>playExample("tide")}>Explore the tides</button>}

@@ -25,6 +25,19 @@ const output = "target/installed-test";
 mkdirSync(output, { recursive: true });
 console.log("Testing", exe, "with disposable profile", id);
 
+// A successful visual turn leaves the scene clear. Inspect its transcript
+// without switching workspaces or changing the witnessed layout.
+async function readSceneReply(page,expected) {
+  const toggle=page.locator('.conversation-toggle[data-response="true"]');
+  await toggle.waitFor();
+  if(await toggle.getAttribute("aria-expanded")==="false")await toggle.click();
+  const reply=page.locator(".scene-conversation .agent-answer");
+  await (expected?reply.filter({hasText:expected}):reply).waitFor();
+  const text=await reply.innerText();
+  await page.getByRole("button",{name:"Close conversation"}).click();
+  return text;
+}
+
 async function launch(run) {
   const server = createServer();
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -208,7 +221,7 @@ if(process.argv.includes("--chat-auto")){
     await page.screenshot({path:output+"/chat-auto.png"});
     await send("How does an eclipse work?");
     await settled("The Moon crosses the line of sight.");
-    await page.getByLabel("Claude response").waitFor();
+    await readSceneReply(page);
     await button("Chat").click();
     await button("Open current scene").waitFor();
     await button("New chat").click();
@@ -581,14 +594,17 @@ if (process.argv.includes("--csv-evidence")) {
       const value = "Row 2 · West · Net = "+amount;
       await button("Clear reference: "+value).waitFor();
       await input.fill("Which observation did I select?");
-      await button("Ask Claude").click();
-      const response = page.locator(".agent-answer");
-      await response.waitFor();
-      assert.ok((await response.innerText()).includes(value+" · snapshot "), await response.innerText());
-      const version = (await response.innerText()).match(/snapshot ([a-f0-9]{64})/);
+      if(await button("Ask Claude").count())await button("Ask Claude").click();
+      else {
+        await button("Response options").click();
+        await page.getByLabel("Response format").selectOption("text");
+        await page.keyboard.press("Escape");
+        await button("Send").click();
+      }
+      const response=await readSceneReply(page,value+" · snapshot ");
+      const version=response.match(/snapshot ([a-f0-9]{64})/);
       assert.ok(version);
       versions.push(version[1]);
-      await button("Dismiss").click();
     }
     assert.notEqual(versions[0],versions[1]);
     const stored = JSON.parse(execFileSync("python",["-c",
@@ -791,7 +807,7 @@ if (redirect || process.argv.includes("--interrupt")) {
       await input.fill("Why can the second stage fail?");
       await button("Send").click();
       await settled("Inspect assertion");
-      await page.getByLabel("Claude response").filter({hasText:"Updated the existing stage."}).waitFor();
+      await readSceneReply(page,"Updated the existing stage.");
       console.log("Received the follow-up about the selected stage");
     } else {
       await settled("Run tests");
@@ -813,7 +829,7 @@ if (redirect || process.argv.includes("--interrupt")) {
     if (keyboardRedirect) await button("Continue generating").press("Enter");
     else await button("Continue generating").click();
     await settled("A failed assertion stops the test job.");
-    await page.getByLabel("Claude response").filter({hasText:"A failed assertion stops the test job."}).waitFor();
+    await readSceneReply(page,"A failed assertion stops the test job.");
     if (keyboardRedirect) {
       await page.getByRole("region", {name:"Scene", exact:true}).press("ArrowLeft");
       await page.getByText("Beat 1 of 2").waitFor();
@@ -848,9 +864,7 @@ if(process.argv.includes("--living")){
     await button("Send").waitFor();
     await input.fill("Garden exchange");
     await input.press("Enter");
-    const answer=page.locator(".agent-answer");
-    await answer.waitFor();
-    assert.match(await answer.innerText(),/Garden ready/);
+    await readSceneReply(page,/Garden ready/);
     await ready(page,"A growing garden");
     await page.getByRole("group",{name:"Cinematic playback"}).waitFor();
     assert.equal(await page.locator(".stage-play").count(),1);
@@ -862,7 +876,7 @@ if(process.argv.includes("--living")){
     await input.fill("Magnify the roots");
     await input.press("Enter");
     await ready(page,"Roots in detail");
-    await answer.waitFor();
+    await readSceneReply(page);
     await button("History").click();
     await ready(page,"A growing garden");
     assert.equal(await page.locator(".cinematic").count(),0);
@@ -904,9 +918,7 @@ if(process.argv.includes("--diagrams")){
     await button("Send").waitFor();
     await input.fill("Draw a shop schema");
     await input.press("Enter");
-    const answer=page.locator(".agent-answer");
-    await answer.waitFor();
-    assert.match(await answer.innerText(),/Schema ready/);
+    await readSceneReply(page,/Schema ready/);
     await ready(page,"Shop schema");
     await page.locator("button.related .tech-image img").waitFor({timeout:12000});
     assert.equal(await page.locator(".node .technical").count(),2);
@@ -916,7 +928,7 @@ if(process.argv.includes("--diagrams")){
     await input.fill("Add shipping to this diagram");
     await input.press("Enter");
     await ready(page,"Shipping model");
-    await answer.waitFor();
+    await readSceneReply(page);
     await button("History").click();
     await ready(page,"Shop schema");
     await button("Back to latest").click();
@@ -969,8 +981,7 @@ if(process.argv.includes("--freeform")){
     await button("Send").waitFor();
     await input.fill("Show a custom constellation");
     await input.press("Enter");
-    await page.locator(".agent-answer").waitFor();
-    assert.match(await page.locator(".agent-answer").innerText(),/constellation/);
+    await readSceneReply(page,/constellation/);
     await stable(page);
     assert.equal(await page.locator(".threads g").count(),2);
     await page.screenshot({path:output+"/custom.png"});
@@ -982,7 +993,7 @@ if(process.argv.includes("--freeform")){
     const golden=page.locator(".node .drawing").filter({hasText:"Golden star"});
     await golden.or(page.locator(".agent-answer").filter({hasNotText:"constellation"})).first().waitFor();
     assert.ok(await golden.count(),await page.locator("body").innerText());
-    await page.locator(".agent-answer").filter({hasText:"constellation"}).waitFor();
+    await readSceneReply(page,"constellation");
     await stable(page);
     await button("History").click();
     await page.locator(".node .drawing").filter({hasText:"Blue star"}).waitFor({timeout:15000});
@@ -1010,8 +1021,7 @@ if(process.argv.includes("--stories")){
     await button("Send").waitFor();
     await input.fill("Show the illustrated water cycle");
     await input.press("Enter");
-    await page.locator(".agent-answer").waitFor();
-    assert.match(await page.locator(".agent-answer").innerText(), /water returns/);
+    await readSceneReply(page,/water returns/);
     await page.locator('article [data-story="cycle"]').waitFor();
     assert.equal(await page.locator("article .illustration").count(),4);
     await page.locator('.motion-layer[data-phase="settled"]').waitFor({state:"attached"});
@@ -1104,14 +1114,14 @@ if(process.argv.includes("--scene-turns")){
     await button("Send").waitFor();
     await prompt("Show what happens between pushing a commit and seeing a failed test.");
     await settled("A failed assertion stops the test job.");
-    await page.getByLabel("Claude response").filter({hasText:"A failed assertion stops the test job."}).waitFor();
+    await readSceneReply(page,"A failed assertion stops the test job.");
     assert.ok(await page.evaluate(()=>window.fixtureFrames.some(text=>text.includes("Run tests"))));
     await button("Next item").click();await settled("Run tests");
     await page.locator('article [data-region="step-1"]').click();
     await button("Clear reference: Run tests").waitFor();
     await prompt("Why can the second stage fail?");
     await settled("Inspect assertion");
-    await page.getByText("Updated the existing stage.",{exact:false}).waitFor();
+    await readSceneReply(page,"Updated the existing stage.");
     await button("Resume explanation").click();
     await page.getByRole("navigation",{name:"Explanation playback"}).waitFor();
     await button("Previous beat").click();
@@ -1125,7 +1135,7 @@ if(process.argv.includes("--scene-turns")){
     await prompt("Show how an eclipse unfolds.");
     await settled("The Moon crosses the line of sight.");
     assert.ok(await page.evaluate(()=>window.fixtureFrames.some(text=>text.includes("Alignment"))));
-    await page.getByLabel("Claude response").waitFor();
+    await readSceneReply(page);
   });
   await launch(async({page,button,settled})=>{
     await settled("The Moon crosses the line of sight.");

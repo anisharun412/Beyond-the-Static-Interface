@@ -178,6 +178,7 @@ export function ClaudeSettings({ status, onChange, disabled, metrics }: {
           <p>Notes and history work offline.</p>
           <dl>{[["Save a scene item", "Enter"], ["New line", "Shift + Enter"], ["Windows voice typing in the composer", "Win + H"], ["Previous or next item", "←  →"],
             ["New chat","Ctrl + N"],["Commands","Ctrl + K"],["Toggle full screen","F11"],
+            ["Scene conversation","Ctrl + Shift + C"],
             ["Open scene history", "Ctrl + Shift + H"], ["Back to latest", "Esc"], ["Open settings", "Ctrl + ,"]].map(([label, keys]) =>
               <div key={label}><dt>{label}</dt><dd><kbd>{keys}</kbd></dd></div>)}</dl>
         </section> : section==="display" ? <section className="prefs-content">

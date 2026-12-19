@@ -261,6 +261,17 @@ try {
     window.acks = [];
     window.requests = [];
     window.__TAURI_INTERNALS__ = { transformCallback: () => 1, async invoke(command, args) {
+      if(command==="scene_chat" && sessionStorage.cinemaFixture){
+        switch(args.action.type){
+          case "list":return [{id:"scene",status:"active",title:"Message transfer"}];
+          case "messages":return [
+            {id:1,role:"user",body:"How does a message travel?"},
+            {id:2,role:"assistant",body:"**Transfer** follows the visible route."}];
+          case "projects":return {projects:[]};
+          case "draft":window.savedDraft=args.action.text;return;
+          case "playback":return null;
+        }
+      }
       if (command === "scene_agent_status") return window.localSettings
         ? { source: "offline", model: null } : { source: "environment", model: "claude-test" };
       if (command === "scene_ask") {
@@ -358,6 +369,8 @@ try {
         delete sessionStorage.failStartup;
         throw "Scene unavailable";
       }
+      if(sessionStorage.cinemaFixture)return {rev:1,saveCount:1,activeMs:0,viewId:"drawer",sessionId:"scene",total:1,
+        nodes:[{id:"new-note",component,props:{text:"Local harvest"},intentQ:0,intentAtMs:0}]};
       if (sessionStorage.emptyScene) return sessionStorage.createdNote
         ? { rev: 1, saveCount: 1, activeMs: 0, total: 1, nodes: [{ id:"new-note",component,props:{text:"Local harvest"},intentQ:0,intentAtMs:0 }] }
         : { rev: 0, saveCount: 0, activeMs: 0, total: 0, nodes: [] };
@@ -648,6 +661,57 @@ try {
   await page.reload();
   await settled();
   await page.locator('.live-stage[data-running="false"][data-cue="1"]').waitFor();
+  const open=page.getByRole("button",{name:"Conversation",exact:true});
+  const drawer=page.getByRole("complementary",{name:"Scene conversation"});
+  const bounds=()=>page.locator("article .live-stage").boundingBox();
+  for(const width of [390,1280]){
+    await page.setViewportSize({width,height:780});
+    await page.waitForTimeout(300);
+    await settled();
+    const actor=page.getByRole("button",{name:"Receive",exact:true});
+    await actor.press("Enter");
+    await form.locator(".context").waitFor();
+    await input.fill("Why this route?");
+    const before=await bounds();
+    assert.ok(before && before.height>150);
+    const requests=await page.evaluate(()=>window.requests.length);
+    await open.click();
+    await drawer.getByText("Transfer",{exact:true}).waitFor();
+    await page.waitForTimeout(260);
+    await shot("workspace-"+width);
+    assert.ok(await actor.evaluate(el=>{
+      const r=el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+    }),"The drawer must leave the selected actor visible");
+    const label=await actor.locator(".actor-name").boundingBox();
+    const overlay=await drawer.boundingBox();
+    assert.ok(label.y+label.height<=overlay.y || label.y>=overlay.y+overlay.height ||
+      label.x+label.width<=overlay.x || label.x>=overlay.x+overlay.width,"The label must remain readable");
+    assert.deepEqual(await bounds(),before);
+    assert.equal(await page.evaluate(()=>window.requests.length),requests);
+    assert.ok(await form.evaluate(el=>el.offsetHeight<=64 && el.scrollWidth<=el.clientWidth+1));
+    assert.ok(await drawer.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && el.getBoundingClientRect().bottom<=document.querySelector(".composer").getBoundingClientRect().top));
+    await page.keyboard.press("Escape");
+    assert.equal(await open.getAttribute("aria-expanded"),"false");
+    await page.keyboard.press("Control+Shift+c");
+    await drawer.waitFor();
+    await input.focus();
+    if(width===390)await drawer.waitFor({state:"hidden"});
+    else await button("Close conversation").click();
+    assert.equal(await input.inputValue(),"Why this route?");
+    assert.equal(await page.evaluate(()=>window.savedDraft),"Why this route?");
+    assert.equal(await page.locator(".live-stage").getAttribute("data-cue"),"1");
+    await form.locator(".context").click();
+  }
+  await button("Response options").click();
+  await page.getByLabel("Response format").selectOption("text");
+  await page.keyboard.press("Escape");
+  await input.press("Enter");
+  await drawer.getByText("A grounded fixture answer.").waitFor();
+  assert.equal(await input.inputValue(),"");
+  await button("Close conversation").click();
+  await button("Response options").click();
+  assert.equal(await page.getByLabel("Response format").inputValue(),"auto");
   assert.deepEqual(errors, []);
   console.log("Chromium scene smoke test passed");
 } finally {

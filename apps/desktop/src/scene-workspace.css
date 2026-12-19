@@ -1,0 +1,129 @@
+/* The only bottom exclusion is the measured player and input. The transcript
+   floats above the opposite side of the canvas without resizing that exclusion. */
+.workspace[data-studio] .composer {
+  /* Native display measurements read this custom property in pixels. */
+  --bottom:14px;
+  width:min(680px,calc(100% - 28px)); z-index:3;
+  color:var(--ink);
+}
+.workspace[data-studio] .composer>form {
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center;
+  gap:0 9px; padding:7px 9px; background:#fffffffa; border:1px solid #cbd2e7;
+  border-radius:19px; box-shadow:0 8px 32px #1d27521a;
+}
+.workspace[data-studio] .composer>form> :is(.notice,.activity-state,.agent-answer,#flow-error) {
+  grid-column:1/-1; margin:0 6px 6px; font-size:14px; max-height:12vh; overflow:auto;
+}
+.workspace[data-studio] .composer .activity-state {position:static}
+.workspace[data-studio] #flow-error {order:1}
+.workspace[data-studio] .composer>form>textarea {
+  min-width:0; height:28px; min-height:28px; line-height:22px; padding:3px 0;
+  box-sizing:border-box; overflow-y:auto; scrollbar-width:thin; color:#182345;
+}
+.workspace[data-studio] .composer>form>textarea::placeholder { color:#626e87 }
+.workspace[data-studio] .composer footer,.scene-tools {
+  display:flex; flex-wrap:nowrap; align-items:center; gap:4px; margin:0;
+}
+.workspace[data-studio] .composer footer .selection-hint {display:none}
+.workspace[data-studio] .composer footer .context {
+  order:-1;flex:0 1 auto;max-width:min(160px,22vw);height:30px;line-height:30px;
+  color:#4836b4;border-radius:8px;padding:0 7px;background:#efedff;white-space:nowrap;
+}
+.workspace[data-studio] .composer footer .context::after {content:" ×"}
+.workspace[data-studio] .composer>form:has(.context) .context:hover { background:#e1dbff }
+.scene-tools button,.options-trigger,.scene-conversation header button {
+  display:inline-flex; align-items:center; justify-content:center; height:34px; min-width:34px;
+  border:0; color:#44547d; background:#f0f3fc; border-radius:11px; font-size:13px;
+}
+.options-trigger {gap:4px;padding:0 7px;background:transparent}
+.scene-tools button:hover,.options-trigger:hover,.scene-conversation header button:hover {background:#e1e6fa}
+.scene-tools button[aria-expanded=true] {color:white;background:var(--iris)}
+.conversation-toggle {position:relative}
+.conversation-toggle[data-response=true][aria-expanded=false]::after {
+  content:""; position:absolute; width:7px; height:7px; top:3px; right:3px;
+  background:#008070; border:2px solid white; border-radius:50%;
+}
+#scene-options {
+  position:fixed; inset:auto max(12px,calc(50% - 332px)) 82px auto;
+  margin:0; width:min(266px,calc(100vw - 48px)); box-sizing:border-box;
+  max-height:calc(100vh - 98px); overflow:auto; border:1px solid #cfd6ee;
+  box-shadow:0 12px 48px #11193932; border-radius:17px; padding:14px; background:white; color:var(--ink);
+}
+#scene-options:popover-open {display:grid;grid-template-columns:minmax(0,1fr);gap:9px}
+#scene-options strong {font-size:14px}
+#scene-options .model-picker {max-width:100%;justify-content:space-between}
+#scene-options .model-picker span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#scene-options .chat-choice {width:100%}
+.workspace[data-studio] .cinematic {
+  background:linear-gradient(115deg,#131d40,#182348 48%,#102f40); padding:8px 14px; margin-bottom:6px;
+  border-radius:18px; --ink:#eef5ff; --accent:#74ebd3; box-shadow:0 8px 26px #12233e25;
+}
+.workspace[data-studio] .cinematic-caption {display:block;align-content:center;font-weight:450}
+.workspace[data-studio] .cinematic-row {gap:6px}
+.workspace[data-studio] .cinematic-row [aria-pressed] {min-width:76px;border:1px solid #ffffff30}
+.workspace[data-studio] .cinematic-row [aria-pressed=true] {background:#56ffe415}
+.workspace[data-studio] .cinematic-row select {background:#ffffff10}
+.workspace[data-studio] .cinematic-row .cue-list button {min-width:min(22px,12%)}
+.workspace[data-studio] .scene-switch {opacity:1;top:8px;left:12px}
+.workspace[data-studio] .scene-switch .desk-modes,.scene-actions nav {
+  background:#fafbfffa; border:1px solid #d8ddf0; box-shadow:0 3px 12px #16285a12;
+  border-radius:13px; color:#394667; gap:3px; padding:3px;
+}
+.scene-actions {
+  position:absolute; right:12px; top:8px; z-index:4; max-width:calc(100% - 180px);
+}
+.scene-actions nav {display:flex; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; margin:0;
+  justify-content:safe center; font-size:13px; white-space:nowrap; font-weight:500}
+.scene-actions button {flex:none;min-height:28px; padding:0 8px; color:#34436b; border-radius:9px}
+.scene-actions button:hover {background:var(--tint);color:var(--iris)}
+.scene-actions button:focus-visible {outline-offset:-2px}
+.scene-actions nav span {font-variant-numeric:tabular-nums;padding:0 4px}
+.workspace[data-studio] .live-stage .stage-title {padding-top:38px}
+.scene-conversation {
+  position:absolute; z-index:5; top:56px; right:14px;
+  bottom:calc(var(--composer-height) + 36px);
+  width:clamp(320px,29vw,434px); display:flex; flex-direction:column;
+  background:#fcfdff; color:var(--ink); border:1px solid #dce1f3;
+  border-radius:20px; overflow:hidden; box-shadow:0 16px 55px #0e173334;
+  animation:drawer-entry .18s ease-out;
+}
+.scene-conversation[data-side=left] {left:14px; right:auto}
+.scene-conversation header {display:flex;align-items:center;gap:11px;padding:14px 16px;border-bottom:1px solid var(--rule)}
+.scene-conversation header>svg {color:var(--iris); flex:none}
+.scene-conversation header>div {flex:1;min-width:0}
+.scene-conversation header small {display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;color:var(--muted)}
+.scene-conversation header button {font-size:21px}
+.scene-conversation .desk-thread {position:static;min-height:0;flex:1;scrollbar-width:thin}
+.scene-conversation .desk-thread>div {width:auto;margin:0;padding:17px;font-size:14px}
+.scene-conversation :is(p[role=status],[role=alert]) {margin:16px;color:var(--muted);font-size:14px}
+.scene-conversation .turn {margin-bottom:20px}
+.scene-conversation .turn:last-child {margin-bottom:0}
+.scene-conversation .turn .agent-answer {max-height:none}
+.scene-conversation .turn.user {max-width:90%; padding:9px 14px}
+.scene-conversation .turn.assistant>strong {color:#4836b4}
+@keyframes drawer-entry {from{opacity:0;transform:translateY(7px)}}
+@media(prefers-reduced-motion:reduce){.scene-conversation{animation:none}}
+@media(max-width:800px){
+  .scene-conversation,.scene-conversation[data-side=left] {
+    left:10px;right:10px;width:auto;bottom:auto;
+    height:clamp(140px,calc((100% - var(--composer-height) - 84px)*.48),350px);
+    max-height:var(--clear-space,350px);
+  }
+  .scene-conversation[data-edge=bottom] {bottom:calc(var(--composer-height) + 25px); top:auto}
+  .scene-conversation header {padding:9px 14px}
+}
+@media(max-width:560px){
+  .workspace[data-studio] .scene-switch {left:6px}
+  .workspace[data-studio] .scene-switch button {font-size:0;gap:0;min-width:32px;justify-content:center}
+  .scene-actions {right:6px;max-width:calc(100% - 106px)}
+  .scene-actions nav {justify-content:flex-start;font-size:12px}
+  .scene-actions button {padding:0 6px}
+  .workspace[data-studio] .composer {width:calc(100% - 16px)}
+  .workspace[data-studio] .composer>form {gap:0 5px;padding-inline:6px}
+  .workspace[data-studio] .cinematic-row {gap:2px}
+  .workspace[data-studio] .cinematic {padding-inline:8px}
+  .workspace[data-studio] .composer footer .context {max-width:40px;padding:0 4px;font-size:0}
+  .workspace[data-studio] .composer footer .context::after {content:"↳ ×";font-size:13px}
+  .workspace[data-studio] .composer footer .agent-action {font-size:12px;max-width:64px;white-space:normal}
+  .workspace[data-studio] .composer footer:has(.agent-action) .options-trigger {display:none}
+}

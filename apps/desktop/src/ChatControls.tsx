@@ -7,12 +7,14 @@ import { createPortal } from "react-dom";
 import type { Projection } from "@ls/presentation";
 import { Desktop, type Chat, type Message, type Surface } from "./Desktop";
 import { Reply } from "./Reply";
+import {SceneConversation,type SceneConversationState} from "./SceneConversation";
 
 type Projects = { current: string | null; projects: {id: string; name: string; allowed: boolean}[] };
 export type Mode = "prompt" | "text" | "flow";
 
 export function ChatControls({ view, flush, onSwitch, choose, example, illustrations, drawings, liveExample, tide, circuit, eclipse, diagram, editDiagram, settings, objects, background, importWorkflow, importCsv, refreshCsv, disabled,
-  surface, navigate, active, asking, revision, menu, connected, workDraft, onBusy, hasDraft, turnStarted }: {
+  surface, navigate, active, asking, revision, menu, connected, workDraft, onBusy, hasDraft, turnStarted, conversation }: {
+  conversation:SceneConversationState;
   turnStarted:number;
   surface:Surface; navigate:(next:Surface)=>void; active:boolean; asking:boolean; revision:number;
   menu:Ref<()=>void>; connected:boolean; workDraft:string; onBusy:(busy:boolean)=>void; hasDraft:boolean;
@@ -42,6 +44,7 @@ export function ChatControls({ view, flush, onSwitch, choose, example, illustrat
   const workQueue=useRef(Promise.resolve());
   const [projectOpen,setProjectOpen]=useState(false);
   const [messages,setMessages] = useState<Message[]>([]);
+  const [reading,setReading]=useState(true);
   const [older,setOlder] = useState(false);
   const [rename,setRename] = useState<Chat>();
   const [error,setError] = useState("");
@@ -105,9 +108,11 @@ export function ChatControls({ view, flush, onSwitch, choose, example, illustrat
     command<Projects>({ type:"projects" }).then(value => {
       if (current) { setProjects(value); setProjectName(""); }
     }).catch(() => { if (current) setError("Could not read projects."); });
+    setReading(true);
     command<Message[]>({type:"messages",before:null}).then(value=>{
       if(current){setMessages(value);setOlder(value.length===32);}
-    }).catch(()=>{if(current)setError("Could not read the transcript.");});
+    }).catch(()=>{if(current)setError("Could not read the transcript.");})
+      .finally(()=>{if(current)setReading(false);});
     return ()=>{current=false;};
   },[view,refresh,asking,revision,turnStarted]);
   async function earlier(){
@@ -143,6 +148,9 @@ export function ChatControls({ view, flush, onSwitch, choose, example, illustrat
   const results=chats.filter(c=>!c.blank || c.status==="archived");
   return <>
     {lock.current && <div className="desk-progress" role="status">Updating session…</div>}
+    {conversation.open && <SceneConversation state={conversation} messages={messages} loading={reading}
+      title={rows.find(c=>c.status==="active")?.title} earlier={older?()=>void earlier():undefined}
+      waiting={asking} error={error} retry={()=>{setError("");setRefresh(n=>n+1);}}/>}
     <Desktop surface={surface} navigate={navigate} active={active} asking={asking} blocked={disabled||busy}
       settings={settings} commands={()=>show("commands")} projects={()=>show("projects")}
       manage={chat=>show(chat?"manage":"search",chat)} create={()=>void change({type:"new"})}
