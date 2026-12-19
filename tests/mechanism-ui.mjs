@@ -163,6 +163,8 @@ try{
   await page.locator("[data-transfer]").waitFor({state:"detached"});
   await page.locator(".part-controls input").first().press("ArrowRight");
   await page.locator("article:last-of-type [data-acting=true]").waitFor();
+  await page.locator(".part-controls input").press("Home");
+  assert.equal(await page.evaluate(key=>localStorage.getItem("dyui.motion."+key),blocked.key),"0");
   console.log("Signal detour, blocked handoff and 49 sampled hinge poses passed");
   assert.deepEqual(errors,[]);
   console.log("Nested transform, signal ordering, moving hit, pause/resume, replay, history and reduced motion passed");

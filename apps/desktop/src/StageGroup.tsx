@@ -81,7 +81,7 @@ export function StageGroup({children,plan,host,ready=true,onCaption}:{
     }
     function hide(){if(document.hidden)pause();}
     function shortcut(e:KeyboardEvent){
-      if(e.defaultPrevented || e.altKey || e.metaKey || e.shiftKey || e.ctrlKey || e.isComposing ||
+      if(e.defaultPrevented || e.altKey || e.metaKey || e.shiftKey || e.ctrlKey || e.isComposing || !ready ||
         !(e.target instanceof Element) || e.target.closest("textarea,select,input,[contenteditable=true]") ||
         !e.target.closest(".field,.live-stage,.cinematic"))return;
       if(e.key===" " && !e.target.closest("button,[role=button]")){
@@ -110,7 +110,7 @@ export function StageGroup({children,plan,host,ready=true,onCaption}:{
       window.removeEventListener("blur",stop);
       media.removeEventListener("change",change);
     };
-  },[key,active,index,play,end,stage,review?.setPlaying]);
+  },[key,active,ready,index,play,end,stage,review?.setPlaying]);
 
   // Checkpoint the last rendered sample on interruption and before replacing
   // this group. A history replay never overwrites the live return position.
@@ -118,7 +118,8 @@ export function StageGroup({children,plan,host,ready=true,onCaption}:{
     if(!saveKey || !cue)return;
     function checkpoint(){
       const p=latest.current;
-      if(!p.index && !p.progress)return;
+      // A paused mechanism can be scrubbed all the way back to zero.
+      if(!p.index && !p.progress && (stage || play))return;
       try{
         localStorage.setItem(saveKey!,stage?JSON.stringify({index:p.index,progress:p.progress}):String(p.fraction*plan.total));
       }catch{set(s=>({...s,error:"Playback position could not be saved."}));}
