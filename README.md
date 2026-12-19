@@ -1,5 +1,11 @@
 # DyUI · Dynamic UI with Agents
 
+## Explanation Director · Step 29
+
+Start a new chat in **Auto** and ask *“Dry run Kahn’s algorithm on the graph A → B. Why is A ready first?”* With a compatible DeepSeek connection, DyUI requests a shared plan for the actors, pseudocode and narration. Step through the timeline to compare the current values with the highlighted line. Use **Explore** on a detail to ask a separate question.
+
+The walkthrough is illustrative. DyUI checks references and keeps both views in sync. It does not run generated pseudocode. Existing specialized simulations still compute their own results. [Director design and verification](docs/explanation-director.md).
+
 ## Nested visual explorations · Step 28
 
 Open a saved scene and select a detail. **Explore** opens a child chat with the topic and selected excerpt. Type your question there. **Send** in the original scene still updates that scene. Each level has its own conversation, draft and scene history.

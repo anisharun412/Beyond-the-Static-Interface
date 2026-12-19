@@ -33,11 +33,21 @@
 - [x] Verify CPU → Cache → SRAM, sibling creation and restart in a Windows executable. Test the installed upgrade with DeepSeek and a fresh WebView directory. See the [results and limitations](docs/nested-explorations.md#verification-results).
 - [ ] Evaluate scene quality and provider reliability separately. The first cache request returned malformed tool data. A simplified question produced a generic stage graph.
 
+## Step 29 · Explanation Director
+
+- [x] Recheck Step 28. Persist changed and cleared selections at the active revision, preserve the playback sample and retain the branch anchor in long conversations.
+- [x] Add a [single Director plan](docs/explanation-director.md) with an objective, pseudocode, stable actor identities, ordered state changes and narration. Keep tool repair and receipt validation inside the existing turn.
+- [x] Replay a topological sort with synchronized values and narration. Reject invalid IDs, broken code lines, repeated speech and incomplete receipts.
+- [x] Correct the layout gate after the first installed check displayed a title card for the actor view. Require both views to receive focus in regression tests for creation and restore.
+- [x] Verify all ten Boyer–Moore cues in installed 0.11.1, then explore, return, clear the reference and restart with both views paused at cue 2.
+- [x] Add a bounded dependency check for Kahn walkthroughs after observing a stale ready queue in a live response.
+- [x] Retest installed 0.11.2 with the saved DeepSeek connection. A new six-cue walkthrough of A → B → C ended with an empty ready queue and the expected order. Check the original database against the 0.10.0 backup.
+- [ ] Expand the evaluation to other providers and independent algorithm verifiers.
+
 ## Next milestones
 
 | Step | User-visible result | Acceptance check |
 | --- | --- | --- |
-| 29 · Director | Steps share a learning objective, object identities and a narration plan | Dry run an unfamiliar algorithm with a coherent explanation. |
 | 30 · Adaptive delegation | Optional specialist proposals under one director | Verify capability checks and cost accounting on supported routes. Plain greetings use no specialist. |
 | 31 · Authoring reliability | Verified cache states and original explanatory motion | Repeat the failing cache question with different inputs and check each reading. |
 | 32 · Adaptive generation | Start a verified opening and prepare the next step during playback | Delay the next drawing. Retain correct state and never replace an inspected frame. |

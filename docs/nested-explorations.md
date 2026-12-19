@@ -1,5 +1,7 @@
 # Nested visual explorations · 0.10.0
 
+In 0.11.0, a linked scene also remembers a newly grounded detail or an explicit reference removal without requiring another branch visit. This preserves the playback sample at the same revision. The branch's original context occupies one of the eight recent-message slots when the window fills.
+
 ## Using the bottom dock
 
 **Explore** is available for a saved scene outside history or beat review. A click opens a separate child chat. A selected mark provides the topic, otherwise DyUI uses the focused object. Type the follow-up in the child. Enter in the parent retains the existing behavior for edits and ordinary conversation. Local previews must be saved first.

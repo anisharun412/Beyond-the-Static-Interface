@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {compileExplanation,wantsDirector} from "../services/scene-controller/src/explanation-director.ts";
+import {checkGraph} from "../services/scene-controller/src/graph-check.ts";
 import {chatCompletions} from "../services/scene-controller/chat-completions.mjs";
 import {limitBeatRepairs} from "../services/scene-controller/windows-turn.mjs";
 import {timeline} from "../apps/desktop/src/cinematicTimeline.ts";
@@ -71,6 +72,19 @@ test("Kahn validation checks each prefix and blocks a queued winner before any w
   assert.throws(()=>compileExplanation(blocked,prompt),/predecessors/);
   assert.throws(()=>compileExplanation(plan,"Kahn on A -> B -> C"),/Finish processing/);
   assert.doesNotThrow(()=>compileExplanation(plan,prompt));
+});
+
+test("graph checks accept alternative tie orders and distinguish cyclic from unfinished work",()=>{
+  const frame=(ready,order)=>({variables:[{name:"ready",value:ready},{name:"order",value:order}]});
+  const graph="Kahn on X -> Z, Y -> Z";
+  for(const prefix of [["X","Y"],["Y","X"]]){
+    const [a,b]=prefix;
+    checkGraph(graph,[frame("["+prefix+"]","[]"),frame("["+b+"]","["+a+"]"),
+      frame("[Z]","["+prefix+"]"),frame("[]","["+prefix+",Z]")]);
+  }
+  assert.throws(()=>checkGraph(graph,[frame("[Z]","[X]")]),/blocked/);
+  assert.throws(()=>checkGraph(graph,[frame("[]","[X,Y]"),frame("[]","[Y,X,Z]")]),/Keep/);
+  checkGraph("Kahn on X -> Y -> X",[frame("[]","[]")]);
 });
 
 test("director rejects broken identities, line references, duplicate speech and stale plans before submit",async()=>{

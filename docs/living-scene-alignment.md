@@ -1,5 +1,9 @@
 # Living Scene alignment
 
+## Explanation Director · 0.11.2
+
+[Step 29](explanation-director.md) gives new algorithm walkthroughs one objective, a stable set of actors, and one sequence of spoken cues. Each cue drives two selectable views. The host commits the pair together. The existing layout solver, choreography compiler and playback clock retain responsibility for presentation. Agreement across views does not establish algorithmic correctness.
+
 ## Nested exploration · 0.10.0
 
 [Step 28](nested-explorations.md) adds explicit user-controlled branches to saved scenes. The selected detail becomes a bounded context message. Each child has a separate controller fold, chat, draft and event chain. The original display is recovered through its saved focus, verified reference and timeline position. Ancestors and direct children are accessible from the bottom dock. Navigation does not invoke the model.
