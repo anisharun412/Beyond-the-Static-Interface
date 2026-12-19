@@ -21,7 +21,8 @@ test("accept only explicit cold block traces and never silently truncate",()=>{
   for(const question of ["Text only. "+original,"Compare these caches. "+original,original.replace("empty","warm"),
     original.replace("direct mapped","set associative"),original.replace("0, 1, 2, 1","0,1,2,3,4,5,6,7"),
     original.replace("0, 1, 2, 1","1, -2"),original.replace("0, 1, 2, 1","1, 2, 3..."),
-    original.replace("blocks","addresses"),original+" Repeat 3 times.",original.replace("two","12")])
+    original.replace("blocks","addresses"),original+" Repeat 3 times.",original.replace("two","12"),
+    ...["0, 1, two","[0, 1","0, 1]","0, 1,","0 → two","1 then zero"].map(list=>original.replace("0, 1, 2, 1",list))])
     assert.equal(cacheInput(question),undefined,question);
 });
 
@@ -46,11 +47,14 @@ test("each line remains independently selectable and incorrect rendered values f
   const {views}=cacheScene(original,design);
   assert.ok(views[0].tracks.find(t=>t.id==="exit3"));
   assert.equal(views[0].tracks.find(t=>t.id==="packet4").points[12][0],-166);
-  for(const [view,key] of [[0,"line0"],[0,"victim"],[0,"mapping"],[1,"hits"],[1,"misses"],[1,"access2"]]){
+  for(const [view,key] of [[0,"line0"],[0,"victim"],[0,"mapping"],[1,"hits"],[1,"misses"],[1,"access2"],[1,"access0"],[1,"block3"]]){
     const wrong=structuredClone(views);
     wrong[view].frames[3].find(m=>m[1]===key)[4]="wrong";
     assert.throws(()=>verifyCache(cacheInput(original),wrong),/diverged/);
   }
+  const early=structuredClone(views);
+  early[1].frames[0].push(views[1].frames[1].find(m=>m[1]==="access0"));
+  assert.throws(()=>verifyCache(cacheInput(original),early),/diverged/);
   const alternate=cacheScene(original,{history:"columns",bend:-1});
   assert.notDeepEqual(views[0].tracks,alternate.views[0].tracks);
   assert.notDeepEqual(views[1].frames,alternate.views[1].frames);

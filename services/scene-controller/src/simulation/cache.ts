@@ -20,8 +20,12 @@ export function cacheInput(prompt:string):CacheInput|undefined{
   const lines=Number(token)||counts.indexOf(token);
   const remainder=prompt.replace(sizes[0][0]," ");
   const list=/\b(?:blocks?|block (?:numbers?|references?|sequence|ids?)|access sequence|references?)\s*(?:are|is|of|:|=)?\s*\[?\s*(\d{1,4}(?:(?:\s*(?:,\s*(?:and\s+)?|→|->)\s*|\s+and\s+)\d{1,4})*)\s*\]?/i.exec(remainder);
-  if(!list || /[\d…]|\.{2,}/.test(remainder.replace(list[0]," ")) ||
-    /^(?:\s*(?:-|→|,?\s*(?:and|then)\s+(?:one|two|three|four|five|six|seven|eight|nine|zero)\b)|\w)/i.test(remainder.slice(list.index+list[0].trimEnd().length)))return;
+  if(!list || /[\d…\[\]]|\.{2,}/.test(remainder.replace(list[0]," ")) ||
+    list[0].includes("[")!==list[0].includes("]"))return;
+  // Do not turn an incomplete list (including mixed words and digits)
+  // into a confident simulation of just the numeric prefix.
+  const tail=remainder.slice(list.index+list[0].trimEnd().length);
+  if(!/^\s*(?:$|[.?!]|(?:show|track|with|using|for|in)\b)/i.test(tail))return;
   const parsed=directCache.safeParse({lines,blocks:list[1].match(/\d+/g)?.map(Number)});
   return parsed.success?parsed.data:undefined;
 }
@@ -167,6 +171,7 @@ export function verifyCache(input:CacheInput,views:ReturnType<typeof render>){
   if(views.length!==2 || views.some(v=>v.frames.length!==input.blocks.length+1))fail();
   const latest=(end:number,line:number)=>input.blocks.slice(0,end).reverse().find(b=>b%input.lines===line);
   let hits=0;
+  const outcomes:string[]=[];
   for(let i=0;i<=input.blocks.length;i++){
     const check=(frame:typeof board.frames[number],key:string,expected:string)=>{
       const mark=frame.find(m=>m[1]===key);
@@ -185,7 +190,12 @@ export function verifyCache(input:CacheInput,views:ReturnType<typeof render>){
       check(board.frames[i],"result",result);
       if(prior!==undefined && prior!==block)check(board.frames[i],"victim","Evict "+prior);
       else if(board.frames[i].some(m=>m[1]==="victim"))fail();
-      check(ledger.frames[i],"access"+(i-1),result);
+      outcomes.push(result);
+    }
+    for(const [j,block] of input.blocks.entries()){
+      check(ledger.frames[i],"block"+j,"B "+block);
+      if(j<i)check(ledger.frames[i],"access"+j,outcomes[j]);
+      else if(ledger.frames[i].some(m=>m[1]==="access"+j))fail();
     }
     check(ledger.frames[i],"hits","Hits "+hits);
     check(ledger.frames[i],"misses","Misses "+(i-hits));
