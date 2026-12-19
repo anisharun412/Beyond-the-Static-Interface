@@ -13,7 +13,8 @@ type Projects = { current: string | null; projects: {id: string; name: string; a
 export type Mode = "prompt" | "text" | "flow";
 
 export function ChatControls({ view, flush, onSwitch, choose, example, illustrations, drawings, liveExample, tide, circuit, eclipse, diagram, editDiagram, settings, objects, background, importWorkflow, importCsv, refreshCsv, disabled,
-  surface, navigate, active, asking, revision, menu, connected, workDraft, onBusy, hasDraft, turnStarted, conversation, onTitle }: {
+  surface, navigate, active, asking, revision, menu, connected, workDraft, onBusy, hasDraft, turnStarted, conversation, onTitle, opening }: {
+  opening?:React.ReactNode;
   onTitle:(title:string)=>void;
   conversation:SceneConversationState;
   turnStarted:number;
@@ -154,7 +155,7 @@ export function ChatControls({ view, flush, onSwitch, choose, example, illustrat
     {conversation.open && <SceneConversation state={conversation} messages={messages} loading={reading}
       title={rows.find(c=>c.status==="active")?.title} earlier={older?()=>void earlier():undefined}
       waiting={asking} error={error} retry={()=>{setError("");setRefresh(n=>n+1);}}/>}
-    <Desktop surface={surface} navigate={navigate} active={active} asking={asking} blocked={disabled||busy}
+    <Desktop surface={surface} opening={opening} navigate={navigate} active={active} asking={asking} blocked={disabled||busy}
       settings={settings} commands={()=>show("commands")} projects={()=>show("projects")}
       manage={chat=>show(chat?"manage":"search",chat)} create={()=>void change({type:"new"})}
       createWork={()=>void change({type:"new"},"work")}

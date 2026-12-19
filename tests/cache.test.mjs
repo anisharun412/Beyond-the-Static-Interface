@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {runDirectCache} from "@ls/simulation";
 import {cases} from "./engineering-cases.mjs";
+import {openingPublisher} from "../services/scene-controller/opening.mjs";
+import {afterOpening,timeline} from "../apps/desktop/src/cinematicTimeline.ts";
 import {cacheInput,cacheScene,verifyCache} from "../services/scene-controller/src/simulation/cache.ts";
 import {chatCompletions} from "../services/scene-controller/chat-completions.mjs";
 import {limitBeatRepairs} from "../services/scene-controller/windows-turn.mjs";
@@ -11,6 +13,30 @@ import {emptyScene,replay} from "@ls/core";
 import {batch,fixture} from "./scene-fixture.mjs";
 
 const original="Cache walkthrough: How does a direct mapped CPU cache with two initially empty lines handle blocks 0, 1, 2, 1? Show hits and misses one access per step.";
+
+test("one verified prefix advances only matching committed cues in a fresh scene",()=>{
+  const openings=[];
+  const turn={sceneTurn:true,handoff:{revision:0},utterance:original};
+  const policy={directScenes:true};
+  const offer=openingPublisher(turn,policy,p=>openings.push(p));
+  const view=cacheScene(original,{history:"trail"}).views[0];
+  offer("cache",view);
+  assert.equal(openings.length,1);
+  const [opening]=openings;
+  assert.deepEqual(opening.steps.map(s=>s.readings[0].text),["Line 0  · empty","Line 0  · Block 0"]);
+  const stage={studio:view,title:view.title,cues:view.steps.map(caption=>({caption}))};
+  const plan=timeline([{id:"saved",stage}]);
+  assert.equal(afterOpening(plan,opening),2);
+  assert.equal(afterOpening(plan,{...opening,steps:opening.steps.slice(0,1)}),1);
+  const changed=structuredClone(opening);
+  changed.steps[1].readings[0].text="stale";
+  assert.equal(afterOpening(plan,changed),0);
+  assert.equal(afterOpening(plan,{...opening,title:"Other"}),0);
+  for(const change of [{sceneTurn:false},{handoff:{revision:2}},{handoff:{revision:0,scope:{}}},
+    {handoff:{revision:0,continuation:{}}},{utterance:"Text only. "+original}])
+    openingPublisher({...turn,...change},policy,()=>assert.fail());
+  openingPublisher(turn,{directScenes:false},()=>assert.fail());
+});
 const design={background:"#071322",hit:"#66ffdd",miss:"#ffdc9a",history:"trail",bend:.8,
   packet:[[-1,-1],[1,0],[-1,1],[-.5,0]]};
 const beat={version:1,baseRev:0,beatNo:1,ops:[{type:"create",alias:"cache",content:{type:"direct_cache",plan:design}}]};

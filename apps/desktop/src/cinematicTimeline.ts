@@ -50,6 +50,30 @@ export function timeline(channels:Channel[],motion?:Mechanism,description=""){
 
 export type Timeline=ReturnType<typeof timeline>;
 
+export type Opening={
+  source:"cache"|"lesson"|"model";title:string;
+  steps:{caption:string;readings:{key:string;text:string}[]}[];
+};
+
+// A provisional cue can advance only its exact, committed counterpart.
+// Repairs which change even a single reading start from the beginning.
+export function afterOpening(plan:Timeline,opening?:Opening){
+  if(!opening?.steps.length)return 0;
+  const n=opening.steps.length;
+  const matched=plan.tracks.some(({stage})=>stage.title===opening.title && stage.cues.length>n &&
+    opening.steps.every(({caption,readings},i)=>{
+      const cue=stage.cues[i];
+      if(cue.caption!==caption)return false;
+      if(opening.source==="lesson")return cue.states?.length===readings.length &&
+        readings.every(({key,text})=>cue.states?.some(s=>s.id===key && s.id+" "+s.value===text));
+      const marks=stage.studio?.frames[i]?.filter(m=>m[0]==="text" &&
+        (opening.source==="cache"?/^line\d+$/:/^v-/).test(m[1]));
+      return marks?.length===readings.length && readings.every(({key,text})=>
+        marks.some(m=>m[1]===key && m[4]===text));
+    }));
+  return matched?n:0;
+}
+
 // A held selection belongs to a particular committed version. During review
 // it may seed the paused cue, without moving the live playback checkpoint.
 export function heldCue(plan:Timeline,selection?:{nodeId:string;contentVersion:string;regionId?:string}|null){

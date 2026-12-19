@@ -28,6 +28,7 @@
     "test:figures": "node --experimental-strip-types tests/figures-ui.mjs",
     "test:mechanism": "node --experimental-strip-types tests/mechanism-ui.mjs",
     "test:stage-pair": "node tests/stage-pair-ui.mjs",
+    "test:opening": "node --experimental-strip-types tests/opening-ui.mjs",
     "test:diagrams": "node tests/diagrams-ui.mjs",
     "test:scene-ui": "node --experimental-strip-types tests/scene-ui.mjs",
     "check": "npm run typecheck && npm test && npm run build"

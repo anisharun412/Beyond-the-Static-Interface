@@ -16,6 +16,8 @@ import {DiagramEditor} from "./Diagram";
 import {renderDiagram} from "./diagramEngine";
 import {reviewDrawings} from "./figureCheck";
 import { SceneField } from "./SceneField";
+import { OpeningPlayer } from "./OpeningPlayer";
+import type { Opening } from "./cinematicTimeline";
 import { narrate } from "./narration";
 import { HistoryBar } from "./HistoryBar";
 import type { ObjectControls } from "./SceneObjects";
@@ -160,8 +162,10 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
   const [failedPrompt,setFailedPrompt]=useState("");
   const [turnStarted,setTurnStarted]=useState(0);
   const [undisplayed, setUndisplayed] = useState<SceneReceipt>();
+  const [opening,setOpening]=useState<Opening>();
+  const prefix=useRef<{revision:number;opening:Opening}|undefined>(undefined);
   const viewIntent = useRef(0);
-  const questionPending = useRef<{ turn?: string; revision: number; cancelled: boolean } | undefined>(undefined);
+  const questionPending = useRef<{ turn?: string; revision: number; cancelled: boolean; previewing:boolean } | undefined>(undefined);
   useEffect(()=>{
     if(!initial.viewId)return;
     let current=true;
@@ -237,6 +241,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
     const request = questionPending.current;
     if (!request || request.cancelled) return;
     request.cancelled = true;
+    setOpening(undefined);
     if (request.turn) void invoke("scene_cancel_question", { turn: request.turn, revision: request.revision }).catch(() => {});
   }
 
@@ -295,10 +300,12 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
 
   async function ask(createItem = false,resume?:string) {
     if (questionPending.current || (!resume && !draft.trim())) return;
+    setOpening(undefined);
+    prefix.current=undefined;
     setReviewNotice("");
     conversation.setOpen(false);
     viewIntent.current++;
-    const request = { revision, cancelled: false, turn: "" };
+    const request = { revision, cancelled: false, turn: "", previewing:false };
     questionPending.current = request;
     setAnswer("");
     setFailedPrompt("");
@@ -315,9 +322,17 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
       setDraft(current=>current===draft?"":current);
     }
     setMetrics(undefined);
-    const started = new Channel<string | {metrics:TurnMetrics}>();
+    const started = new Channel<string | {metrics:TurnMetrics} | {opening:Opening}>();
     started.onmessage = turn => {
       if(typeof turn!=="string"){
+        if("opening" in turn){
+          if(createItem && !resume && !active && workspace==="chat" && revision===0 &&
+             !request.previewing && !committed && !request.cancelled && questionPending.current===request){
+            request.previewing=true;
+            setOpening(turn.opening);
+          }
+          return;
+        }
         if(questionPending.current===request && !request.cancelled && turn.metrics?.version===1){
           setMetrics(turn.metrics);
           performance.clearMarks("dyui:turn");
@@ -443,6 +458,9 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
         }
         if (receipt.revision>request.revision) committed=true;
         if (request.cancelled || receipt.revision<=shownRevision.current) return;
+        // The first commit has no live subscription. Keep its receipt until
+        // the reading ends or the user releases the inspected opening.
+        if(request.previewing){setUndisplayed(receipt);return;}
         // The plan and its durable receipt arrive over different channels.
         // Let the witnessed live delivery win before requesting a restore.
         requestAnimationFrame(()=>requestAnimationFrame(()=>{
@@ -462,6 +480,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
       acceptPrompt();
       setAnswer(receipt.answer ?? "");
       if ("conversational" in receipt) {
+        setOpening(undefined);
         if(studio)conversation.setOpen(true);
         return;
       }
@@ -473,7 +492,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
       }
       // The first commit has no subscribed view. A lost live delivery uses the
       // same verified restore as a reopened scene, starting at the durable head.
-      if (shownRevision.current < receipt.revision) {
+      if (!request.previewing && shownRevision.current < receipt.revision) {
         await showSavedNote(receipt);
       }
     } catch (error) {
@@ -681,7 +700,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
   }
   function add() {
     const text = draft.trim();
-    if (switching || restoring || saving || asking || !text || invalidFlow) return;
+    if (switching || restoring || saving || asking || undisplayed || !text || invalidFlow) return;
     if (agentAvailable && mode==="prompt" && persistent) {
       if (text.length>4096) {setLoadError("Use up to 4096 characters for a prompt.");return;}
       void ask(!textOnly && !textOnlyRequest(text));
@@ -798,7 +817,15 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
     }
   } : undefined;
   const recoveryStart = useRef<number | undefined>(undefined);
-  const navigation=initial.viewId && <ChatControls onTitle={setChatTitle} conversation={{...conversation,selected:context?.nodeId??selected?.id,
+  const navigation=initial.viewId && <ChatControls onTitle={setChatTitle} opening={opening && <OpeningPlayer opening={opening} ready={!!undisplayed}
+      failed={!asking && !undisplayed} onDismiss={()=>setOpening(undefined)}
+      onOpen={count=>{
+        if(!undisplayed)return;
+        if(questionPending.current)questionPending.current.previewing=false;
+        prefix.current={revision:undisplayed.revision,opening:{...opening,steps:opening.steps.slice(0,count)}};
+        setOpening(undefined);
+        void showSavedNote(undisplayed);
+      }}/>} conversation={{...conversation,selected:context?.nodeId??selected?.id,
     region:context?.regionId,latest:answerError?"":answer,agent:agentName}} objects={objects} menu={menu} surface={workspace} navigate={navigate}
     workDraft={initial.workDraft??""} active={active} asking={asking} revision={revision} connected={agentAvailable}
     onBusy={setSwitching} hasDraft={!!draft} turnStarted={turnStarted}
@@ -886,6 +913,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
         <i/><i/><i/>
       </div>}
       <SceneField cinema={{dock,cursor,bookmark:cursor.current,persist:persistSample,active:workspace==="scene" && !switching && historyPosition===undefined,
+        opening:prefix.current?.revision===revision?prefix.current.opening:undefined,
         voice:narration,setVoice:setNarration,rate,setRate,available:setCinematic,
         review:watching && held && player?{id:player.turn+"/"+held.ordinal,play:playing,selection:player.selection,setPlaying,ended:()=>{
           if(held.ordinal<player.beats.length)void seekBeat(held.ordinal+1,true);
@@ -964,7 +992,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
         {reviewNotice && !asking && <div className="notice" role="status">{reviewNotice}
           <button type="button" onClick={()=>setReviewNotice("")}>Dismiss</button></div>}
         {(asking || saving) && <span role="status" className="activity-state">{asking?progress:"Saving on this device…"}</span>}
-        {undisplayed && <div className="notice" role="status">Scene saved.
+        {undisplayed && !opening && <div className="notice" role="status">Scene saved.
           {(!active || savedView) && <button type="button" disabled={asking || restoring || saving}
             onClick={() => void showSavedNote(undisplayed)}>Show saved item</button>}
         </div>}

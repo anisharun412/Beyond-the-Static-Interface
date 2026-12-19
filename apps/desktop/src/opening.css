@@ -1,0 +1,21 @@
+.desk-thread.opening-thread { display:grid; align-items:safe center; scrollbar-gutter:stable both-edges }
+.opening { padding:clamp(16px,3vw,32px); background:radial-gradient(ellipse at 90% 0,#263868,transparent 62%),#101835;
+  border-radius:22px; color:#f6faff; box-shadow:0 16px 45px #19255321; overflow-wrap:anywhere }
+.opening header,.opening footer,.opening footer div { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap }
+.opening header,.opening footer { font-size:13px; color:#b8ceef }
+.opening header span:first-child { font-weight:700; color:#88f3d4; letter-spacing:.08em; text-transform:uppercase }
+.opening h2 { font-size:clamp(21px,3vw,32px); letter-spacing:-.03em; line-height:1.2; margin:14px 0 24px }
+.opening-readings { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr)); gap:9px }
+.desk-thread .opening button { background:#ffffff12; border:1px solid #99b3f246; color:inherit; padding:8px 13px; border-radius:10px; font-weight:600 }
+.desk-thread .opening-readings button { position:relative; overflow:hidden; text-align:left; font:600 16px/1.4 "Segoe UI",sans-serif; padding:18px; min-height:68px }
+.opening-readings span { display:block; font-variant-numeric:tabular-nums }
+.desk-thread .opening-readings button[data-changed=true] { border-color:#58e9ce; color:#92ffe0; background:#144054 }
+.desk-thread .opening button:enabled:hover,.desk-thread .opening button[aria-pressed=true],
+.desk-thread .opening footer div button:nth-child(2) { color:#102039; background:#8ef4d9 }
+.desk-thread .opening button:focus-visible { outline:3px solid #ffc785; outline-offset:2px }
+.opening p { font-size:17px; line-height:1.5; margin:19px 0; min-height:3em }
+.opening footer { border-top:1px solid #ffffff26; padding-top:16px }
+@media(prefers-reduced-motion:no-preference){
+  .opening[data-held=false] .opening-readings span { animation:opening-reading .38s ease-out }
+  @keyframes opening-reading { from { transform:translateY(8px); opacity:.35 } }
+}

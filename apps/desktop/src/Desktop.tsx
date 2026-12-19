@@ -79,6 +79,7 @@ export function Thread({messages,earlier,active,scene,waiting,latest,responseLab
 }
 
 type Props = {
+  opening?:ReactNode;
   surface:Surface; navigate:(v:Surface)=>void; active:boolean; blocked:boolean; asking:boolean;
   manage:(chat?:Chat)=>void; projects:()=>void; commands:()=>void; settings:()=>void; fullscreen:()=>void;
   create:()=>void; createWork:()=>void; select:(chat:Chat)=>void; chats:Chat[]; current?:Chat; project?:string;
@@ -157,7 +158,7 @@ export function Desktop(p:Props){
         <button type="button" disabled={p.blocked} onClick={p.createWork}><Glyph name="plus"/>New work session</button>
       </div>
       {p.work}
-    </div></div> : (p.messages.length>0 || p.active || p.asking) && <Thread messages={p.messages} earlier={p.earlier}
-      active={p.active} waiting={p.asking} scene={()=>go("scene")}/>}
+    </div></div> : p.opening ?? ((p.messages.length>0 || p.active || p.asking) && <Thread messages={p.messages} earlier={p.earlier}
+      active={p.active} waiting={p.asking} scene={()=>go("scene")}/>)}
   </>;
 }
