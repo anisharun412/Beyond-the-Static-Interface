@@ -6,6 +6,7 @@ import {cinemaIssue,parseComposition} from "@ls/catalog";
 import {drawingIssue,reviewArtwork} from "./src/drawing-review.ts";
 import {simulate} from "./src/simulation/index.ts";
 import {simulateModel} from "./src/simulation/model.ts";
+import {compileExplanation} from "./src/explanation-director.ts";
 import {InvalidSimulation,program as simulationProgram} from "@ls/simulation";
 import {textOnlyRequest} from "@ls/protocol";
 import { boundedMessages } from "./provider-gateway.mjs";
@@ -64,9 +65,20 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter) {
     let error;
     let rendered=0;
     let simulation;
+    let lesson;
     let modelSummary;
     let standardLayout=false;
     let ops=Array.isArray(beat?.ops) && beat.ops.map((op,index)=>{
+      if(op?.content?.type==="direct_explanation"){
+        if(beat.version!==1 || beat.beatNo!==1 || beat.baseRev!==0 || beat.ops.length!==1 ||
+           op.type!=="create" || op.alias!=="lesson" || textOnlyRequest(prompt)){
+          error="Use one lesson create on the first beat of a new visual scene only.";
+          return op;
+        }
+        try{lesson=compileExplanation(op.content.plan);}
+        catch(issue){error=issue.message+" Resubmit the entire director plan.";}
+        return op;
+      }
       if(op?.content?.type==="simulate_model"){
         if(beat.ops.length!==1 || op.type!=="create" || textOnlyRequest(prompt)){
           error="Use a single model create and respect text-only requests.";
@@ -144,14 +156,19 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter) {
       if(first.content.steps.length!==second.content.steps.length)
         error="Use the same number of steps for both linked drawings.";
     }
+    if(lesson){
+      ops=lesson.ops;
+      rendered=ops.length;
+      modelSummary=lesson.summary;
+    }
     if(rendered && !error && Buffer.byteLength(JSON.stringify(ops))>28672)
       error="Simplify the drawing pair to fit a combined 28 KiB.";
     let receipt=error?{error}:await submit(rendered?{...beat,ops}:beat);
     if(receipt.error){
       const kind=beat.ops?.[0]?.content?.type;
-      meter?.rejected(!error?"host":kind==="simulate_model" || kind==="simulate_system"?"model":"drawing");
+      meter?.rejected(!error?"host":["direct_explanation","simulate_model","simulate_system"].includes(kind)?"model":"drawing");
     }
-    if(simulation && !receipt.error && receipt.beatNo===beat.beatNo && receipt.revision===beat.baseRev+ops.length){
+    if((simulation || lesson) && !receipt.error && receipt.beatNo===beat.beatNo && receipt.revision===beat.baseRev+ops.length){
       const ids=ops.map(op=>receipt.refMap?.[op.alias]);
       if(ids.every(id=>typeof id==="string" && id) && ids.includes(receipt.nodeId) && new Set(ids).size===ids.length){
         const summary=modelSummary??simulation[0].steps.map((step,i)=>[step,simulation[1]?.steps[i]].filter(Boolean).join(" ")).join("\n\n");

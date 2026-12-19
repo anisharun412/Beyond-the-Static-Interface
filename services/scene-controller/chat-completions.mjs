@@ -1,6 +1,7 @@
 // Only the trusted provider runner translates validated scene tools and evidence.
 import {cinemaParameters} from "@ls/catalog";
 import {likelySystem,simulationTool} from "./src/simulation/index.ts";
+import {directorBrief,directorTool,wantsDirector} from "./src/explanation-director.ts";
 import {layoutGuide} from "./src/simulation/guide.ts";
 import {likelyModel,modelTool,modelGuide,sampleGuide} from "./src/simulation/model-guide.ts";
 import { randomUUID } from "node:crypto";
@@ -192,6 +193,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
   let triedFormat=false;
   let retriedCinema=false;
   let retriedSimulation=false;
+  let retriedDirector=false;
   const send=async (message,signal,inputsOnly=false)=>{
     proposedSummary=undefined;
     uiSummary=undefined;
@@ -216,6 +218,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
         catch{return false;}
       });
     const systemKind=direct && likelySystem(utterance);
+    const directing=direct && !systemKind && wantsDirector(utterance);
     const preferModel=direct && !systemKind && likelyModel(utterance);
     const requireVisual=animate && firstRevision===0 && message.tools.length===1 &&
       ["openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b"].includes(model) && closedTransfer(utterance);
@@ -226,7 +229,9 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
         return !receipt.error && Number.isSafeInteger(receipt.revision) && receipt.revision>firstRevision;
       }catch{return false;}
     });
-    if(requireVisual)messages.push({role:"system",content:cycleHint});
+    if(directing)messages.push({role:"system",content:directorBrief+
+      (retriedDirector?" Return compact valid JSON. Use only three actors and at most six steps.":"")});
+    else if(requireVisual)messages.push({role:"system",content:cycleHint});
     else if(message.system){
       const transport=google && message.tools?.some(tool=>tool.name===beatName)
         ? "\nFor Gemini function calls only, keep version, beatNo and baseRev as integers. Serialize the ops array shown in examples to one JSON string in the ops argument. Call one tool at a time and wait for its result. For large requests, submit a compact, complete first scene, then add detail in subsequent beats. Reuse actor IDs across cues. Keep the final summary brief."
@@ -283,10 +288,11 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
       tools.splice(0,tools.length,compact);
     }
     if(requireVisual)tools.splice(0,tools.length,cycleTool);
+    else if(directing)tools.splice(0,tools.length,directorTool);
     else if(animate)tools.unshift(animationTool,figureTool);
     const effort=message.reasoning_effort ?? (usesGeminiThinking(endpoint,model) ? "low" : undefined);
     const body={model,messages,...(effort && {reasoning_effort:effort}),
-      ...(requireVisual && {tool_choice:"required"}),
+      ...((requireVisual || directing) && {tool_choice:"required"}),
       ...(google ? {max_tokens:message.max_tokens} : {max_completion_tokens:message.max_tokens}),
       ...(tools?.length && {tools,...(!google && {parallel_tool_calls:false})})};
     const post=data=>request(endpoint,{method:"POST",signal,redirect:"error",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
@@ -337,6 +343,10 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
     if(endpoint===groqEndpoint && choice.finish_reason==="length")
       throw new GroqResponseError("groq_length");
     const attempted=calls[0]?.function?.name;
+    if(directing && choice.finish_reason==="length" && !retriedDirector && !signal?.aborted){
+      retriedDirector=true;
+      return send(message,signal);
+    }
     const recoverSimulation=direct && !retriedSimulation && !signal?.aborted &&
       !textOnlyRequest(utterance??"") && calls.length===1 &&
       (["simulate_model","simulate_system"].includes(attempted)?attempted:
@@ -375,6 +385,10 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
       catch(error){
         // Discard malformed JSON entirely. There is no tool receipt to replay
         // and no model text, key or raw parse error in the correction.
+        if(directing && !retriedDirector && !signal?.aborted){
+          retriedDirector=true;
+          return send(message,signal);
+        }
         if(recoverSimulation){
           retriedSimulation=true;
           return send(message,signal,recoverSimulation);
@@ -388,6 +402,14 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
         throw error;
       }
       if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Invalid tool arguments");
+      if(directing && call.function.name==="direct_explanation"){
+        const beat={version:1,beatNo:1,baseRev:0,ops:[{type:"create",alias:"lesson",
+          content:{type:"direct_explanation",plan:input}}]};
+        const id="toolu_"+randomUUID().replaceAll("-","");
+        animations.set(id,{calls:[call],beat});
+        content.push({type:"tool_use",id,name:beatName,input:beat});
+        continue;
+      }
       if(direct && ["simulate_model","simulate_system"].includes(call.function.name)){
         if(inputsOnly==="simulate_model"){
           // A recovery may repeat optional JS despite the compact schema.
