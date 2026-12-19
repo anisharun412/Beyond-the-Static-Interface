@@ -6,6 +6,7 @@ import {limitBeatRepairs} from "../services/scene-controller/windows-turn.mjs";
 import {timeline} from "../apps/desktop/src/cinematicTimeline.ts";
 import {createCatalog,regionRanges} from "@ls/catalog";
 import {SceneController} from "@ls/scene-controller";
+import {verifyPlan} from "../services/scene-controller/src/gate.ts";
 import {emptyScene,replay} from "@ls/core";
 import {batch,fixture} from "./scene-fixture.mjs";
 
@@ -29,6 +30,11 @@ test("one plan commits two addressable, replayable views with the same values an
   const display={epoch:"main",w:1440,h:900,boxW:620,boxH:140,bottom:24,generation:4,reducedMotion:false};
   host.admit=request=>({...admit(request),view:{display,sourceFrame:0,rendered:[]}});
   const controller=new SceneController(emptyScene("s"),host,writer,catalog);
+  const commit=writer.commit.bind(writer);
+  writer.commit=write=>{
+    assert.deepEqual(write.gate.plan.tracks.map(t=>t.item.band),["focus","focus"]);
+    return commit(write);
+  };
   const {ops}=compileExplanation(plan);
   const receipt=await controller.submit(batch(ops.map(({alias,content,cause})=>{
     const {type,...props}=content;
@@ -38,6 +44,11 @@ test("one plan commits two addressable, replayable views with the same values an
   assert.equal(receipt.rev,2);
   assert.equal(writer.ranges.length,1);
   const scene=await replay(emptyScene("s"),writer.ranges,2);
+  for(const focusId of scene.nodes.keys()){
+    const restored=await verifyPlan(scene,catalog,{display,sourceFrame:0,rendered:[],focusId},
+      "restored",5,2,"0".repeat(64),true);
+    assert.deepEqual(restored.plan.tracks.map(t=>t.item.band),["focus","focus"]);
+  }
   const tracks=[...scene.nodes.values()].map(n=>{
     const resolved=catalog.resolve(n.component,n.props);
     assert.ok(regionRanges(resolved,"focus").length>3);

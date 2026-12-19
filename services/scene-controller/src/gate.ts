@@ -52,16 +52,25 @@ export async function verifyPlan(state: SceneState, catalog: Catalog, view: View
     nodes.find(node=>node.id===state.focusId)?.id ?? nodes[0].id;
   if (!nodes.some(n => n.id === focusId)) throw new SceneError("INVALID_VIEW");
   const foci = [...new Set([focusId, ...nodes.filter(n => n.pinned || n.id === state.comparison).map(n => n.id)])];
-  // Keep two simultaneous, causally linked drawings visible. A user-selected
+  // Keep two simultaneous, causally linked views visible. A user-selected
   // comparison or pin takes priority. A follow-up from a later turn is separate.
   if(foci.length===1 && !state.comparison){
     const first=nodes.find(n=>n.id===focusId)!;
-    const peer=first.component.componentId==="studio" && nodes.find(n=>
-      n.component.componentId==="studio" && (n.causeOf===focusId || first.causeOf===n.id) &&
+    const peer=nodes.find(n=>
+      (n.causeOf===focusId || first.causeOf===n.id) &&
       Math.abs(n.bornSeq-first.bornSeq)===1 && !first.reference && !n.reference &&
       [...state.aliases.values()].some(scope=>{
-        const ids=new Set(scope.values());
-        return ids.has(n.id) && ids.has(first.id);
+        if(first.component.componentId==="studio" && n.component.componentId==="studio"){
+          const ids=new Set(scope.values());
+          return ids.has(n.id) && ids.has(first.id);
+        }
+        const [lesson,trace]=n.causeOf===focusId?[first,n]:[n,first];
+        if(lesson.component.componentId!=="performance" || trace.component.componentId!=="execution-trace" ||
+          scope.get("lesson")!==lesson.id || scope.get("trace")!==trace.id)return false;
+        const a=contents.get(lesson.id), b=contents.get(trace.id);
+        if(a?.kind!=="diagram" || b?.kind!=="diagram" || !a.stage || !b.stage)return false;
+        const other=b.stage.cues;
+        return a.stage.cues.length===other.length && a.stage.cues.every((cue,i)=>cue.caption===other[i].caption);
       }));
     if(peer)foci.push(peer.id);
   }
