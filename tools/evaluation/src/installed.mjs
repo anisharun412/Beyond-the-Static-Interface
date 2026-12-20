@@ -11,7 +11,7 @@ import {questions,variants,graphScore,readPair,viewScore,motionScore,filmScore} 
 
 const [flag,task,variant]=process.argv.slice(2);
 if(process.platform!=="win32" || flag!=="--live" || !Object.hasOwn(questions,task) || !variants.includes(variant))
-  throw Error("Usage on Windows: node tools/evaluation/src/installed.mjs --live graph|cooling|cart|transfer original|director|delegated");
+  throw Error("Usage on Windows: node tools/evaluation/src/installed.mjs --live "+Object.keys(questions).join("|")+" original|director|delegated");
 const ps=command=>execFileSync("powershell.exe",["-NoProfile","-Command",command],
   {windowsHide:true,encoding:"utf8"}).trim();
 const version=ps('if(Get-Process dyui-desktop -ErrorAction SilentlyContinue){exit 1}; (Get-Item "$env:LOCALAPPDATA\\DyUI\\dyui-desktop.exe").VersionInfo.ProductVersion');
@@ -138,7 +138,7 @@ try{
         const art=read("art-").map(el=>{
           const {x,y,width,height}=el.getBBox();
           const id=el.dataset.region.slice(("cue-"+i+"-").length);
-          // Apply the child translation only. The camera is a common
+          // Apply the child transform only. The camera is a common
           // transform and must not count as movement or close a gap.
           const child=el.parentElement.getScreenCTM().inverse().multiply(el.getScreenCTM());
           const center=new DOMPoint(x+width/2,y+height/2).matrixTransform(child);
@@ -163,7 +163,8 @@ try{
             }
             if(hits>=5)exposed.push(id);
           }
-          return [id,center.x-width/2,center.y-height/2,width,height];
+          const angle=Math.atan2(child.b,child.a)*180/Math.PI;
+          return [id,center.x-width/2,center.y-height/2,width,height,Math.abs(angle+180)<.001?180:angle];
         });
         const film=tracks.length===1 && tracks[0].hasAttribute("data-film");
         const plot=film?read("v-").map((_,j)=>{

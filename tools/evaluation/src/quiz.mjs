@@ -5,6 +5,14 @@ import {summarize} from "./score.mjs";
 
 // Two transfer questions. Only totals and the trial identifier leave this process.
 const items={
+  rotary:[
+    ["How many degrees remain at 1.5 seconds? ",/^90(?:\.0+)?$/],
+    ["At 45 degrees per second, how many seconds does a half-turn take? ",/^4(?:\.0+)?$/]
+  ],
+  optics:[
+    ["How much power in mW passes through after four halvings? ",/^5(?:\.0+)?$/],
+    ["At 25% transmission of 80 mW with no reflection, how many mW are absorbed? ",/^60(?:\.0+)?$/]
+  ],
   transfer:[
     ["How many liters do both tanks contain together at minute 2? ",/^11(?:\.0+)?$/],
     ["At the same rate, how many minutes from the start until A is empty? ",/^5(?:\.0+)?$/]

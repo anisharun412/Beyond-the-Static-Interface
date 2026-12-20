@@ -3,6 +3,8 @@ import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 
 export const questions={
+  rotary:"How does a rotary indexing table turn a workpiece clockwise from 0 degrees toward a stop at 180 degrees? It advances 60 degrees per second. Give the history of angle and remaining angle in degrees at 0, 1, 2 and 3 seconds.",
+  optics:"How does an optical attenuator affect a laser beam? Starting at 80 mW, each second the filter halves the transmitted power. There is no reflection. Give the history of transmitted and absorbed power in mW at 0, 1, 2 and 3 seconds.",
   transfer:"How does conservation of volume work when a pump transfers 2 liters per minute from tank A to tank B? Initially A holds 10 liters and B holds 1 liter. Give the volume history for Tank A and Tank B at 0, 1, 2 and 3 minutes.",
   cart:"Simulate and animate a motorized cart traveling horizontally along a 12 m rail with synchronized history. Start at 0 m and move right at constant velocity 4 m/s. Show Position and Remaining distance in meters at 0, 1, 2 and 3 seconds. Show the cart and its moving position marker.",
   graph:"Graph check: Dry run Kahn's topological sort algorithm for A -> B -> C. Animate the ready queue and output order. Explain why C is last in 6 steps.",
@@ -29,6 +31,7 @@ const trial=z.strictObject({
   selectableProfiles:z.number().int().min(0).max(2).optional(),
   containedProfiles:z.number().int().min(0).max(2).optional(),
   rollingContacts:count.optional(),routedMarkers:count.optional(),
+  rotatingMarks:count.optional(),artLayers:count.optional(),angleMatched:z.boolean().optional(),
   drawingRejections:count.optional(),
   integrated:z.literal(true).optional(),historyMatched:z.boolean().nullable().optional(),
   cameraChanged:z.boolean().optional(),
@@ -53,6 +56,8 @@ export function graphScore(rows){
 }
 
 const references={
+  rotary:[[0,180],[60,120],[120,60],[180,0]],
+  optics:[[80,0],[40,40],[20,60],[10,70]],
   transfer:[[10,1],[8,3],[6,5],[4,7]],
   cooling:[[90,70],[55,35],[37.5,17.5],[28.75,8.75]],
   cart:[[0,12],[4,8],[8,4],[12,0]]
@@ -91,9 +96,13 @@ export function filmScore(task,samples,plots){
 
 export function readPair(task,labels,indices=[]){
   const patterns=task==="transfer"?[/\btank\s*A\b|^A\b/i,/\btank\s*B\b|^B\b/i]:
+    task==="rotary"?[/angle|position|turned|rotation|^θ/i,/remaining|left|to go|to stop/i]:
+    task==="optics"?[/transmi|output|through/i,/absorb|loss|lost/i]:
     task==="cart"?[/position|^x\b|trave[l]+ed/i,/remaining|left|to go/i]:
     [/\btemp(?:erature)?\b|^T\b|^part\b/i,/gap|excess|difference|above|delta|^dT\b/i];
   const suffix=task==="transfer"?/(-?\d+(?:\.\d+)?)\s*(?:l|liters?|litres?)?\s*$/i:
+    task==="rotary"?/(-?\d+(?:\.\d+)?)\s*(?:°|deg|degrees?)?\s*$/i:
+    task==="optics"?/(-?\d+(?:\.\d+)?)\s*(?:mW|milliwatts?)\s*$/:
     task==="cart"?/(-?\d+(?:\.\d+)?)\s*(?:m|met[e]rs?|metres?)?\s*$/i:
     /(-?\d+(?:\.\d+)?)\s*(?:°?\s*C|degrees Celsius)?\s*$/i;
   const values=[];
@@ -118,12 +127,17 @@ export function motionScore(task,frames,exposed){
   const profiles=new Set();
   const selectable=new Set();
   const contained=new Set();
-  let moving=0,matched=0;
+  let moving=0,matched=0,rotatingMarks=0,angleMatched=false;
   for(const [id,...start] of frames[0]){
     const boxes=frames.map(f=>f.find(mark=>mark[0]===id)?.slice(1));
     if(boxes.some(b=>!b))continue;
     if(!boxes.some(box=>box.some((n,k)=>Math.abs(n-start[k])>.01)))continue;
     moving++;
+    if(start.length===5 && boxes.some(b=>Math.abs(b[4]-start[4])>.1)){
+      rotatingMarks++;
+      if(task==="rotary" && boxes.length===ref.length &&
+        boxes.every((b,i)=>Math.abs(b[4]-ref[i])<.1))angleMatched=true;
+    }
     // Normalized deltas miss a false empty tank. Check each tank's
     // absolute height ratios and fixed baseline across all four cues.
     if(task==="transfer" && boxes.length===ref.length && start[3]>=1){
@@ -143,13 +157,17 @@ export function motionScore(task,frames,exposed){
         }
       }
     }
-    if(boxes.length===ref.length && start.some((v,k)=>{
+    if(boxes.length===ref.length && start.slice(0,4).some((v,k)=>{
       const distance=boxes.at(-1)[k]-v;
       return Math.abs(distance)>=1 && boxes.every((box,i)=>
         Math.abs(box[k]-v-distance*(ref[i]-ref[0])/(ref.at(-1)-ref[0]))<.05);
     }))matched++;
   }
+  const layers=frames[0].map(([id])=>id.match(/^art-(.+)_\d+(?:-|$)/)?.[1])
+    .filter(id=>id && !/^(gauge\d+|conduit)$/.test(id));
   return {shapes:frames[0].length,moving,matched,customMotion:moving>0,
+    ...(frames[0].some(row=>row.length===6) && {artLayers:new Set(layers).size,rotatingMarks,
+      ...(task==="rotary" && {angleMatched})}),
     ...(task==="transfer" && moving>0 && {volumeProfiles:profiles.size,containedProfiles:contained.size,
       ...(exposed && {selectableProfiles:selectable.size})})};
 }
@@ -171,7 +189,8 @@ export function summarize(input){
       !t.integrated && (t.historyMatched!==undefined || t.cameraChanged!==undefined) ||
       (t.simplified || t.fitted || t.recoveredFrom) && (t.specialist!=="accepted" || t.specialistRole && t.specialistRole!=="visual") ||
       t.recoveredFrom && t.simplified || t.reason && t.specialist!=="fallback" ||
-      t.matched>t.moving || t.moving>t.shapes ||
+      t.matched>t.moving || t.moving>t.shapes || t.rotatingMarks>t.moving || t.artLayers>t.shapes ||
+      t.angleMatched!==undefined && (t.task!=="rotary" || t.angleMatched && !t.rotatingMarks) ||
       t.volumeProfiles!==undefined && (t.task!=="transfer" || !t.customMotion || t.volumeProfiles>t.moving) ||
         t.selectableProfiles!==undefined && (t.volumeProfiles===undefined || t.selectableProfiles>t.volumeProfiles) ||
         t.containedProfiles!==undefined && (t.volumeProfiles===undefined || t.containedProfiles>t.volumeProfiles) ||

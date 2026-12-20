@@ -3,6 +3,29 @@ import assert from "node:assert/strict";
 import {evaluationVariant} from "../services/scene-controller/src/turn-policy.ts";
 import {graphScore,coolingScore,readPair,viewScore,filmScore,motionScore,summarize,variants} from "../tools/evaluation/src/score.mjs";
 import {assess} from "../tools/evaluation/src/quiz.mjs";
+import {questions} from "../tools/evaluation/src/score.mjs";
+import {likelyModel} from "../services/scene-controller/src/simulation/model-guide.ts";
+import {explicitModel} from "../services/scene-controller/src/simulation/explicit-model.ts";
+
+test("new engineering probes require general modeling and independent physical checks",()=>{
+  for(const q of [questions.optics,questions.rotary]){
+    assert.equal(likelyModel(q),true);
+    assert.equal(explicitModel(q),undefined);
+    assert.equal(likelyModel(q+" Text only."),false);
+  }
+  assert.equal(likelyModel("How does an optical filter work?"),false);
+  assert.deepEqual(readPair("rotary",["Remaining angle 120°","Angle 60 deg"]),[60,120]);
+  assert.deepEqual(readPair("optics",["Absorbed 70 mW","Transmitted 10 mW"]),[10,70]);
+  assert.deepEqual(readPair("optics",["Absorbed 70 MW","Transmitted 10 mW"]),[]);
+  const samples=[0,60,120,180].map(a=>[["art-arm_0-spin",20,30,60,10,a],
+    ["art-arm_1",22,32,10,10,0],["art-gauge0_0",100,10,20,20,0]]);
+  const result=motionScore("rotary",samples);
+  assert.equal(result.artLayers,1);
+  assert.equal(result.rotatingMarks,1);
+  assert.equal(result.angleMatched,true);
+  samples[1][0][5]=-60;
+  assert.equal(motionScore("rotary",samples).angleMatched,false);
+});
 
 const trial={id:"first",task:"graph",version:"test",model:"fixture",variant:"director",
   outcome:"scene",elapsedMs:1000,openingMs:null,sceneMs:800,commitMs:770,
