@@ -5,6 +5,14 @@ import {summarize} from "./score.mjs";
 
 // Two transfer questions. Only totals and the trial identifier leave this process.
 const items={
+  lift:[
+    ["At the same speed, how high is the pallet after one and a half seconds, in metres? ",/^3(?:\.0+)?$/],
+    ["At double speed, how many seconds to reach six metres? ",/^1\.50*$/]
+  ],
+  relay:[
+    ["Which usually returns the armature when the coil loses power? A spring or B battery? ",/^a$/i],
+    ["Is a normally open contact closed when unpowered? A yes or B no? ",/^b$/i]
+  ],
   encoder:[
     ["How many MB of raw input remain after four seconds? ",/^32(?:\.0+)?$/],
     ["If the encoder writes 6 MB each second, how many MB will it write in three seconds? ",/^18(?:\.0+)?$/]

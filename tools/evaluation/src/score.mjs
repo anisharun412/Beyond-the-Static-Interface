@@ -3,6 +3,8 @@ import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 
 export const questions={
+  lift:"How does a warehouse lift raise a pallet using an overhead cable? It starts on the floor at 0 m, rises 2 m each second and stops at 6 m. Give the history of height and remaining distance in m at 0, 1, 2 and 3 seconds.",
+  relay:"How does an electromagnetic relay close a normally open circuit and then release it when power is removed?",
   encoder:"How does a video encoder process a recording over time? It starts with 96 MB of raw input and an empty output file. Each second it consumes 16 MB of raw input and writes 4 MB of encoded output. Give the history of remaining input and encoded output in MB at 0, 1, 2 and 3 seconds.",
   buffer:"How does a network buffer change over time? It initially holds 20 packets. Each second 2 packets arrive and 5 packets are sent. Give the history of packets remaining and cumulative packets sent at 0, 1, 2 and 3 seconds.",
   battery:"How does a battery in a field recorder change as it powers a load? It starts with 48 Wh and supplies 8 Wh each hour without charging. Give the history of remaining and delivered energy in Wh at 0, 1, 2 and 3 hours.",
@@ -30,6 +32,8 @@ const trial=z.strictObject({
   reason:z.enum(["transport","response","truncated","tool","arguments","parts","motion","signal","geometry","binding","bounds","layout","static","format","validation"]).optional(),
   recoveredFrom:z.enum(["parts","motion","signal","binding","bounds","layout","static","format"]).optional(),
   shapes:count.optional(),moving:count.optional(),matched:count.optional(),views:count.optional(),
+  spatialActors:count.max(7).optional(),changingPaths:count.max(28).optional(),jointContacts:count.max(14).optional(),
+  spatialCamera:z.boolean().optional(),
   volumeProfiles:z.number().int().min(0).max(2).optional(),
   selectableProfiles:z.number().int().min(0).max(2).optional(),
   containedProfiles:z.number().int().min(0).max(2).optional(),
@@ -65,6 +69,7 @@ export function graphScore(rows){
 }
 
 const references={
+  lift:[[0,6],[2,4],[4,2],[6,0]],
   encoder:[[96,0],[80,4],[64,8],[48,12]],
   buffer:[[20,0],[17,5],[14,10],[11,15]],
   battery:[[48,0],[40,8],[32,16],[24,24]],
@@ -115,6 +120,7 @@ export function filmScore(task,samples,plots){
 
 export function readPair(task,labels,indices=[]){
   const patterns=task==="transfer"?[/\btank\s*A\b|^A\b/i,/\btank\s*B\b|^B\b/i]:
+    task==="lift"?[/height|elevation|lifted|altitude|position|risen/i,/remaining|left|to go|distance to/i]:
     task==="encoder"?[/input|raw|remaining/i,/output|encoded|compressed|written/i]:
     task==="buffer"?[/remaining|buffer|queued|backlog|occupancy|packets? left/i,/sent|transmitted|forwarded|departed/i]:
     task==="battery"?[/remaining|stored|left/i,/delivered|used|consumed|supplied/i]:
@@ -128,7 +134,7 @@ export function readPair(task,labels,indices=[]){
     task==="battery"?/(-?\d+(?:\.\d+)?)\s*Wh\s*$/:
     task==="rotary"?/(-?\d+(?:\.\d+)?)\s*(?:°|deg|degrees?)?\s*$/i:
     task==="optics"?/(-?\d+(?:\.\d+)?)\s*(?:mW|milliwatts?)\s*$/:
-    task==="cart"?/(-?\d+(?:\.\d+)?)\s*(?:m|met[e]rs?|metres?)?\s*$/i:
+    task==="cart" || task==="lift"?/(-?\d+(?:\.\d+)?)\s*(?:m|met[e]rs?|metres?)?\s*$/i:
     /(-?\d+(?:\.\d+)?)\s*(?:°?\s*C|degrees Celsius)?\s*$/i;
   const values=[];
   for(const [index,label] of labels.entries()){
@@ -234,7 +240,7 @@ export function summarize(input){
         t.containedProfiles!==undefined && (t.volumeProfiles===undefined || t.containedProfiles>t.volumeProfiles) ||
         t.rollingContacts!==undefined && (t.task!=="cart" || t.rollingContacts>t.moving) ||
         t.routedMarkers!==undefined && (t.task!=="transfer" || t.routedMarkers>t.moving) ||
-      t.moving!==undefined && t.customMotion!==(t.moving>0) ||
+      t.moving!==undefined && t.customMotion!==(t.moving>0 || (t.changingPaths??0)>0) ||
       t.outcome==="scene" && t.sceneMs===null ||
       t.outcome!=="scene" && (t.correct!==null || t.customMotion!==null) ||
       t.sceneMs>t.elapsedMs || t.openingMs>t.elapsedMs)throw Error("Inconsistent trial");

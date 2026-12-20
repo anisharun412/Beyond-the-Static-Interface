@@ -178,6 +178,22 @@ try{
           }
         }
         checks.sloped=sloped;
+        const paths=marksInWorld.filter(m=>/-art-\w+_p\d+$/.test(m.dataset.region));
+        checks.actors=new Set(paths.map(m=>m.dataset.region.replace(/_p\d+$/,""))).size;
+        checks.paths=paths.map(m=>m.querySelector("path")?.getAttribute("d"));
+        checks.camera=paths[0]?.parentElement?.getAttribute("transform");
+        checks.contacts=0;
+        for(let j=0;j<7;j++){
+          const id="joint-"+j,rod=shape(id,"line");
+          if(!rod)continue;
+          for(const k of [1,2]){
+            const pin=shape(id+(k===1?"-a":"-b"),"circle");
+            if(!pin)continue;
+            const p=rod.getPointAtLength(k===1?0:rod.getTotalLength()).matrixTransform(rod.getScreenCTM());
+            const q=new DOMPoint(pin.cx.baseVal.value,pin.cy.baseVal.value).matrixTransform(pin.getScreenCTM());
+            if(Math.hypot(p.x-q.x,p.y-q.y)<.1)checks.contacts++;
+          }
+        }
         const ring=shape("azimuth_0","circle"),hub=shape("rotor_1","circle");
         const axle=ring && hub?(()=>{
           const c=new DOMPoint(hub.cx.baseVal.value,hub.cy.baseVal.value)
@@ -231,6 +247,9 @@ try{
         return {state,labels,art,plot,exposed,contacts,tracers,ports,axle,shade,checks,camera:film?read("art-")[0]?.parentElement?.getAttribute("transform"):null};
       },{i,inspectFills:task==="transfer"});
       if(!frame)throw Error();
+      if(process.env.DYUI_CAPTURE_SCENE==="1" && frame.checks.actors && i<trial.cues-1){
+        await page.locator("section.field").screenshot({path:"target/"+trial.id+"-"+i+".png"});
+      }
       states.push(frame.state);
       samples.push(frame.labels.map(labels=>readPair(task,labels)));
       geometry.push(frame.art);
@@ -251,13 +270,20 @@ try{
       }
     }
     phase="score";
-    trial.correct=task==="graph"?graphScore(states):viewScore(task,samples);
+    trial.correct=task==="graph"?graphScore(states):task==="relay"?null:viewScore(task,samples);
     if(task!=="graph"){
       trial.views=samples[0]?.length??0;
       if(plots.length && plots.length===samples.length){
         Object.assign(trial,{integrated:true,cameraChanged:new Set(cameras).size>1},filmScore(task,samples,plots));
       }
-      Object.assign(trial,motionScore(task,geometry,exposed));
+      if(task!=="relay")Object.assign(trial,motionScore(task,geometry,exposed));
+      if(physical[0]?.actors){
+        trial.spatialActors=Math.min(...physical.map(p=>p.actors));
+        trial.jointContacts=Math.min(...physical.map(p=>p.contacts));
+        trial.spatialCamera=new Set(physical.map(p=>p.camera)).size>1;
+        trial.changingPaths=physical[0].paths.filter((d,k)=>physical.some(p=>p.paths[k]!==d)).length;
+        trial.customMotion=trial.changingPaths>0 || trial.moving>0;
+      }
       if(physical.length){
         trial.namedBodies=Math.min(...physical.map(p=>p.names));
         if(trial.namedBodies>=2){

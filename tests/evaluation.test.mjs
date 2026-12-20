@@ -18,6 +18,7 @@ test("distinguish deterministic rate laws from the general model and check each 
   assert.deepEqual(readPair("buffer",["Packets Left 11 packets","Sent Total 15 packets"]),[11,15]);
   assert.deepEqual(readPair("encoder",["Encoded 12 MB","Raw input 48 MB"]),[48,12]);
   assert.deepEqual(readPair("encoder",["Encoded 12 KB","Raw input 48 MB"]),[]);
+  assert.deepEqual(readPair("lift",["Remaining 2 m","Height 4 m"]),[4,2]);
   const values=[[96,0],[80,4],[64,8],[48,12]].map(pair=>[pair]);
   const traces=values.map(([[a,b]],i)=>[[i,200-a],[i,210-b]]);
   assert.equal(filmScore("encoder",values,traces).comparablePlots,true);
