@@ -1,5 +1,11 @@
 # Living Scene alignment
 
+## Spatial relationships and recognition · 0.15.21–0.15.22
+
+The model chooses the component contours, names and colors. A shared physical axis anchors straight links to those contours. The compiler owns camera easing, measurement placement and the stationary angular reference. A separate subject next to the thermometer survives scenery repair. The installed tests check rendered geometry and brightness independently of the printed values. The bottom dock remains available for follow-up questions.
+
+In the [0.15.22 trials](trials-0.15.22.json) the optical, angular and thermal examples used local equations and one provider call each for artwork. The battery prompt used the general numerical model. It needed a second chat to produce a custom illustration. That illustration passed the absolute discharge test but had competing green shapes. User recognition, first-attempt generality and visual storytelling remain open before Step 34. See the [evaluation record](visual-evaluation.md) for failure cases and test limits.
+
 ## Subject preservation and visual choice · 0.15.19–0.15.20
 
 The artist controls the silhouette, visual framing, layered composition and signal references. The controller keeps the original IDs of independent layers through repair and rejects assemblies with ambiguous support. The animation compiler maps measured angular position to child motion under a common camera. Replaying or selecting a part uses the same stored samples and interaction targets as other Studio films.

@@ -2,6 +2,20 @@
 
 ## Specialist contract and evaluation · Step 33
 
+### Connected silhouettes and stable references · 0.15.21
+
+The general director can supply `film.chain` for straight paths through two to four fixed components. It chooses the bodies, labels, ordered local polygon vertices, dimensions, palette and one link per gap. The compiler fits silhouettes into separate horizontal slots. It intersects the painted boundaries with the shared axis and connects the facing intersections. It rejects flat shapes, missing ports and ambiguous link counts. A common camera carries the labels, bodies and links. Numeric evidence stays fixed. A requested wide shot stays wide. A missing shot can follow the changing layer between opening and closing views. The camera uses a smooth quintic transition.
+
+For the supported reflection-free attenuation law, input power stays constant and output thickness in scene units is 0.5 plus 6.5 times the transmitted fraction. The half-unit floor keeps the axis visible. The numerical labels remain authoritative. In rotating scenes the agent-defined contour and hub share a center with a stationary scale. The reference belongs to the mandatory assembly so scenery repair preserves it.
+
+The controller can execute two additional narrow classes of English requests before artwork generation. One describes constant clockwise motion in degrees up to a stated limit. The other gives power in W or mW, transmission halving every second and no reflection. Both require a uniformly spaced history starting at zero with the complementary reading requested. Unrecognized dynamics go to the model. For recognized schedules in seconds, minutes or hours the general director receives the requested cue count and interval. Constraining the cue count in the schema still leaves the equations to be checked.
+
+### Instrumented subjects and energy fills · 0.15.22
+
+For the structured cooling illustration the provider supplies a named object and a thermometer footprint separately from scenery. The compiler fits a two-tone polygon on the wider side of the gauge, binds the face brightness to temperature and keeps both shapes in the required layer set. The specialist can also submit this format. Earlier instrument-only proposals still decode. A displayed name and changing face are useful automated checks. Neither guarantees a person will recognize the object.
+
+A nonnegative Wh or joule fill uses a zero baseline and the largest declared or inferred maximum among signals sharing the exact unit. Each fill retains its own available height. A 48 Wh reading followed by 24 Wh now draws a half-height level when the shared maximum is 48 Wh. A 0.01-unit hairline preserves identity at zero. The scale represents the modeled range. It cannot infer a missing rated capacity.
+
 ### Independent repair and angular motion · 0.15.19
 
 The controller validates the complete proposal first. A standalone film can mark independent layers with `optional: true`. For a separate instrument list, scenery defaults to optional and the computed instruments remain mandatory. Each layer has a unique ID. The compiler checks the graph of `dependsOn` and `restsOn` references, including transitive dependencies. Missing or duplicate identities prevent subset recovery. If a remaining required layer would lose its support, the subset is ineligible.

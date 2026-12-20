@@ -258,6 +258,42 @@ The Edge film test passed with 37 route samples, keyboard seeking, pause during 
 
 SQLite integrity and foreign keys passed after the seven trials. All original 181 session heads and drafts, 547 messages and 227 event hashes were unchanged. The trial chats remain in history with the final optics chat active.
 
+### Component contact and sampling · 0.15.21
+
+The [five installed trials](trials-0.15.21.json) used DeepSeek V4.1 Flash Free in fresh Auto chats. The supply and rotation equations were computed locally for these fully specified prompts. Those runs evaluate provider artwork and execution of the supported laws. The battery example uses provider-authored equations.
+
+| Question | Calls | First readings | Saved scene | Observation |
+|---|---:|---:|---:|---|
+| Optics first run | 2 | 2.72 s | 29.13 s | Scene saved. Inspection stopped and the readings are unscored. |
+| Rotary table | 2 | 2.28 s | 58.32 s | The angular samples matched and the hub aligned with the scale at all four cues. |
+| Battery | 2 | 41.73 s | 63.01 s | Both views showed the final remaining and delivered values of 24 Wh. An extra charge fraction made the original evaluator return no score. The fill wrongly appeared almost empty. |
+| Cooling | 1 | 2.59 s | 44.86 s | Readings and plots matched. A rejected illustration left only an instrument. |
+| Optics repeat | 1 | 2.40 s | 28.46 s | Both beams met all four painted ports at every cue. Thickness, readings and plots matched. |
+
+The inspector now waits for each selected cue to pause before measuring. It converts the beam endpoints into the outline's local coordinates and checks SVG stroke membership. The rotary test checks the hub center against the scale in its own coordinate system. These tests cover the sampled poses. The beam and body share a camera transform. The original image from the battery test in 0.15.21 can still show the misleading level when reopened because historical scenes replay their saved geometry.
+
+The 0.15.21 Windows installer SHA-256 was `68BE812D4EEDD32FC29578E1B4D655446C4042F88E8321C10E2C33964B45FFE5`. Type checking, 258 tests and the release build passed.
+
+### Repeating the installed tests · 0.15.22
+
+All [five live trials](trials-0.15.22.json) used the saved DeepSeek V4.1 Flash Free connection in separate Auto chats. Both readings matched the reference at every cue in every trial. Four runs produced custom illustrations with matching history plots. Only the battery prompt asked DeepSeek to author the equations. The first readings for the other three came from locally executed laws. Call counts include repairs and specialists.
+
+| Question | Calls | First readings | Saved scene | Result |
+|---|---:|---:|---:|---|
+| Battery first run | 4 | 52.08 s | 72.09 s | Specialist schema failure. Two standard views retained correct values. |
+| Cooling | 1 | 2.03 s | 38.34 s | Local repair retained the named subject and gauge. The face had four different brightness levels. |
+| Optics | 1 | 2.03 s | 14.60 s | All four ports touched, output thickness tracked transmission, and the camera moved. |
+| Rotary table | 1 | 2.05 s | 35.64 s | Axle and fixed scale aligned, the camera moved, and all four angles matched. |
+| Battery repeat | 3 | 42.78 s | 63.46 s | Specialist illustration accepted. A bottom-anchored mark followed the full 48, 40, 32 and 24 Wh sequence, ending at half its initial height. |
+
+The battery check measures proportional geometry. The overlapping green details in the final frame could make the level hard to interpret. Optical colors differed across the filter, which can suggest a wavelength change. The simulation only covers power. Static form recognition, physical accuracy of all decoration, narrative quality and human comprehension are unmeasured. No general speedup can be inferred from single runs on a hosted model.
+
+The x64 installer SHA-256 was `73AE73D95794A346BF463561FD3E2A0680281FB9E1296920C0D761BC2EFACBE0`. Both installations matched the executable apart from the expected bundle marker and all 21 controller files. Type checking, the release build, 260 repository tests and the Edge film check passed. Edge sampled 39 route positions and checked keyboard seeking, pause, camera motion, axle position and narrow-window clearance. Vite warned that the main chunk exceeded 500 kB.
+
+Seven targeted Windows tests passed, covering opening data, persisted selection, camera recovery, composition replay, linked object identity, resize and metrics. The remaining 49 desktop tests were filtered out. GitHub Actions was not run.
+
+SQLite integrity and foreign keys passed. The original 188 session heads and drafts, 567 messages and 234 event hashes were unchanged after ten trials across the two installations. The ten trial chats remain in the profile, with the last battery trial active.
+
 ### Verification
 
 The local 0.15.2 x64 installer used uncompressed NSIS packaging to shorten local iteration. SHA-256 was `505D337E72F6A33EB7A21AD088274B466F9A7D7836EE3FDAEDAEBCD3F5DC1432`. Before each upgrade we backed up the SQLite profile. After the last upgrade the executable matched apart from the expected NSIS bundle marker and all 21 controller resources matched. The pre-install snapshot retained 123 session heads and drafts, 375 messages and 129 event hashes.
