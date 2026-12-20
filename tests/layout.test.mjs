@@ -17,6 +17,31 @@ function scene(count = 3, w = 1440, h = 900) {
   };
 }
 
+test("linked computed histories stay secondary through focus changes and stack on portrait displays",()=>{
+  const q=scene(2,1800,930);
+  q.links=[["0","1"]];
+  q.focus.push({id:"1",omegaQ:850});
+  q.nodes.forEach((n,i)=>Object.assign(n,{diagram:true,modelView:i?"history":"travel"}));
+  const pair=()=>{
+    const r=solve(q);
+    assert.ok(validate(q,r.layout));
+    return r.layout.map(p=>p.rect);
+  };
+  const [main,history]=pair();
+  assert.ok(main.w>history.w*2 && main.h>history.h && history.x>main.x+main.w);
+  q.focus.reverse();
+  assert.deepEqual(pair(),[main,history]);
+  q.nodes[0].modelView="subject";
+  assert.ok(pair()[0].w<main.w);
+  q.safe={x:10,y:10,w:740,h:1190};
+  q.exclusions=[{x:80,y:1020,w:500,h:160}];
+  const [top,bottom]=pair();
+  assert.ok(top.y+top.h<bottom.y && bottom.y+bottom.h<=1008);
+  q.safe={x:0,y:0,w:980,h:530};
+  q.exclusions=[];
+  pair();
+});
+
 test("a diagram can share the scene with other diagrams, captions and illustrations",()=>{
   const q=scene(4,1400,850);
   q.exclusions=[{x:350,y:710,w:700,h:140}];

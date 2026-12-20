@@ -7,6 +7,22 @@ import type { SceneState } from "@ls/core";
 import { solve, validate } from "@ls/layout";
 import type { SolveRequest } from "@ls/protocol";
 
+// Derive the layout from committed geometry. The provider cannot set a
+// window rectangle. Measure the full run so stepping never moves the cards.
+function modelView(content:Content){
+  if(content.kind!=="diagram" || !content.stage?.studio)return;
+  const {frames}=content.stage.studio;
+  if(!frames.every(f=>f.some(m=>m[0]==="text" && m[1].startsWith("v-"))))return;
+  if(frames.every(f=>f.some(m=>m[1]==="sample0") && f.some(m=>m[1]==="axis0")))return "history";
+  const extents=new Map<string,[number,number]>();
+  for(const frame of frames)for(const m of frame){
+    if(!m[1].startsWith("art-") || m[0]==="path" || m[0]==="text")continue;
+    const [lo,hi]=extents.get(m[1])??[m[2],m[2]];
+    extents.set(m[1],[Math.min(lo,m[2]),Math.max(hi,m[2])]);
+  }
+  if(extents.size)return [...extents.values()].some(([lo,hi])=>hi-lo>=144)?"travel":"subject";
+}
+
 type Catalog = Awaited<ReturnType<typeof createCatalog>>;
 type Card = Item & Content & { source: "Saved"; intentQ: number; intentAtMs: number };
 export interface Display {
@@ -90,6 +106,7 @@ export async function verifyPlan(state: SceneState, catalog: Catalog, view: View
       const density = Math.min(1, Math.log1p(content.text.length)/Math.log(801));
       const prior = (content.kind==="prose" ? .26 : .36) + density*.3;
       return { id, intentQ, intentAtMs,
+        modelView:modelView(content),
         ...(content.kind==="diagram" && (content.mermaid || content.stage || content.composition || content.figure) && {diagram:true}),
         ...(content.kind === "portal" && {visual:true}),
         ...(content.kind === "diagram" && content.story && {preferredFocus:storySize}),

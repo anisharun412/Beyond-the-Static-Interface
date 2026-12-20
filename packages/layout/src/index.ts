@@ -103,12 +103,44 @@ function diagramField(q:SolveRequest) {
     q.nodes.every(n=>!n.pin && n.bearing===undefined);
 }
 
+// Give a long path the extra width it needs. Keep the companion near the
+// artwork even when focus changes. Use ordinary packing if both cannot fit.
+function modelLayout(q:SolveRequest,height:number,scores:Map<string,number>):Placement[]|undefined{
+  if(q.nodes.length!==2 || q.focus.length!==2)return;
+  const subject=q.nodes.find(n=>n.modelView==="subject" || n.modelView==="travel");
+  const history=q.nodes.find(n=>n.modelView==="history");
+  if(!subject || !history || !q.links.some(([a,b])=>a===subject.id && b===history.id))return;
+  const {x,y,w}=q.safe,gap=16;
+  const travel=subject.modelView==="travel";
+  const placement=(n:LayoutInputNode,rect:Rect):Placement=>({
+    id:n.id,band:"focus",rect,anchor:center(rect),salience:scores.get(n.id)!
+  });
+  const historyW=Math.max(492,Math.round((w-gap)*(travel ? .29 : .35)));
+  const mainW=w-gap-historyW;
+  const railH=Math.min(height,Math.ceil(historyW/2)+112);
+  const mainH=Math.min(height,Math.ceil(mainW/2)+112);
+  const beside=[
+    placement(subject,{x,y:y+Math.floor((height-mainH)/2),w:mainW,h:mainH}),
+    placement(history,{x:x+mainW+gap,y:y+Math.floor((height-railH)/2),w:historyW,h:railH})
+  ];
+  const lowerH=Math.max(336,Math.round((height-gap)*.38));
+  const lowerW=Math.min(w,Math.max(492,2*(lowerH-84)));
+  const above=[
+    placement(subject,{x,y,w,h:height-gap-lowerH}),
+    placement(history,{x:x+Math.floor((w-lowerW)/2),y:y+height-lowerH,w:lowerW,h:lowerH})
+  ];
+  const options=w<1100 || w<height*1.25?[above,beside]:[beside,above];
+  return options.find(layout=>layout.every(p=>p.rect.w>=480 && p.rect.h>=320) && validate(q,layout));
+}
+
 // Reserve a legible primary panel and pack related drawings, text or other
 // diagrams beside it. Portrait displays put the supporting views below.
 function diagramLayout(q:SolveRequest):Placement[] | undefined {
   const scores=fieldScores(q);
   const {x,y,w,h}=q.safe;
   const height=Math.min(y+h,...q.exclusions.map(e=>e.y-12))-y;
+  const composition=modelLayout(q,height,scores);
+  if(composition)return composition;
   const focus=q.focus[0]?.id;
   const ordered=q.nodes.slice().sort((a,b)=>Number(b.id===focus)-Number(a.id===focus) || compare(a.id,b.id));
   const count=ordered.length-1;

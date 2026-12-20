@@ -65,15 +65,21 @@ function authored(view:Studio,run:ModelRun,output:unknown,ink:string,accent:stri
 
 // This view can stand alone after a failed layout or accompany a custom
 // drawing. Histories contain only the calculated samples up to this cue.
-function instruments(view:Studio,run:ModelRun,ink:string,accent:string,gauges:boolean){
+function instruments(view:Studio,run:ModelRun,ink:string,accent:string,gauges:boolean,companion:boolean){
   const count=run.signals.length;
+  const expanded=companion && count<=2;
+  const light=luminance(view.background)>.179;
   for(const [i,frame] of view.frames.entries()){
     const tick=i*run.stride,a=pen(frame);
-    a.value("tick",240,14,"Tick",tick,ink,12);
+    a.value("tick",240,14,"Tick",tick,ink,expanded?15:12);
     for(const [j,s] of run.signals.entries()){
       const y=28+(j+.5)*202/count,h=Math.min(116,148/count);
       const label=read(s,tick),size=Math.min(16,360/(s.label.length+label.length+2));
-      a.value("v-"+s.key,124,y,s.label,label,ink,Math.max(8,size));
+      const series=expanded && j===1?(light?"#a24412":"#ffba77"):accent;
+      if(expanded){
+        a.value("v-"+s.key,240,y-82/count,s.label,label,ink,
+          Math.min(18,Math.floor(635/(s.label.length+label.length+2))));
+      }else a.value("v-"+s.key,124,y,s.label,label,ink,Math.max(8,size));
       if(gauges){
         const end=248+208*level(s,tick);
         a.line("rail"+j,248,y,456,y,ink,2);
@@ -81,9 +87,10 @@ function instruments(view:Studio,run:ModelRun,ink:string,accent:string,gauges:bo
         a.dot("indicator"+j,end,y,7,accent);
         continue;
       }
-      const x=(k:number)=>248+208*k/(s.values.length-1);
-      const at=(k:number)=>y+h*(.5-level(s,k));
-      a.line("axis"+j,248,y+h/2,456,y+h/2,ink,.75);
+      const left=expanded?24:248,baseline=expanded?y+86/count:y+h/2;
+      const x=(k:number)=>left+(456-left)*k/(s.values.length-1);
+      const at=(k:number)=>baseline-(expanded?118/count:h)*level(s,k);
+      a.line("axis"+j,left,baseline,456,baseline,expanded?(light?"#8395ac":"#4a637b"):ink,.75);
       if(tick){
         // Downsample only the display line, retaining both endpoints.
         const n=Math.min(24,tick);
@@ -91,9 +98,12 @@ function instruments(view:Studio,run:ModelRun,ink:string,accent:string,gauges:bo
           const sample=Math.round(k*tick/n);
           return (k?"L":"M")+round(x(sample))+" "+round(at(sample));
         }).join("");
-        a.path("trace"+j,d,accent,2);
+        a.path("trace"+j,d,series,expanded?3:2);
       }
-      a.dot("sample"+j,x(tick),at(tick),4,accent);
+      if(expanded){
+        for(let k=0;k<tick;k+=run.stride)a.dot("past"+j+"-"+k,x(k),at(k),3,series);
+      }
+      a.dot("sample"+j,x(tick),at(tick),expanded?5:4,series);
     }
   }
 }
@@ -120,7 +130,7 @@ export function simulateModel(input:unknown,output?:unknown,allowFallback=false,
   const ink=light?"#12233b":"#eff8ff",accent=p.accent??(light?"#006e77":"#52e3cc");
   let standard=!p.layout && !p.art;
   const views=[p.layout??p.art,...(paired?[p.companionLayout]:[])].map((layout,j)=>{
-    const title=(j?"Signals · ":"Model · ")+p.title;
+    const title=j && !layout?"Signal history":(j?"Signals · ":p.art?"":"Model · ")+p.title;
     const steps=j?run.frames.map((_,i)=>"Tick "+i*run.stride+" · "+run.signals.map(s=>
       s.label+" "+read(s,i*run.stride)).join(" · ")).map((s,i)=>s.length>230?"Tick "+i*run.stride+" · Signal history":s):run.steps;
     const compile=(custom:boolean)=>{
@@ -129,7 +139,7 @@ export function simulateModel(input:unknown,output?:unknown,allowFallback=false,
         const geometry=Array.isArray(layout)?equationArtwork(layout,run):Array.isArray(output)?output[j]:null;
         if(!geometry)fail("Layout evaluation failed. Use a short JS body with bind and valid shapes.");
         authored(view,run,geometry,ink,accent);
-      }else instruments(view,run,ink,accent,paired && j===0);
+      }else instruments(view,run,ink,accent,paired && j===0,j===1);
       auditModel(view,run);
       const checked=checkStudio(view);
       const issue="error" in checked?checked.error:drawingIssue(view);

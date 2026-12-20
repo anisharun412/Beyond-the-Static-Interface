@@ -17,6 +17,7 @@ export const storySymbols = [
   "box", "truck", "factory", "person", "light", "energy", "time", "node"
 ] as const;
 export interface LayoutInputNode {
+  modelView?: "subject" | "travel" | "history";
   visual?: boolean;
   diagram?: boolean;
   preferredFocus?: { w: number; h: number };
