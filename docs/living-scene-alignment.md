@@ -1,5 +1,11 @@
 # Living Scene alignment
 
+## Composition and visual criticism · 0.15.23–0.15.24
+
+The director can choose free layers or a connected assembly. Each connected object can have its own original outline and signal-driven interior. The compiler fits indicators, locates edge contacts and moves the assembly under one camera. A deterministic critic checks outline geometry, trim contrast, measured-fill visibility and sampled overlap. The thermometer tests distinguish a genuine obstruction from a bulb intentionally meeting its stem.
+
+The [latest installed trials](trials-0.15.24.json) include all attempts. The battery and optics scenes succeeded in one call each. The battery and buffer used general model generation. Both buffer runs required corrections. One kept the standard views and one produced an illustrated explanation. The illustrated battery and buffer share a horizontal composition. These results support the new mechanics but give limited evidence of visual diversity or human comprehension. Step 34 remains open.
+
 ## Spatial relationships and recognition · 0.15.21–0.15.22
 
 The model chooses the component contours, names and colors. A shared physical axis anchors straight links to those contours. The compiler owns camera easing, measurement placement and the stationary angular reference. A separate subject next to the thermometer survives scenery repair. The installed tests check rendered geometry and brightness independently of the printed values. The bottom dock remains available for follow-up questions.

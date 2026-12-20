@@ -2,6 +2,14 @@
 
 ## Specialist contract and evaluation · Step 33
 
+### General composition and review · 0.15.23–0.15.24
+
+On eligible sampled scalar turns, the first DeepSeek request groups each reading's key, label, unit, start value and next expression in one quantity. The controller takes the sample interval from the question and reserves `dt`. It compiles these records into the usual simultaneous model updates. The interpreter evaluates the expressions and assertions. The schema rejects duplicate or reserved keys and mismatched cue counts. This path does not infer the equations from the topic. The full model interface remains available for corrections and more complex programs. A correction that echoes a previous film cannot attach that artwork to the new equations.
+
+The general film contract requests one representation per proposal, either free layers or a chain of two to four named objects. An object can bind a level, a moving pointer, a pulse or a light to a changing signal. A link can carry a tracer along the line between two silhouette ports. The agent chooses geometry, colors, role and motion. The compiler distributes spare width according to the authored dimensions, selects an interior rectangle and keeps the labels and moving parts together through camera changes. Optical attenuation preserves a common beam color and encodes power as stroke thickness.
+
+The deterministic critic rejects crossed outlines and checks the center and edges of candidate interiors against the polygon. It searches smaller or offset regions before giving up. It substitutes contrasting ink for low-contrast trim. For rectangular measurements it samples nine points per cue for coverage by later untracked rectangles and circles, accounting for a thermometer bulb. It checks competing fills at twelve positions per interval. A failed candidate can enter the existing bounded layer repair or specialist path. Those checks do not cover every possible path occlusion or prove continuous collision freedom, factual accuracy or human recognition.
+
 ### Connected silhouettes and stable references · 0.15.21
 
 The general director can supply `film.chain` for straight paths through two to four fixed components. It chooses the bodies, labels, ordered local polygon vertices, dimensions, palette and one link per gap. The compiler fits silhouettes into separate horizontal slots. It intersects the painted boundaries with the shared axis and connects the facing intersections. It rejects flat shapes, missing ports and ambiguous link counts. A common camera carries the labels, bodies and links. Numeric evidence stays fixed. A requested wide shot stays wide. A missing shot can follow the changing layer between opening and closing views. The camera uses a smooth quintic transition.

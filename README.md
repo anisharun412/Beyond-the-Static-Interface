@@ -1,6 +1,10 @@
 # DyUI · Dynamic UI with Agents
 
-## Cinematic model composition · Step 33 · 0.15.22
+## Cinematic model composition · Step 33 · 0.15.24
+
+Try a sampled process in a new **Auto** chat. For example, ask *“How does a network buffer change over time? It initially holds 20 packets. Each second 2 packets arrive and 5 packets are sent. Give the history of packets remaining and cumulative packets sent at 0, 1, 2 and 3 seconds.”* The expected final values are 11 remaining and 15 sent. This example uses provider-authored equations. Check the measurements as you step through the explanation.
+
+The director can choose free layers or connected objects with internal levels, pulses and moving markers. Optional artwork may disappear during repair if it obscures a measurement. If the illustration fails review, the application can still show computed views. See the [installed evaluation](docs/visual-evaluation.md) for outcomes and limitations.
 
 In a fresh DeepSeek chat in **Auto** mode, try *“How does an optical attenuator affect a laser beam? Starting at 80 mW, each second the filter halves the transmitted power. There is no reflection. Give the history of transmitted and absorbed power in mW at 0, 1, 2 and 3 seconds.”* Step through the scene with the arrow keys. The output beam should narrow as transmitted power falls. Each end attaches to the outline of a named component.
 

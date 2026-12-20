@@ -294,6 +294,39 @@ Seven targeted Windows tests passed, covering opening data, persisted selection,
 
 SQLite integrity and foreign keys passed. The original 188 session heads and drafts, 567 messages and 234 event hashes were unchanged after ten trials across the two installations. The ten trial chats remain in the profile, with the last battery trial active.
 
+### General-purpose component interiors · 0.15.23
+
+The [three installed runs](trials-0.15.23.json) used DeepSeek V4.1 Flash Free in new Auto chats. The network buffer and field recorder battery had no local equation recognizer. The optics prompt retained the existing local calculation. The trial recorder now distinguishes model and artwork rejections. It measures named bodies and samples rectangle corners, edge midpoints and centers against rendered SVG silhouettes in their own coordinate system. Optical color comparison uses computed stroke colors so equivalent short and long RGB spellings agree.
+
+| Task | Calls | Model rejections | Saved scene | Observation |
+|---|---:|---:|---:|---|
+| Network buffer | 4 | 3 | None | Text after 56.06 s. No view to score. The exact rejected fields were not retained. |
+| Battery | 4 | 2 | 41.27 s | The specialist supplied two named components. The discharge profile, interior checks, readings and plots passed. |
+| Optics | 1 | 0 | 22.77 s | Four contacts passed. Both beams kept the same color and thickness followed transmitted power. |
+
+The Windows installer SHA-256 was `E7EEA38CD7A69AA8F7AED696FB178BDC8A8CE0EB82042B14BC35F04A5052AA24`. Type checking, 264 repository tests, Edge playback and the release build passed. The initial color test compared equivalent RGB strings literally. After correcting the comparison the suite passed.
+
+### Sampled scalar authoring · 0.15.24
+
+The [four installed runs](trials-0.15.24.json) used the saved DeepSeek V4.1 Flash Free connection and fresh Auto chats. Each run displayed the expected pair of readings at all four cues. All three custom scenes also matched the plotted histories. One provider call means the trial recorded a single physical request, including any specialist and retry traffic.
+
+| Question | Calls | Model rejections | First readings | Saved scene | Result |
+|---|---:|---:|---:|---:|---|
+| Network buffer | 4 | 2 | 47.59 s | 55.34 s | Specialist argument rejection. Two standard views with correct packet counts. |
+| Field recorder battery | 1 | 0 | 23.36 s | 27.87 s | Named battery and recorder. The battery ended half full at 24 Wh. The insets stayed inside the outlines. |
+| Optical attenuation | 1 | 0 | 2.06 s | 19.89 s | All four contacts, constant beam color and varying thickness passed. This example used the local attenuation law. |
+| Network buffer repeat | 4 | 1 | 41.86 s | 50.58 s | Specialist accepted. Two named components and three moving marks. The insets passed containment. Final readings were 11 remaining and 15 sent. |
+
+The battery and network buffer both used provider-authored equations. No local rule supplied their results. The battery improved from four calls in the earlier trial to one in this trial. The two buffer trials still required model corrections. The trial count is too small to estimate a general first-attempt success rate. The rejection counters exclude private provider content, so the exact rejected expressions are unknown.
+
+To repeat, close DyUI first and run `node tools/evaluation/src/installed.mjs --live buffer delegated` on Windows. Substitute `battery` or `optics` for the other trials. Each invocation uses the saved connection, consumes live API requests and leaves a new chat in the active profile.
+
+The Windows x64 installer SHA-256 was `F0CDC11E41C0FC88AEDFB11F05243A1C4B8708617BE40C4A6438DAA0AA2D4716`. Both upgrades matched the installed executable after accounting for the NSIS marker and verified all 21 controller files. Type checking, 264 repository tests, the release build, and Edge film playback passed. Edge recorded 38 route samples. The production web build retained its warning about a main chunk above 500 kB.
+
+The seven targeted native tests passed for the opening preview, selected mark recovery, camera replay, composition validation, linked identities, focus after resize, and metrics filtering. The remaining 49 native tests were filtered out. Windows CI was not run.
+
+SQLite integrity and foreign keys passed against both snapshots. All original 198 session heads and drafts, 597 messages and 246 event hashes were unchanged. Seven live trial chats remain in history, with the last buffer chat active.
+
 ### Verification
 
 The local 0.15.2 x64 installer used uncompressed NSIS packaging to shorten local iteration. SHA-256 was `505D337E72F6A33EB7A21AD088274B466F9A7D7836EE3FDAEDAEBCD3F5DC1432`. Before each upgrade we backed up the SQLite profile. After the last upgrade the executable matched apart from the expected NSIS bundle marker and all 21 controller resources matched. The pre-install snapshot retained 123 session heads and drafts, 375 messages and 129 event hashes.
