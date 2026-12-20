@@ -84,7 +84,7 @@ export function composeFilm(source:Studio,run:ModelRun,plan:Direction,paired:boo
   if(source.tracks?.some(t=>!("id" in t) || !/-(flow|spin)$/.test(t.id)) || run.signals.length>3)return;
   const view=structuredClone(source);
   for(const frame of view.frames)for(const [i,label] of (plan.labels??[]).entries())
-    pen(frame).text("art-body"+i+"_name",label.x,label.y,label.text,"#e0f3ff",10);
+    pen(frame).text(plan.labels?.length===1?"art-subject_name":"art-body"+i+"_name",label.x,label.y,label.text,"#e0f3ff",10);
   const layers=view.frames.map(f=>f.filter(m=>m[1].startsWith("art-")));
   const members=layers[0].map(m=>m[1]);
   if(members.length<2 || layers.some(f=>f.length!==members.length || f.some((m,k)=>m[1]!==members[k])))return;
@@ -114,7 +114,7 @@ export function composeFilm(source:Studio,run:ModelRun,plan:Direction,paired:boo
     // Establish context before tracking a change, then return to the whole
     // mechanism. Preserve useful authored shots and explicit wide shots.
     const middle=i>0 && i<layers.length-1;
-    const target=plan.labels?"body"+Math.min(plan.labels.length-1,
+    const target=plan.labels?.length===1?"subject":plan.labels?"body"+Math.min(plan.labels.length-1,
       Math.round(i*(plan.labels.length-1)/(layers.length-1))):undefined;
     const id=plan.shots?.[i]??(middle?target:"wide");
     let chosen=id && id!=="wide"?layers[i].filter(m=>m[1].startsWith("art-"+id+"_")):[];

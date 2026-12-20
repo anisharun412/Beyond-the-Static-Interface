@@ -4,7 +4,7 @@ import {direction} from "./film-design.ts";
 
 const color=z.string().regex(/^#(?:[a-fA-F0-9]{3}|[a-fA-F0-9]{6})$/);
 const vertex=z.array(z.number().min(-100).max(100)).length(2);
-const body=z.strictObject({
+export const body=z.strictObject({
   label:z.string().trim().min(1).max(14).regex(/^[a-zA-Z][a-zA-Z -]*$/),
   width:z.number().min(16).max(112),height:z.number().min(24).max(116),
   color,trim:color,vertices:z.array(vertex).min(3).max(12)
@@ -40,6 +40,24 @@ function outline(b:z.infer<typeof body>,x:number,y:number){
   if(hits.length<2 || end-start<5 || Math.abs(area)<b.width*b.height*.2)
     throw Error("Ambiguous ports");
   return {start,end,path:points.map(([u,v],i)=>(i?"L":"M")+u+" "+v).join(" ")+" Z"};
+}
+
+// Fit an independent subject beside the instrument. Its visual identity
+// survives the loss of optional scenery, with light driven by the reading.
+export function besideGauge(subject:z.infer<typeof body>,box:number[],signal:string){
+  const [g,,w]=box;
+  const left=g>480-g-w;
+  const room=left?g:480-g-w;
+  const x=round(left?room/2:480-room/2);
+  const height=Math.min(116,subject.height*1.25);
+  const width=Math.min(room-28,subject.width*1.6);
+  const face=outline({...subject,width,height},x,79);
+  const inset=outline({...subject,width:width*.88,height:height*.84},x,79);
+  return {label:{x,y:151,text:subject.label},layer:{id:"subject",parts:[
+    {kind:"path",path:face.path,color:subject.trim},
+    {kind:"path",path:inset.path,color:subject.color,signal},
+    {kind:"path",path:face.path,color:"#bfd5df",size:1}
+  ]}};
 }
 
 export function connectedFilm(input:unknown,keys:string[],transmitted?:string){

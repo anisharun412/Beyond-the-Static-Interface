@@ -2,7 +2,7 @@ import {z} from "zod";
 import {motionBinding} from "./motion-bindings.ts";
 import {direction,layerCommands,layerSchema} from "./film-design.ts";
 import {round} from "./art.ts";
-import {chainSchema} from "./connected-film.ts";
+import {chainSchema,body,besideGauge} from "./connected-film.ts";
 import type {Model} from "@ls/simulation";
 
 // One declaration per shape. The broker supplies the motion target from
@@ -168,7 +168,8 @@ export function filmParameters(keys?:string[],spec?:Instruments,angular=false,co
     return parameters;
   }
   const film=direction.extend({drawing:layerSchema(keys),paper:sheet.shape.paper});
-  const schemaRoot=spec?film.extend({instruments:gaugeSchema(spec)}):angular?film.extend({rotation:rotationSchema()}):
+  const schemaRoot=spec?.kind==="thermometer"?film.extend({instruments:gaugeSchema(spec),subject:body,drawing:layerSchema(keys).optional()}):
+    spec?film.extend({instruments:gaugeSchema(spec)}):angular?film.extend({rotation:rotationSchema()}):
     !keys?film.partial({drawing:true}).extend({chain:chainSchema().optional()
       .describe("Instead of drawing, use for a linear signal path. One link per gap. Each body uses local polygon vertices [x,y].")}):film;
   const {$schema:_,...schema}=z.toJSONSchema(schemaRoot,{target:"draft-7"});
@@ -179,9 +180,10 @@ export function filmParameters(keys?:string[],spec?:Instruments,angular=false,co
 // own when optional scenery is unusable. Positions and colors are still
 // authored, and only the controller materializes the well and liquid.
 export function instrumentFilm(input:unknown,spec:Instruments){
-  const film=z.strictObject({instruments:gaugeSchema(spec),drawing:z.unknown(),
+  const film=z.strictObject({instruments:gaugeSchema(spec),drawing:z.unknown().optional(),subject:body.optional(),
     shots:z.unknown().optional(),readouts:z.unknown().optional(),paper:z.unknown().optional()}).parse(input);
-  const {instruments,drawing,...direction}=film;
+  const {instruments,drawing,subject,...direction}=film;
+  if(subject && spec.kind!=="thermometer")throw Error("Unexpected subject");
   if(new Set(instruments.map(v=>v.signal)).size!==spec.keys.length)throw Error("Duplicate instrument");
   const base=instruments.map(({box,color,signal},i)=>{
     const [x,y,w,h]=box;
@@ -191,9 +193,10 @@ export function instrumentFilm(input:unknown,spec:Instruments){
       throw Error("Overlapping instruments");
     return {id:"gauge"+i,parts:[{kind:spec.kind,signal,color,box:[x+(w-width)/2,y,width,h]}]};
   });
-  const core={...direction,drawing:base};
-  const groups=Array.isArray(drawing)?drawing:[drawing];
-  return {full:{...direction,drawing:[...groups,...base]},core};
+  const component=subject?besideGauge(subject,base[0].parts[0].box,spec.keys[0]):undefined;
+  const core={...direction,drawing:component?[component.layer,...base]:base};
+  const groups=drawing===undefined?[]:Array.isArray(drawing)?drawing:[drawing];
+  return {full:{...direction,drawing:[...groups,...core.drawing]},core,labels:component?[component.label]:undefined};
 }
 
 const split=(s:string)=>s.split(/(?:\\[rn]|[\r\n;])/).map(s=>s.trim()).filter(Boolean);

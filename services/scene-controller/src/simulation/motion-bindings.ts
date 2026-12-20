@@ -25,6 +25,11 @@ export function bindMotion(art:NonNullable<Model["art"]>,bindings:z.infer<typeof
   // appear empty. Share zero and a common upper scale within each unit.
   const maxima=new Map<string,number>();
   const heights=new Map<string,number>();
+  // Energy readings have a physical zero. Preserve each container's height
+  // and use one scale for remaining and cumulative delivery in like units.
+  const energy=new Map<string,number>();
+  for(const s of run.signals)if(s.unit && /^(?:[mkMGT]?Wh|[mkMGT]?J)$/.test(s.unit) && s.values.every(v=>v>=0))
+    energy.set(s.unit,Math.max(energy.get(s.unit)??0,s.max));
   for(const b of bindings){
     const source=run.signals.find(s=>s.key===b.signal);
     const unit=volumeUnit(source?.unit);
@@ -50,8 +55,11 @@ export function bindMotion(art:NonNullable<Model["art"]>,bindings:z.infer<typeof
     if(end===start)throw Error("Stationary signal");
     const unit=volumeUnit(source.unit);
     const limit=channel==="fillUp" && unit?maxima.get(unit):undefined;
+    const capacity=channel==="fillUp" && source.unit && source.values.every(v=>v>=0)?energy.get(source.unit):undefined;
+    if(capacity && (high<=low || high<=0))throw Error("Invalid energy scale");
     // A subpixel hairline preserves the shape ID at exactly zero.
-    const value=limit?"max(0.01,"+heights.get(unit!)+"*("+signal+"/"+limit+"))":
+    const value=capacity?"max(0.01,"+high+"*("+signal+"/"+capacity+"))":
+      limit?"max(0.01,"+heights.get(unit!)+"*("+signal+"/"+limit+"))":
       "("+low+"+("+high+"-"+low+")*((("+signal+")-("+start+"))/("+end+"-("+start+"))))";
     if(companions){
       if(channel!=="x" && channel!=="y")throw Error("Only translations can move companions");

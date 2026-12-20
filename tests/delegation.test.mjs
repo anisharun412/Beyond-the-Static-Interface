@@ -445,6 +445,45 @@ test("repair retains an original subject beside the thermometer and drops only b
   }
 });
 
+test("a named subject and its lighting survive total scenery loss on both artwork paths",async()=>{
+  const film={instruments:[{signal:"T",box:[387,16,26,135],color:"#f96"}],
+    subject:{label:"Hot billet",width:108,height:79,color:"#f93",trim:"#7bc",vertices:[[15,0],[88,0],[100,85],[6,100],[0,55]]},
+    drawing:[{id:"bad",parts:[]}]};
+  for(const inline of [true,false]){
+    const {delegate,meter}=init(()=>reply("propose_visual",film),{utterance:questions.cooling});
+    const p=delegate.director.verified;
+    if(inline)delegate.director.stage(p,film);
+    const {views}=await delegate.model(p);
+    assert.equal(views.length,1);
+    assert.equal(meter.report().attempts.length,inline?0:1);
+    const colors=views[0].frames.map(f=>{
+      assert.ok(f.some(m=>m[1]==="art-gauge0_0"));
+      assert.equal(f.find(m=>m[1]==="art-subject_name")[4],"Hot billet");
+      return f.find(m=>m[1]==="art-subject_1")[3];
+    });
+    assert.equal(new Set(colors).size,4);
+  }
+});
+
+test("partial battery discharge keeps a zero-based fill and an invariant bottom edge",async()=>{
+  const p={title:"Discharge",assumption:"Uniform draw",initial:{energy:48},next:{energy:"energy-8"},
+    derive:{used:"48-energy"},checks:["energy>=0"],steps:["Start","Draw","Continue","End"],
+    signals:[{key:"energy",label:"Remaining",unit:"Wh"},{key:"used",label:"Delivered",unit:"Wh"}]};
+  const film={drawing:[{id:"cell",parts:[
+    {kind:"rect",color:"#354",box:[80,10,102,140]},
+    {kind:"level",color:"#9ff",signal:"energy",box:[86,20,90,120]},
+    {kind:"level",color:"#f82",signal:"used",box:[240,20,90,96]}]}]};
+  const {delegate}=init(()=>assert.fail(),{utterance:questions.battery});
+  delegate.director.stage(p,film);
+  const {views}=await delegate.model(p);
+  for(const [i,f] of views[0].frames.entries()){
+    const level=f.find(m=>m[1]==="art-cell_1");
+    assert.equal(level[5],120-20*i);
+    assert.equal(level[3]+level[5],140);
+    assert.equal(f.find(m=>m[1]==="art-cell_2")[5],Math.max(.01,16*i));
+  }
+});
+
 test("standalone repair needs independent optional layers and never guesses ambiguous identities",async()=>{
   const broken={id:"glow",optional:true,parts:[{kind:"pulse",signal:"missing",box:[15,15,40,40],color:"#fac"}]};
   for(const [extra,ok] of [[[broken],true],[[{...broken,id:"shell"}],false],
