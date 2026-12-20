@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createTurnMeter} from "../services/scene-controller/turn-meter.mjs";
 import {createDelegator} from "../services/scene-controller/delegation.mjs";
+import {drawingArguments} from "../services/scene-controller/src/simulation/specialist-art.ts";
 import {chatCompletions} from "../services/scene-controller/chat-completions.mjs";
 import {limitBeatRepairs} from "../services/scene-controller/windows-turn.mjs";
 import {cooling} from "./model-fixtures.mjs";
@@ -214,8 +215,26 @@ test("a single response can recover a rejected primary using its independently v
   }
 });
 
+test("a lone moving dot needs an independent reference or falls back",async()=>{
+  const drawing="pulse p 240 80 4 28 #fe8 T";
+  const alternate="column tube 162 20 22 110 #f34 T; circle bulb 173 132 12 #f34";
+  const {delegate,meter}=init(()=>reply("propose_visual",{drawing,alternate}));
+  const result=await delegate.model(program);
+  assert.ok(result.views[0].frames.every(f=>f.some(m=>m[1]==="art-bulb")));
+  assert.equal(meter.report().attempts[0].recoveredFrom,"layout");
+  assert.equal((await init(()=>reply("propose_visual",{drawing})).delegate.model(program)).standard,true);
+});
+
+test("drawing arguments preserve literal whitespace and require a complete JSON document",()=>{
+  const raw='{"drawing":"a\nb\tc\r\n\\"d\\""}';
+  assert.deepEqual(drawingArguments(raw),{drawing:'a\nb\tc\r\n"d"'});
+  assert.deepEqual(drawingArguments('{"drawing":"a\\nb"}'),{drawing:"a\nb"});
+  for(const invalid of [raw.slice(0,-2),raw+"junk",raw+"{}",'{"drawing":"a\\z\nb"}'])
+    assert.throws(()=>drawingArguments(invalid),SyntaxError);
+});
+
 test("backdrops cannot cover the mechanism or silently re-anchor its motion",async()=>{
-  const drawing="level fill 100 40 20 110 #f37 T";
+  const drawing="level fill 100 40 20 110 #f37 T; line base 90 150 130 150 #eee";
   const {delegate,meter}=init(()=>reply("propose_visual",{drawing,details:"rect tube 95 20 30 120 #fff"}));
   const result=await delegate.model(program);
   assert.equal(meter.report().attempts[0].simplified,true);

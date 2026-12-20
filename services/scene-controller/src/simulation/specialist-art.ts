@@ -16,6 +16,31 @@ const shape=z.strictObject({
   motion:motion.optional()
 });
 const design=z.strictObject({parts:z.array(shape).min(1).max(32)});
+
+// Some tool adapters put raw line breaks inside string values. Escape only
+// those control characters, then parse the complete document again. Never
+// infer missing fields, close a truncated string, or extract a JSON prefix.
+export function drawingArguments(raw:string):unknown{
+  try{return JSON.parse(raw);}
+  catch(error){
+    if(!/[\r\n\t]/.test(raw))throw error;
+    let quoted=false,escaped=false,output="";
+    for(const c of raw){
+      if(escaped){
+        escaped=false;
+        output+=c;
+      }else if(quoted && c==="\\"){
+        escaped=true;
+        output+=c;
+      }else{
+        if(c==='"')quoted=!quoted;
+        output+=quoted && /[\r\n\t]/.test(c)?JSON.stringify(c).slice(1,-1):c;
+      }
+    }
+    return JSON.parse(output);
+  }
+}
+
 const sheet=z.strictObject({drawing:z.string().min(1).max(8192),details:z.string().max(4096).optional(),
   alternate:z.string().max(2048).optional()});
 export function visualParameters(keys:string[]){
