@@ -111,7 +111,7 @@ export function layerSchema(keys?:string[]){
   return z.array(layer.extend({signal,parts:z.array(primitive).min(1).max(20)})).min(1).max(12);
 }
 
-type Effect={tag:string;move?:string;dx:number;dy:number;light?:string;spin?:string;
+type Effect={tag:string;move?:string;dx:number;dy:number;light?:string;spin?:string;flux?:string;
   route?:{points:ReturnType<typeof routePoints>;signal:string}};
 
 // Absolute polygon vertices give the same bounding-box pivot as SVG
@@ -197,6 +197,12 @@ export function projectLayers(scene:Studio,run:ModelRun,effects:Effect[]){
       if(!mark[1].startsWith("art-") || mark[0]==="text")continue;
       const effect=effects.find(e=>mark[1]==="art-"+e.tag || mark[1].startsWith("art-"+e.tag+"-"));
       if(!effect)continue;
+      if(effect.flux && mark[0]==="line"){
+        const s=run.signals.find(v=>v.key===effect.flux);
+        if(!s || s.min!==0 || s.max<=0)throw Error("Power needs a zero-based range");
+        // Keep a hairline for the optical axis even at zero transmission.
+        mark[7]=round(.5+6.5*s.values[i*run.stride]/s.max);
+      }
       if(effect.light){
         const slot=mark[0]==="path"?3:mark[0]==="circle"?5:6;
         const color=String(mark[slot]).slice(1);
@@ -263,7 +269,8 @@ export function layerCommands(input:unknown,links:Links={}){
       }
       const light=["rect","disc","line","path"].includes(kind) &&
         (!translating || p.signal && p.signal!==signal)?driver:undefined;
-      if(translating || light)effects.push({tag,move:translating?signal:undefined,dx,dy,light});
+      if(translating || light)effects.push({tag,move:translating?signal:undefined,dx,dy,light,
+        flux:kind==="line" && links.flux===light && id==="span1"?light:undefined});
       if(kind==="path"){
         if(!path)throw Error("Invalid path fields");
         rows.push(["path",tag,color,size??0,path].join(" "));

@@ -5,7 +5,7 @@ import {move,round} from "./art.ts";
 
 type Layer=z.infer<typeof layers>[number];
 type Point=[number,number];
-export type Links={rolling?:boolean;transfer?:[string,string]};
+export type Links={rolling?:boolean;transfer?:[string,string];flux?:string};
 
 // Scope automatic links to unambiguous mechanisms. Never guess a signal
 // from coordinates or bind a moving object to a similarly named layer.

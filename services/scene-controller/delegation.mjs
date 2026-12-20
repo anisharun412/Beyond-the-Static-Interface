@@ -11,6 +11,7 @@ import {likelySystem} from "./src/simulation/index.ts";
 import {simulateModel} from "./src/simulation/model.ts";
 import {explicitModel} from "./src/simulation/explicit-model.ts";
 import {composeFilm} from "./src/simulation/film-composition.ts";
+import {connectedFilm,chainGuide} from "./src/simulation/connected-film.ts";
 import {revealFills,repairLayers,degreesPerUnit} from "./src/simulation/film-design.ts";
 import {bindMotion,volumeUnit} from "./src/simulation/motion-bindings.ts";
 import {compileParts,fitDrawing,drawingArguments,drawingLayers,visualParameters,instrumentFilm,rotationFilm} from "./src/simulation/specialist-art.ts";
@@ -67,20 +68,22 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
   ].join(" ");
   let spent=false,pending;
   const known=wantsArt?explicitModel(utterance):undefined;
-  const angular=!known && /\b(?:rotary|rotat\w*|clockwise|angular|turntable)\b/i.test(utterance) &&
+  const angular=(!known || known.program.signals[0].key==="angle") && /\b(?:rotary|rotat\w*|clockwise|angular|turntable)\b/i.test(utterance) &&
     /\b(?:angle|degrees?|radians?)\b|°/i.test(utterance) && !/\b(?:anticlockwise|counter[ -]?clockwise)\b/i.test(utterance);
+  const connected=known?.program.signals[0].key==="power";
   if(known)offer?.("model",known.preview);
   const instruments=known && pumping?{kind:"column",keys:known.program.signals.map(s=>s.key)}:
     known && /\bthermometer\b/i.test(utterance) && known.program.signals[0].key==="T"?
       {kind:"thermometer",keys:["T"]}:undefined;
   const instrumentGuide=instruments?.kind==="column"
     ?"Use instruments for the complete tanks, side-by-side identical box sizes with room between. Each includes its shell, gauge and liquid. Do not redraw them. In drawing illustrate the pump and context. Include one flow part using an M L polyline between facing edges with 2 bends, size 5, signal "+instruments.keys[1]+". Do not duplicate the pipe."
-    :"Use instruments for the complete thermometer, width 24 height 130. In drawing illustrate the subject and moving heat beside it. No second thermometer.";
+    :"Use instruments for the complete thermometer, width 24 height 130. In drawing make the metal subject the largest recognizable silhouette, with an inset face, beveled edge and temperature-driven highlight. Use one main layer id subject. Show dissipation with moving details attached to the subject. No extra gauges, charts, room panels or indicators.";
   const director=wantsArt?{
     angular,
+    connected,
     verified:known?.program,
     instruments,
-    brief:"drawing is 2-5 named layers, back to front, 6-12 parts total. Original engineering illustration, vivid colors on dark paper. Use x=6..474 y=6..168 including travel. Choose shots by layer ID per cue, start wide. Every shape needs a hex color. box=[left,top,width,height] except line,vector,travel endpoints [x1,y1,x2,y2]. For path use absolute M L Q C Z. flow uses its own M L polyline and a moving signal to animate a tracer. Layer signal and dx,dy move all parts together from signal minimum to maximum. Bind only changing signal keys. Use short labels, units separate. "+(instruments?instrumentGuide:physical)+" "+(angular?rotationGuide:artDirection),
+    brief:connected?chainGuide+" Use power on the second link.": "drawing is 2-5 named layers, back to front, 6-12 parts total. Original engineering illustration, vivid colors on dark paper. Use x=6..474 y=6..168 including travel. Choose shots by layer ID per cue, start wide. Every shape needs a hex color. box=[left,top,width,height] except line,vector,travel endpoints [x1,y1,x2,y2]. For path use absolute M L Q C Z. flow uses its own M L polyline and a moving signal to animate a tracer. Layer signal and dx,dy move all parts together from signal minimum to maximum. Bind only changing signal keys. Use short labels, units separate. "+(instruments?instrumentGuide:physical)+" "+(angular?rotationGuide:artDirection),
     stage(program,film){
       pending=film && typeof film==="object" && !Array.isArray(film) &&
         Buffer.byteLength(JSON.stringify(film))<=16384?{program:structuredClone(program),film}:undefined;
@@ -110,7 +113,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       if(role==="visual"){
         brief+=" "+physical;
         const keys=signals.map(s=>s.key);
-        parameters=visualParameters(keys,angles);
+        parameters=visualParameters(keys,angles,connected);
         brief+=" "+(angles.length?rotationGuide:artDirection+" Alternate is a simpler second design made of independent boxes.");
         const slide=/\b(?:cart|conveyor|vehicle|carriage|sled|train|elevator|lift|rail|sliding|translat\w*)\b/i.test(objective);
         const key=signals.find(s=>slide?/position|distance traveled/i.test(s.label):/temperature|voltage/i.test(s.label))?.key??keys[0];
@@ -125,6 +128,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
           brief+="Include a thermometer part in both designs. Width 18-32 and height 120-150. Use signal "+(temperatureKey??"for temperature")+". Illustrate the subject beside it.";
         if(/\btanks?\b/i.test(objective))brief+="Each tank needs a level or column part bound to its own volume signal. Use equal-sized boxes. Use column in alternate. Show how material transfers between them.";
       }
+      if(connected && role==="visual")brief=chainGuide+" Use power on the second link.";
       const deadline=inline===undefined?AbortSignal.any([signal,AbortSignal.timeout(30000)]):signal;
       let raw=inline;
       if(inline===undefined){
@@ -149,8 +153,12 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       if(!raw || !["string","object"].includes(typeof raw) ||
         Buffer.byteLength(typeof raw==="string"?raw:JSON.stringify(raw))>16384)throw Error("Invalid proposal envelope");
       let proposal=typeof raw!=="string"?raw:role==="visual"?drawingArguments(raw):JSON.parse(raw);
-      let core;
-      if(inline!==undefined && instruments && proposal && Object.hasOwn(proposal,"instruments")){
+      let core,labels;
+      if(role==="visual" && (connected || inline!==undefined && !known && !angular && proposal && Object.hasOwn(proposal,"chain"))){
+        const compiled=connectedFilm(proposal,signals.map(s=>s.key),connected?"power":undefined);
+        proposal=compiled.proposal;
+        labels=compiled.labels;
+      }else if(inline!==undefined && instruments && proposal && Object.hasOwn(proposal,"instruments")){
         const compiled=instrumentFilm(proposal,instruments);
         proposal=compiled.full;
         core=compiled.core;
@@ -270,7 +278,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
         }
       }
       if(!recoveredFrom && layers?.invalidDetails)simplified=true;
-      if(layers?.authored)accepted.direction=layers.direction;
+      if(layers?.authored)accepted.direction={...layers.direction,labels};
       reason="transport";
       deadline.throwIfAborted();
       if(inline===undefined)meter.accepted(role,simplified,fitted,recoveredFrom);
@@ -347,7 +355,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       const moving=run.signals.filter(s=>run.frames.some(f=>f[s.key]!==run.frames[0][s.key]));
       if(!moving.length)return baseline;
       const volumes=moving.filter(s=>volumeUnit(s.unit));
-      const links={rolling};
+      const links={rolling,flux:connected?"power":undefined};
       if(pumping && volumes.length===2 && volumeUnit(volumes[0].unit)===volumeUnit(volumes[1].unit)){
         const source=volumes.find(s=>s.values.at(-1)<s.values[0]);
         const target=volumes.find(s=>s.values.at(-1)>s.values[0]);

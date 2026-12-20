@@ -6,7 +6,7 @@ import {move,pen,round} from "./art.ts";
 import {sweepBox,type direction} from "./film-design.ts";
 import type {z} from "zod";
 
-type Direction=z.infer<typeof direction>;
+type Direction=z.infer<typeof direction>&{labels?:{text:string;x:number;y:number}[]};
 type Box={left:number;right:number;top:number;bottom:number};
 type Dot={x:number;y:number};
 const mid=(b:Box)=>({x:(b.left+b.right)/2,y:(b.top+b.bottom)/2});
@@ -19,7 +19,10 @@ const span=(a:Box,b:Box)=>({left:Math.min(a.left,b.left),right:Math.max(a.right,
 function extent(m:Mark):Box{
   if(m[0]==="rect")return {left:m[2],right:m[2]+m[4],top:m[3],bottom:m[3]+m[5]};
   if(m[0]==="circle")return {left:m[2]-m[4],right:m[2]+m[4],top:m[3]-m[4],bottom:m[3]+m[4]};
-  if(m[0]==="text")throw Error("Unexpected text in art layer");
+  if(m[0]==="text"){
+    const half=m[4].length*m[6]*.45;
+    return {left:m[2]-half,right:m[2]+half,top:m[3]-8,bottom:m[3]+8};
+  }
   const pairs=m[0]==="path"?m[2].match(/[-+]?(?:\d+(?:\.\d*)?|\.\d+)/g)!.map(Number):[m[2],m[3],m[4],m[5]];
   const xs=pairs.filter((_,i)=>!(i%2)),ys=pairs.filter((_,i)=>i%2);
   const r=(m[0]==="line"?m[7]:m[4])/2;
@@ -80,6 +83,8 @@ export function composeFilm(source:Studio,run:ModelRun,plan:Direction,paired:boo
   // The pipe and the swept disc bound child motion within the camera.
   if(source.tracks?.some(t=>!("id" in t) || !/-(flow|spin)$/.test(t.id)) || run.signals.length>3)return;
   const view=structuredClone(source);
+  for(const frame of view.frames)for(const [i,label] of (plan.labels??[]).entries())
+    pen(frame).text("art-body"+i+"_name",label.x,label.y,label.text,"#e0f3ff",10);
   const layers=view.frames.map(f=>f.filter(m=>m[1].startsWith("art-")));
   const members=layers[0].map(m=>m[1]);
   if(members.length<2 || layers.some(f=>f.length!==members.length || f.some((m,k)=>m[1]!==members[k])))return;
@@ -106,7 +111,12 @@ export function composeFilm(source:Studio,run:ModelRun,plan:Direction,paired:boo
   const origin=mid(world),center=mid(area);
   const pivot:[number,number]=[round(origin.x),round(origin.y)];
   const pose=(i:number)=>{
-    const id=plan.shots?.[i];
+    // Establish context before tracking a change, then return to the whole
+    // mechanism. Preserve useful authored shots and explicit wide shots.
+    const middle=i>0 && i<layers.length-1;
+    const target=plan.labels?"body"+Math.min(plan.labels.length-1,
+      Math.round(i*(plan.labels.length-1)/(layers.length-1))):undefined;
+    const id=plan.shots?.[i]??(middle?target:"wide");
     let chosen=id && id!=="wide"?layers[i].filter(m=>m[1].startsWith("art-"+id+"_")):[];
     // When an alternate has different layer names, follow the observed
     // movement instead of retaining an invalid target from the primary.
@@ -114,7 +124,7 @@ export function composeFilm(source:Studio,run:ModelRun,plan:Direction,paired:boo
       chosen=layers[i].filter((m,j)=>JSON.stringify(m)!==JSON.stringify(layers[i-1][j]) || /-(pipe|spin)$/.test(m[1]));
     }
     const focus=chosen.length?mid(chosen.map(bounds).reduce(span)):origin;
-    const zoom=Math.floor(scale*(chosen.length ? .995 : .90)*100)/100;
+    const zoom=Math.floor(scale*(chosen.length ? .995 : .84)*100)/100;
     const offset=(delta:number,room:number)=>Math.max(-room,Math.min(room,delta*zoom));
     return [center.x-origin.x+offset(origin.x-focus.x,(width-w*zoom)/2-5),
       center.y-origin.y+offset(origin.y-focus.y,(height-h*zoom)/2-5),zoom];
@@ -122,7 +132,7 @@ export function composeFilm(source:Studio,run:ModelRun,plan:Direction,paired:boo
   for(let i=0;i<layers.length;i++){
     const from=pose(Math.max(0,i-1)),to=pose(i);
     move(view,i,{members,pivot},t=>{
-      const u=Math.min(1,t*2),a=u*u*(3-2*u);
+      const u=Math.min(1,t*1.5),a=u*u*u*(10+u*(6*u-15));
       const [x,y,k]=to.map((v,j)=>from[j]+(v-from[j])*a);
       return [x,y,0,k,1];
     });

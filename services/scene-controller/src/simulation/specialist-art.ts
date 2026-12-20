@@ -2,6 +2,7 @@ import {z} from "zod";
 import {motionBinding} from "./motion-bindings.ts";
 import {direction,layerCommands,layerSchema} from "./film-design.ts";
 import {round} from "./art.ts";
+import {chainSchema} from "./connected-film.ts";
 import type {Model} from "@ls/simulation";
 
 // One declaration per shape. The broker supplies the motion target from
@@ -79,7 +80,8 @@ function reserveDrawing(input:unknown){
   }
   return rows.join(";");
 }
-export function visualParameters(keys:string[],angles:string[]=[]){
+export function visualParameters(keys:string[],angles:string[]=[],connected=false){
+  if(connected)return filmParameters(keys,undefined,false,true);
   if(angles.length){
     const {$schema:_,...parameters}=z.toJSONSchema(direction.extend({
       rotation:rotationSchema(angles),drawing:layerSchema(keys),
@@ -137,18 +139,38 @@ export function rotationFilm(input:unknown,angles:string[]){
   const reach=Math.max(...local.map(([a,b])=>Math.hypot(a,b)));
   if(!reach || Math.abs(area)<reach*reach*.02 || color.toLowerCase()===hub.toLowerCase())
     throw Error("Degenerate rotating subject");
-  const scale=(radius-.1)/reach;
+  // Preserve a fixed angular reference even when every optional background
+  // layer fails. The artwork remains inside the calibrated aperture.
+  const scale=(radius*.79)/reach;
   const path=local.map(([a,b],i)=>(i?"L":"M")+round(x+scale*a)+" "+round(y+scale*b)).join(" ")+" Z";
   const r=round(radius*.1);
   const subject={id:"rotor",parts:[{kind:"spin",path,signal,color},
     {kind:"disc",color:hub,box:[round(x-r),round(y-r),2*r,2*r]}]};
-  const core={...plan,drawing:[subject]};
-  return {core,full:{...plan,drawing:[...(Array.isArray(drawing)?drawing:[drawing]),subject]}};
+  const ticks=Array.from({length:12},(_,i)=>{
+    const a=i*Math.PI/6;
+    const at=(k:number)=>round(x+radius*k*Math.cos(a))+" "+round(y+radius*k*Math.sin(a));
+    return "M"+at(i%3?.9:.82)+"L"+at(.97);
+  });
+  const reference={id:"azimuth",parts:[
+    {kind:"disc",box:[x-radius,y-radius,2*radius,2*radius],color:"#1d3448"},
+    ...[0,6].map(i=>({kind:"path",path:ticks.slice(i,i+6).join(""),color:"#a9cadf",size:1})),
+    {kind:"line",box:[x+radius*.82,y,x+radius*.97,y],color:hub,size:2}
+  ]};
+  const core={...plan,drawing:[reference,subject]};
+  return {core,full:{...plan,drawing:[...(Array.isArray(drawing)?drawing:[drawing]),...core.drawing]}};
 }
 
-export function filmParameters(keys?:string[],spec?:Instruments,angular=false){
+export function filmParameters(keys?:string[],spec?:Instruments,angular=false,connected=false){
+  if(connected){
+    const {$schema:_,...parameters}=z.toJSONSchema(z.strictObject({
+      chain:chainSchema(keys),paper:sheet.shape.paper
+    }),{target:"draft-7"});
+    return parameters;
+  }
   const film=direction.extend({drawing:layerSchema(keys),paper:sheet.shape.paper});
-  const schemaRoot=spec?film.extend({instruments:gaugeSchema(spec)}):angular?film.extend({rotation:rotationSchema()}):film;
+  const schemaRoot=spec?film.extend({instruments:gaugeSchema(spec)}):angular?film.extend({rotation:rotationSchema()}):
+    !keys?film.partial({drawing:true}).extend({chain:chainSchema().optional()
+      .describe("Instead of drawing, use for a linear signal path. One link per gap. Each body uses local polygon vertices [x,y].")}):film;
   const {$schema:_,...schema}=z.toJSONSchema(schemaRoot,{target:"draft-7"});
   return schema;
 }

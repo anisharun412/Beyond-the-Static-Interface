@@ -4,20 +4,61 @@ import {simulateModel} from "./model.ts";
 // Only lower a closed, fully specified rate law. The general-purpose
 // director retains every ambiguous question and every other calculation.
 // Visual composition always comes from the agent.
-function clock(text:string){
-  const matches=[...text.matchAll(/\bat\s+(0(?:\s*,\s*\d+(?:\.\d+)?)*(?:\s*,?\s+and\s+\d+(?:\.\d+)?)?)\s+(minutes?|seconds?)\b/gi)];
+export function sampleClock(text:string){
+  const matches=[...text.matchAll(/\bat\s+(0(?:\s*,\s*\d+(?:\.\d+)?)*(?:\s*,?\s+and\s+\d+(?:\.\d+)?)?)\s+(minutes?|seconds?|hours?)\b/gi)];
   if(matches.length!==1)return;
   const times=matches[0][1].match(/\d+(?:\.\d+)?/g)!.map(Number);
   const dt=times[1];
   if(times.length<2 || times.length>8 || !(dt>0) || dt>1e6 ||
      times.some((t,i)=>!Number.isFinite(t) || Math.abs(t-dt*i)>1e-9))return;
-  return {times,dt,seconds:/^sec/i.test(matches[0][2]),rest:text.replace(matches[0][0],"")};
+  return {times,dt,unit:matches[0][2].toLowerCase(),seconds:/^sec/i.test(matches[0][2]),rest:text.replace(matches[0][0],"")};
+}
+
+// Convert only a closed, dimensioned law with two complementary readings.
+// Keep the clock and the invariant here, outside the artwork request.
+function complementary(samples:NonNullable<ReturnType<typeof sampleClock>>):Model|undefined{
+  const {rest,dt,times,seconds}=samples;
+  if(!seconds || !/\bhistor(?:y|ies)\b/i.test(rest) ||
+    /\b(?:if|until|except|instead|compare|changing|variable|varying|accelerat\w*|decelerat\w*|reverse\w*|delay\w*|then|after|before|code|nonlinear|friction|scattering|scatter|gain|leak\w*|additional|losses|speed|torque|energy|efficiency|intensity|calculate|also)\b|[%=]/i.test(rest))return;
+  const clean=(...terms:string[])=>{
+    const left=terms.reduce((s,term)=>s.replace(term,""),rest);
+    return !/[\d°]|\b(?:not|never|without|no|half|halves|double\w*|twice|stop\w*|counterclockwise|anticlockwise|reflect\w*|rate|every|each|per)\b/i.test(left);
+  };
+  const arc=rest.match(/\bclockwise from (\d+(?:\.\d+)?) degrees? (?:towards?|to) (?:a |the )?(?:stop at )?(\d+(?:\.\d+)?) degrees?\b/i);
+  const rate=rest.match(/\b(?:advances?|rotates?|moves?|turns?) (?:at )?(\d+(?:\.\d+)?) degrees? per second\b/i);
+  if(arc && rate && /\bremaining angle\b/i.test(rest) && !/counter[ -]clockwise/i.test(rest) && clean(arc[0],rate[0])){
+    const angle=+arc[1],limit=+arc[2],omega=+rate[1];
+    if(!(omega>0 && limit>angle && limit<=1080 && angle+omega*times.at(-1)!<=limit))return;
+    return {title:"Clockwise rotation toward a stop",paired:true,
+      assumption:"Uniform clockwise rotation at "+formatReading(omega)+" deg/s to "+formatReading(limit)+" deg.",
+      initial:{angle,limit,omega,dt},next:{angle:"angle+omega*dt"},derive:{remaining:"limit-angle"},
+      checks:["angle>=0 && remaining>=0","abs(angle+remaining-limit)<1e-7"],
+      signals:[{key:"angle",label:"Angle",unit:"deg"},{key:"remaining",label:"Remaining angle",unit:"deg"}],
+      steps:times.map(t=>formatReading(t)+" s · Clockwise angle {angle} deg with {remaining} deg to go.")};
+  }
+  const input=rest.match(/\b[Ss]tart(?:s|ing)? (?:at|with) (\d+(?:\.\d+)?) (mW|W)\b/);
+  const law=rest.match(/\b(?:(?:each|every) second (?:the )?(?:\w+ ){0,2}halves (?:the )?transmitted power|(?:the )?transmitted power halves (?:each|every) second)\b/i);
+  const reflection=rest.match(/\bno reflection\b/i);
+  if(input && law && reflection && /\babsorbed power\b/i.test(rest) &&
+    /\b(?:laser|optical|light|beam)\b/i.test(rest) && clean(input[0],law[0],reflection[0])){
+    const source=+input[1],unit=input[2];
+    if(!(source>0 && source<=1e8 && Number.isInteger(dt) && times.at(-1)!<=40) ||
+      [...rest.matchAll(/\b(?:mW|W|kW|MW|watts?|milliwatts?)\b/g)].some(m=>m[0]!==unit))return;
+    return {title:"Transmission and absorption",paired:true,
+      assumption:"Fixed incident power. No reflection or scattering. Transmission halves each second.",
+      initial:{power:source,source,dt},next:{power:"power*0.5^dt"},derive:{absorbed:"source-power"},
+      checks:["power>=0 && absorbed>=0","abs(power+absorbed-source)<1e-7"],
+      signals:[{key:"power",label:"Transmitted",unit,min:0,max:source},{key:"absorbed",label:"Absorbed",unit,min:0,max:source}],
+      steps:times.map(t=>formatReading(t)+" s · {power} "+unit+" passes through and {absorbed} "+unit+" is absorbed.")};
+  }
 }
 
 function specified(text:string):Model|undefined{
+  const samples=sampleClock(text);
+  if(!samples || samples.unit.startsWith("hour"))return;
+  const pair=complementary(samples);
+  if(pair)return pair;
   if(/\b(?:if|instead|without|not|never|no|except|changing|variable|varying|compare|additional|leak\w*|evaporat\w*|mix\w*|drain\w*|heater|heating|kelvin|fahrenheit|capacity|inflow|outflow|stop\w*|until|delay\w*|reverse\w*|then|assume|after|before|explain why|code)\b|[%=]/i.test(text))return;
-  const samples=clock(text);
-  if(!samples)return;
   const {times,dt,rest}=samples;
   const paired=/\b(?:histor(?:y|ies)|plot|paired|two views|separate views)\b/i.test(text);
   if(samples.seconds){

@@ -1,6 +1,6 @@
 import {textOnlyRequest} from "@ls/protocol";
 
-const formulaMap={type:"object",additionalProperties:{type:"string"}};
+const formulaMap={type:"object",additionalProperties:{type:"string",minLength:1,maxLength:320}};
 const number={type:"number"};
 const string={type:"string"};
 export const modelTool={type:"function",function:{
@@ -13,11 +13,11 @@ export const modelTool={type:"function",function:{
       initial:{type:"object",additionalProperties:{anyOf:[number,{type:"array",items:number,maxItems:32}]}},
       next:{...formulaMap,description:"Simultaneous expressions using prior state. Each destination must be initialized."},
       derive:{...formulaMap,description:"Optional ordered expressions for new variables computed before checks at every tick."},
-      checks:{type:"array",minItems:1,maxItems:8,items:string,description:"Invariant comparisons that must hold at every tick, including zero."},
+      checks:{type:"array",minItems:1,maxItems:8,items:{...string,minLength:1,maxLength:320},description:"Invariant comparisons that must hold at every tick, including zero."},
       substeps:{type:"integer",minimum:1,maximum:12,description:"Ticks per cue after the initial cue. Default 1."},
       signals:{type:"array",minItems:1,maxItems:6,description:"Fixed short labels and units. Use time and variable placeholders only in steps.",items:{type:"object",additionalProperties:false,
         required:["key","label"],properties:{key:{...string,maxLength:20},label:{...string,maxLength:22},unit:{...string,maxLength:10},min:number,max:number}}},
-      steps:{type:"array",minItems:2,maxItems:8,items:string,description:"Initial caption first. Use {name} placeholders for computed values."},
+      steps:{type:"array",minItems:2,maxItems:8,items:{...string,minLength:1,maxLength:200},description:"Initial caption first. Use {name} placeholders for computed values."},
       art:{type:"array",maxItems:32,items:{type:"array",items:{anyOf:[number,string]}},
         description:"Preferred original drawing. Each shape is an array. Coordinates are numbers or equation strings in the current state. Readouts added automatically."},
       layout:{type:"string",description:"Advanced alternative to art. JS drawing body using state, i, n, bind, bar, drive and drawing helpers. No wrapper."},
