@@ -2,6 +2,7 @@ import {randomUUID} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {z} from "zod";
 import {textOnlyRequest} from "@ls/protocol";
+import {luminance} from "@ls/catalog";
 import {executeModel,parseModel,InvalidSimulation} from "@ls/simulation";
 import {parseJob,matchProposal,staging} from "./src/turn-policy.ts";
 import {wantsDirector} from "./src/explanation-director.ts";
@@ -21,7 +22,7 @@ const tasks={
   },
   visual:{
     brief:[
-      "Illustrate the actual mechanism in motion on a dark navy 480 x 174 stage. Use contrasting silhouettes, a vivid focal element, quieter supports, and enough space for motion. We draw the labels and history. Avoid dashboards.",
+      "Design an original illustration on a 480 x 174 stage. Pick a dark paper color to suit the subject. Make a recognizable silhouette, moving cause and visible consequence. Use the width for movement and keep stationary references behind it. We supply labels and history.",
       "Each field is ONE plain string with shapes separated by semicolons. Unique short IDs starting with letters. Keep edges within x=10..470 and y=8..166. Use numbers, spaces, and #RRGGBB colors. Never include sample values, labels, comments or code.",
       "drawing: the complete moving subject. details: optional static backdrop such as wiring or structure. alternate: a simpler complete mechanism with an identifiable reference. A lone dot or bare rectangle is insufficient.",
       "In details draw the most important static reference FIRST as a self-contained shape. For a vehicle on a track, start with a single line under its wheels spanning the whole journey. Add decorations last.",
@@ -46,7 +47,10 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
   const numeric=!lesson && likelyModel(utterance) && /\d/.test(utterance);
   if(!lesson && !numeric)return;
   const illustrate=/\b(?:animat\w*|illustrat\w*|visuali[sz]\w*|depict\w*|moving|motion|choreograph\w*)\b/i.test(utterance);
-  const wantsArt=numeric && illustrate && /\b(?:history|paired|synchroni[sz]\w*|over time|steps?|seconds?|ticks?|samples?)\b/i.test(utterance);
+  const temporal=/\b(?:history|paired|synchroni[sz]\w*|over time|steps?|seconds?|minutes?|ticks?|samples?)\b/i.test(utterance);
+  const evolving=/\b(?:explain|why|how|what happens|simulation|simulate|evolves?|changes?)\b/i.test(utterance);
+  const wantsArt=numeric && temporal && (illustrate || evolving) &&
+    !/\b(?:table only|numbers only|just (?:the )?(?:numbers|answer)|no animation)\b/i.test(utterance);
   let spent=false;
   async function ask(role,data,validate,signals){
     if(spent || !meter.canDelegate(2048))return;
@@ -66,22 +70,28 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       // Scope the schema to signals that actually change at displayed cues.
       let parameters=task.parameters;
       let brief=task.brief;
+      let temperatureKey;
       if(role==="visual"){
         const keys=signals.map(s=>s.key);
         parameters=visualParameters(keys);
         const slide=/\b(?:cart|conveyor|vehicle|carriage|sled|train|elevator|lift|rail|sliding|translat\w*)\b/i.test(objective);
         const key=signals.find(s=>slide?/position|distance traveled/i.test(s.label):/temperature|voltage/i.test(s.label))?.key??keys[0];
+        if(/\bthermometer\b/i.test(objective)){
+          temperatureKey=signals.find(s=>!/(gap|difference|delta|above|ambient|room)/i.test(s.label) &&
+            (/\btemp(?:erature)?\b/i.test(s.label) || /^(?:T|temp|temperature)$/i.test(s.key)))?.key;
+        }
         brief+=" Moving signals: "+keys.join(", ")+". ";
+        brief+="To move a group: shift key dx dy; draw its rect, line and circle parts at signal minimum; end; then author another group or independent moving shapes. Limit 12 moving coordinates in total. ";
         if(slide){
           brief+="For a translating assembly start drawing with shift signalKey dx dy; then draw the object in its initial local pose using 3-6 rect, circle or line shapes. The WHOLE object moves by that displacement as one rigid body. Keep static scenery in details. No other motion inside shift. Example prefix: shift "+key+" 300 0; Choose the direction and travel to suit this task. Leave margins at both ends. ";
         }else{
-          brief+="Mix static shapes and moving declarations in drawing. Use 4-8 shapes. Depict the physical subject beside the measured effect. For a thermometer use column with a bulb. For flows and force use moving particles or an extending vector. "+
+          brief+="Mix static shapes and moving declarations in drawing. Use 4-8 shapes. Depict the physical subject beside the measured effect. For flows and force use moving particles or an extending vector. "+
             "column id left top width height color key (scaled instrument, at least 8 wide and 20 tall); level id left top width height color key (bottom-up fill); pulse id cx cy radiusMin radiusMax color key; vector id x1 y1 x2 y2 radius color key (extending pointer). ";
         }
         brief+="travel id x1 y1 x2 y2 radius color key draws a moving marker and guide. ";
-        if(slide)brief+="For alternate, use a simple shift assembly with a body and wheels. Keep displaced edges inside the canvas.";
-        else if(/\bthermometer\b/i.test(objective))
-          brief+="The alternate must include a column for "+key+" and its connected circular bulb. Place a smaller depiction of the subject beside it.";
+        if(/\bthermometer\b/i.test(objective))
+          brief+="In BOTH drawing and alternate include thermometer id centerX top width height color key. This one command draws tube, ticks, bulb and moving liquid. Width 18-32, height 120-154. Bind to "+(temperatureKey??"the temperature key")+". Draw the subject alongside it. Keep alternate to two commands.";
+        else if(slide)brief+="For alternate, use a simple shift assembly with a body and wheels. Keep displaced edges inside the canvas.";
         else brief+="For alternate, use a simple signal-driven instrument with a fixed reference. Keep it specific to the question.";
       }
       const body={model,max_completion_tokens:2048,parallel_tool_calls:false,tool_choice:"required",
@@ -119,7 +129,12 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
           throw Error("Unknown signal");
         }
         const checked=drawing=>{
-          const result=validate(drawing,phase=>{reason=phase;});
+          const paper=layers?.paper && luminance(layers.paper)<.06?layers.paper:undefined;
+          const result=validate(drawing,phase=>{reason=phase;},paper);
+          if(temperatureKey && !drawing.bindings.some(b=>b.signal===temperatureKey && b.channel==="fillUp")){
+            reason="binding";
+            throw Error("A temperature column must follow the part temperature");
+          }
           if(drawing.art.length<2){
             reason="layout";
             throw Error("A moving mark needs a visible reference");
@@ -168,6 +183,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
           }catch{simplified=true;fitted=wasFitted;}
         }
       }
+      if(!recoveredFrom && layers?.invalidDetails)simplified=true;
       reason="transport";
       deadline.throwIfAborted();
       meter.accepted(role,simplified,fitted,recoveredFrom);
@@ -225,12 +241,12 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       offer?.("model",baseline.views[0]);
       const moving=run.signals.filter(s=>run.frames.some(f=>f[s.key]!==run.frames[0][s.key]));
       if(!moving.length)return baseline;
-      const result=await ask("visual",{objective:utterance,verifiedFrames:run.frames},({art,bindings},stage=()=>{})=>{
+      const result=await ask("visual",{objective:utterance,verifiedFrames:run.frames},({art,bindings},stage=()=>{},paper)=>{
         stage("binding");
         const bound=bindMotion(art,bindings??[],run);
         stage("bounds");
         let illustrated;
-        try{illustrated=simulateModel({...program,art:bound},undefined,false,utterance);}
+        try{illustrated=simulateModel({...program,...(paper && {background:paper}),art:bound},undefined,false,utterance);}
         catch(error){
           if(error instanceof InvalidSimulation && /text|labels|readout/i.test(error.message))stage("layout");
           throw error;

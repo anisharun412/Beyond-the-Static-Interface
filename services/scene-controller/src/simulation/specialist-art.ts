@@ -42,12 +42,13 @@ export function drawingArguments(raw:string):unknown{
 }
 
 const sheet=z.strictObject({drawing:z.string().min(1).max(8192),details:z.string().max(4096).optional(),
-  alternate:z.string().max(2048).optional()});
+  alternate:z.string().max(2048).optional(),paper:z.string().regex(/^#[0-9a-fA-F]{6}$/).optional()});
 export function visualParameters(keys:string[]){
   const {$schema:_,...parameters}=z.toJSONSchema(sheet.extend({
     drawing:sheet.shape.drawing.describe("Complete animated composition. Separate shapes with semicolons. Signal keys: "+keys.join(", ")),
     details:sheet.shape.details.describe("Optional static backdrop in the same syntax."),
-    alternate:sheet.shape.alternate.describe("A simpler independent moving illustration if the main design is invalid.")
+    alternate:z.string().min(1).max(2048).describe("Independent compact moving design. Reuse no shapes from drawing by reference."),
+    paper:sheet.shape.paper.describe("Optional dark canvas color #RRGGBB chosen for this subject.")
   }),{target:"draft-7"});
   return parameters;
 }
@@ -63,20 +64,55 @@ function readDrawing(input:unknown){
   const backdrop=split(details??"");
   // A rigid body uses one shared displacement. Its author supplies all
   // parts in the local pose at the minimum reading, including line ends.
-  const shift=core[0]?.match(/^shift\s+([a-zA-Z]\w*)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)$/);
-  if(shift)core.shift();
+  let shift:RegExpMatchArray|null=null;
+  let groupSize=0;
   const lines=[...backdrop,...core];
   if(lines.length>32)throw Error("Too many shapes");
   const axes:z.infer<typeof motionBinding>[]=[];
   const parts=lines.flatMap((line,i):unknown[]=>{
+    if(i>=backdrop.length){
+      const start=line.match(/^shift\s+([a-zA-Z]\w*)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)$/);
+      if(start){
+        if(shift || (!Number(start[2]) && !Number(start[3])))throw Error("Invalid shift group");
+        shift=start;
+        groupSize=0;
+        return [];
+      }
+      if(line==="end"){
+        if(!shift || !groupSize)throw Error("Unmatched end");
+        shift=null;
+        return [];
+      }
+    }
     const [primitive,binding,...extra]=line.split("|");
     if(extra.length)throw Error("Multiple motion suffixes");
     const [kind,id,...args]=primitive.trim().split(/\s+/);
-    const animated=["level","column","travel","vector","pulse"].includes(kind);
+    const animated=["level","column","travel","vector","pulse","thermometer"].includes(kind);
     if(shift && i>=backdrop.length && (animated || binding!==undefined || kind==="path"))
       throw Error("Rigid assembly requires unbound geometry");
     if(i<backdrop.length && (binding!==undefined || animated))throw Error("Moving decoration");
     if(animated && binding!==undefined)throw Error("Redundant motion suffix");
+    if(kind==="thermometer"){
+      // Coordinates describe the complete instrument including the bulb.
+      // Its stem stays wide enough to read at the model's minimum scale.
+      if(args.length!==6)throw Error("Invalid temperature instrument");
+      const [cx,top,width,height]=args.map(number);
+      const [color,signal]=args.slice(-2);
+      if(width<14 || width>52 || height<width*2)throw Error("Invalid instrument footprint");
+      const root=top+height-width/2,stem=width*.46;
+      return [
+        {kind:"rect",id:id+"-rim",x:cx-stem/2,y:top,width:stem,height:root-top,color:"#cee3eb",radius:stem/2},
+        {kind:"rect",id:id+"-well",x:cx-stem*.32,y:top+2,width:stem*.64,height:root-top-2,color:"#19384b",radius:stem*.32},
+        {kind:"rect",id,x:cx-stem*.24,y:top+4,width:stem*.48,height:root-top-4,color,
+          motion:{channel:"fillUp",signal,low:width/2+2,high:root-top-4}},
+        {kind:"circle",id:id+"-base",x:cx,y:root,radius:width/2,color:"#cee3eb"},
+        {kind:"circle",id:id+"-bulb",x:cx,y:root,radius:width/2-2,color},
+        ...[.2,.4,.6,.8].map((f,j)=>{
+          const y=top+f*(height-width);
+          return {kind:"line",id:id+"-s"+j,x:cx+stem*.7,y,x2:cx+width*.5,y2:y,color:"#cee3eb",stroke:1};
+        })
+      ];
+    }
     if(kind==="column" || kind==="pulse" || kind==="travel" || kind==="vector"){
       const travel=kind==="travel" || kind==="vector";
       if(args.length!==(travel?7:6))throw Error("Invalid motion fields");
@@ -131,6 +167,7 @@ function readDrawing(input:unknown){
       args.forEach((arg,i)=>{part[fields[i]]=fields[i]==="color"?arg:number(arg);});
     }
     if(shift && i>=backdrop.length){
+      groupSize++;
       for(const [channel,delta] of [["x",Number(shift[2])],["y",Number(shift[3])]] as const){
         if(!delta)continue;
         const positions:("x"|"y"|"x2"|"y2")[]=kind==="line"?[channel,channel==="x"?"x2":"y2"]:[channel];
@@ -147,6 +184,7 @@ function readDrawing(input:unknown){
     }
     return [part];
   });
+  if(shift && !groupSize)throw Error("Empty shift group");
   return {parts,axes:z.array(motionBinding).max(12).parse(axes)};
 }
 
@@ -192,12 +230,22 @@ export function compileParts(input:unknown){
 // primary drawing still fails as a whole. Never remove unknown envelope keys.
 export function drawingLayers(input:unknown){
   if(!input || typeof input!=="object" || !Object.hasOwn(input,"drawing"))return;
-  // Optional strings may be explicitly null on compatible tool adapters.
-  const {drawing,details,alternate}=sheet.extend({
-    details:sheet.shape.details.nullable(),alternate:sheet.shape.alternate.nullable()
-  }).parse(input);
+  // A broken optional layer must not invalidate an independent design.
+  // Only normalize complete lists of declaration strings. Reject extra keys.
+  const commands=z.union([z.string(),z.array(z.string().min(1)).max(32).transform(lines=>lines.join(";"))]);
+  const envelope=z.strictObject({drawing:z.unknown(),details:z.unknown().optional(),
+    alternate:z.unknown().optional(),paper:z.unknown().optional()}).parse(input);
+  const field=(v:unknown,limit:number)=>{
+    const parsed=commands.safeParse(v);
+    return parsed.success && parsed.data.length<=limit?parsed.data:undefined;
+  };
+  const drawing=field(envelope.drawing,8192)??"";
+  const details=field(envelope.details,4096);
+  const alternate=field(envelope.alternate,2048);
+  const paper=sheet.shape.paper.safeParse(envelope.paper).data;
   const scenery=split(details??"");
-  return {primary:{drawing},full:details?.trim()?{drawing,details}:undefined,
+  return {primary:{drawing},paper,invalidDetails:envelope.details!=null && details===undefined,
+    full:details?.trim()?{drawing,details}:undefined,
     reference:scenery.length>1?{drawing,details:scenery[0]}:undefined,
     alternate:alternate?{drawing:alternate}:undefined};
 }

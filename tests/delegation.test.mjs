@@ -88,8 +88,8 @@ test("a single metered art specialist sees only bounded task data and locally co
   assert.equal(bodies.length,2);
   assert.deepEqual(bodies[1].tools.map(t=>t.function.name),["propose_visual"]);
   const properties=bodies[1].tools[0].function.parameters.properties;
-  assert.deepEqual(Object.keys(properties),["drawing","details","alternate"]);
-  assert.deepEqual(bodies[1].tools[0].function.parameters.required,["drawing"]);
+  assert.deepEqual(Object.keys(properties),["drawing","details","alternate","paper"]);
+  assert.deepEqual(bodies[1].tools[0].function.parameters.required,["drawing","alternate"]);
   assert.equal(properties.drawing.type,"string");
   assert.ok(properties.drawing.description.endsWith(program.signals.map(s=>s.key).join(", ")));
   assert.equal(bodies[1].tools[0].function.parameters.additionalProperties,false);
@@ -213,6 +213,47 @@ test("a single response can recover a rejected primary using its independently v
     assert.equal((await delegate.model(program)).standard,true);
     assert.equal(meter.report().attempts[0].outcome,"fallback");
   }
+});
+
+test("a temporal engineering question can enlist the artist without animation keywords",async()=>{
+  const utterance="How does conservation work when a pump transfers 2 liters each minute for 3 minutes?";
+  assert.equal(init(()=>assert.fail(),{utterance}).delegate?.wantsArt,true);
+  assert.equal(init(()=>assert.fail(),{utterance:utterance+" Text only."}).delegate,undefined);
+  assert.equal(init(()=>assert.fail(),{utterance:utterance+" Just the numbers."}).delegate?.wantsArt,false);
+});
+
+test("temperature instrument follows the correct signal even after losing the main design",async()=>{
+  const alternate="thermometer sensor 368 10 30 150 #ffa238 T; rect metal 36 35 188 83 #e95";
+  const utterance=prompt+" Include a thermometer.";
+  for(const drawing of [alternate.replace(" T;"," gap;"),[],["bad"],"broken"]){
+    const {delegate,meter}=init(()=>reply("propose_visual",{drawing,alternate,paper:"#211329"}),{utterance});
+    const result=await delegate.model({...program,paired:true});
+    assert.equal(meter.report().attempts[0].outcome,"accepted");
+    assert.equal(meter.report().attempts[0].recoveredFrom,typeof drawing==="string" && drawing.includes("gap")?"binding":"parts");
+    assert.equal(result.views[0].background,"#211329");
+    const heights=result.views[0].frames.map(f=>f.find(m=>m[1]==="art-sensor")[5]);
+    assert.equal(heights[0],131);
+    assert.equal(heights.at(-1),17);
+    assert.equal(result.views[1].frames[3].filter(m=>m[1].startsWith("past0-")).length,3);
+    assert.equal(result.views[1].frames[0].some(m=>m[1].startsWith("past")),false);
+  }
+});
+
+test("group motion ends explicitly and each group retains its own signal, reference and paint",async()=>{
+  const drawing=["shift T 100 0","circle head 50 80 10 #fee","end",
+    "line rail 20 100 460 100 #fff","shift gap -90 0","rect payload 360 45 50 50 #efe","end"];
+  const run=async shapes=>{
+    const {delegate,meter}=init(()=>reply("propose_visual",{drawing:shapes,details:{invalid:true},paper:"#fffffe"}));
+    return [await delegate.model(program),meter.report().attempts[0]];
+  };
+  const [result,report]=await run(drawing);
+  assert.equal(report.simplified,true);
+  assert.notEqual(result.views[0].background,"#fffffe");
+  const frames=result.views[0].frames;
+  assert.deepEqual([frames[0],frames[3]].map(f=>f.slice(0,3).map(m=>m[2])),[[150,20,270],[50,20,360]]);
+  for(const invalid of [["end",...drawing],[...drawing,"shift T 1 1"],["shift T 1 2",...drawing],
+    [...drawing,"shift T 0 0","line a 2 2 3 3 #eee"]])
+    assert.equal((await run(invalid))[0].standard,true);
 });
 
 test("a lone moving dot needs an independent reference or falls back",async()=>{
