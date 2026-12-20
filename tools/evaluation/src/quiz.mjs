@@ -5,6 +5,10 @@ import {summarize} from "./score.mjs";
 
 // Two transfer questions. Only totals and the trial identifier leave this process.
 const items={
+  transfer:[
+    ["How many liters do both tanks contain together at minute 2? ",/^11(?:\.0+)?$/],
+    ["At the same rate, how many minutes from the start until A is empty? ",/^5(?:\.0+)?$/]
+  ],
   cart:[
     ["At 4 m/s, what distance in meters remains on a 12 m rail after 1.5 seconds? ",/^6(?:\.0+)?$/],
     ["At 3 m/s, how many seconds does the full 12 m journey take? ",/^4(?:\.0+)?$/]

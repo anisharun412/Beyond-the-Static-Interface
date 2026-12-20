@@ -3,6 +3,7 @@ import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 
 export const questions={
+  transfer:"How does conservation of volume work when a pump transfers 2 liters per minute from tank A to tank B? Initially A holds 10 liters and B holds 1 liter. Give the volume history for Tank A and Tank B at 0, 1, 2 and 3 minutes.",
   cart:"Simulate and animate a motorized cart traveling horizontally along a 12 m rail with synchronized history. Start at 0 m and move right at constant velocity 4 m/s. Show Position and Remaining distance in meters at 0, 1, 2 and 3 seconds. Show the cart and its moving position marker.",
   graph:"Graph check: Dry run Kahn's topological sort algorithm for A -> B -> C. Animate the ready queue and output order. Explain why C is last in 6 steps.",
   cooling:"Cooling check: Animate the cooling of a hot metal part over time with a moving thermometer and synchronized history. It starts at 90 C in a room at 20 C. Halve the temperature difference each minute. Show temperature and difference at 0, 1, 2 and 3 minutes."
@@ -23,6 +24,7 @@ const trial=z.strictObject({
   reason:z.enum(["transport","response","truncated","tool","arguments","parts","motion","signal","geometry","binding","bounds","layout","static","format","validation"]).optional(),
   recoveredFrom:z.enum(["parts","motion","signal","binding","bounds","layout","static","format"]).optional(),
   shapes:count.optional(),moving:count.optional(),matched:count.optional(),views:count.optional(),
+  volumeProfiles:z.number().int().min(0).max(2).optional(),
   customMotion:z.boolean().nullable(),correct:z.boolean().nullable(),
   cues:count
 });
@@ -44,6 +46,7 @@ export function graphScore(rows){
 }
 
 const references={
+  transfer:[[10,1],[8,3],[6,5],[4,7]],
   cooling:[[90,70],[55,35],[37.5,17.5],[28.75,8.75]],
   cart:[[0,12],[4,8],[8,4],[12,0]]
 };
@@ -63,9 +66,11 @@ export function viewScore(task,samples){
 }
 
 export function readPair(task,labels){
-  const patterns=task==="cart"?[/position|^x\b|trave[l]+ed/i,/remaining|left|to go/i]:
+  const patterns=task==="transfer"?[/\btank\s*A\b|^A\b/i,/\btank\s*B\b|^B\b/i]:
+    task==="cart"?[/position|^x\b|trave[l]+ed/i,/remaining|left|to go/i]:
     [/\btemp(?:erature)?\b|^T\b|^part\b/i,/gap|excess|difference|above|delta|^dT\b/i];
-  const suffix=task==="cart"?/(-?\d+(?:\.\d+)?)\s*(?:m|met[e]rs?|metres?)?\s*$/i:
+  const suffix=task==="transfer"?/(-?\d+(?:\.\d+)?)\s*(?:l|liters?|litres?)?\s*$/i:
+    task==="cart"?/(-?\d+(?:\.\d+)?)\s*(?:m|met[e]rs?|metres?)?\s*$/i:
     /(-?\d+(?:\.\d+)?)\s*(?:°?\s*C|degrees Celsius)?\s*$/i;
   const values=[];
   for(const label of labels){
@@ -85,19 +90,31 @@ export function readPair(task,labels){
 export function motionScore(task,frames){
   if(frames.length<2)return {customMotion:null};
   const ref=references[task].map(row=>row[0]);
+  const profiles=new Set();
   let moving=0,matched=0;
   for(const [id,...start] of frames[0]){
     const boxes=frames.map(f=>f.find(mark=>mark[0]===id)?.slice(1));
     if(boxes.some(b=>!b))continue;
     if(!boxes.some(box=>box.some((n,k)=>Math.abs(n-start[k])>.01)))continue;
     moving++;
+    // Normalized deltas miss a false empty tank. Check each tank's
+    // absolute height ratios and fixed baseline across all four cues.
+    if(task==="transfer" && boxes.length===ref.length && start[3]>=1){
+      for(const column of [0,1]){
+        const scale=start[3]/references.transfer[0][column];
+        if(boxes.every(([,y,,height],i)=>
+          Math.abs(y+height-start[1]-start[3])<.05 &&
+          Math.abs(height-scale*references.transfer[i][column])<.1))profiles.add(column);
+      }
+    }
     if(boxes.length===ref.length && start.some((v,k)=>{
       const distance=boxes.at(-1)[k]-v;
       return Math.abs(distance)>=1 && boxes.every((box,i)=>
         Math.abs(box[k]-v-distance*(ref[i]-ref[0])/(ref.at(-1)-ref[0]))<.05);
     }))matched++;
   }
-  return {shapes:frames[0].length,moving,matched,customMotion:moving>0};
+  return {shapes:frames[0].length,moving,matched,customMotion:moving>0,
+    ...(task==="transfer" && moving>0 && {volumeProfiles:profiles.size})};
 }
 
 function median(values){
@@ -116,6 +133,7 @@ export function summarize(input){
       (t.simplified || t.fitted || t.recoveredFrom) && (t.specialist!=="accepted" || t.specialistRole && t.specialistRole!=="visual") ||
       t.recoveredFrom && t.simplified || t.reason && t.specialist!=="fallback" ||
       t.matched>t.moving || t.moving>t.shapes ||
+      t.volumeProfiles!==undefined && (t.task!=="transfer" || !t.customMotion || t.volumeProfiles>t.moving) ||
       t.moving!==undefined && t.customMotion!==(t.moving>0) ||
       t.outcome==="scene" && t.sceneMs===null ||
       t.outcome!=="scene" && (t.correct!==null || t.customMotion!==null) ||

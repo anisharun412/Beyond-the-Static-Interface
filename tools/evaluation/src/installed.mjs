@@ -11,7 +11,7 @@ import {questions,variants,graphScore,readPair,viewScore,motionScore} from "./sc
 
 const [flag,task,variant]=process.argv.slice(2);
 if(process.platform!=="win32" || flag!=="--live" || !Object.hasOwn(questions,task) || !variants.includes(variant))
-  throw Error("Usage on Windows: node tools/evaluation/src/installed.mjs --live graph|cooling|cart original|director|delegated");
+  throw Error("Usage on Windows: node tools/evaluation/src/installed.mjs --live graph|cooling|cart|transfer original|director|delegated");
 const ps=command=>execFileSync("powershell.exe",["-NoProfile","-Command",command],
   {windowsHide:true,encoding:"utf8"}).trim();
 const version=ps('if(Get-Process dyui-desktop -ErrorAction SilentlyContinue){exit 1}; (Get-Item "$env:LOCALAPPDATA\\DyUI\\dyui-desktop.exe").VersionInfo.ProductVersion');

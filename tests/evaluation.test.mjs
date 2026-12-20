@@ -8,6 +8,21 @@ const trial={id:"first",task:"graph",version:"test",model:"fixture",variant:"dir
   outcome:"scene",elapsedMs:1000,openingMs:null,sceneMs:800,commitMs:770,
   input:100,output:30,calls:1,specialist:"none",customMotion:null,correct:true,cues:3};
 
+test("a transfer must conserve volume and keep the two tanks in the right order",()=>{
+  const frames=[[10,1],[8,3],[6,5],[4,7]].map(([a,b])=>[
+    readPair("transfer",["Tank B "+b+" L","Tank A "+a+" litres"]),
+    readPair("transfer",["A "+a+" liters","B "+b+" L"])
+  ]);
+  assert.equal(viewScore("transfer",frames),true);
+  const boxes=frames.map(([[a,b]])=>[["a",0,100-10*a,40,10*a],["b",90,100-10*b,40,10*b]]);
+  assert.equal(motionScore("transfer",boxes).volumeProfiles,2);
+  for(const [a] of boxes){a[2]+=36;a[4]-=36;}
+  assert.equal(motionScore("transfer",boxes).matched,2);
+  assert.equal(motionScore("transfer",boxes).volumeProfiles,1);
+  frames[2][0].reverse();
+  assert.equal(viewScore("transfer",frames),false);
+});
+
 test("evaluation switches can only remove capabilities on fresh eligible scenes",()=>{
   const input={evaluation:"original",sceneTurn:true,handoff:{revision:0}};
   for(const evaluation of variants)assert.equal(evaluationVariant({...input,evaluation},true),evaluation);
