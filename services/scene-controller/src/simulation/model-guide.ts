@@ -15,7 +15,7 @@ export const modelTool={type:"function",function:{
       derive:{...formulaMap,description:"Optional ordered expressions for new variables computed before checks at every tick."},
       checks:{type:"array",minItems:1,maxItems:8,items:string,description:"Invariant comparisons that must hold at every tick, including zero."},
       substeps:{type:"integer",minimum:1,maximum:12,description:"Ticks per cue after the initial cue. Default 1."},
-      signals:{type:"array",minItems:1,maxItems:6,items:{type:"object",additionalProperties:false,
+      signals:{type:"array",minItems:1,maxItems:6,description:"Fixed short labels and units. Use time and variable placeholders only in steps.",items:{type:"object",additionalProperties:false,
         required:["key","label"],properties:{key:string,label:string,unit:string,min:number,max:number}}},
       steps:{type:"array",minItems:2,maxItems:8,items:string,description:"Initial caption first. Use {name} placeholders for computed values."},
       art:{type:"array",maxItems:32,items:{type:"array",items:{anyOf:[number,string]}},

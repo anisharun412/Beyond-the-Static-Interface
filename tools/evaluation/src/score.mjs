@@ -63,7 +63,7 @@ export function viewScore(task,samples){
 
 export function readPair(task,labels){
   const patterns=task==="cart"?[/position|^x\b|trave[l]+ed/i,/remaining|left|to go/i]:
-    [/temperature|^T\b|^part\b/i,/gap|excess|difference|above|delta|^dT\b/i];
+    [/\btemp(?:erature)?\b|^T\b|^part\b/i,/gap|excess|difference|above|delta|^dT\b/i];
   const suffix=task==="cart"?/(-?\d+(?:\.\d+)?)\s*(?:m|met[e]rs?|metres?)?\s*$/i:
     /(-?\d+(?:\.\d+)?)\s*(?:°?\s*C|degrees Celsius)?\s*$/i;
   const values=[];

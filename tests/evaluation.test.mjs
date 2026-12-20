@@ -66,6 +66,7 @@ test("check instrument and history separately and require two readable views",()
   assert.deepEqual(readPair("cart",["Remaining distance 12 m","Position 0 m"]),[0,12]);
   assert.deepEqual(readPair("cooling",["Temperature 55 °C","Temperature difference 35 °C"]),[55,35]);
   assert.deepEqual(readPair("cooling",["Room temperature 20 C","Part temperature 55 C","Gap above room 35 C"]),[55,35]);
+  assert.deepEqual(readPair("cooling",["Temp 55 C","Gap 35 C"]),[55,35]);
   assert.deepEqual(readPair("cooling",["Temperature 55 °C","Temperature 56 °C","Gap 35 °C"]),[]);
 });
 

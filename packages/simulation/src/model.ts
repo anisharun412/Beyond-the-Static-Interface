@@ -95,7 +95,14 @@ export function executeModel(p:Model){
   }
   const frames=samples.filter((_,i)=>i%stride===0);
   const seen=new Set<string>(),labels=new Set<string>();
-  const signals=p.signals.map(s=>{
+  const signals=p.signals.map(signal=>{
+    // A role must remain stable across frames. The timeline and step
+    // captions already carry time, so remove redundant time suffixes
+    // before checking uniqueness. Never expose an unresolved variable.
+    const label=signal.label.replace(/\s+(?:(?:at|@|t\s*=)\s*)?\{tick\}(?:\s*(?:ms|s|sec(?:onds?)?|min(?:utes?)?|h|hours?|ticks?))?$/i,"").trim();
+    if(!label || /[{}]/.test(label) || /[{}]/.test(signal.unit??""))
+      fail("Use fixed signal names and units. Put placeholders only in step captions.");
+    const s={...signal,label};
     if(seen.has(s.key) || labels.has(s.label))fail("Give each signal a unique key and label.");
     seen.add(s.key);labels.add(s.label);
     const values=samples.map(f=>{

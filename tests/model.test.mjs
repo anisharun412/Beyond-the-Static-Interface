@@ -25,6 +25,20 @@ test("unbound measurements and ratio claims yield computed readings on both surf
   assert.doesNotMatch(result.summary,/quarter|99 mA|93\.4%/);
   assert.match(result.summary,/Current 0.676676 mA/);
 });
+test("signal labels stay stable when a provider puts caption syntax in a readout",()=>{
+  const signals=cooling.signals.map((s,i)=>({...s,label:i?"Gap at {tick} min":"Temp at {tick} min"}));
+  const result=simulateModel({...cooling,signals});
+  assert.doesNotMatch(JSON.stringify(result),/\{tick\}/);
+  assert.match(result.summary,/Temp 28.75 °C/);
+  for(const view of result.views)for(const frame of view.frames){
+    assert.equal(frame.find(m=>m[1]==="v-T")[7],"Temp");
+    assert.equal(frame.find(m=>m[1]==="v-gap")[7],"Gap");
+  }
+  for(const patch of [{label:"{missing}"},{unit:"{tick}"},{label:"Gap"}]){
+    assert.throws(()=>simulateModel({...cooling,signals:[{...signals[0],...patch},signals[1]]}));
+  }
+});
+
 test("shape expressions follow calculated state, with immutable identities and automatic labels",()=>{
   const {views,standard}=simulateModel(cooling);
   assert.equal(standard,false);
