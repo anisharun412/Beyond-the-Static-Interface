@@ -393,6 +393,28 @@ test("a malformed layer reports a bounded cause without its content",async()=>{
   assert.doesNotMatch(JSON.stringify(a),/secret/);
 });
 
+test("layer translations carry paths, keyed highlights and independently driven internal fills",async()=>{
+  const drawing=[{id:"vehicle",signal:"T",dx:130,parts:[
+    {kind:"path",path:"M20 100 L40 70 L120 70 L140 100 Z",color:"#19c"},
+    {kind:"disc",box:[28,94,22,22],color:"#99f",size:11,signal:"T"},
+    {kind:"level",box:[60,30,20,80],color:"#ff5",signal:"gap",size:0},
+    {kind:"rect",box:[88,50,10,10],color:"#aff",signal:"gap"}]}];
+  const run=async d=>init(()=>reply("propose_visual",{drawing:d})).delegate.model(program);
+  const result=await run(drawing);
+  const [first,,,last]=result.views[0].frames;
+  assert.equal(result.standard,false);
+  assert.equal(first[0][2],"M150 100 L170 70 L250 70 L270 100 Z");
+  assert.equal(first[1][2]-last[1][2],130);
+  assert.equal(first[2][2]-last[2][2],130);
+  assert.equal(first[2][5],80);
+  assert.equal(last[2][5],4);
+  assert.notEqual(first[3][6],last[3][6]);
+  assert.equal((await run([{...drawing[0],dx:420}])).standard,true);
+  const invalid=structuredClone(drawing);
+  invalid[0].parts[3].signal="missing";
+  assert.equal((await run(invalid)).standard,true);
+});
+
 test("a lone moving dot needs an independent reference or falls back",async()=>{
   const drawing="pulse p 240 80 4 28 #fe8 T";
   const alternate="column tube 162 20 22 110 #f34 T; circle bulb 173 132 12 #f34";

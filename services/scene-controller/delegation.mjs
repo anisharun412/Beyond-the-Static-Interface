@@ -26,7 +26,7 @@ const tasks={
       "Direct one original animated scene that explains the cause and effect in the question. No templates. Draw a recognizable setting, distinct silhouettes and interacting parts. Use deliberate contrast, depth and negative space. Never write code, numbers as labels, comments or markup.",
       "drawing is an array of named layers in back-to-front order on a 480 by 174 stage. Each layer owns parts. Pick a dark paper. Use 3-6 layers and 6-15 parts total. Keep all movement inside x=6..474, y=6..168. Use hex colors.",
       "For rect, disc, column, thermometer, level and pulse, box=[left,top,width,height]. Disc and pulse are inscribed. For line, vector and travel, box=[x1,y1,x2,y2]. For path omit box, supply path with absolute M L C Q Z. Size controls stroke or corner radius.",
-      "Move an entire rigid layer from signal minimum to maximum by setting signal and dx or dy ON THE LAYER. That layer contains only rect, disc or line parts. Leave stationary shapes unbound. To animate a fill (column, level or thermometer), pulse radius, travel marker or extending vector, set signal ON THAT PART inside an unmoving layer.",
+      "Move any layer as a unit from signal minimum to maximum by setting signal and dx or dy on the layer. Set signal on a part to animate a fill, pulse, travel marker or extending vector inside it. A signal on a static shape controls its brightness. Leave stationary references unbound.",
       "Choose shots by layer id, one per cue. Use wide for context. Set readouts to preferred centers on the 480 by 240 display, outside the art when possible. Values and history are automatically drawn. Alternate is a simpler second design made of independent boxes."
     ].join(" ")
   },
@@ -112,19 +112,21 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       let fitted=false,simplified=false,recoveredFrom;
       function check(value,alternate=false){
         reason=role==="visual"?"parts":"format";
-        const payload=role==="visual"?compileParts(value):{[field]:value};
+        const projection=role==="visual" && !alternate?layers?.projection:undefined;
+        const payload=role==="visual"?compileParts(value,!!projection?.effects.length):{[field]:value};
         reason="format";
         const candidate=matchProposal(job,{...identity,...payload});
         reason="validation";
         if(role!=="visual" || typeof value.drawing!=="string")return validate(candidate);
-        if(candidate.bindings.some(b=>!signals.some(s=>s.key===b.signal))){
+        if(projection?.keys.some(k=>!signals.some(s=>s.key===k)) ||
+           candidate.bindings?.some(b=>!signals.some(s=>s.key===b.signal))){
           reason="signal";
           throw Error("Unknown signal");
         }
         const checked=drawing=>{
           const paper=layers?.paper && luminance(layers.paper)<.06?layers.paper:undefined;
-          const result=validate(drawing,phase=>{reason=phase;},paper);
-          if(temperatureKey && !drawing.bindings.some(b=>b.signal===temperatureKey && b.channel==="fillUp")){
+          const result=validate(drawing,phase=>{reason=phase;},paper,projection?.effects);
+          if(temperatureKey && !drawing.bindings?.some(b=>b.signal===temperatureKey && b.channel==="fillUp")){
             reason="binding";
             throw Error("A temperature column must follow the part temperature");
           }
@@ -152,7 +154,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
           }
           return result;
         }catch(error){
-          if(reason!=="bounds" && reason!=="binding")throw error;
+          if(projection?.effects.length || !candidate.bindings || (reason!=="bounds" && reason!=="binding"))throw error;
           const adjusted=fitDrawing(candidate.art,candidate.bindings);
           if(!adjusted)throw error;
           const result=checked(matchProposal(job,{...identity,...adjusted}));
@@ -252,12 +254,12 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       offer?.("model",baseline.views[0]);
       const moving=run.signals.filter(s=>run.frames.some(f=>f[s.key]!==run.frames[0][s.key]));
       if(!moving.length)return baseline;
-      const result=await ask("visual",{objective:utterance,verifiedFrames:run.frames},({art,bindings},stage=()=>{},paper)=>{
+      const result=await ask("visual",{objective:utterance,verifiedFrames:run.frames},({art,bindings},stage=()=>{},paper,effects)=>{
         stage("binding");
         const bound=bindMotion(art,bindings??[],run);
         stage("bounds");
         let illustrated;
-        try{illustrated=simulateModel({...program,...(paper && {background:paper}),art:bound},undefined,false,utterance);}
+        try{illustrated=simulateModel({...program,...(paper && {background:paper}),art:bound},undefined,false,utterance,effects);}
         catch(error){
           if(error instanceof InvalidSimulation && /text|labels|readout/i.test(error.message))stage("layout");
           throw error;

@@ -229,7 +229,7 @@ function readDrawing(input:unknown){
 const legacy=z.strictObject({art:z.array(z.array(z.union([z.string(),z.number()]))),
   bindings:z.array(motionBinding).optional()});
 
-export function compileParts(input:unknown){
+export function compileParts(input:unknown,projected=false){
   const bindings:z.infer<typeof motionBinding>[]=[];
   if(input && typeof input==="object" && Object.hasOwn(input,"drawing")){
     const {parts,axes}=readDrawing(input);
@@ -260,7 +260,8 @@ export function compileParts(input:unknown){
     else throw Error("Missing shape field");
     if(move)bindings.push({...move,id});
   }
-  if(!bindings.length)throw Error("Missing motion");
+  if(!bindings.length && !projected)throw Error("Missing motion");
+  if(!bindings.length)return {art};
   return {art,bindings};
 }
 
@@ -285,8 +286,12 @@ export function drawingLayers(input:unknown){
   const authored=Array.isArray(source) && source.some(x=>typeof x==="object");
   let drawing=field(source,8192)??"";
   let issue;
+  let projection;
   if(authored){
-    try{drawing=layerCommands(source);}
+    try{
+      projection=layerCommands(source);
+      drawing=projection.drawing;
+    }
     catch(error){
       const path=error instanceof z.ZodError?error.issues[0].path:[];
       issue=path.includes("box")?"box":path.includes("color")?"paint":
@@ -299,7 +304,7 @@ export function drawingLayers(input:unknown){
   const alternate=reserveDrawing(envelope.alternate)??field(envelope.alternate,2048);
   const paper=sheet.shape.paper.safeParse(envelope.paper).data;
   const scenery=split(details??"");
-  return {primary:{drawing},paper,authored,issue,
+  return {primary:{drawing},paper,authored,issue,projection,
     direction:{shots:direction.shape.shots.safeParse(envelope.shots).data,
       readouts:direction.shape.readouts.safeParse(envelope.readouts).data},
     invalidDetails:envelope.details!=null && details===undefined,

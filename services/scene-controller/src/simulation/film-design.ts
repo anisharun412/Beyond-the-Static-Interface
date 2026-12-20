@@ -1,4 +1,7 @@
 import {z} from "zod";
+import type {ModelRun} from "@ls/simulation";
+import type {Studio} from "@ls/catalog";
+import {round} from "./art.ts";
 
 // The provider authors geometry and the order of layers. Keys and shape
 // IDs occupy distinct fields, and no model string is executed as code.
@@ -32,49 +35,98 @@ export function layerSchema(keys:string[]){
   return z.array(layer.extend({signal,parts:z.array(part.extend({signal})).min(1).max(20)})).min(1).max(12);
 }
 
+type Effect={tag:string;move?:string;dx:number;dy:number;light?:string};
+
+// Apply parent translation after child motion using the same verified
+// sample. No provider formula, path fragment or operation is evaluated.
+export function projectLayers(scene:Studio,run:ModelRun,effects:Effect[]){
+  for(const [i,frame] of scene.frames.entries()){
+    const fraction=(key:string)=>{
+      const s=run.signals.find(v=>v.key===key);
+      if(!s)throw Error("Unknown signal");
+      const lo=Math.min(...s.values),hi=Math.max(...s.values);
+      if(hi===lo)throw Error("Stationary signal");
+      return (s.values[i*run.stride]-lo)/(hi-lo);
+    };
+    for(const mark of frame){
+      if(!mark[1].startsWith("art-") || mark[0]==="text")continue;
+      const effect=effects.find(e=>mark[1]==="art-"+e.tag || mark[1].startsWith("art-"+e.tag+"-"));
+      if(!effect)continue;
+      if(effect.light){
+        const slot=mark[0]==="path"?3:mark[0]==="circle"?5:6;
+        const color=String(mark[slot]).slice(1);
+        const hex=color.length===3?color.replace(/./g,c=>c+c):color;
+        const intensity=.48+.52*fraction(effect.light);
+        mark[slot]="#"+hex.replace(/../g,p=>Math.round(parseInt(p,16)*intensity).toString(16).padStart(2,"0"));
+      }
+      if(!effect.move)continue;
+      const t=fraction(effect.move),dx=effect.dx*t,dy=effect.dy*t;
+      if(mark[0]==="path"){
+        let k=0;
+        mark[2]=mark[2].replace(/(?:\d+(?:\.\d*)?|\.\d+)/g,n=>String(round(+n+(k++%2?dy:dx))));
+      }else{
+        mark[2]=round(mark[2]+dx);
+        mark[3]=round(mark[3]+dy);
+        if(mark[0]==="line"){
+          mark[4]=round(mark[4]+dx);
+          mark[5]=round(mark[5]+dy);
+        }
+      }
+    }
+  }
+}
+
 // Canonicalize validated fields only. No raw punctuation can introduce
 // another declaration. A missing axis is a zero displacement.
 export function layerCommands(input:unknown){
   const groups=layers.parse(input);
   const names=new Set<string>();
   const rows:string[]=[];
+  const effects:Effect[]=[];
+  const keys=new Set<string>();
   let count=0;
   for(const {id,parts,signal,dx=0,dy=0} of groups){
-    if(names.has(id) || id==="wide")throw Error("Duplicate or reserved layer");
+    if(names.has(id))throw Error("Duplicate layer");
     names.add(id);
-    if(!!signal!==!!(dx||dy))throw Error("Incomplete layer motion");
-    if(signal)rows.push(["shift",signal,dx,dy].join(" "));
+    // The layer signal can be a shared default for instruments. Only a
+    // displacement creates rigid motion. Repeated part keys are harmless
+    // when they agree with that motion.
+    const translating=!!(dx||dy);
+    if(translating && !signal)throw Error("Incomplete layer motion");
+    if(signal)keys.add(signal);
     for(const [index,p] of parts.entries()){
       if(++count>32)throw Error("Too many shapes");
       const tag=id+"_"+index;
-      const {kind,color,box,path,size}=p;
+      const {kind,color,box,path}=p;
+      const size=p.size || undefined;
+      const driver=p.signal??signal;
+      if(p.signal)keys.add(p.signal);
+      const light=["rect","disc","line","path"].includes(kind) &&
+        (!translating || p.signal && p.signal!==signal)?driver:undefined;
+      if(translating || light)effects.push({tag,move:translating?signal:undefined,dx,dy,light});
       if(kind==="path"){
-        if(!path || box || p.signal || signal)throw Error("Invalid path fields");
+        if(!path)throw Error("Invalid path fields");
         rows.push(["path",tag,color,size??0,path].join(" "));
         continue;
       }
       if(!box || path)throw Error("Expected a box");
       const [x,y,w,h]=box;
       if(kind==="line" || kind==="rect"){
-        if(p.signal)throw Error("Bind a moving layer");
         rows.push([kind,tag,x,y,w,h,color,size??(kind==="line"?2:0)].join(" "));
       }else if(kind==="disc"){
-        if(p.signal || size!==undefined)throw Error("Invalid disc fields");
         rows.push(["circle",tag,x+w/2,y+h/2,Math.min(w,h)/2,color].join(" "));
       }else{
-        if(!p.signal || signal)throw Error("Invalid signal binding");
+        if(!driver)throw Error("Invalid signal binding");
         if(kind==="travel" || kind==="vector"){
-          rows.push([kind,tag,x,y,w,h,size??5,color,p.signal].join(" "));
+          rows.push([kind,tag,x,y,w,h,size??5,color,driver].join(" "));
         }else if(kind==="pulse"){
           const radius=Math.min(w,h)/2;
-          rows.push([kind,tag,x+w/2,y+h/2,size??radius*.2,radius,color,p.signal].join(" "));
+          rows.push([kind,tag,x+w/2,y+h/2,size && size<radius?size:radius*.2,radius,color,driver].join(" "));
         }else{
-          if(size!==undefined)throw Error("Invalid fill fields");
-          rows.push([kind,tag,kind==="thermometer"?x+w/2:x,y,w,h,color,p.signal].join(" "));
+          rows.push([kind,tag,kind==="thermometer"?x+w/2:x,y,w,h,color,driver].join(" "));
         }
       }
     }
-    if(signal)rows.push("end");
   }
-  return rows.join(";");
+  return {drawing:rows.join(";"),effects,keys:[...keys]};
 }

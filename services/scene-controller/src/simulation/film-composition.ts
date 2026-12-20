@@ -104,7 +104,12 @@ export function composeFilm(source:Studio,run:ModelRun,plan:Direction,paired:boo
   const pivot:[number,number]=[round(origin.x),round(origin.y)];
   const pose=(i:number)=>{
     const id=plan.shots?.[i];
-    const chosen=id && id!=="wide"?layers[i].filter(m=>m[1].startsWith("art-"+id+"_")):[];
+    let chosen=id && id!=="wide"?layers[i].filter(m=>m[1].startsWith("art-"+id+"_")):[];
+    // When an alternate has different layer names, follow the observed
+    // movement instead of retaining an invalid target from the primary.
+    if(!chosen.length && id!=="wide" && i>0 && (id || i<layers.length-1)){
+      chosen=layers[i].filter((m,j)=>JSON.stringify(m)!==JSON.stringify(layers[i-1][j]));
+    }
     const focus=chosen.length?mid(chosen.map(extent).reduce(span)):origin;
     const zoom=Math.floor(scale*(chosen.length ? .995 : .90)*100)/100;
     const offset=(delta:number,room:number)=>Math.max(-room,Math.min(room,delta*zoom));

@@ -6,6 +6,7 @@ import {placeArtwork} from "./bindings.ts";
 import {equationArtwork} from "./model-art.ts";
 import {checkChargeTrace} from "./rc-reference.ts";
 import {checkThermalTrace} from "./thermal-reference.ts";
+import {projectLayers} from "./film-design.ts";
 
 type Signal=ModelRun["signals"][number];
 function fail(message:string):never{throw new InvalidSimulation(message);}
@@ -123,7 +124,7 @@ export function auditModel(view:Studio,run:ModelRun){
   }
 }
 
-export function simulateModel(input:unknown,output?:unknown,allowFallback=false,prompt=""){
+export function simulateModel(input:unknown,output?:unknown,allowFallback=false,prompt="",effects?:Parameters<typeof projectLayers>[2]){
   const p=parseModel(input),run=executeModel(p);
   checkChargeTrace(prompt,run);
   checkThermalTrace(prompt,run);
@@ -142,6 +143,7 @@ export function simulateModel(input:unknown,output?:unknown,allowFallback=false,
         const geometry=Array.isArray(layout)?equationArtwork(layout,run):Array.isArray(output)?output[j]:null;
         if(!geometry)fail("Layout evaluation failed. Use a short JS body with bind and valid shapes.");
         authored(view,run,geometry,ink,accent);
+        if(!j && effects)projectLayers(view,run,effects);
       }else instruments(view,run,ink,accent,paired && j===0,j===1);
       auditModel(view,run);
       const checked=checkStudio(view);
