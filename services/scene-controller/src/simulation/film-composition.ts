@@ -2,6 +2,7 @@ import {checkStudio,type Mark,type Studio} from "@ls/catalog";
 import type {ModelRun} from "@ls/simulation";
 import {drawingIssue} from "../drawing-review.ts";
 import {auditModel} from "./model.ts";
+import {sharedScale} from "./motion-bindings.ts";
 import {move,pen,round} from "./art.ts";
 import {sweepBox,type direction} from "./film-design.ts";
 import type {z} from "zod";
@@ -47,7 +48,7 @@ function space(anchors:Dot[],widths:number[],world:Box){
   if(best && score>=.68)return best;
 }
 
-function history(view:Studio,run:ModelRun,anchors:Dot[],widths:number[],paired:boolean){
+function history(view:Studio,run:ModelRun,anchors:Dot[],widths:number[],paired:boolean,assembly:boolean){
   const colors=["#5de2cf","#ffb866","#bbabff"];
   for(const [i,frame] of view.frames.entries()){
     const draw=pen(frame);
@@ -60,7 +61,8 @@ function history(view:Studio,run:ModelRun,anchors:Dot[],widths:number[],paired:b
       label[6]=Math.min(label[6],Math.floor((w-2)/(.66*label[4].length)),13);
       if(!paired)continue;
       const px=(k:number)=>x-w/2+w*k/(s.values.length-1);
-      const py=(k:number)=>y+18-17*(s.values[k]-s.min)/(s.max-s.min);
+      const max=assembly?sharedScale(run,s):s.max;
+      const py=(k:number)=>y+18-17*(s.values[k]-s.min)/(max-s.min);
       draw.line("axis"+j,px(0),y+18,px(s.values.length-1),y+18,"#687886",.7);
       const end=i*run.stride;
       if(end){
@@ -104,7 +106,7 @@ export function composeFilm(source:Studio,run:ModelRun,plan:Direction,paired:boo
     area=space(anchors,widths,world);
   }
   if(!area)return;
-  history(view,run,anchors,widths,paired);
+  history(view,run,anchors,widths,paired,(plan.labels?.length??0)>1);
   const w=world.right-world.left,h=world.bottom-world.top;
   const width=area.right-area.left,height=area.bottom-area.top;
   const scale=Math.min(2,(width-16)/w,(height-16)/h);

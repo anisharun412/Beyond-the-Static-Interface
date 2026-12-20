@@ -19,6 +19,13 @@ export function volumeUnit(unit?:string){
   if(/^m(?:³|\^?3)$/.test(unit))return "m3";
 }
 
+// A high reading in a smaller range must not appear fuller than a larger
+// quantity beside it. Compare like units only, preserving case (MB vs Mb).
+export function sharedScale(run:ModelRun,signal:ModelRun["signals"][number]){
+  if(!signal.unit || signal.min!==0)return signal.max;
+  return Math.max(...run.signals.filter(s=>s.unit===signal.unit && s.min===0).map(s=>s.max));
+}
+
 export function bindMotion(art:NonNullable<Model["art"]>,bindings:z.infer<typeof motionBinding>[],run:ModelRun,assembly=false){
   const output=art.map(row=>[...row]);
   // Independently normalizing two tanks would make the smaller reading
@@ -56,7 +63,7 @@ export function bindMotion(art:NonNullable<Model["art"]>,bindings:z.infer<typeof
     const unit=volumeUnit(source.unit);
     const limit=channel==="fillUp" && unit?maxima.get(unit):undefined;
     const capacity=channel==="fillUp" && source.values.every(v=>v>=0)?
-      (source.unit?energy.get(source.unit):undefined)??(assembly && !unit?source.max:undefined):undefined;
+      (source.unit?energy.get(source.unit):undefined)??(assembly && !unit?sharedScale(run,source):undefined):undefined;
     if(capacity && (high<=low || high<=0))throw Error("Invalid energy scale");
     // A subpixel hairline preserves the shape ID at exactly zero.
     const value=capacity?"max(0.01,"+high+"*("+signal+"/"+capacity+"))":

@@ -42,6 +42,7 @@ const trial=z.strictObject({
   modelIssues:z.array(z.enum(["description","identity","quantity","caption","check","fields","expression","layout","validation"])).max(3).optional(),
   containedInsets:z.boolean().optional(),sameBeamColor:z.boolean().optional(),
   integrated:z.literal(true).optional(),historyMatched:z.boolean().nullable().optional(),
+  comparablePlots:z.boolean().optional(),
   cameraChanged:z.boolean().optional(),
   customMotion:z.boolean().nullable(),correct:z.boolean().nullable(),
   cues:count
@@ -102,13 +103,20 @@ export function filmScore(task,samples,plots){
       Math.abs(f[col][0]-x-i*(end[0]-x)/(plots.length-1))<.05 &&
       Math.abs(f[col][1]-y-(reference[i][col]-reference[0][col])*(end[1]-y)/delta)<.05);
   });
+  // The plots can have different vertical anchors. Compare displacement
+  // per unit rather than the absolute ordinate of either endpoint.
+  if(["encoder","buffer","battery"].includes(task)){
+    const dy=j=>plots.at(-1)[j][1]-plots[0][j][1];
+    const delta=j=>reference.at(-1)[j]-reference[0][j];
+    return {correct,historyMatched,comparablePlots:historyMatched && Math.abs(dy(1)-dy(0)*delta(1)/delta(0))<.05};
+  }
   return {correct,historyMatched};
 }
 
 export function readPair(task,labels,indices=[]){
   const patterns=task==="transfer"?[/\btank\s*A\b|^A\b/i,/\btank\s*B\b|^B\b/i]:
     task==="encoder"?[/input|raw|remaining/i,/output|encoded|compressed|written/i]:
-    task==="buffer"?[/remaining|buffer|queued|backlog|occupancy/i,/sent|transmitted|forwarded|departed/i]:
+    task==="buffer"?[/remaining|buffer|queued|backlog|occupancy|packets? left/i,/sent|transmitted|forwarded|departed/i]:
     task==="battery"?[/remaining|stored|left/i,/delivered|used|consumed|supplied/i]:
     task==="rotary"?[/angle|position|turned|rotation|^θ/i,/remaining|left|to go|to stop/i]:
     task==="optics"?[/transmi|output|through/i,/absorb|loss|lost/i]:
@@ -218,6 +226,7 @@ export function summarize(input){
       t.litSubject!==undefined && t.task!=="cooling" || t.dischargeProfile!==undefined && t.task!=="battery" ||
       (t.powerMatched!==undefined || t.sameBeamColor!==undefined) && t.task!=="optics" ||
       t.modelIssues && t.modelIssues.length>(t.modelRejections??0) ||
+      t.comparablePlots!==undefined && (!t.integrated || !["encoder","buffer","battery"].includes(t.task)) ||
       t.slopedLinks!==undefined && t.slopedLinks>Math.max(0,(t.namedBodies??0)-1) ||
       t.connectedPorts!==undefined && t.connectedPorts>(t.task==="optics"?4:2*Math.max(0,(t.namedBodies??0)-1)) ||
       t.volumeProfiles!==undefined && (t.task!=="transfer" || !t.customMotion || t.volumeProfiles>t.moving) ||

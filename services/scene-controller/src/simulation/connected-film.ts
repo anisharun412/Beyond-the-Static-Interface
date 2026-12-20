@@ -1,18 +1,20 @@
 import {z} from "zod";
 import {round} from "./art.ts";
 import {direction} from "./film-design.ts";
-import {polygon,inset,legibleInk} from "./visual-critic.ts";
+import {polygon,inset,tryInset,legibleInk} from "./visual-critic.ts";
 
 const color=z.string().regex(/^#(?:[a-fA-F0-9]{3}|[a-fA-F0-9]{6})$/);
 const vertex=z.array(z.number().min(-100).max(100)).length(2);
+const detail=z.array(z.array(z.number().min(0).max(100)).length(2)).min(2).max(12);
 export const body=z.strictObject({
   label:z.string().trim().min(1).max(14).regex(/^[a-zA-Z][a-zA-Z -]*$/),
   width:z.number().min(16).max(112),height:z.number().min(24).max(116),
   color,trim:color,vertices:z.array(vertex).min(3).max(12)
 });
-export function chainSchema(keys?:string[],optical=false){
+export function chainSchema(keys?:string[],optical=false,reading=false){
   const signal=keys?z.enum(keys):z.string().regex(/^[a-zA-Z]\w{0,19}$/);
   const subject=body.extend({signal:signal.optional(),
+    detail:(reading?z.unknown():detail).optional().describe("On an otherwise empty face draw a distinctive mechanism as a continuous stroke of local [x,y] points, 0..100."),
     anchor:z.tuple([z.number().min(0).max(100),z.number().min(0).max(100)]).optional()
       .describe("Preferred stage center [x,y] as percentages from top left. Increase x in path order."),
     motion:z.enum(["level","travel","pulse","light"]).optional()});
@@ -24,7 +26,7 @@ export function chainSchema(keys?:string[],optical=false){
   });
 }
 
-export const assemblyGuide="For connected objects use film.chain with 2-4 bodies in causal order and one link per gap. Design a distinct recognizable silhouette per body. Stage each with anchor [x,y] in percent from top left, increasing x. Vary height and scale to reveal the cause, e.g. descending transfer, rising output or elevated intermediary. Keep physically aligned objects level. Give each a short label, width 60-110, height 60-110, dark color, bright trim, and 5-9 local [x,y] vertices 0..100 in boundary order. Bind changing bodies with signal (exact key) and motion: level for stores, travel for position, pulse for intensity, light for activity. Use link color and optionally a signal for changing links. Use travel:true on a link only with a cumulative transfer signal. Labels, ports and camera are compiled locally. Do not repeat a meter in scenery.";
+export const assemblyGuide="For connected objects use film.chain with 2-4 bodies in causal order and one link per gap. Design a distinct recognizable silhouette per body. Stage each with anchor [x,y] in percent from top left, increasing x. Vary height and scale to reveal the cause, e.g. descending transfer, rising output or elevated intermediary. Keep physically aligned objects level. Give each a short label, width 60-110, height 60-110, dark color, bright trim, and 5-9 local [x,y] vertices 0..100 in boundary order. Bind changing bodies with signal (exact key) and motion: level for stores, travel for position, pulse for intensity, light for activity. Use link color and optionally a signal for changing links. Use travel:true on a link only with a cumulative transfer signal. Labels, ports and camera are compiled locally. For bodies without meters, use detail to sketch a meaningful feature of the actual object, a single stroke of 3-10 local [x,y] points. Avoid blank generic boxes.";
 
 export const chainGuide="Author chain instead of drawing for this straight path. Use three bodies in order: source, transforming element, receiver. Give each a short recognizable label, width and height, two contrasting colors (color and trim) and a distinct original outline as 4-8 local [x,y] vertices in boundary order, coordinates 0 to 100. No numbers in labels. Exactly two links. First link has only color (steady incident power), second has color and the transmitted power signal. The compiler places components, connects ports, labels them and directs the camera.";
 
@@ -133,7 +135,7 @@ export function besideGauge(subject:z.infer<typeof body>,box:number[],signal:str
 
 export function connectedFilm(input:unknown,keys:string[],transmitted?:string){
   const {chain:{bodies,links},paper,shots,readouts}=direction.extend({
-    chain:chainSchema(keys,!!transmitted),paper:color.optional()
+    chain:chainSchema(keys,!!transmitted,true),paper:color.optional()
   }).parse(input);
   if(links.length!==bodies.length-1 || new Set(bodies.map(b=>b.label.toLowerCase())).size!==bodies.length)
     throw Error("Expected distinct components and one link per gap");
@@ -169,6 +171,16 @@ export function connectedFilm(input:unknown,keys:string[],transmitted?:string){
         const size=Math.min(5,h/4,w/5);
         parts.push({kind:motion,signal,box:[l+size,t+h/2,l+w-size,t+h/2],color:ink,size});
       }else parts.push({kind:motion,signal,box:[l+1,t+1,w-2,h-2],color:ink});
+    }else if("detail" in b && b.detail){
+      // A decorative stroke stays inside the face and cannot cover a
+      // measurement. A narrow face can still serve as a valid silhouette.
+      const sketch=detail.safeParse(b.detail);
+      const box=tryInset(points);
+      if(box && sketch.success){
+        const [l,t,w,h]=box;
+        const stroke=sketch.data.map(([u,v],j)=>(j?"L":"M")+round(l+w*u/100)+" "+round(t+h*v/100)).join(" ");
+        parts.push({kind:"path",path:stroke,color:trim,size:2});
+      }
     }
     return {id:"body"+i,parts};
   });

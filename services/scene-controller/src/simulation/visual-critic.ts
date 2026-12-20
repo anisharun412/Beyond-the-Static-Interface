@@ -29,6 +29,11 @@ export function polygon(points:Point[]){
 // Search bounded rectangles within an authored polygon. A center test
 // plus no boundary crossings keeps the entire face inside concave shapes.
 export function inset(points:Point[]){
+  const rect=tryInset(points);
+  if(!rect)throw Error("No legible interior");
+  return rect;
+}
+export function tryInset(points:Point[]){
   const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
   const left=Math.min(...xs),top=Math.min(...ys);
   const width=Math.max(...xs)-left,height=Math.max(...ys)-top;
@@ -46,7 +51,6 @@ export function inset(points:Point[]){
         return [l,t,w,h];
     }
   }
-  throw Error("No legible interior");
 }
 
 const light=(hex:string)=>luminance(hex.length===4?hex.replace(/[^#]/g,c=>c+c):hex);

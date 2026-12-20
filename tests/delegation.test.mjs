@@ -681,6 +681,32 @@ test("staged connections meet angled edges, preserve readouts and separate crowd
   }
 });
 
+test("same-unit film levels and plotted histories use a shared scale around a detailed processor",async()=>{
+  const p={title:"Encoder",initial:{raw:96,out:0},next:{raw:"raw-16",out:"out+4"},checks:["raw+4*out==96"],
+    assumption:"Uniform compression",steps:["Start","Read","Compress","Inspect"],
+    signals:[{key:"raw",label:"Input",unit:"MB"},{key:"out",label:"Output",unit:"MB"}]};
+  const base={width:92,height:84,color:"#125",trim:"#8ee",vertices:[[0,0],[100,0],[100,100],[0,100]]};
+  const chain={bodies:[
+    {...base,label:"Input",signal:"raw",motion:"level"},
+    {...base,label:"Codec",detail:[[0,30],[30,75],[65,25],[100,70]]},
+    {...base,label:"Output",signal:"out",motion:"level"}],links:[{color:"#8dd"},{color:"#ff7"}]};
+  for(const unit of ["MB","Mb"]){
+    const {delegate,meter}=init(()=>assert.fail(),{utterance:questions.encoder});
+    p.signals[1].unit=unit;
+    delegate.director.stage(p,{chain});
+    const {views:[film]}=await delegate.model(p);
+    assert.equal(meter.report().attempts.length,0);
+    const last=film.frames.at(-1),find=id=>last.find(m=>m[1]===id);
+    assert.equal(find("art-body1_4")[0],"path");
+    const ratio=unit==="MB"?.25:2;
+    assert.ok(Math.abs(find("art-body2_4")[5]/find("art-body0_4")[5]-ratio)<.001);
+    const amplitude=j=>find("axis"+j)[3]-find("sample"+j)[3];
+    assert.ok(Math.abs(amplitude(1)/amplitude(0)-ratio)<.001);
+  }
+  chain.bodies[1].detail=[[50,150]];
+  assert.equal(connectedFilm({chain},["raw","out"]).proposal.drawing[3].parts.length,4);
+});
+
 test("a rising transfer keeps the pipe and traveler in a single camera group",async()=>{
   const {delegate}=init(()=>assert.fail(),{utterance:questions.buffer});
   const p={title:"Upload",initial:{q:20,s:0},next:{q:"q-3",s:"s+5"},checks:["q>=0"],
