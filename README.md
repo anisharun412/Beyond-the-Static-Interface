@@ -1,10 +1,16 @@
 # DyUI · Dynamic UI with Agents
 
-## Adaptive model illustrations · Step 33 · 0.15.12
+## Cinematic model composition · Step 33 · 0.15.15
 
-In a fresh DeepSeek **Auto** chat try *“How does conservation of volume work when a pump transfers 2 liters per minute from tank A to tank B? Initially A holds 10 liters and B holds 1 liter. Give the volume history for Tank A and Tank B at 0, 1, 2 and 3 minutes.”*
+Try *“How does conservation of volume work when a pump transfers 2 liters per minute from tank A to tank B? Initially A holds 10 liters and B holds 1 liter. Give the volume history for Tank A and Tank B at 0, 1, 2 and 3 minutes.”* Use a new DeepSeek chat in **Auto** mode.
 
-Worked questions about change over time can now trigger artwork without an explicit animation request. A linked illustration gets more room for travel. The history stays visible alongside it or below it, depending on the available space. Use the shared playback controls to step through both views. A failed illustration still leaves the computed readings available.
+The specialist can place several moving objects, choose their layering and camera targets, and suggest where the measurements belong. When the scene fits, you can inspect the artwork and its signal traces on one stage. Select a part to pause, ask about it from the bottom dock, or use the arrow keys with the stage focused. Request *separate views* to keep the history in a second view.
+
+The current compiler integrates up to three signals. It keeps the earlier layout for dense scenes or unsafe placements. Settings shows whether a primary or alternate drawing was accepted. For tank transfers with recognized volume units, both levels must follow the computed volumes. If the artist omits one, DyUI checks its alternate and can fall back to the computed views. Run `npm.cmd run test:film` with Microsoft Edge installed for the single-stage browser check.
+
+### Checking the animation against the model
+
+Questions about change over time can trigger artwork automatically. Step through the explanation and compare the moving parts with the measured values. In separate views, the illustration and history still share one playback clock.
 
 In a new DeepSeek Auto chat try *“Animate the cooling of a hot metal part over time with a moving thermometer and synchronized history. It starts at 90 C in a room at 20 C. Halve the temperature difference each minute. Show temperature and difference at 0, 1, 2 and 3 minutes.”*
 

@@ -118,11 +118,11 @@ try{
     phase="inspect";
     await page.locator(".motion-layer[data-phase=settled]").waitFor({state:"attached"});
     trial.cues=await page.locator(".cinematic .cue-list button").count();
-    const states=[],samples=[],geometry=[],plots=[],cameras=[];
+    const states=[],samples=[],geometry=[],plots=[],cameras=[],exposed=[];
     for(let i=0;i<trial.cues;i++){
       await btn("Cue "+(i+1)).click();
       await sleep(500);
-      const frame=await page.evaluate(i=>{
+      const frame=await page.evaluate(({i,inspectFills})=>{
         const tracks=[...document.querySelectorAll("article .live-stage")];
         if(!tracks.length || tracks.some(t=>t.dataset.cue!==String(i) || t.dataset.running!=="false"))return null;
         const marks=[...document.querySelectorAll('[data-region^="cue-'+i+'-"]')];
@@ -130,21 +130,34 @@ try{
         const state=Object.fromEntries([...document.querySelectorAll(".execution-view .state-view button")]
           .map(b=>[b.querySelector("small")?.textContent,b.lastChild.textContent.replace(/\s/g,"")]));
         const labels=tracks.map(track=>read("v-").filter(m=>track.contains(m)).map(m=>m.getAttribute("aria-label")));
+        const exposed=[];
         const art=read("art-").map(el=>{
           const {x,y,width,height}=el.getBBox();
-          return [el.dataset.region.slice(("cue-"+i+"-").length),x,y,width,height];
+          const id=el.dataset.region.slice(("cue-"+i+"-").length);
+          // A correct SVG box can be hidden behind an opaque panel.
+          // Check the actual selection target after camera transforms.
+          if(inspectFills && el.querySelector("rect")){
+            const r=el.getBoundingClientRect();
+            let hits=0;
+            for(const u of [.2,.5,.8])for(const v of [.2,.5,.8]){
+              if(el.contains(document.elementFromPoint(r.left+r.width*u,r.top+r.height*v)))hits++;
+            }
+            if(hits>=5)exposed.push(id);
+          }
+          return [id,x,y,width,height];
         });
         const film=tracks.length===1 && tracks[0].hasAttribute("data-film");
         const plot=film?read("v-").map((_,j)=>{
           const dot=read("sample"+j)[0]?.querySelector("circle");
           return dot?[dot.cx.baseVal.value,dot.cy.baseVal.value]:null;
         }):null;
-        return {state,labels,art,plot,camera:film?read("art-")[0]?.parentElement?.getAttribute("transform"):null};
-      },i);
+        return {state,labels,art,plot,exposed,camera:film?read("art-")[0]?.parentElement?.getAttribute("transform"):null};
+      },{i,inspectFills:task==="transfer"});
       if(!frame)throw Error();
       states.push(frame.state);
       samples.push(frame.labels.map(labels=>readPair(task,labels)));
       geometry.push(frame.art);
+      exposed.push(frame.exposed);
       if(frame.plot){
         // Match the observed label order to the reference, including when
         // the director chose the second physical quantity first.
@@ -160,7 +173,7 @@ try{
       if(plots.length && plots.length===samples.length){
         Object.assign(trial,{integrated:true,cameraChanged:new Set(cameras).size>1},filmScore(task,samples,plots));
       }
-      Object.assign(trial,motionScore(task,geometry));
+      Object.assign(trial,motionScore(task,geometry,exposed));
       console.log("Readings by cue and view",JSON.stringify(samples));
     }
     if(process.env.DYUI_CAPTURE_SCENE==="1" && trial.cues){

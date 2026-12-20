@@ -77,6 +77,14 @@
 
 ## Step 33 · Evaluation
 
+- [x] Reproduce invalid positional motion fields in isolated saved-provider trials. Replace positional primary authoring with named layers and typed geometry. Preserve the older input decoder and the independent reserve.
+- [x] Compile moving objects, sampled camera tracks and fixed signal evidence onto one interactive stage. Test focus, keyboard seek, camera continuity and evidence clearance across narrow and wide viewports.
+- [x] Separate single-stage readout accuracy from the trajectory of plotted sample endpoints in the installed evaluation. Keep paired-view results distinct.
+- [x] Require visible, proportional fills in the tank comparison. Measure whether the center and surrounding points of each liquid level are selectable throughout all four paused cues. Preserve requested history if the numerical proposal omits its flag.
+- [x] Check bounded translation of a moving layer and its reference together. Keep rejecting oversized motion, unknown signals and incomplete argument documents.
+- [x] Verify primary artwork, camera changes and measured history on the installed 0.15.15 cart, transfer and cooling trials. Record the additional cooling attempt that needed the standard display.
+- [ ] Add constraints for contacts and routes between independently authored layers. Test wheel contact with a rail and a fluid marker following the pipe. Evaluate a calculation repair that leaves no call for art.
+
 - [x] Allow temporal engineering questions to enlist the visual specialist without explicit animation language. Evaluate conservation of volume using tank identity, readings and proportional fill checks.
 - [x] Support independently translated groups, optional dark paper, a bound thermometer and an independent alternate in one request. Use the whole trajectory to size linked views and keep placement stable during selection.
 - [x] Reject an incorrect explicit cooling half-life before preview and commit. Keep opening and final titles aligned and share captions between the subject and its history.
@@ -91,7 +99,7 @@
 - [x] Compare a motorized cart with cooling, check both views independently and track each moving mark through every cue. Test rigid displacements, layer isolation, signal selection, optional backdrop failures, alternate recovery and stable readout labels.
 - [x] Reject one-mark compact illustrations, handle literal line breaks in complete drawing arguments and preserve a valid static reference when secondary scenery fails. Confirm that fitting and simplification leave relative motion intact.
 - [x] Record the actual specialist role so simulation repair attempts cannot inflate the count of rejected visual proposals.
-- [ ] Resolve intermittent part decoding on cooling. Existing diagnostics identify a category only. Verify repeated successful primary and alternate designs on unseen prompts before drawing acceptance conclusions.
+- [ ] Verify repeated successful primary and alternate designs on unseen prompts. Keep incomplete tool arguments and calculation repairs separate from part decoding failures.
 - [ ] Measure acceptance on a larger prompt set. Include unassisted prompts and a blinded inspection of subject clarity, artistic variety, labels, clipping and direction. Treat the two worked examples as a pilot.
 - [x] Report delivery failures, first opening, first commit, scene latency and usage per delivered scene. Keep missing rates, usage and participant results explicit. See [trial protocol and results](docs/visual-evaluation.md).
 - [x] Add an optional two-question comprehension check and validate scores against delivered trials.

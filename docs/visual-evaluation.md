@@ -175,6 +175,27 @@ The [six installed trials](trials-0.15.14.json) cover two runs per task. All six
 
 The uncompressed x64 NSIS installer SHA-256 was `71033BC17A369BAACFE203DF8EFD2EFF85F1097FDE803D985EF4E19A87DB6F1C`. The installed binary matched after accounting for the installer marker and all 21 controller files matched. Type checking, the web and native builds, 240 repository tests, seven targeted native tests and the film browser test passed. All 162 prior session heads and drafts, 491 messages and 202 event hashes remained intact after the trials. SQLite integrity and foreign keys passed.
 
+### Installed 0.15.15
+
+The first pass on transfer in 0.15.14 showed why measuring bounding boxes alone is insufficient. From 0.15.15, the harness also samples a three-by-three grid on each rendered tank rectangle after the camera transform. A proportional fill counts toward `selectableProfiles` only if its own element receives at least five of the nine pointer hits at **every** paused cue. This test can detect a large opaque obstruction. It does not check contrast, physical plumbing, motion between cues or whether the explanation teaches the intended idea.
+
+The [four installed runs](trials-0.15.15.json) used the saved DeepSeek V4.1 Flash Free connection in fresh Auto chats. The cooling repeat was added because the first attempt spent its single specialist call on simulation repair. Both attempts are included. The transfer question asked for volume history without requesting artwork.
+
+| Task | Seconds to scene | Result at four cues | Moving marks matching the reference trajectory |
+|---|---:|---|---:|
+| Tank transfer | 38.6 | Primary, both proportional fills selectable | 3 of 3 |
+| Cooling | 41.1 | Simulation repair failed validation, standard two-view recovery | 0 |
+| Rail cart | 53.1 | Primary | 7 of 7 |
+| Cooling repeat | 46.7 | Primary | 14 of 14 |
+
+Every run displayed the expected readings at all four cues. All three calls to the visual specialist used the primary drawing without alternate recovery. Each of these scenes used one stage, changed camera transform and matched both plotted endpoint trajectories. This is three primary results in four attempts. It is a small, adaptive sample on familiar questions. It does not estimate the likelihood of success on new subjects.
+
+Final-frame inspection still showed a gap between the cart wheels and rail, and a diagonal transfer marker guide that did not follow the bent pipe. Local binding checks cannot establish physical contact or path continuity across independently authored objects. These cases motivate contact and route constraints before expanding the release claim.
+
+The uncompressed Windows x64 NSIS installer SHA-256 was `F93635185B99B4E4B460241471AF82082A7FF6795B6088F60AE386BE0626F825`. The installed executable matched after accounting for the NSIS marker and all 21 controller files matched. Type checking, 242 repository tests, the web and native builds, the Edge film check and seven targeted native tests passed. The other 49 native tests were filtered out. Vite warned about the main chunk size. Windows CI and a participant study were not run.
+
+After installation the active chat matched the backup. After testing, all 168 pre-upgrade session heads and drafts, 509 messages and 212 event hashes remained unchanged. SQLite integrity and foreign keys passed. The four new chats remain in history with the cooling repeat active. The original pre-0.15.13 backup also matched all 159 session heads and drafts, 482 messages and 199 event hashes.
+
 ### Verification
 
 The local 0.15.2 x64 installer used uncompressed NSIS packaging to shorten local iteration. SHA-256 was `505D337E72F6A33EB7A21AD088274B466F9A7D7836EE3FDAEDAEBCD3F5DC1432`. Before each upgrade we backed up the SQLite profile. After the last upgrade the executable matched apart from the expected NSIS bundle marker and all 21 controller resources matched. The pre-install snapshot retained 123 session heads and drafts, 375 messages and 129 event hashes.

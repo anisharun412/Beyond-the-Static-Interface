@@ -26,6 +26,7 @@ const trial=z.strictObject({
   recoveredFrom:z.enum(["parts","motion","signal","binding","bounds","layout","static","format"]).optional(),
   shapes:count.optional(),moving:count.optional(),matched:count.optional(),views:count.optional(),
   volumeProfiles:z.number().int().min(0).max(2).optional(),
+  selectableProfiles:z.number().int().min(0).max(2).optional(),
   integrated:z.literal(true).optional(),historyMatched:z.boolean().nullable().optional(),
   cameraChanged:z.boolean().optional(),
   customMotion:z.boolean().nullable(),correct:z.boolean().nullable(),
@@ -108,10 +109,11 @@ export function readPair(task,labels,indices=[]){
 
 // Count stable SVG marks whose motion follows the expected normalized
 // sequence. A geometric correlation alone cannot establish semantic meaning.
-export function motionScore(task,frames){
+export function motionScore(task,frames,exposed){
   if(frames.length<2)return {customMotion:null};
   const ref=references[task].map(row=>row[0]);
   const profiles=new Set();
+  const selectable=new Set();
   let moving=0,matched=0;
   for(const [id,...start] of frames[0]){
     const boxes=frames.map(f=>f.find(mark=>mark[0]===id)?.slice(1));
@@ -125,7 +127,10 @@ export function motionScore(task,frames){
         const scale=start[3]/references.transfer[0][column];
         if(boxes.every(([,y,,height],i)=>
           Math.abs(y+height-start[1]-start[3])<.05 &&
-          Math.abs(height-scale*references.transfer[i][column])<.1))profiles.add(column);
+          Math.abs(height-scale*references.transfer[i][column])<.1)){
+          profiles.add(column);
+          if(exposed?.length===frames.length && exposed.every(ids=>ids.includes(id)))selectable.add(column);
+        }
       }
     }
     if(boxes.length===ref.length && start.some((v,k)=>{
@@ -135,7 +140,8 @@ export function motionScore(task,frames){
     }))matched++;
   }
   return {shapes:frames[0].length,moving,matched,customMotion:moving>0,
-    ...(task==="transfer" && moving>0 && {volumeProfiles:profiles.size})};
+    ...(task==="transfer" && moving>0 && {volumeProfiles:profiles.size,
+      ...(exposed && {selectableProfiles:selectable.size})})};
 }
 
 function median(values){
@@ -157,6 +163,7 @@ export function summarize(input){
       t.recoveredFrom && t.simplified || t.reason && t.specialist!=="fallback" ||
       t.matched>t.moving || t.moving>t.shapes ||
       t.volumeProfiles!==undefined && (t.task!=="transfer" || !t.customMotion || t.volumeProfiles>t.moving) ||
+        t.selectableProfiles!==undefined && (t.volumeProfiles===undefined || t.selectableProfiles>t.volumeProfiles) ||
       t.moving!==undefined && t.customMotion!==(t.moving>0) ||
       t.outcome==="scene" && t.sceneMs===null ||
       t.outcome!=="scene" && (t.correct!==null || t.customMotion!==null) ||

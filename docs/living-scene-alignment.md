@@ -1,5 +1,13 @@
 # Living Scene alignment
 
+## Cinematic model composition · 0.15.15
+
+The agent supplies original paths, interacting layers, signal bindings, shot targets and preferred measurement positions. The controller resolves motion against verified samples and the choreography player applies the recorded transforms. A film uses one shared coordinate space, clock and bottom follow-up dock. A user can pause on a moving mark without losing its region ID. The renderer never receives the model's drawing commands.
+
+The single-stage compiler currently applies to eligible numerical model turns. It supports up to three measured signals, with distinct selection regions inside one saved object. More complex scenes keep their existing viewers. Research evaluation of comprehension and creative quality remains open.
+
+The first installed 0.15.14 transfer exposed a gap in the visual critic. Correct geometry and a correct label can coexist with an obscured level. Version 0.15.15 checks for covering static panels and the installed test samples pointer targets on the two proportional fills. See the [evaluation record](visual-evaluation.md) for the limits of this check.
+
 ## Adaptive model composition · 0.15.12
 
 The controller derives the primary illustration and its companion from persistent marks, verified signals and the relationship between the objects. A moving subject can occupy more of a wide display and stays in place when focus moves to its history. Independent groups use the same playback clock and can move according to different signals. The selected mark remains a region on its parent illustration. Arbitrary numbers of independent foreground objects and unconstrained visual composition remain open.
