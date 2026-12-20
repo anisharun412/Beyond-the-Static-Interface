@@ -32,10 +32,49 @@ export const direction=z.strictObject({
 
 export function layerSchema(keys:string[]){
   const signal=z.enum(keys).optional();
-  return z.array(layer.extend({signal,parts:z.array(part.extend({signal})).min(1).max(20)})).min(1).max(12);
+  // Keep the provider schema explicit about which fields each primitive
+  // requires. The local reader also understands older inherited signals.
+  const base=part.omit({box:true,path:true,signal:true});
+  const box=part.shape.box.unwrap();
+  const primitive=z.union([
+    base.extend({kind:z.enum(["rect","disc","line"]),box,signal}),
+    base.extend({kind:z.enum(["level","column","thermometer","pulse","travel","vector"]),box,signal:signal.unwrap()}),
+    base.extend({kind:z.literal("path"),path:part.shape.path.unwrap(),signal})
+  ]);
+  return z.array(layer.extend({signal,parts:z.array(primitive).min(1).max(20)})).min(1).max(12);
 }
 
 type Effect={tag:string;move?:string;dx:number;dy:number;light?:string};
+
+// A vessel interior painted after the liquid can hide the very signal
+// being explained. Lift the fill just above a covering static panel.
+// Use one order across all cues, preserving IDs, foreground details and
+// intentional overlaps between moving objects.
+export function revealFills(view:Studio,ids:string[]){
+  const fixed=view.frames[0].filter(m=>m[0]==="rect" && !ids.includes(m[1]) &&
+    view.frames.every(frame=>frame.some(p=>p[1]===m[1] && JSON.stringify(p)===JSON.stringify(m))));
+  for(const id of ids){
+    let after=-1;
+    for(const frame of view.frames){
+      const fill=frame.find(m=>m[1]===id);
+      if(fill?.[0]!=="rect")continue;
+      for(const panel of fixed){
+        if(panel[0]!=="rect")continue;
+        const w=Math.min(panel[2]+panel[4],fill[2]+fill[4])-Math.max(panel[2],fill[2]);
+        const h=Math.min(panel[3]+panel[5],fill[3]+fill[5])-Math.max(panel[3],fill[3]);
+        if(w>0 && h>0 && w*h>fill[4]*fill[5]*.5)
+          after=Math.max(after,frame.findIndex(m=>m[1]===panel[1]));
+      }
+    }
+    const index=view.frames[0].findIndex(m=>m[1]===id);
+    if(index>=0 && after>index){
+      for(const frame of view.frames){
+        const [fill]=frame.splice(index,1);
+        frame.splice(after,0,fill);
+      }
+    }
+  }
+}
 
 // Apply parent translation after child motion using the same verified
 // sample. No provider formula, path fragment or operation is evaluated.

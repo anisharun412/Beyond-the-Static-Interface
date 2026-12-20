@@ -94,7 +94,10 @@ test("a single metered art specialist sees only bounded task data and locally co
   assert.deepEqual(Object.keys(properties),["shots","readouts","drawing","alternate","paper"]);
   assert.deepEqual(bodies[1].tools[0].function.parameters.required,["drawing","alternate"]);
   assert.equal(properties.drawing.type,"array");
-  assert.equal(properties.drawing.items.properties.parts.items.additionalProperties,false);
+  const variants=properties.drawing.items.properties.parts.items.anyOf;
+  assert.ok(variants.every(t=>t.additionalProperties===false));
+  assert.ok(variants.find(t=>t.properties.kind.enum?.includes("thermometer")).required.includes("signal"));
+  assert.ok(variants.find(t=>t.properties.kind.const==="path").required.includes("path"));
   assert.equal(properties.alternate.type,"array");
   assert.deepEqual(properties.alternate.items.properties.signal.enum,program.signals.map(s=>s.key));
   assert.ok(properties.drawing.description.endsWith(program.signals.map(s=>s.key).join(", ")));
@@ -257,6 +260,36 @@ test("same-unit volume fills share zero and scale across containers including a 
     [[120,12],[96,36],[72,60],[48,84]]);
 });
 
+test("requested histories and visible, proportional fills survive missing flags and opaque vessel interiors",async()=>{
+  const model={title:"Transfer",assumption:"Closed system",paired:false,
+    initial:{A:10,B:1},next:{A:"A-2",B:"B+2"},checks:["A+B==11"],
+    signals:[{key:"A",label:"Tank A",unit:"L"},{key:"B",label:"Tank B",unit:"litres"}],
+    steps:["Start","Transfer","Transfer","Finish"]};
+  const drawing=[{id:"water",parts:[
+    {kind:"level",box:[30,20,110,130],color:"#4af",signal:"A"},
+    {kind:"level",box:[300,30,110,120],color:"#fc6",signal:"B"}]},
+    {id:"wall",parts:[{kind:"rect",box:[36,18,97,136],color:"#234"},
+      {kind:"line",box:[30,80,55,80],color:"#eee"}]}];
+  const run=(d,request="Give the volume history.")=>init(()=>reply("propose_visual",{drawing:d}),{
+    utterance:"How does a pump transfer 2 liters per minute between tanks? "+request}).delegate.model(model);
+  const result=await run(drawing);
+  assert.equal(result.standard,false);
+  assert.equal(result.views.length,1);
+  for(const [i,frame] of result.views[0].frames.entries()){
+    const pos=id=>frame.findIndex(m=>m[1]===id);
+    assert.ok(pos("art-wall_0")<pos("art-water_0") && pos("art-water_0")<pos("art-wall_1"));
+    assert.equal(frame[pos("art-water_0")][5],12*(10-i*2));
+    assert.equal(frame[pos("art-water_1")][5],12*(1+i*2));
+    assert.ok(pos("sample0")>=0 && pos("sample1")>=0);
+  }
+  assert.equal((await run(drawing,"No history.")).views[0].frames[0].some(m=>m[1]==="sample0"),false);
+  const invalid=structuredClone(drawing);
+  invalid[0].parts[0].kind="rect";
+  const fallback=await run(invalid);
+  assert.equal(fallback.standard,true);
+  assert.equal(fallback.views.length,2);
+});
+
 test("group motion ends explicitly and each group retains its own signal, reference and paint",async()=>{
   const drawing=["shift T 100 0","circle head 50 80 10 #fee","end",
     "line rail 20 100 460 100 #fff","shift gap -90 0","rect payload 360 45 50 50 #efe","end"];
@@ -393,6 +426,23 @@ test("a malformed layer reports a bounded cause without its content",async()=>{
   assert.doesNotMatch(JSON.stringify(a),/secret/);
 });
 
+test("an alternate without the named shot layer follows changing geometry, respecting explicit wide shots",async()=>{
+  const alternate=[{kind:"rect",x:30,y:50,width:60,height:32,color:"#f62",signal:"T",dx:290},
+    {kind:"rect",x:10,y:84,width:452,height:3,color:"#8ae"}];
+  const run=async shots=>{
+    const {delegate,meter}=init(()=>reply("propose_visual",{drawing:[{id:"missing",parts:[]}],shots,alternate}));
+    const scene=await delegate.model({...program,paired:true});
+    assert.equal(meter.report().attempts[0].recoveredFrom,"parts");
+    assert.equal(scene.views.length,1);
+    return scene.views[0].tracks.map(t=>t.points.at(-1));
+  };
+  const camera=await run(["wide","missing","missing","wide"]);
+  assert.notDeepEqual(camera[0],camera[1]);
+  assert.deepEqual(camera[0],camera[3]);
+  const fixed=await run(["wide","wide","wide","wide"]);
+  assert.ok(fixed.every(p=>p.join()===fixed[0].join()));
+});
+
 test("layer translations carry paths, keyed highlights and independently driven internal fills",async()=>{
   const drawing=[{id:"vehicle",signal:"T",dx:130,parts:[
     {kind:"path",path:"M20 100 L40 70 L120 70 L140 100 Z",color:"#19c"},
@@ -415,6 +465,23 @@ test("layer translations carry paths, keyed highlights and independently driven 
   assert.equal((await run(invalid)).standard,true);
 });
 
+test("small overruns fit a translated layer and its reference together without changing travel",async()=>{
+  const run=async dx=>{
+    const drawing=[{id:"body",signal:"T",dx,parts:[{kind:"rect",box:[40,72,80,40],color:"#fc5"}]},
+      {id:"rail",parts:[{kind:"line",box:[30,114,470,114],color:"#aaa"}]}];
+    const {delegate,meter}=init(()=>reply("propose_visual",{drawing}));
+    const result=await delegate.model(program);
+    return [result,meter.report().attempts[0]];
+  };
+  const [scene,report]=await run(370);
+  assert.equal(report.fitted,true);
+  const frames=scene.views[0].frames;
+  assert.equal(frames[0][0][2],400);
+  assert.equal(frames.at(-1)[0][2],30);
+  assert.ok(frames.every(f=>f[1][2]===20));
+  assert.equal((await run(401))[0].standard,true);
+});
+
 test("a lone moving dot needs an independent reference or falls back",async()=>{
   const drawing="pulse p 240 80 4 28 #fe8 T";
   const alternate="column tube 162 20 22 110 #f34 T; circle bulb 173 132 12 #f34";
@@ -426,6 +493,10 @@ test("a lone moving dot needs an independent reference or falls back",async()=>{
 });
 
 test("drawing arguments preserve literal whitespace and require a complete JSON document",()=>{
+  assert.deepEqual(drawingArguments('{"drawing":[{"id":"a,]","parts":[1,2, ],},],}'),
+    {drawing:[{id:"a,]",parts:[1,2]}]});
+  for(const raw of ['{"drawing":[,]}','{"drawing":[1,,]}','{"drawing":[2,]','{"drawing":[1,]}{}'])
+    assert.throws(()=>drawingArguments(raw),SyntaxError);
   const raw='{"drawing":"a\nb\tc\r\n\\"d\\""}';
   assert.deepEqual(drawingArguments(raw),{drawing:'a\nb\tc\r\n"d"'});
   assert.deepEqual(drawingArguments('{"drawing":"a\\nb"}'),{drawing:"a\nb"});

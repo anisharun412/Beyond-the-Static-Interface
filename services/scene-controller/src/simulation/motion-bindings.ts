@@ -12,23 +12,26 @@ export const motionBinding=z.strictObject({
   high:z.number().min(0).max(480)
 });
 
+export function volumeUnit(unit?:string){
+  if(!unit)return;
+  if(/^(?:l|liters?|litres?)$/i.test(unit))return "L";
+  if(/^(?:ml|milliliters?|millilitres?)$/i.test(unit))return "mL";
+  if(/^m(?:³|\^?3)$/.test(unit))return "m3";
+}
+
 export function bindMotion(art:NonNullable<Model["art"]>,bindings:z.infer<typeof motionBinding>[],run:ModelRun){
   const output=art.map(row=>[...row]);
   // Independently normalizing two tanks would make the smaller reading
   // appear empty. Share zero and a common upper scale within each unit.
-  const volumeUnit=(unit?:string)=>{
-    if(!unit)return;
-    if(/^(?:l|liters?|litres?)$/i.test(unit))return "L";
-    if(/^(?:ml|milliliters?|millilitres?)$/i.test(unit))return "mL";
-    if(/^m(?:³|\^?3)$/.test(unit))return "m3";
-  };
   const maxima=new Map<string,number>();
+  const heights=new Map<string,number>();
   for(const b of bindings){
     const source=run.signals.find(s=>s.key===b.signal);
     const unit=volumeUnit(source?.unit);
     if(b.channel==="fillUp" && unit && source){
       if(source.values.some(v=>v<0) || b.high<=b.low)throw Error("Invalid volume scale");
       maxima.set(unit,Math.max(maxima.get(unit)??0,source.max));
+      heights.set(unit,Math.min(heights.get(unit)??Infinity,b.high));
     }
   }
   const index:Record<string,Record<string,number>>={
@@ -48,7 +51,7 @@ export function bindMotion(art:NonNullable<Model["art"]>,bindings:z.infer<typeof
     const unit=volumeUnit(source.unit);
     const limit=channel==="fillUp" && unit?maxima.get(unit):undefined;
     // A subpixel hairline preserves the shape ID at exactly zero.
-    const value=limit?"max(0.01,"+high+"*("+signal+"/"+limit+"))":
+    const value=limit?"max(0.01,"+heights.get(unit!)+"*("+signal+"/"+limit+"))":
       "("+low+"+("+high+"-"+low+")*((("+signal+")-("+start+"))/("+end+"-("+start+"))))";
     if(companions){
       if(channel!=="x" && channel!=="y")throw Error("Only translations can move companions");

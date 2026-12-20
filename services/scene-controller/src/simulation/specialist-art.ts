@@ -18,15 +18,21 @@ const shape=z.strictObject({
 });
 const design=z.strictObject({parts:z.array(shape).min(1).max(32)});
 
-// Some tool adapters put raw line breaks inside string values. Escape only
-// those control characters, then parse the complete document again. Never
+// Some tool adapters put raw line breaks inside strings or a trailing
+// comma after the last value. Normalize only those separators. Never
 // infer missing fields, close a truncated string, or extract a JSON prefix.
 export function drawingArguments(raw:string):unknown{
   try{return JSON.parse(raw);}
   catch(error){
-    if(!/[\r\n\t]/.test(raw))throw error;
+    if(!/[\r\n\t,]/.test(raw))throw error;
     let quoted=false,escaped=false,output="";
-    for(const c of raw){
+    for(let i=0;i<raw.length;i++){
+      const c=raw[i];
+      if(!quoted && c===","){
+        let j=i+1;
+        while(j<raw.length && /[ \t\r\n]/.test(raw[j]))j++;
+        if((raw[j]==="]" || raw[j]==="}") && /[\d"\]}el]/.test(raw.slice(0,i).trimEnd().at(-1)??""))continue;
+      }
       if(escaped){
         escaped=false;
         output+=c;
@@ -316,7 +322,8 @@ export function drawingLayers(input:unknown){
 // Permit a small rigid translation of a complete mechanism. Never clamp a
 // reading, resize a part or infer the target of a motion. Paths, arbitrary
 // expressions and companion offsets require a different bounds proof.
-export function fitDrawing(art:NonNullable<Model["art"]>,bindings:z.infer<typeof motionBinding>[],centerAlternate=false){
+export function fitDrawing(art:NonNullable<Model["art"]>,bindings:z.infer<typeof motionBinding>[],centerAlternate=false,
+  effects:ReturnType<typeof layerCommands>["effects"]=[]){
   const bounds=[{min:Infinity,max:-Infinity},{min:Infinity,max:-Infinity}];
   const include=(axis:number,a:number,b:number)=>{
     bounds[axis].min=Math.min(bounds[axis].min,a);
@@ -325,6 +332,13 @@ export function fitDrawing(art:NonNullable<Model["art"]>,bindings:z.infer<typeof
   if(bindings.some(b=>b.companions))return;
   for(const [kind,id,x,y,w,h,,stroke] of art){
     if(typeof x!=="number" || typeof y!=="number" || typeof w!=="number")return;
+    const parent=effects.find(e=>id===e.tag || String(id).startsWith(e.tag+"-"));
+    // Take the union of the child's entire motion at both ends of the
+    // parent translation. This also bounds independently driven children.
+    const cover=(axis:number,a:number,b:number)=>{
+      const delta=(axis?parent?.dy:parent?.dx)??0;
+      include(axis,a+Math.min(0,delta),b+Math.max(0,delta));
+    };
     const moves=bindings.filter(b=>b.id===id);
     const limits=(channel:string,base:number)=>{
       const b=moves.find(m=>m.channel===channel);
@@ -333,16 +347,16 @@ export function fitDrawing(art:NonNullable<Model["art"]>,bindings:z.infer<typeof
     const [x0,x1]=limits("x",x),[y0,y1]=limits("y",y);
     if(kind==="circle"){
       const radius=limits("radius",w)[1];
-      include(0,x0-radius,x1+radius);
-      include(1,y0-radius,y1+radius);
+      cover(0,x0-radius,x1+radius);
+      cover(1,y0-radius,y1+radius);
     }else if(kind==="rect" && typeof h==="number"){
       if(limits("fillUp",h)[1]>h)return;
-      include(0,x0,x1+limits("width",w)[1]);
-      include(1,y0,y1+limits("height",h)[1]);
+      cover(0,x0,x1+limits("width",w)[1]);
+      cover(1,y0,y1+limits("height",h)[1]);
     }else if(kind==="line" && typeof h==="number" && typeof stroke==="number"){
       const [u0,u1]=limits("x2",w),[v0,v1]=limits("y2",h);
-      include(0,Math.min(x0,u0)-stroke/2,Math.max(x1,u1)+stroke/2);
-      include(1,Math.min(y0,v0)-stroke/2,Math.max(y1,v1)+stroke/2);
+      cover(0,Math.min(x0,u0)-stroke/2,Math.max(x1,u1)+stroke/2);
+      cover(1,Math.min(y0,v0)-stroke/2,Math.max(y1,v1)+stroke/2);
     }else return;
   }
   let [dx,dy]=bounds.map(({min,max},i)=>{
@@ -367,5 +381,5 @@ export function fitDrawing(art:NonNullable<Model["art"]>,bindings:z.infer<typeof
     const delta=["x","x2"].includes(b.channel)?dx:["y","y2"].includes(b.channel)?dy:0;
     return {...b,low:b.low+delta,high:b.high+delta};
   });
-  return {art:moved,bindings:shifted};
+  return shifted.length?{art:moved,bindings:shifted}:{art:moved};
 }

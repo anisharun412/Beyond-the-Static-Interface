@@ -159,6 +159,22 @@ The new alternate uses a typed list of objects and local identifiers. The primar
 
 These three trials cannot establish a change in acceptance rate. The current fallback keeps the math usable, but primary decoding and visual variety remain open. For future analysis, differentiate grammar, numeric bounds, identifiers and missing motion using content-free categories. Continue to report reserve usage separately.
 
+### Diagnosing the positional decoder
+
+Two isolated native DeepSeek probes reproduced the old parts error. The cart sent signal suffixes on static line and circle commands. The cooling scene added a signal and two numbers to several rectangles and omitted an instrument ID. The parser expected fixed positional fields and rejected both primaries. The probe inspected command kinds and field classes without recording response bodies. It was removed before packaging. Historical logs do not establish that every older rejection had this cause.
+
+### Installed 0.15.13
+
+The [three trials](trials-0.15.13.json) all displayed one stage with correct readings and matching signal endpoint trajectories. All used alternates and the camera stayed fixed. Cart and cooling reported invalid primary field combinations. These observations led to the separate parent and child projections and shot fallback in 0.15.14.
+
+### Installed 0.15.14
+
+An integrated trial has one visible set of numeric readouts. The harness scores those against the reference, then separately measures the positions of the rendered sample markers. It checks the time spacing, direction and normalized changes across cues. It never counts the same labels as two views. Camera changes are measured on the containing SVG transform. The moving-mark counts measure the local geometry before that transform so a camera pan cannot pass for simulation movement. Neither motion nor acceptance establishes teaching quality.
+
+The [six installed trials](trials-0.15.14.json) cover two runs per task. All six displayed correct values at the four cues. The cart used simulation repair once and rejected a drawing on bounds once. Cooling rejected arguments and then parts. Both tank transfers accepted primary artwork with a changing camera. In the first, an opaque panel hid most of the fill and the director omitted the requested plot. The second showed both traces, but the tank shapes changed brightness instead of showing proportional heights. These are visual failures even though the labels passed.
+
+The uncompressed x64 NSIS installer SHA-256 was `71033BC17A369BAACFE203DF8EFD2EFF85F1097FDE803D985EF4E19A87DB6F1C`. The installed binary matched after accounting for the installer marker and all 21 controller files matched. Type checking, the web and native builds, 240 repository tests, seven targeted native tests and the film browser test passed. All 162 prior session heads and drafts, 491 messages and 202 event hashes remained intact after the trials. SQLite integrity and foreign keys passed.
+
 ### Verification
 
 The local 0.15.2 x64 installer used uncompressed NSIS packaging to shorten local iteration. SHA-256 was `505D337E72F6A33EB7A21AD088274B466F9A7D7836EE3FDAEDAEBCD3F5DC1432`. Before each upgrade we backed up the SQLite profile. After the last upgrade the executable matched apart from the expected NSIS bundle marker and all 21 controller resources matched. The pre-install snapshot retained 123 session heads and drafts, 375 messages and 129 event hashes.

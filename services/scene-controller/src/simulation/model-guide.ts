@@ -32,7 +32,8 @@ export const modelTool={type:"function",function:{
 export function likelyModel(prompt:string){
   return !!prompt && !textOnlyRequest(prompt) &&
     !/\b(?:mermaid|source code|write a function|implement|dashboard)\b/i.test(prompt) &&
-    /\b(?:simulat\w*|time steps?|state machine|capacitor|resistor|inductor|circuit|voltage|spring|oscillator|cache|scheduler|pipeline|register|processor|flip.flop|feedback|control loop|counter|algorithm|discrete|throughput|conservation|kinematics|velocity|acceleration|cooling|decay)\b/i.test(prompt);
+    (/\b(?:simulat\w*|time steps?|state machine|capacitor|resistor|inductor|circuit|voltage|spring|oscillator|cache|scheduler|pipeline|register|processor|flip.flop|feedback|control loop|counter|algorithm|discrete|throughput|conservation|kinematics|velocity|acceleration|cooling|decay)\b/i.test(prompt) ||
+      /\b(?:tank|tanks|reservoirs?)\b/i.test(prompt) && /\d\s*(?:m?l|milliliters?|liters?|litres?)\s*(?:per\s+|\/)(?:s|sec|second|min|minute|h|hour)\b/i.test(prompt));
 }
 export const sampleGuide="Use exactly one step per requested time including zero. Compute signals in their display units (V/ohms gives A, multiply by 1000 for mA). Set paired:true for a requested history. Show only the quantities requested as signals. Keep time in captions. Preserve the stated rate law.";
 export const computationGuide="Use simulate_model first if a worked example fits. Send fields directly. No kind, program wrapper or supplied results. " +sampleGuide+" "+
