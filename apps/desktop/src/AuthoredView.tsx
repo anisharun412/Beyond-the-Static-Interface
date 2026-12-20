@@ -35,7 +35,7 @@ function shape(m:Mark,paper:string){
     case "text":return <text x={m[2]} y={m[3]} fill={readable(m[5],paper)} fontSize={m[6]}
       stroke={paper} strokeWidth={Math.max(1,m[6]*.16)} paintOrder="stroke"
       textAnchor="middle" dominantBaseline="central">{m[4]}</text>;
-    case "path":return <path d={m[2]} fill={m[4]?"none":m[3]} stroke={m[4]?m[3]:"none"} strokeWidth={m[4]}/>;
+    case "path":return <path d={m[2]} fill={m[4]?"none":m[3]} stroke={m[4]?m[3]:"none"} strokeWidth={m[4]} strokeLinejoin="round"/>;
   }
 }
 export function StudioView({scene,index,time,progress,interactive,selected,hold}:Controls & {scene:Studio;time:number;progress:number}){

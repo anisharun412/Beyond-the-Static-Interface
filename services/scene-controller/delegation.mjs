@@ -11,13 +11,17 @@ import {likelySystem} from "./src/simulation/index.ts";
 import {simulateModel} from "./src/simulation/model.ts";
 import {explicitModel} from "./src/simulation/explicit-model.ts";
 import {composeFilm} from "./src/simulation/film-composition.ts";
-import {revealFills} from "./src/simulation/film-design.ts";
+import {revealFills,repairLayers} from "./src/simulation/film-design.ts";
 import {bindMotion,volumeUnit} from "./src/simulation/motion-bindings.ts";
 import {compileParts,fitDrawing,drawingArguments,drawingLayers,visualParameters,instrumentFilm} from "./src/simulation/specialist-art.ts";
 
 const {$schema:_,...design}=z.toJSONSchema(staging,{target:"draft-7"});
 const simulation=computationTool().function.parameters;
 delete simulation.properties.paired;
+const artDirection=[
+  "Stage the mechanism itself. Choose the viewpoint that reveals the cause: cutaway, plan, profile, wavefront or another original composition. Use paths for distinctive silhouettes, depth and negative space. Visually connect input, transformation and result. Avoid generic dashboards. Let one accent follow the changing quantity.",
+  "Keep the main subject self-contained. Set optional:true on independent scenery and highlights, dependsOn:[layerId] for attached details. No decorative motion. For rotation use spin with a filled absolute M L Z polygon or stroked polyline (size). Its bounding box center is the axle. Bind the actual angle in deg or rad, clockwise from the drawn pose, never angular speed. Leave room for its full circle."
+].join(" ");
 const tasks={
   staging:{
     parameters:design,
@@ -30,7 +34,7 @@ const tasks={
       "For rect, disc, column, thermometer, level and pulse, box=[left,top,width,height]. Disc and pulse are inscribed. For line, vector and travel, box=[x1,y1,x2,y2]. For path omit box, supply path with absolute M L C Q Z. Size controls stroke or corner radius.",
       "Move any layer as a unit from signal minimum to maximum by setting signal and dx or dy on the layer. Set signal on a part to animate a fill, pulse, travel marker or extending vector inside it. A signal on a static shape controls its brightness. Leave stationary references unbound.",
       "Choose shots by layer id, one per cue. Use wide for context. Set readouts to preferred centers on the 480 by 240 display, outside the art when possible. Values and history are automatically drawn. Alternate is a simpler second design made of independent boxes."
-    ].join(" ")
+    ].join(" ")+" "+artDirection
   },
   simulation:{
     parameters:simulation,
@@ -49,7 +53,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
   const numeric=!lesson && likelyModel(utterance) && /\d/.test(utterance);
   if(!lesson && !numeric)return;
   const illustrate=/\b(?:animat\w*|illustrat\w*|visuali[sz]\w*|depict\w*|moving|motion|choreograph\w*)\b/i.test(utterance);
-  const temporal=/\b(?:history|paired|synchroni[sz]\w*|over time|steps?|seconds?|minutes?|ticks?|samples?)\b/i.test(utterance);
+  const temporal=/\b(?:history|paired|synchroni[sz]\w*|over time|steps?|seconds?|minutes?|hours?|ticks?|samples?)\b/i.test(utterance);
   const evolving=/\b(?:explain|why|how|what happens|simulation|simulate|evolves?|changes?)\b/i.test(utterance);
   const wantsArt=numeric && temporal && (illustrate || evolving) &&
     !/\b(?:table only|numbers only|just (?:the )?(?:numbers|answer)|no animation)\b/i.test(utterance);
@@ -72,7 +76,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
   const director=wantsArt?{
     verified:known?.program,
     instruments,
-    brief:"drawing is 2-5 named layers, back to front, 6-12 parts total. Original engineering illustration, vivid colors on dark paper. Use x=6..474 y=6..168 including travel. Choose shots by layer ID per cue, start wide. Every shape needs a hex color. box=[left,top,width,height] except line,vector,travel endpoints [x1,y1,x2,y2]. For path use absolute M L Q C Z. flow uses its own M L polyline and a moving signal to animate a tracer. Layer signal and dx,dy move all parts together from signal minimum to maximum. Bind only changing signal keys. Use short labels, units separate. "+(instruments?instrumentGuide:physical),
+    brief:"drawing is 2-5 named layers, back to front, 6-12 parts total. Original engineering illustration, vivid colors on dark paper. Use x=6..474 y=6..168 including travel. Choose shots by layer ID per cue, start wide. Every shape needs a hex color. box=[left,top,width,height] except line,vector,travel endpoints [x1,y1,x2,y2]. For path use absolute M L Q C Z. flow uses its own M L polyline and a moving signal to animate a tracer. Layer signal and dx,dy move all parts together from signal minimum to maximum. Bind only changing signal keys. Use short labels, units separate. "+(instruments?instrumentGuide:physical)+" "+artDirection,
     stage(program,film){
       pending=film && typeof film==="object" && !Array.isArray(film) &&
         Buffer.byteLength(JSON.stringify(film))<=16384?{program:structuredClone(program),film}:undefined;
@@ -206,11 +210,26 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
         accepted=check(layers?.primary??proposal);
       }
       catch(error){
-        if(core){
-          meter.rejected("drawing");
+        const original=layers,failedAt=reason;
+        if(original?.authored){
+          for(const drawing of repairLayers(original.source,signals.map(s=>s.key),core?.drawing.length??0)){
+            deadline.throwIfAborted();
+            layers=drawingLayers({...proposal,drawing},links);
+            if(!layers.projection)continue;
+            try{
+              accepted=check(layers.primary);
+              simplified=true;
+              break;
+            }catch{
+              fitted=false;
+            }
+          }
+          if(!accepted){layers=original;reason=failedAt;}
+        }
+        if(!accepted && core){
           layers=drawingLayers(core,links);
           accepted=check(layers.primary);
-        }else{
+        }else if(!accepted){
           if(layers?.issue)meter.decodeIssue(layers.issue);
           if(!layers?.alternate)throw error;
           signal.throwIfAborted();
@@ -218,6 +237,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
           recoveredFrom=reason;
           accepted=check(layers.alternate,true);
         }
+        if(inline!==undefined)meter.rejected("drawing");
       }
       if(!recoveredFrom && layers?.full){
         const wasFitted=fitted;
@@ -355,7 +375,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
         stage("static");
         const geometry=frame=>JSON.stringify(frame.filter(mark=>mark[0]!=="text"));
         if(!frames.some(f=>geometry(f)!==geometry(frames[0])) &&
-          !illustrated.views[0].tracks?.some(t=>t.points.some(p=>p[0]!==t.points[0][0] || p[1]!==t.points[0][1])))
+          !illustrated.views[0].tracks?.some(t=>t.points.some(p=>p.slice(0,3).some((v,j)=>v!==t.points[0][j]))))
           throw Error("Static artwork");
         return illustrated;
       },moving.map(({key,label})=>({key,label})),inline,links);

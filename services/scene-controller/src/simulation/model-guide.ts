@@ -29,10 +29,17 @@ export const modelTool={type:"function",function:{
 
 // Prioritize the model tool for worked engineering questions. The same tool
 // stays available for unfamiliar subjects without any domain registration.
+// Recognize an explicit sampled process without maintaining a list of
+// engineering nouns. Require both a rate/change law and a time sequence.
+function sampledProcess(prompt:string){
+  return /\b(?:per|each|every)\s+(?:\d+\s+)?(?:seconds?|minutes?|ticks?|steps?|hours?)\b/i.test(prompt) &&
+    /\b(?:at|after)\s+\d+(?:\.\d+)?\s*,\s*\d+(?:\.\d+)?(?:\s*,\s*|\s+and\s+)\d+/i.test(prompt);
+}
 export function likelyModel(prompt:string){
   return !!prompt && !textOnlyRequest(prompt) &&
     !/\b(?:mermaid|source code|write a function|implement|dashboard)\b/i.test(prompt) &&
     (/\b(?:simulat\w*|time steps?|state machine|capacitor|resistor|inductor|circuit|voltage|spring|oscillator|cache|scheduler|pipeline|register|processor|flip.flop|feedback|control loop|counter|algorithm|discrete|throughput|conservation|kinematics|velocity|acceleration|cooling|decay)\b/i.test(prompt) ||
+      sampledProcess(prompt) ||
       /\b(?:tank|tanks|reservoirs?)\b/i.test(prompt) && /\d\s*(?:m?l|milliliters?|liters?|litres?)\s*(?:per\s+|\/)(?:s|sec|second|min|minute|h|hour)\b/i.test(prompt));
 }
 export const sampleGuide="Use exactly one step per requested time including zero. Compute signals in their display units (V/ohms gives A, multiply by 1000 for mA). Set paired:true for a requested history. Show only the quantities requested as signals. Keep time in captions. Preserve the stated rate law.";

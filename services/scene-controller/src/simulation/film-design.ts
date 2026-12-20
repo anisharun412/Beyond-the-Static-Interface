@@ -1,7 +1,7 @@
 import {z} from "zod";
 import type {ModelRun} from "@ls/simulation";
-import type {Studio} from "@ls/catalog";
-import {round} from "./art.ts";
+import type {Studio,Mark} from "@ls/catalog";
+import {round,move} from "./art.ts";
 import {bindLinks,seatGroup,routePoints,followRoute,type Links} from "./physical-links.ts";
 
 // The provider authors geometry and the order of layers. Keys and shape
@@ -11,7 +11,7 @@ const key=z.string().regex(/^[a-zA-Z]\w{0,19}$/);
 const name=z.string().regex(/^[a-zA-Z][\w-]{0,14}$/);
 const paint=z.string().regex(/^#(?:[\da-fA-F]{3}|[\da-fA-F]{6})$/);
 const part=z.strictObject({
-  kind:z.enum(["rect","disc","line","path","level","column","thermometer","pulse","travel","vector","flow"]),
+  kind:z.enum(["rect","disc","line","path","level","column","thermometer","pulse","travel","vector","flow","spin"]),
   color:paint,
   box:z.array(coord).length(4).optional(),
   path:z.string().min(1).max(300).regex(/^[MLCQZ\d.,\s]+$/).optional(),
@@ -20,6 +20,8 @@ const part=z.strictObject({
 });
 const layer=z.strictObject({
   id:name,
+  optional:z.boolean().optional(),
+  dependsOn:z.array(name).max(6).optional(),
   restsOn:name.optional(),
   parts:z.array(part).min(1).max(20),
   signal:key.optional(),
@@ -27,6 +29,68 @@ const layer=z.strictObject({
   dy:z.number().min(-174).max(174).optional()
 });
 export const layers=z.array(layer).min(1).max(12);
+
+// A layer is an atomic drawing. Dependencies also include physical supports,
+// so removing a broken layer cannot leave an unsupported assembly behind.
+function dependencies(group:z.infer<typeof layer>){
+  return [...(group.dependsOn??[]),...(group.restsOn?[group.restsOn]:[])];
+}
+
+function checkGraph(groups:z.infer<typeof layers>){
+  const pending=new Map(groups.map(g=>[g.id,dependencies(g)]));
+  if(pending.size!==groups.length)throw Error("Duplicate layer");
+  const done=new Set<string>();
+  while(pending.size){
+    const before=pending.size;
+    for(const [id,refs] of pending)if(refs.every(ref=>done.has(ref))){
+      done.add(id);
+      pending.delete(id);
+    }
+    if(before===pending.size)throw Error("Missing or cyclic layer reference");
+  }
+}
+
+// After the intact design has failed, try the largest safe subsets first.
+// Unmarked standalone layers remain required. Instrument films have an
+// independent mandatory base appended by instrumentFilm.
+export function* repairLayers(source:unknown,keys:string[],baseCount:number){
+  if(!Array.isArray(source) || source.length>12+baseCount)return;
+  const ids=new Set<string>(),broken=new Set<string>(),optional=new Set<string>();
+  const valid:z.infer<typeof layers>=[];
+  for(const [i,raw] of source.entries()){
+    const id=name.safeParse(raw?.id).data;
+    if(!id || ids.has(id))return;
+    ids.add(id);
+    if(i<source.length-baseCount && (raw.optional===true || baseCount && raw.optional===undefined))
+      optional.add(id);
+    const group=layer.safeParse(raw).data;
+    if(!group || [group.signal,...group.parts.map(p=>p.signal)].some(k=>k && !keys.includes(k)))
+      broken.add(id);
+    else valid.push(group);
+  }
+  if(!optional.size)return;
+  const candidates=new Map<string,typeof valid>();
+  const consider=(extra:string[])=>{
+    const excluded=new Set([...broken,...extra]);
+    let size;
+    do{
+      size=excluded.size;
+      for(const g of valid)if(dependencies(g).some(k=>!ids.has(k) || excluded.has(k)))excluded.add(g.id);
+    }while(size!==excluded.size);
+    if(!excluded.size || [...excluded].some(id=>!optional.has(id)))return;
+    const kept=valid.filter(g=>!excluded.has(g.id));
+    if(kept.length>baseCount && kept.length<=12)candidates.set(kept.map(g=>g.id).join(","),kept);
+  };
+  consider([]);
+  const choices=[...optional].filter(id=>!broken.has(id)).reverse();
+  for(const [i,id] of choices.entries()){
+    consider([id]);
+    for(const other of choices.slice(i+1))consider([id,other]);
+  }
+  // Geometry and mark budgets require whole-scene validation. Cap this
+  // work independently of model retries and never emit a partial result.
+  yield* [...candidates.values()].sort((a,b)=>b.length-a.length).slice(0,16);
+}
 export const direction=z.strictObject({
   shots:z.array(z.string().regex(/^(wide|[a-zA-Z][\w-]{0,14})$/)).max(8).optional(),
   readouts:z.array(z.strictObject({signal:key,x:coord,y:z.number().min(0).max(240)})).max(6).optional()
@@ -42,13 +106,26 @@ export function layerSchema(keys?:string[]){
     base.extend({kind:z.enum(["rect","disc","line"]),box,signal}),
     base.extend({kind:z.enum(["level","column","thermometer","pulse","travel","vector"]),box,signal:signal.unwrap()}),
     base.extend({kind:z.literal("path"),path:part.shape.path.unwrap(),signal}),
-    base.extend({kind:z.literal("flow"),path:part.shape.path.unwrap(),signal:signal.unwrap()})
+    base.extend({kind:z.enum(["flow","spin"]),path:part.shape.path.unwrap(),signal:signal.unwrap()})
   ]);
   return z.array(layer.extend({signal,parts:z.array(primitive).min(1).max(20)})).min(1).max(12);
 }
 
-type Effect={tag:string;move?:string;dx:number;dy:number;light?:string;
+type Effect={tag:string;move?:string;dx:number;dy:number;light?:string;spin?:string;
   route?:{points:ReturnType<typeof routePoints>;signal:string}};
+
+// Absolute polygon vertices give the same bounding-box pivot as SVG
+// transform-box: fill-box. Bound the whole turn, including between samples.
+export function sweepBox(mark:Mark){
+  if(mark[0]!=="path" || /[CQ]/.test(mark[2]))throw Error("Spin needs a polygon");
+  const points=mark[2].match(/(?:\d+(?:\.\d*)?|\.\d+)/g)?.map(Number);
+  if(!points || points.length<4 || points.length%2)throw Error("Missing vertices");
+  const xs=points.filter((_,i)=>!(i%2)),ys=points.filter((_,i)=>i%2);
+  const x=(Math.min(...xs)+Math.max(...xs))/2,y=(Math.min(...ys)+Math.max(...ys))/2;
+  const r=Math.max(...xs.map((a,i)=>Math.hypot(a-x,ys[i]-y)))+mark[4]/2;
+  if(!Number.isFinite(r) || r<1 || x<r || y<r || x+r>480 || y+r>174)throw Error("Unsafe angular sweep");
+  return {left:x-r,right:x+r,top:y-r,bottom:y+r};
+}
 
 // A vessel interior painted after the liquid can hide the very signal
 // being explained. Lift the fill just above a covering static panel.
@@ -90,8 +167,25 @@ export function projectLayers(scene:Studio,run:ModelRun,effects:Effect[]){
       if(hi===lo)throw Error("Stationary signal");
       return (s.values[i*run.stride]-lo)/(hi-lo);
   };
-  for(const {tag,route} of effects){
+  for(const {tag,route,spin} of effects){
     if(route)followRoute(scene,"art-"+tag+"-flow",route.points,scene.frames.map((_,i)=>normalized(route.signal,i)));
+    if(spin){
+      const s=run.signals.find(v=>v.key===spin);
+      const unit=s?.unit?.trim()??"";
+      const factor=/^(°|deg|degrees?)$/i.test(unit)?1:/^(rad|radians?)$/i.test(unit)?180/Math.PI:0;
+      if(!s || !factor)throw Error("Rotation requires an angle");
+      const id="art-"+tag+"-spin";
+      for(const [i,frame] of scene.frames.entries()){
+        const mark=frame.find(m=>m[1]===id);
+        if(!mark)throw Error("Missing rotating part");
+        sweepBox(mark);
+        move(scene,i,{id},t=>{
+          const k=Math.max(0,i-1+t)*run.stride,j=Math.floor(k);
+          const angle=s.values[j]+((s.values[j+1]??s.values[j])-s.values[j])*(k-j);
+          return [0,0,angle*factor];
+        });
+      }
+    }
   }
   for(const [i,frame] of scene.frames.entries()){
     const fraction=(key:string)=>normalized(key,i);
@@ -127,16 +221,14 @@ export function projectLayers(scene:Studio,run:ModelRun,effects:Effect[]){
 // another declaration. A missing axis is a zero displacement.
 export function layerCommands(input:unknown,links:Links={}){
   const groups=layers.parse(input);
+  checkGraph(groups);
   bindLinks(groups,links);
   for(const group of groups)seatGroup(group,groups);
-  const names=new Set<string>();
   const rows:string[]=[];
   const effects:Effect[]=[];
   const keys=new Set<string>();
   let count=0;
   for(const {id,parts,signal,dx=0,dy=0} of groups){
-    if(names.has(id))throw Error("Duplicate layer");
-    names.add(id);
     // The layer signal can be a shared default for instruments. Only a
     // displacement creates rigid motion. Repeated part keys are harmless
     // when they agree with that motion.
@@ -150,6 +242,12 @@ export function layerCommands(input:unknown,links:Links={}){
       const size=p.size || undefined;
       const driver=p.signal??signal;
       if(p.signal)keys.add(p.signal);
+      if(kind==="spin"){
+        if(!driver || !path || translating || box || /[CQ]/.test(path))throw Error("Invalid rotation");
+        rows.push(["path",tag+"-spin",color,size??0,path].join(" "));
+        effects.push({tag,dx:0,dy:0,spin:driver});
+        continue;
+      }
       if(kind==="flow"){
         if(!driver || !path || translating || box)throw Error("Expected fixed flow path and signal");
         const r=size??6,points=routePoints(path,r);

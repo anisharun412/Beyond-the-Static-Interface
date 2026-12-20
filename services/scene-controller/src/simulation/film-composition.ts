@@ -3,7 +3,7 @@ import type {ModelRun} from "@ls/simulation";
 import {drawingIssue} from "../drawing-review.ts";
 import {auditModel} from "./model.ts";
 import {move,pen,round} from "./art.ts";
-import type {direction} from "./film-design.ts";
+import {sweepBox,type direction} from "./film-design.ts";
 import type {z} from "zod";
 
 type Direction=z.infer<typeof direction>;
@@ -77,14 +77,15 @@ function history(view:Studio,run:ModelRun,anchors:Dot[],widths:number[],paired:b
 // The camera transforms only the world. Signal evidence stays stationary.
 // 13 samples use the existing cinematic player and its pause/seek clock.
 export function composeFilm(source:Studio,run:ModelRun,plan:Direction,paired:boolean){
-  // Only the compiler's pipe markers can share a camera. Their full
-  // travel is bounded by the stroked centerline included in the world.
-  if(source.tracks?.some(t=>!("id" in t) || !t.id.endsWith("-flow")) || run.signals.length>3)return;
+  // The pipe and the swept disc bound child motion within the camera.
+  if(source.tracks?.some(t=>!("id" in t) || !/-(flow|spin)$/.test(t.id)) || run.signals.length>3)return;
   const view=structuredClone(source);
   const layers=view.frames.map(f=>f.filter(m=>m[1].startsWith("art-")));
   const members=layers[0].map(m=>m[1]);
   if(members.length<2 || layers.some(f=>f.length!==members.length || f.some((m,k)=>m[1]!==members[k])))return;
-  const world=layers.flat().map(extent).reduce(span);
+  const spinning=new Set(source.tracks?.flatMap(t=>"id" in t && t.id.endsWith("-spin")?[t.id]:[]));
+  const bounds=(m:Mark)=>spinning.has(m[1])?sweepBox(m):extent(m);
+  const world=layers.flat().map(bounds).reduce(span);
   const count=run.signals.length;
   const widths=run.signals.map(s=>{
     const length=Math.max(...view.frames.map(f=>String(f.find(m=>m[1]==="v-"+s.key)?.[4]).length));
@@ -110,9 +111,9 @@ export function composeFilm(source:Studio,run:ModelRun,plan:Direction,paired:boo
     // When an alternate has different layer names, follow the observed
     // movement instead of retaining an invalid target from the primary.
     if(!chosen.length && id!=="wide" && i>0 && (id || i<layers.length-1)){
-      chosen=layers[i].filter((m,j)=>JSON.stringify(m)!==JSON.stringify(layers[i-1][j]) || m[1].endsWith("-pipe"));
+      chosen=layers[i].filter((m,j)=>JSON.stringify(m)!==JSON.stringify(layers[i-1][j]) || /-(pipe|spin)$/.test(m[1]));
     }
-    const focus=chosen.length?mid(chosen.map(extent).reduce(span)):origin;
+    const focus=chosen.length?mid(chosen.map(bounds).reduce(span)):origin;
     const zoom=Math.floor(scale*(chosen.length ? .995 : .90)*100)/100;
     const offset=(delta:number,room:number)=>Math.max(-room,Math.min(room,delta*zoom));
     return [center.x-origin.x+offset(origin.x-focus.x,(width-w*zoom)/2-5),

@@ -420,6 +420,64 @@ test("independent tank footprints survive broken scenery without a network retry
   }
 });
 
+test("repair retains an original subject beside the thermometer and drops only broken layers and dependents",async()=>{
+  const utterance="Animate the cooling of a hot metal part over time with a moving thermometer and synchronized history. It starts at 90 C in a room at 20 C. Halve the temperature difference each minute. Show temperature and difference at 0, 1, 2 and 3 minutes.";
+  const {meter,delegate}=init(()=>assert.fail(),{utterance});
+  const p=delegate.director.verified;
+  delegate.director.stage(p,{instruments:[{signal:"T",box:[400,16,24,140],color:"#fab"}],
+    drawing:[filmDesign.drawing[0],
+      {id:"broken",parts:[{kind:"line",color:"#fff",box:[1,2,3]}]},
+      {id:"glow",dependsOn:["broken"],parts:[{kind:"disc",color:"#f94",box:[30,40,50,50]}]},
+      {id:"traces",dependsOn:["glow"],parts:[{kind:"disc",color:"#f94",box:[90,40,50,50]}]},
+      {id:"spark",parts:[{kind:"path",color:"#abf",path:"M200 40 L222 201"}]},
+      {id:"heat",parts:[{kind:"disc",signal:"T",color:"#f94",box:[70,85,32,32]}]}],
+    shots:["wide","broken","heat","wide"]});
+  const {views}=await delegate.model(p);
+  assert.equal(meter.report().attempts.length,0);
+  assert.equal(meter.report().rejections.drawing,1);
+  assert.equal(views.length,1);
+  for(const frame of views[0].frames){
+    const ids=frame.map(m=>m[1]);
+    assert.ok(ids.includes("art-shell_0") && ids.includes("art-heat_0") && ids.includes("art-gauge0_0"));
+    assert.ok(!ids.some(id=>/broken|spark|traces|glow/.test(id)));
+  }
+});
+
+test("standalone repair needs independent optional layers and never guesses ambiguous identities",async()=>{
+  const broken={id:"glow",optional:true,parts:[{kind:"pulse",signal:"missing",box:[15,15,40,40],color:"#fac"}]};
+  for(const [extra,ok] of [[[broken],true],[[{...broken,id:"shell"}],false],
+    [[{...broken,optional:false}],false],[[broken,{id:"frag",dependsOn:["glow"],parts:filmDesign.drawing[0].parts}],false]]){
+    const {delegate,meter}=init(()=>reply("propose_visual",{...filmDesign,drawing:[...filmDesign.drawing,...extra]}));
+    const result=await delegate.model(program);
+    assert.equal(!result.standard,ok);
+    if(ok){
+      assert.equal(meter.report().attempts[0].simplified,true);
+      assert.ok(result.views[0].frames[0].some(m=>m[1]==="art-cradle_1"));
+    }
+  }
+});
+
+test("agent silhouettes rotate through real angular samples and reject non-angles and unsafe sweeps",async()=>{
+  const utterance="Simulate a rotary actuator moving at a constant velocity of 60 degrees per second over time. Give history at 0, 1, 2 and 3 seconds.";
+  const angle={title:"Rotary arm",assumption:"Uniform angular velocity.",initial:{a:0},next:{a:"a+30"},substeps:2,
+    signals:[{key:"a",label:"Angle",unit:"deg"}],steps:["Start.","Step.","Turn.","Stop."],checks:["a>=0"]};
+  const path="M180 80 L240 72 L260 80 L240 88 Z";
+  for(const [unit,outline,ok] of [["deg",path,true],["rpm",path,false],["deg","M180 10 L260 10 L240 20 Z",false]]){
+    const {delegate}=init(()=>reply("propose_visual",{drawing:[
+      {id:"rim",parts:[{kind:"disc",color:"#375",box:[160,20,120,120]}]},
+      {id:"arm",parts:[{kind:"spin",signal:"a",path:outline,color:"#fff"}]}],shots:["wide","arm"]}),{utterance});
+    const result=await delegate.model({...angle,signals:[{...angle.signals[0],unit}]});
+    assert.equal(!result.standard,ok);
+    if(ok){
+      const v=result.views[0];
+      assert.ok(v.tracks.some(t=>t.members?.includes("art-arm_0-spin")));
+      const tracks=v.tracks.filter(t=>t.id==="art-arm_0-spin");
+      assert.deepEqual(tracks.map(t=>t.points.at(-1)[2]),[0,60,120,180]);
+      assert.equal(tracks[2].points[6][2],90);
+    }
+  }
+});
+
 test("the director can finish a verified film in one request and a bad film falls back once",async()=>{
   for(const valid of [true,false]){
     let calls=0;

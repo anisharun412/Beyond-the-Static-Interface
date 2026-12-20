@@ -346,7 +346,7 @@ export function drawingLayers(input:unknown,links?:Parameters<typeof layerComman
   const alternate=reserveDrawing(envelope.alternate)??field(envelope.alternate,2048);
   const paper=sheet.shape.paper.safeParse(envelope.paper).data;
   const scenery=split(details??"");
-  return {primary:{drawing},paper,authored,issue,projection,
+  return {primary:{drawing},paper,authored,issue,projection,source,
     direction:{shots:direction.shape.shots.safeParse(envelope.shots).data,
       readouts:direction.shape.readouts.safeParse(envelope.readouts).data},
     invalidDetails:envelope.details!=null && details===undefined,

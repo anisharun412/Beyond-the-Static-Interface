@@ -6,12 +6,17 @@ import {resolveStudio} from "../packages/catalog/src/studio.ts";
 import {simulateModel} from "../services/scene-controller/src/simulation/model.ts";
 import {composeFilm} from "../services/scene-controller/src/simulation/film-composition.ts";
 import {followRoute} from "../services/scene-controller/src/simulation/physical-links.ts";
+import {move} from "../services/scene-controller/src/simulation/art.ts";
 import {cooling} from "./model-fixtures.mjs";
 
 const world=simulateModel({...cooling,art:cooling.art.map(([kind,id,...args])=>[kind,id+"_0",...args])}).views[0];
 for(const frame of world.frames)frame.push(["path","art-guide-pipe","M48 20 L100 20 L100 44 L420 44","#456",10],
   ["circle","art-guide-flow",48,20,5,"#fc1"]);
 followRoute(world,"art-guide-flow",[[48,20],[100,20],[100,44],[420,44]],[0,1,0,1]);
+for(const [i,frame] of world.frames.entries()){
+  frame.push(["path","art-arm_0-spin","M430 80 L450 76 L458 80 L450 84 Z","#ffa955",0]);
+  move(world,i,{id:"art-arm_0-spin"},t=>[0,0,60*Math.max(0,i-1+t)]);
+}
 const scene=composeFilm(world,executeModel(cooling),{shots:["wide","core","probe","wide"]},true);
 assert.ok(scene);
 const data=resolveStudio(scene);
@@ -78,6 +83,12 @@ try{
   assert.ok(points.some(p=>Math.abs(p.x-points[0].x)>1 || Math.abs(p.y-points[0].y)>1));
   await page.getByRole("button",{name:"Cue 4",exact:true}).click();
   await stage.locator('[data-region="cue-3-trace0"]').waitFor();
+  const rotation=await stage.locator('[data-region="cue-3-art-arm_0-spin"]').evaluate(el=>{
+    const matrix=el.parentElement.getScreenCTM().inverse().multiply(el.getScreenCTM());
+    const pivot=new DOMPoint(444,80).matrixTransform(matrix);
+    return [matrix.a,pivot.x,pivot.y].map(Math.round);
+  });
+  assert.deepEqual(rotation,[-1,444,80]);
   for(const width of [1160,560]){
     await page.setViewportSize({width,height:740});
     const boxes=await stage.evaluate(el=>{
