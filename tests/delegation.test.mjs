@@ -222,6 +222,30 @@ test("backdrops cannot cover the mechanism or silently re-anchor its motion",asy
   assert.ok(result.views[0].frames.every(f=>f[0][3]+f[0][5]===150));
 });
 
+test("a rigid assembly translates as a unit while backdrop, offsets and line lengths stay fixed",async()=>{
+  const drawing="shift T 240 24; rect body 55 40 90 40 #48f; circle left 75 80 12 #fff; "+
+    "circle right 125 80 12 #fff; line seam 60 50 130 50 #123";
+  const details="line rail 20 92 460 136 #fff";
+  const {delegate,meter}=init(()=>reply("propose_visual",{drawing,details,alternate:null}));
+  const result=await delegate.model(program);
+  assert.equal(meter.report().attempts[0].outcome,"accepted");
+  const frames=result.views[0].frames;
+  assert.equal(frames[0][1][2]-frames[3][1][2],240);
+  assert.equal(frames[0][1][3]-frames[3][1][3],24);
+  for(const [rail,body,left,right,seam] of frames){
+    assert.deepEqual(rail.slice(2,6),[20,92,460,136]);
+    assert.ok(Math.abs(right[2]-left[2]-50)<.01);
+    assert.ok(Math.abs(left[2]-body[2]-20)<.01);
+    assert.ok(Math.abs(left[3]-body[3]-40)<.01);
+    assert.ok(Math.abs(seam[4]-seam[2]-70)<.01);
+  }
+  for(const invalid of [drawing.replace("240 24","0 0"),drawing.replace("240","600"),drawing+"; pulse p 20 20 2 4 #fff T",
+    drawing+"; rect part 20 15 10 18 #fff | y gap 30 40",drawing.replace("shift T","shift bogus")]){
+    const {delegate}=init(()=>reply("propose_visual",{drawing:invalid}));
+    assert.equal((await delegate.model(program)).standard,true);
+  }
+});
+
 test("moving endpoints and tips remain connected when translated to fit",async()=>{
   const drawing="vector needle 120 75 220 173 10 #ffb511 gap";
   const {delegate,meter}=init(()=>reply("propose_visual",{drawing}));

@@ -32,9 +32,13 @@ export function visualParameters(keys:string[]){
 function readDrawing(input:unknown){
   const {drawing,details}=sheet.parse(input);
   const number=(s:string)=>/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(s)?Number(s):NaN;
-  const split=(s:string)=>s.split(/(?:\\n|[\r\n;])/).map(s=>s.trim()).filter(Boolean);
+  const split=(s:string)=>s.split(/(?:\\[rn]|[\r\n;])/).map(s=>s.trim()).filter(Boolean);
   const core=split(drawing);
   const backdrop=split(details??"");
+  // A rigid body uses one shared displacement. Its author supplies all
+  // parts in the local pose at the minimum reading, including line ends.
+  const shift=core[0]?.match(/^shift\s+([a-zA-Z]\w*)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)$/);
+  if(shift)core.shift();
   const lines=[...backdrop,...core];
   if(lines.length>32)throw Error("Too many shapes");
   const axes:z.infer<typeof motionBinding>[]=[];
@@ -43,6 +47,8 @@ function readDrawing(input:unknown){
     if(extra.length)throw Error("Multiple motion suffixes");
     const [kind,id,...args]=primitive.trim().split(/\s+/);
     const animated=["level","column","travel","vector","pulse"].includes(kind);
+    if(shift && i>=backdrop.length && (animated || binding!==undefined || kind==="path"))
+      throw Error("Rigid assembly requires unbound geometry");
     if(i<backdrop.length && (binding!==undefined || animated))throw Error("Moving decoration");
     if(animated && binding!==undefined)throw Error("Redundant motion suffix");
     if(kind==="column" || kind==="pulse" || kind==="travel" || kind==="vector"){
@@ -98,6 +104,16 @@ function readDrawing(input:unknown){
       if(args.length>fields.length)throw Error("Extra shape field");
       args.forEach((arg,i)=>{part[fields[i]]=fields[i]==="color"?arg:number(arg);});
     }
+    if(shift && i>=backdrop.length){
+      for(const [channel,delta] of [["x",Number(shift[2])],["y",Number(shift[3])]] as const){
+        if(!delta)continue;
+        const positions:("x"|"y"|"x2"|"y2")[]=kind==="line"?[channel,channel==="x"?"x2":"y2"]:[channel];
+        for(const axis of positions){
+          const low=Number(part[axis]);
+          axes.push({id,channel:axis,signal:shift[1],low,high:low+delta});
+        }
+      }
+    }
     if(binding!==undefined){
       const [channel,signal,low,high,...companions]=binding.trim().split(/\s+/);
       part.motion={channel,signal,low:number(low),high:number(high),
@@ -150,7 +166,10 @@ export function compileParts(input:unknown){
 // primary drawing still fails as a whole. Never remove unknown envelope keys.
 export function drawingLayers(input:unknown){
   if(!input || typeof input!=="object" || !Object.hasOwn(input,"drawing"))return;
-  const {drawing,details,alternate}=sheet.parse(input);
+  // Optional strings may be explicitly null on compatible tool adapters.
+  const {drawing,details,alternate}=sheet.extend({
+    details:sheet.shape.details.nullable(),alternate:sheet.shape.alternate.nullable()
+  }).parse(input);
   return {primary:{drawing},full:details?.trim()?{drawing,details}:undefined,
     alternate:alternate?{drawing:alternate}:undefined};
 }
