@@ -1,5 +1,7 @@
 # Adaptive generation · Step 32
 
+The [Step 33 follow-up](visual-evaluation.md) covers the specialist failures below and the installed comparisons after changing its drawing contract.
+
 In a fresh Auto chat with a DeepSeek Chat Completions model, ask “An empty three-line direct mapped cache receives blocks 3, 0, 3, 3, 2. Track cumulative hits and misses.”
 
 1. The opening shows the three empty lines. Advance to the second opening cue and select **Line 0 · Block 3**.

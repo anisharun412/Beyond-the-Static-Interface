@@ -71,13 +71,25 @@
 - [x] Hold on late delivery, pause, focus loss, reduced motion and selection. Advance only a matching prefix and retain the complete timeline.
 - [x] Test delayed and rejected artwork, automatic and held transitions, failed openings and reduced motion. See [adaptive generation](docs/adaptive-generation.md).
 - [x] Install 0.14.0 and 0.14.1. Verify live DeepSeek cache, Kahn and cooling openings. Preserve the inspected opening on a trip through Work. Audit both upgrades.
-- [ ] Distinguish the causes of rejected specialist formats without recording provider payloads. Cooling recovered all computed values but failed the custom artwork assertion. Investigate the intermittent foreground and new-chat admission failures.
+- [x] Separate specialist tool, argument, part, motion and validation failures without recording provider payloads. Decode compact drawings into typed shapes and bind each motion to its enclosing shape.
+- [x] Distinguish focus, viewport, settling and stale selection during admission. Preserve the existing checks and draft on failure.
+- [ ] Isolate the original intermittent new-chat admission failure if it recurs. Better error messages alone do not prove it has been resolved.
+
+## Step 33 · Evaluation
+
+- [x] Restrict opt-in comparison modes to eligible fresh turns. Verify the effective mode through native telemetry and use the same installed binary for all three paths in each comparison.
+- [x] Compare the three paths on a graph trace. Check the displayed queue and output at each cue. Track specialist acceptance separately from displayed correctness.
+- [x] Reproduce the cooling failures in 0.15.0 and 0.15.1. Install 0.15.2 and observe eight authored shapes, two changing geometries and all eight correct readings across four cues.
+- [x] Test rigid placement repair in 0.15.3 and repeat the installed cooling question twice. Both scenes showed the correct readings. One displayed custom motion and the other rejected the geometry.
+- [ ] Measure custom artwork acceptance across a broader sample. Separate binding, frame bounds and layout rejection diagnostics before attributing the remaining failures to a particular cause.
+- [x] Report delivery failures, first opening, first commit, scene latency and usage per delivered scene. Keep missing rates, usage and participant results explicit. See [trial protocol and results](docs/visual-evaluation.md).
+- [x] Add an optional two-question comprehension check and validate scores against delivered trials.
+- [ ] Run a counterbalanced participant study with repeated trials, verified rates and separate human comprehension and preference measurements.
 
 ## Next milestones
 
 | Step | User-visible result | Acceptance check |
 | --- | --- | --- |
-| 33 · Evaluation | Compare original, single-director and delegated variants | Report failed trials, latency, cost per successful scene and measured comprehension separately. |
 | 34 · Release hardening | Reproducible Windows build and safe upgrades | Run full CI, test a copied profile and verify an installed build with authorized live checks. |
 
 ## Executable visual programs · 0.9.0

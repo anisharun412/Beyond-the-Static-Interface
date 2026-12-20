@@ -1,0 +1,43 @@
+{
+  "trials": [
+    {
+      "id": "800a9b95-ae9a-4396-b360-93726ec2a0d4",
+      "version": "0.15.3",
+      "task": "cooling",
+      "variant": "delegated",
+      "model": "deepseek-v4.1-flash:free",
+      "outcome": "scene",
+      "elapsedMs": 62447,
+      "openingMs": 43049,
+      "sceneMs": 60998,
+      "commitMs": 55964,
+      "input": 2374,
+      "output": 4082,
+      "calls": 2,
+      "specialist": "fallback",
+      "customMotion": false,
+      "correct": true,
+      "cues": 4,
+      "reason": "geometry"
+    },
+    {
+      "id": "96123830-0c8c-4cdb-8cc7-daba9b43393f",
+      "version": "0.15.3",
+      "task": "cooling",
+      "variant": "delegated",
+      "model": "deepseek-v4.1-flash:free",
+      "outcome": "scene",
+      "elapsedMs": 38813,
+      "openingMs": 26715,
+      "sceneMs": 37191,
+      "commitMs": 34310,
+      "input": 4273,
+      "output": 3675,
+      "calls": 3,
+      "specialist": "accepted",
+      "customMotion": true,
+      "correct": true,
+      "cues": 4
+    }
+  ]
+}

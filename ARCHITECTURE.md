@@ -1,5 +1,15 @@
 # Living Scene runtime
 
+## Specialist contract and evaluation · Step 33
+
+The visual specialist receives a bounded objective, signal keys and verified frames. Its single tool takes a string of vector primitives. Each motion suffix applies to its own shape. The broker decodes finite coordinates into strict typed parts, resolves IDs and signal keys, compiles bindings and materializes all frames. Existing validation and display admission still apply. A bad proposal preserves the checked numerical model. Only an enumerated failure category crosses the metrics boundary.
+
+The `level` primitive compiles to a rectangle and a bottom-anchored binding over the observed range. Optional decorations get a separate validation pass. The controller can keep a validated primary drawing and report `simplified` when that pass fails.
+
+If a compact mechanism fails validation, the broker can translate the whole assembly to fit. It considers both extrema of each supported translation and the full fill envelope. It shifts shape origins, line endpoints and absolute motion limits together, up to 24 units per axis. No scale, ID or observation changes. Paths, expressions and companion motion are excluded from this repair. The adjusted proposal must pass the original checks and is marked `fitted` only on success.
+
+For [controlled comparisons](docs/visual-evaluation.md), the native host forwards one allowlisted process setting over the private turn pipe. Eligible fresh turns can disable delegation or both compact routing and delegation. The runner reports the effective variant. The external test driver verifies it against the requested condition, samples the displayed cues and keeps trial data separate from scene persistence.
+
 ## Adaptive generation · Step 32
 
 The provider runner can publish one short opening from a checked simulation or compiled lesson while generation continues. The native host validates bounded reading data on the turn's progress channel. A provisional reading has no node ID, scene revision or tool privileges. The Chat player can hold a reading across a successful commit. When released, the timeline advances past the matching prefix only if its captions and readings match the committed track. Saved positions take precedence. [Protocol and recovery](docs/adaptive-generation.md).

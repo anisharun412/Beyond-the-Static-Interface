@@ -1,5 +1,11 @@
 # DyUI · Dynamic UI with Agents
 
+## Specialist drawings and evaluation · Step 33 · 0.15.3
+
+In a new DeepSeek Auto chat try *“Animate the cooling of a hot metal part over time with a moving thermometer and synchronized history. It starts at 90 C in a room at 20 C. Halve the temperature difference each minute. Show temperature and difference at 0, 1, 2 and 3 minutes.”*
+
+DyUI checks the readings before the drawing specialist starts. If the artwork fails, you can still inspect the computed model. Settings shows a diagnostic category for the failed attempt. [Compare the installed runs and reproduce the measurements](docs/visual-evaluation.md).
+
 ## Adaptive generation · Step 32 · 0.14.1
 
 Try the cache question below in a new DeepSeek Auto chat. You can now inspect the initial readings while the model designs the scene. Select a reading to hold it, then choose **Continue to scene** when the result is ready. Without an interruption, the scene opens at a reading boundary. Eligible engineering models and walkthroughs can also start during specialist work. See [examples, limits and checks](docs/adaptive-generation.md).

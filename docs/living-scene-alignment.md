@@ -1,8 +1,14 @@
 # Living Scene alignment
 
+## Specialist drawings and controlled comparisons · 0.15.3
+
+[Step 33](visual-evaluation.md) keeps the model responsible for the visual design and the controller responsible for turning observed values into motion. A fill is an executable binding to the same readings used by the history view. Optional decoration can fail independently. The permitted geometry and channel set remains bounded. The compact instruction applies to the numerical art specialist, not to the entire component catalog.
+
+The installed comparison separates opening latency, delivery, specialist acceptance, observed motion and numerical correctness. The graph pilot showed a faster single Director on that prompt. These runs cannot establish a population-level improvement. The research record's evaluation of comprehension, grounding and preference against static and fixed-duration baselines still requires participants and a counterbalanced study.
+
 ## Adaptive generation · 0.14.1
 
-[Step 32](adaptive-generation.md) overlaps the first checked readings with artwork generation. It protects inspected openings from late results and keeps the committed pair on a single clock. The preview is temporary and inspection there is local. Durable grounding begins in the saved scene. This is limited to explicit cache traces and eligible delegated model or lesson turns. General incremental scene generation and comparative evaluation remain open.
+[Step 32](adaptive-generation.md) overlaps the first checked readings with artwork generation. It protects inspected openings from late results and keeps the committed pair on a single clock. The preview is temporary and inspection there is local. Durable grounding begins in the saved scene. This is limited to explicit cache traces and eligible delegated model or lesson turns. General incremental scene generation remains open.
 
 ## Verified cache scenes · 0.13.1
 
