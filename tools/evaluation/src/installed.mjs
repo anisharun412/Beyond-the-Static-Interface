@@ -98,6 +98,7 @@ try{
   const specialist=metrics.attempts.find(a=>a.specialist);
   if(specialist?.reason)trial.reason=specialist.reason;
   if(specialist?.simplified)trial.simplified=true;
+  if(specialist?.fitted)trial.fitted=true;
   Object.assign(trial,{input:metrics.inputTokens,output:metrics.outputTokens,calls:metrics.attempts.length,
     commitMs:metrics.firstCommitMs,specialist:specialist?.outcome??"none"});
   if(specialist)console.log("Specialist",specialist.specialist,specialist.outcome,specialist.reason??"");

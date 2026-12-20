@@ -107,3 +107,50 @@ export function primaryDrawing(input:unknown){
   const {details,...primary}=input as Record<string,unknown>;
   if(typeof primary.drawing==="string" && typeof details==="string" && details.trim())return primary;
 }
+
+// Permit a small rigid translation of a complete mechanism. Never clamp a
+// reading, resize a part or infer the target of a motion. Paths, arbitrary
+// expressions and compound motion require a different bounds proof.
+export function fitDrawing(art:NonNullable<Model["art"]>,bindings:z.infer<typeof motionBinding>[]){
+  const bounds=[{min:Infinity,max:-Infinity},{min:Infinity,max:-Infinity}];
+  const include=(axis:number,a:number,b:number)=>{
+    bounds[axis].min=Math.min(bounds[axis].min,a);
+    bounds[axis].max=Math.max(bounds[axis].max,b);
+  };
+  if(bindings.some(b=>b.companions || !["fillUp","x","y"].includes(b.channel)))return;
+  for(const [kind,id,x,y,w,h,,stroke] of art){
+    if(typeof x!=="number" || typeof y!=="number" || typeof w!=="number")return;
+    const binding=bindings.find(b=>b.id===id);
+    for(const endpoint of binding?[binding.low,binding.high]:[0]){
+      const left=binding?.channel==="x"?endpoint:x;
+      const top=binding?.channel==="y"?endpoint:y;
+      if(kind==="circle"){
+        include(0,left-w,left+w);
+        include(1,top-w,top+w);
+      }else if(kind==="rect" && typeof h==="number"){
+        if(binding?.channel==="fillUp" && endpoint>h)return;
+        include(0,left,left+w);
+        include(1,top,top+h);
+      }else if(kind==="line" && typeof h==="number" && typeof stroke==="number"){
+        include(0,Math.min(left,w)-stroke/2,Math.max(left,w)+stroke/2);
+        include(1,Math.min(top,h)-stroke/2,Math.max(top,h)+stroke/2);
+      }else return;
+    }
+  }
+  const [dx,dy]=bounds.map(({min,max},i)=>{
+    const limit=i?174:480;
+    if(max-min>limit)return NaN;
+    return min<0?-min:max>limit?limit-max:0;
+  });
+  if(!(Math.max(Math.abs(dx),Math.abs(dy))<=24) || (!dx && !dy))return;
+  const moved=art.map(row=>{
+    const copy=row.slice();
+    for(const k of row[0]==="line"?[2,3,4,5]:[2,3])copy[k]=Number(row[k])+(k%2?dy:dx);
+    return copy;
+  });
+  const shifted=bindings.map(b=>{
+    const delta=b.channel==="x"?dx:b.channel==="y"?dy:0;
+    return {...b,low:b.low+delta,high:b.high+delta};
+  });
+  return {art:moved,bindings:shifted};
+}

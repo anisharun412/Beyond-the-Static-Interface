@@ -130,6 +130,29 @@ test("compact tool drawings bind shapes to exact readings and fail closed on mal
   }
 });
 
+test("fit the entire trajectory without changing the relative positions or the readings",async()=>{
+  const run=async drawing=>{
+    const {delegate,meter}=init(()=>reply("propose_visual",{drawing}));
+    const scene=await delegate.model(program);
+    return {scene,attempt:meter.report().attempts[0]};
+  };
+  const drawing="line guide 20 34 140 34 #fff; circle tip 80 40 12 #fff | y T 40 170; level fill 50 30 8 120 #f40 T";
+  const {scene,attempt}=await run(drawing);
+  assert.equal(attempt.fitted,true);
+  const frames=scene.views[0].frames;
+  const values=(id,k)=>frames.map(f=>f.find(m=>m[1]==="art-"+id)[k]);
+  assert.equal(values("tip",3)[0],162);
+  assert.equal(values("tip",3).at(-1),32);
+  assert.equal(values("guide",3)[0],26);
+  assert.equal(values("guide",5)[0],26);
+  assert.equal(values("fill",5)[0],120);
+  assert.equal(values("fill",5).at(-1),4);
+  assert.match(scene.summary,/28.75/);
+  assert.equal((await run(drawing.replace("170","210"))).attempt.reason,"geometry");
+  assert.equal((await run(drawing.replace("y T","y missing"))).attempt.reason,"signal");
+  assert.equal((await run(drawing+"; circle fixed 60 5 5 #fff")).attempt.reason,"geometry");
+});
+
 test("level motion uses verified samples and an optional detail can fail independently",async()=>{
   const drawing="rect tube 152 20 24 124 #287aa2; level liquid 160 23 8 120 #f95435 T; circle bulb 164 145 12 #f95435";
   for(const details of ["line tick 180 60 190 60 #fff","circle bad 240 220 4 #fff","level wrong 20 8 10 15 #fff gap","???"]){

@@ -37,6 +37,8 @@ enum FallbackReason {
     Arguments,
     Parts,
     Motion,
+    Signal,
+    Geometry,
     Format,
     Validation,
 }
@@ -53,6 +55,8 @@ struct Attempt {
     reason: Option<FallbackReason>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     simplified: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    fitted: bool,
     start_ms: u32,
     duration_ms: u32,
     status: u16,
@@ -109,7 +113,7 @@ pub fn checked(value: Value) -> Result<Value> {
         || (specialists > 0 && !matches!(report.adapter, Adapter::Chat))
         || attempts.iter().any(|a| {
             a.specialist.is_some() != a.outcome.is_some()
-                || (a.simplified && !(matches!(a.specialist, Some(Specialist::Visual)) && matches!(a.outcome, Some(Outcome::Accepted))))
+                || ((a.simplified || a.fitted) && !(matches!(a.specialist, Some(Specialist::Visual)) && matches!(a.outcome, Some(Outcome::Accepted))))
                 || matches!(a.outcome, Some(Outcome::Fallback)) != a.reason.is_some()
                 || (a.specialist.is_some() && a.review)
                 || (matches!(a.outcome, Some(Outcome::Accepted)) && a.status != 200)
@@ -152,6 +156,7 @@ mod tests {
         assert_eq!(checked(delegated.clone()).unwrap(), delegated);
         let mut partial = delegated.clone();
         partial["attempts"][0]["simplified"] = json!(true);
+        partial["attempts"][0]["fitted"] = json!(true);
         assert_eq!(checked(partial.clone()).unwrap(), partial);
         partial["attempts"][0]["specialist"] = json!("staging");
         assert!(checked(partial).is_err());

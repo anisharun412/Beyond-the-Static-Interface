@@ -9,7 +9,7 @@ import {computationGuide,computationTool,likelyModel} from "./src/simulation/mod
 import {likelySystem} from "./src/simulation/index.ts";
 import {simulateModel} from "./src/simulation/model.ts";
 import {bindMotion} from "./src/simulation/motion-bindings.ts";
-import {compileParts,primaryDrawing,visualParameters} from "./src/simulation/specialist-art.ts";
+import {compileParts,fitDrawing,primaryDrawing,visualParameters} from "./src/simulation/specialist-art.ts";
 
 const {$schema:_,...design}=z.toJSONSchema(staging,{target:"draft-7"});
 const simulation=computationTool().function.parameters;
@@ -96,13 +96,30 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
         Buffer.byteLength(typeof raw==="string"?raw:JSON.stringify(raw))>16384)throw Error("Invalid proposal envelope");
       const proposal=typeof raw==="string"?JSON.parse(raw):raw;
       const field=role==="simulation"?"program":role==="visual"?"art":"design";
+      let fitted=false;
       function check(value){
         reason=role==="visual"?"parts":"format";
         const payload=role==="visual"?compileParts(value):{[field]:value};
         reason="format";
         const candidate=matchProposal(job,{...identity,...payload});
         reason="validation";
-        return validate(candidate);
+        if(role!=="visual" || typeof value.drawing!=="string")return validate(candidate);
+        if(candidate.bindings.some(b=>!signals.some(s=>s.key===b.signal))){
+          reason="signal";
+          throw Error("Unknown signal");
+        }
+        reason="geometry";
+        try{
+          const result=validate(candidate);
+          fitted=false;
+          return result;
+        }catch(error){
+          const adjusted=fitDrawing(candidate.art,candidate.bindings);
+          if(!adjusted)throw error;
+          const result=validate(matchProposal(job,{...identity,...adjusted}));
+          fitted=true;
+          return result;
+        }
       }
       const primary=role==="visual" && primaryDrawing(proposal);
       let accepted=check(primary||proposal);
@@ -112,7 +129,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
         catch{simplified=true;}
       }
       deadline.throwIfAborted();
-      meter.accepted(role,simplified);
+      meter.accepted(role,simplified,fitted);
       return accepted;
     }catch(error){
       // A specialist failure is visible in the meter. Never convert parent
