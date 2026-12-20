@@ -96,6 +96,7 @@ try{
   phase="confirm variant";
   if(metrics?.variant!==variant){trial.outcome="unconfirmed";throw Error();}
   const specialist=metrics.attempts.find(a=>a.specialist);
+  if(specialist)trial.specialistRole=specialist.specialist;
   if(specialist?.recoveredFrom)trial.recoveredFrom=specialist.recoveredFrom;
   if(specialist?.reason)trial.reason=specialist.reason;
   if(specialist?.simplified)trial.simplified=true;

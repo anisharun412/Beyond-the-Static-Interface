@@ -46,6 +46,19 @@ test("include failed attempts in the cost per committed scene, never invent usag
   assert.equal(summarize({trials:[simple]})[1].simplified,1);
 });
 
+test("separate simulation repairs from visual rejections without guessing historical roles",()=>{
+  const sim={...trial,specialist:"fallback",specialistRole:"simulation",reason:"validation"};
+  const visual={...trial,id:"second",specialist:"accepted",specialistRole:"visual"};
+  const legacy={...trial,id:"third",specialist:"fallback",reason:"parts"};
+  const row=summarize({trials:[sim,visual,legacy]})[1];
+  assert.equal(row.visualAttempts,1);
+  assert.equal(row.visualAccepted,1);
+  assert.equal(row.unclassified,1);
+  assert.equal(row.rejected[0].role,"simulation");
+  assert.throws(()=>summarize({trials:[{...sim,specialistRole:"unknown label"}]}));
+  assert.throws(()=>summarize({trials:[{...trial,specialistRole:"visual"}]}));
+});
+
 test("score voluntary transfer questions without retaining the typed answers",async()=>{
   const answers=["y","0","4.375","56"];
   const ask=()=>answers.shift();

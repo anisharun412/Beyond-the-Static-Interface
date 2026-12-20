@@ -17,6 +17,7 @@ const trial=z.strictObject({
   elapsedMs:count,openingMs:time,sceneMs:time,commitMs:time,
   input:count.nullable(),output:count.nullable(),calls:count.nullable(),
   specialist:z.enum(["accepted","fallback","none","unknown"]),
+  specialistRole:z.enum(["visual","simulation","staging"]).optional(),
   simplified:z.literal(true).optional(),
   fitted:z.literal(true).optional(),
   reason:z.enum(["transport","response","truncated","tool","arguments","parts","motion","signal","geometry","binding","bounds","layout","static","format","validation"]).optional(),
@@ -111,7 +112,8 @@ export function summarize(input){
   for(const t of trials){
     if(ids.has(t.id))throw Error("Duplicate trial ID");
     if(t.version!==trials[0].version || t.model!==trials[0].model)throw Error("Separate models and versions");
-    if((t.simplified || t.fitted || t.recoveredFrom) && t.specialist!=="accepted" ||
+    if(t.specialistRole && !["accepted","fallback"].includes(t.specialist) ||
+      (t.simplified || t.fitted || t.recoveredFrom) && (t.specialist!=="accepted" || t.specialistRole && t.specialistRole!=="visual") ||
       t.recoveredFrom && t.simplified || t.reason && t.specialist!=="fallback" ||
       t.matched>t.moving || t.moving>t.shapes ||
       t.moving!==undefined && t.customMotion!==(t.moving>0) ||
@@ -133,11 +135,15 @@ export function summarize(input){
       failures:group.filter(t=>t.outcome!=="scene").map(t=>({id:t.id,outcome:t.outcome})),
       checked:measured.length,correct:measured.filter(t=>t.correct).length,
       accepted:group.filter(t=>t.specialist==="accepted").length,fallback:group.filter(t=>t.specialist==="fallback").length,
+      visualAttempts:group.filter(t=>t.specialistRole==="visual").length,
+      visualAccepted:group.filter(t=>t.specialistRole==="visual" && t.specialist==="accepted").length,
+      unclassified:group.filter(t=>!t.specialistRole && ["accepted","fallback"].includes(t.specialist)).length,
       simplified:group.filter(t=>t.simplified).length,
       fitted:group.filter(t=>t.fitted).length,
       alternate:group.filter(t=>t.recoveredFrom).length,
       matchedScenes:successes.filter(t=>t.correct===true && t.matched>0).length,
-      rejected:group.filter(t=>t.specialist==="fallback").map(t=>({id:t.id,reason:t.reason??"unknown"})),
+      rejected:group.filter(t=>t.specialist==="fallback").map(t=>({id:t.id,reason:t.reason??"unknown",
+        ...(t.specialistRole?{role:t.specialistRole}:{})})),
       motionChecked:successes.filter(t=>t.customMotion!==null).length,
       customMotion:successes.filter(t=>t.customMotion===true).length,
       medianElapsedMs:median(group.map(t=>t.elapsedMs)),
