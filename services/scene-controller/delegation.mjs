@@ -8,10 +8,10 @@ import {wantsDirector} from "./src/explanation-director.ts";
 import {computationGuide,computationTool,likelyModel} from "./src/simulation/model-guide.ts";
 import {likelySystem} from "./src/simulation/index.ts";
 import {simulateModel} from "./src/simulation/model.ts";
-import {motionBinding,bindMotion} from "./src/simulation/motion-bindings.ts";
+import {bindMotion} from "./src/simulation/motion-bindings.ts";
+import {compileParts,visualParameters} from "./src/simulation/specialist-art.ts";
 
 const {$schema:_,...design}=z.toJSONSchema(staging,{target:"draft-7"});
-const {$schema:__,...binding}=z.toJSONSchema(motionBinding,{target:"draft-7"});
 const simulation=computationTool().function.parameters;
 delete simulation.properties.paired;
 const tasks={
@@ -20,18 +20,12 @@ const tasks={
     brief:"Stage a visual walkthrough. Choose a layout that makes the relationships clear. Return every cast ID once with a short symbolic glyph and one to three complementary motion parts. Distinguish roles visually. Preserve the given IDs."
   },
   visual:{
-    parameters:{type:"object",required:["art","bindings"],additionalProperties:false,
-      properties:{art:{type:"array",minItems:1,maxItems:32,
-        items:{type:"array",minItems:5,maxItems:8,items:{anyOf:[{type:"number"},{type:"string",maxLength:320}]}},
-        description:"Flat arrays only. Each begins with rect, circle, line or path and a unique ID. Use literal coordinates."},
-        bindings:{type:"array",minItems:1,maxItems:12,items:binding}}},
     brief:[
-      "Draw the mechanism on a dark navy canvas. Return art with 4–12 shapes AND bindings for motion. The Director supplies labels and history.",
-      'Use flat arrays like ["rect","body",80,40,120,80,"#405675",10], ["circle","tip",250,70,8,"#FFB347"], ["line","arm",220,70,250,70,"#B2DDF0",3].',
-      "Use unique ASCII IDs beginning with a letter. Paint must be a constant #RRGGBB. Radius, width, height and stroke must stay positive.",
-      "For a moving assembly, bind x or y on a circle or rectangle and include companions listing the IDs of attached marks. They follow the same displacement automatically. Place them at their actual offsets in art. Leave stationary tracks out. Preserve requested shapes. For curved accents use [path,id,absolute SVG path,color,width] with uppercase M L C Q Z and explicit coordinate pairs.",
-      'Return just art and bindings. For each binding use the exact shape id and a signal key from the supplied list. Omit companions unless moving attached marks. Low and high are pixel values at the minimum and maximum observed readings. Use fillUp on a rectangle to change height while keeping its bottom edge fixed. Never bind y or height separately on a fillUp rectangle.',
-      "Keep every shape, including its radius, inside x=5..475 and y=5..165 on every sample. A fillUp rect uses top-left x,y and full initial height. Its fixed bottom is y + height. Place it centered inside its track. Use a clear visual hierarchy and contrasting colors."
+      "Design a distinctive moving mechanism in the top 480 by 174 pixels. Return one parts array, back to front, with 3 to 12 original shapes. The app supplies labels and signal history.",
+      "Use only the fields for your shape. Every part needs a short unique id, kind, and color in #RRGGBB. rect: top-left x,y,width,height, optional corner radius. circle: center x,y,radius. line: x,y,x2,y2,stroke. path: absolute SVG path using M L C Q Z and stroke. Leave out unused fields.",
+      "Attach motion directly to at least one part. Choose x or y for travel, radius for a circle, width or fillUp for a rect. Low and high are pixel positions or dimensions at minimum and maximum observed signal. For attached parts, list their IDs as companions on one x or y motion. Omit companions otherwise.",
+      "For a rising liquid draw a narrow rect inside its column. Use fillUp with low=4 and high=the rect height. Its base stays fixed at y+height. Leave room below for the bulb.",
+      "Keep all shapes and their entire travel inside x=5..475 and y=5..165. Use contrasting colors on dark navy. No gradients, labels, nulls, extra keys, code or wrapper."
     ].join(" ")
   },
   simulation:{
@@ -70,13 +64,14 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       const name="propose_"+role;
       // Scope the schema and the example to this model. A literal example
       // signal from a different experiment can cause an identifier swap.
-      const parameters=structuredClone(task.parameters);
+      let parameters=task.parameters;
       let brief=task.brief;
       if(role==="visual"){
         const keys=signals.map(s=>s.key);
-        parameters.properties.bindings.items.properties.signal.enum=keys;
-        brief+=' Example binding for a circle named tip: '+JSON.stringify({
-          id:"tip",channel:"y",signal:keys[0],low:130,high:30
+        parameters=visualParameters(keys);
+        brief+=' Example moving part: '+JSON.stringify({
+          id:"tip",kind:"circle",x:120,y:80,radius:8,color:"#62EDDF",
+          motion:{channel:"y",signal:keys[0],low:130,high:30}
         });
       }
       const body={model,max_completion_tokens:2048,parallel_tool_calls:false,tool_choice:"required",
@@ -88,27 +83,34 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       const response=await meter.specialist(role,endpoint,{method:"POST",signal:deadline,redirect:"error",
         headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},body:JSON.stringify(body)});
       if(response.status!==200){await response.body?.cancel();return;}
-      reason="format";
+      reason="response";
       const {choices}=await response.json();
       deadline.throwIfAborted();
       const calls=choices?.[0]?.message?.tool_calls;
-      if(choices?.length!==1 || choices[0].finish_reason!=="tool_calls" || calls?.length!==1 ||
+      reason=choices?.[0]?.finish_reason==="length"?"truncated":"tool";
+      if(choices?.length!==1 || !["tool_calls","stop"].includes(choices[0].finish_reason) || calls?.length!==1 ||
         calls[0].type!=="function" || calls[0].function?.name!==name)throw Error("Expected one proposal");
+      reason="arguments";
       const raw=calls[0].function.arguments;
-      if(typeof raw!=="string" || Buffer.byteLength(raw)>16384)throw Error("Invalid proposal envelope");
-      const proposal=JSON.parse(raw);
+      if(!raw || !["string","object"].includes(typeof raw) ||
+        Buffer.byteLength(typeof raw==="string"?raw:JSON.stringify(raw))>16384)throw Error("Invalid proposal envelope");
+      const proposal=typeof raw==="string"?JSON.parse(raw):raw;
       const field=role==="simulation"?"program":role==="visual"?"art":"design";
-      const payload=role==="visual"?z.strictObject({art:z.unknown(),bindings:z.unknown().optional()}).parse(proposal):{[field]:proposal};
+      reason=role==="visual"?"parts":"format";
+      const payload=role==="visual"?compileParts(proposal):{[field]:proposal};
+      reason="format";
       const candidate=matchProposal(job,{...identity,...payload});
       reason="validation";
       const accepted=validate(candidate);
       deadline.throwIfAborted();
       meter.accepted(role);
       return accepted;
-    }catch{
+    }catch(error){
       // A specialist failure is visible in the meter. Never convert parent
       // cancellation into permission to submit the original candidate.
       signal.throwIfAborted();
+      if(reason==="parts" && error instanceof z.ZodError &&
+         error.issues.some(i=>i.path.includes("motion") || i.path.includes("bindings")))reason="motion";
       meter.fallback(role,reason);
     }
   }

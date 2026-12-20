@@ -34,6 +34,7 @@ function Icon({ name }: { name: "settings" | "claude" | "keys" | "close" | "lock
 
 export interface TurnMetrics {
   version:1;
+  variant?:"original"|"director"|"delegated";
   adapter:"chat"|"messages"|"groq"|"gemini";
   elapsedMs:number;
   firstCommitMs:number|null;
@@ -42,13 +43,14 @@ export interface TurnMetrics {
   retries:number;
   rejections:{model:number;drawing:number;host:number};
   attempts:Array<{review:boolean;status:number;startMs:number;durationMs:number;input:number|null;output:number|null;
-    specialist?:"simulation"|"visual"|"staging";outcome?:"accepted"|"fallback";reason?:"transport"|"format"|"validation"}>;
+    specialist?:"simulation"|"visual"|"staging";outcome?:"accepted"|"fallback";reason?:"transport"|"response"|"truncated"|"tool"|"arguments"|"parts"|"motion"|"format"|"validation"}>;
 }
 
 function LastRequest({metrics:m}:{metrics:TurnMetrics}){
   const count=(value:number|null)=>value===null?"unavailable":value.toLocaleString();
   return <details className="prefs-info">
     <summary>Last request details</summary>
+    {m.variant && <p>Evaluation mode · {m.variant}</p>}
     <p>Input tokens {count(m.inputTokens)} · Output tokens {count(m.outputTokens)}</p>
     <p>Provider calls {m.attempts.length} · Transport retries {m.retries} · Runner time {m.elapsedMs} ms
       {m.firstCommitMs!==null && <> · First scene saved at {m.firstCommitMs} ms</>}</p>

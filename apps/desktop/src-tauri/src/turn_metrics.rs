@@ -31,6 +31,12 @@ enum Outcome {
 #[serde(rename_all = "lowercase")]
 enum FallbackReason {
     Transport,
+    Response,
+    Truncated,
+    Tool,
+    Arguments,
+    Parts,
+    Motion,
     Format,
     Validation,
 }
@@ -61,8 +67,18 @@ struct Rejections {
 }
 
 #[derive(Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum Variant {
+    Original,
+    Director,
+    Delegated,
+}
+
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Report {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    variant: Option<Variant>,
     version: u8,
     adapter: Adapter,
     elapsed_ms: u32,
@@ -121,6 +137,11 @@ mod tests {
             "attempts":[{"review":false,"startMs":1,"durationMs":10,"status":200,"input":12,"output":null}]
         });
         assert_eq!(checked(report.clone()).unwrap(), report);
+        let mut study = report.clone();
+        study["variant"] = json!("director");
+        assert_eq!(checked(study.clone()).unwrap(), study);
+        study["variant"] = json!("unknown");
+        assert!(checked(study).is_err());
         let mut delegated = report.clone();
         delegated["attempts"][0]["specialist"] = json!("visual");
         assert!(checked(delegated.clone()).is_err());

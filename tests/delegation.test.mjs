@@ -87,9 +87,8 @@ test("a single metered art specialist sees only bounded task data and locally co
   assert.equal(bodies.length,2);
   assert.deepEqual(bodies[1].tools.map(t=>t.function.name),["propose_visual"]);
   const properties=bodies[1].tools[0].function.parameters.properties;
-  assert.deepEqual(properties.bindings.items.properties.signal.enum,program.signals.map(s=>s.key));
-  assert.equal(properties.art.items.maxItems,8);
-  assert.equal(properties.art.items.minItems,5);
+  assert.deepEqual(properties.parts.items.properties.motion.properties.signal.enum,program.signals.map(s=>s.key));
+  assert.equal(properties.parts.items.additionalProperties,false);
   const task=JSON.parse(bodies[1].messages[1].content);
   assert.deepEqual(task.verifiedFrames.map(f=>f.T),[90,55,37.5,28.75]);
   assert.doesNotMatch(JSON.stringify(bodies[1]),/private-session|private-turn|fixture-private-key|submit_beat/);
@@ -104,6 +103,39 @@ test("a single metered art specialist sees only bounded task data and locally co
   assert.doesNotMatch(JSON.stringify(report),/90 C|private|fixture|example.test/);
   await submit(candidate);
   assert.equal(bodies.length,2);
+});
+
+test("named parts survive stop and structured tool arguments with broker-bound liquid motion",async()=>{
+  const parts=[
+    {kind:"rect",id:"tube",x:152,y:20,width:24,height:124,radius:8,color:"#287aa2"},
+    {kind:"rect",id:"liquid",x:160,y:23,width:8,height:120,color:"#f95435",
+      motion:{signal:"T",channel:"fillUp",low:15,high:120}},
+    {kind:"circle",id:"bulb",x:164,y:145,radius:12,color:"#f95435"}
+  ];
+  for(const structured of [false,true]){
+    const {delegate,meter}=init(()=>Response.json({choices:[{finish_reason:structured?"stop":"tool_calls",
+      message:{tool_calls:[{type:"function",function:{name:"propose_visual",
+        arguments:structured?{parts}:JSON.stringify({parts})}}]}}]}));
+    const scene=await delegate.model({...program,paired:true});
+    assert.equal(meter.report().attempts[0].outcome,"accepted");
+    assert.deepEqual(scene.views[0].frames.map(f=>f.find(m=>m[1]==="art-liquid")[5]),[120,60,30,15]);
+  }
+});
+
+test("invalid artwork reports a bounded failure category without accepting extra keys",async()=>{
+  const shape={kind:"circle",id:"tip",x:80,y:80,radius:10,color:"#fff"};
+  for(const [reason,make] of [
+    ["truncated",()=>Response.json({choices:[{finish_reason:"length"}]})],
+    ["tool",()=>reply("wrong_tool",{parts:[shape]})],
+    ["parts",()=>reply("propose_visual",{parts:[{...shape,code:"private"}]})],
+    ["parts",()=>reply("propose_visual",{parts:[shape,shape]})],
+    ["motion",()=>reply("propose_visual",{parts:[{...shape,motion:{channel:"unknown"}}]})]
+  ]){
+    const {delegate,meter}=init(make);
+    assert.equal((await delegate.model(program)).standard,true);
+    assert.equal(meter.report().attempts[0].reason,reason);
+    assert.doesNotMatch(JSON.stringify(meter.report()),/private|unknown|wrong_tool/);
+  }
 });
 
 test("specialist motion binds the whole trajectory to local values and preserves the fill baseline",async()=>{
@@ -169,7 +201,7 @@ test("repair can propose equations but cannot write, add code or bypass executio
 });
 
 test("bad art, an unsupported route and a tight budget retain the verified director model",async()=>{
-  for(const [reason,response] of [["format",()=>reply("propose_visual",{art,ops:[]})],
+  for(const [reason,response] of [["parts",()=>reply("propose_visual",{art,ops:[]})],
     ["validation",()=>reply("propose_visual",{art:[["circle","fixed",20,20,10,"#fff"]]})],
     ["transport",()=>new Response(null,{status:429})],["transport",()=>{throw Error("connection");}]]){
     const {meter,delegate}=init(response);
