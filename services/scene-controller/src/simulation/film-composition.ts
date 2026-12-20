@@ -115,7 +115,7 @@ export function composeFilm(source:Studio,run:ModelRun,plan:Direction,paired:boo
     // mechanism. Preserve useful authored shots and explicit wide shots.
     const middle=i>0 && i<layers.length-1;
     const target=plan.labels?.length===1?"subject":plan.labels?"body"+Math.min(plan.labels.length-1,
-      Math.round(i*(plan.labels.length-1)/(layers.length-1))):undefined;
+      Math.round((i-1)*(plan.labels.length-1)/Math.max(1,layers.length-3))):undefined;
     const id=plan.shots?.[i]??(middle?target:"wide");
     let chosen=id && id!=="wide"?layers[i].filter(m=>m[1].startsWith("art-"+id+"_")):[];
     // When an alternate has different layer names, follow the observed

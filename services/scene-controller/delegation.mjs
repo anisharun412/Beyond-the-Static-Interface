@@ -9,12 +9,13 @@ import {wantsDirector} from "./src/explanation-director.ts";
 import {computationGuide,computationTool,likelyModel} from "./src/simulation/model-guide.ts";
 import {likelySystem} from "./src/simulation/index.ts";
 import {simulateModel} from "./src/simulation/model.ts";
-import {explicitModel} from "./src/simulation/explicit-model.ts";
+import {explicitModel,sampleClock} from "./src/simulation/explicit-model.ts";
 import {composeFilm} from "./src/simulation/film-composition.ts";
-import {connectedFilm,chainGuide} from "./src/simulation/connected-film.ts";
+import {connectedFilm,chainGuide,assemblyGuide} from "./src/simulation/connected-film.ts";
+import {reviewFills} from "./src/simulation/visual-critic.ts";
 import {revealFills,repairLayers,degreesPerUnit} from "./src/simulation/film-design.ts";
 import {bindMotion,volumeUnit} from "./src/simulation/motion-bindings.ts";
-import {compileParts,fitDrawing,drawingArguments,drawingLayers,visualParameters,filmParameters,instrumentFilm,rotationFilm} from "./src/simulation/specialist-art.ts";
+import {compileParts,fitDrawing,drawingArguments,drawingLayers,visualParameters,filmParameters,instrumentFilm,rotationFilm,assemblyParameters} from "./src/simulation/specialist-art.ts";
 
 const {$schema:_,...design}=z.toJSONSchema(staging,{target:"draft-7"});
 const simulation=computationTool().function.parameters;
@@ -79,6 +80,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
     ?"Use instruments for the complete tanks, side-by-side identical box sizes with room between. Each includes its shell, gauge and liquid. Do not redraw them. In drawing illustrate the pump and context. Include one flow part using an M L polyline between facing edges with 2 bends, size 5, signal "+instruments.keys[1]+". Do not duplicate the pipe."
     :"Use instruments for the complete thermometer near the right edge, width 24 height 130. In subject give the object a short identifying label, width 90-110, height 65-90, hot color, metallic trim and a distinctive beveled outline of 6-10 local [x,y] vertices in the range 0 to 100. The compiler fits this object to the left of the gauge, lights it from T and reserves layer id subject. In drawing add only independent optional scenery such as rising heat near the top. No extra gauges, charts or indicators.";
   const director=wantsArt?{
+    assembly:!known && !angular && !rolling && !pumping?assemblyGuide:undefined,
     angular,
     connected,
     verified:known?.program,
@@ -129,6 +131,11 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
         if(/\btanks?\b/i.test(objective))brief+="Each tank needs a level or column part bound to its own volume signal. Use equal-sized boxes. Use column in alternate. Show how material transfers between them.";
       }
       if(connected && role==="visual")brief=chainGuide+" Use power on the second link.";
+      if(role==="visual" && director?.assembly && sampleClock(utterance) &&
+         signals.length>=2 && signals.length<=3 && !temperatureKey && !/\btanks?\b/i.test(utterance)){
+        parameters=assemblyParameters(signals.map(s=>s.key));
+        brief=assemblyGuide.replace("film.chain","chain")+" Submit the chain directly. Use only the supplied moving signal keys.";
+      }
       if(instruments?.kind==="thermometer" && role==="visual"){
         parameters=filmParameters(signals.map(s=>s.key),instruments);
         brief=director.brief;
@@ -160,7 +167,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
         Buffer.byteLength(typeof raw==="string"?raw:JSON.stringify(raw))>16384)throw Error("Invalid proposal envelope");
       let proposal=typeof raw!=="string"?raw:role==="visual"?drawingArguments(raw):JSON.parse(raw);
       let core,labels;
-      if(role==="visual" && (connected || inline!==undefined && !known && !angular && proposal && Object.hasOwn(proposal,"chain"))){
+      if(role==="visual" && (connected || !known && !angular && proposal && Object.hasOwn(proposal,"chain"))){
         const compiled=connectedFilm(proposal,signals.map(s=>s.key),connected?"power":undefined);
         proposal=compiled.proposal;
         labels=compiled.labels;
@@ -191,7 +198,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
         }
         const checked=drawing=>{
           const paper=layers?.paper && luminance(layers.paper)<.06?layers.paper:undefined;
-          const result=validate(drawing,phase=>{reason=phase;},paper,projection?.effects);
+          const result=validate(drawing,phase=>{reason=phase;},paper,projection?.effects,(labels?.length??0)>1);
           if(temperatureKey && !drawing.bindings?.some(b=>b.signal===temperatureKey && b.channel==="fillUp")){
             reason="binding";
             throw Error("A temperature column must follow the part temperature");
@@ -368,13 +375,13 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
         const target=volumes.find(s=>s.values.at(-1)>s.values[0]);
         if(source && target)links.transfer=[source.key,target.key];
       }
-      const result=await ask("visual",{objective:utterance,verifiedFrames:run.frames},({art,bindings},stage=()=>{},paper,effects)=>{
+      const result=await ask("visual",{objective:utterance,verifiedFrames:run.frames},({art,bindings},stage=()=>{},paper,effects,assembly)=>{
         stage("binding");
         if(/\btanks?\b/i.test(utterance)){
           if(volumes.length>=2 && volumes.some(s=>!bindings?.some(b=>b.signal===s.key && b.channel==="fillUp")))
             throw Error("Show each tank volume with a computed fill");
         }
-        const bound=bindMotion(art,bindings??[],run);
+        const bound=bindMotion(art,bindings??[],run,assembly);
         stage("bounds");
         let illustrated;
         try{illustrated=simulateModel({...program,...(paper && {background:paper}),art:bound},undefined,false,utterance,effects);}
@@ -382,8 +389,11 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
           if(error instanceof InvalidSimulation && /text|labels|readout/i.test(error.message))stage("layout");
           throw error;
         }
-        if(effects)revealFills(illustrated.views[0],
-          (bindings??[]).filter(b=>b.channel==="fillUp").map(b=>"art-"+b.id));
+        const fills=(bindings??[]).filter(b=>b.channel==="fillUp").map(b=>"art-"+b.id);
+        if(effects)revealFills(illustrated.views[0],fills);
+        stage("layout");
+        reviewFills(illustrated.views[0],fills);
+        stage("bounds");
         const frames=illustrated.views[0].frames;
         for(const frame of frames)for(const [kind,,x,y,radius,extent,,stroke] of frame){
           if(kind==="path"){

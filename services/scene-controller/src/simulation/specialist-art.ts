@@ -98,6 +98,13 @@ export function visualParameters(keys:string[],angles:string[]=[],connected=fals
   return parameters;
 }
 
+export function assemblyParameters(keys:string[]){
+  const {$schema:_,...parameters}=z.toJSONSchema(z.strictObject({
+    chain:chainSchema(keys),paper:sheet.shape.paper
+  }),{target:"draft-7"});
+  return parameters;
+}
+
 // The director can describe geometry in the same response as the model.
 // Its keys are unknown until execution. Verification still uses the actual
 // changing signals, just like a separately authored visual proposal.
@@ -163,7 +170,7 @@ export function rotationFilm(input:unknown,angles:string[]){
 export function filmParameters(keys?:string[],spec?:Instruments,angular=false,connected=false){
   if(connected){
     const {$schema:_,...parameters}=z.toJSONSchema(z.strictObject({
-      chain:chainSchema(keys),paper:sheet.shape.paper
+      chain:chainSchema(keys,true),paper:sheet.shape.paper
     }),{target:"draft-7"});
     return parameters;
   }
@@ -173,6 +180,7 @@ export function filmParameters(keys?:string[],spec?:Instruments,angular=false,co
     !keys?film.partial({drawing:true}).extend({chain:chainSchema().optional()
       .describe("Instead of drawing, use for a linear signal path. One link per gap. Each body uses local polygon vertices [x,y].")}):film;
   const {$schema:_,...schema}=z.toJSONSchema(schemaRoot,{target:"draft-7"});
+  if(!keys && !spec && !angular)Object.assign(schema,{oneOf:[{required:["drawing"]},{required:["chain"]}]});
   return schema;
 }
 

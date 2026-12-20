@@ -8,6 +8,7 @@ import {limitBeatRepairs} from "../services/scene-controller/windows-turn.mjs";
 import {cooling} from "./model-fixtures.mjs";
 import {questions} from "../tools/evaluation/src/score.mjs";
 import {connectedFilm} from "../services/scene-controller/src/simulation/connected-film.ts";
+import {polygon,inset,legibleInk,reviewFills} from "../services/scene-controller/src/simulation/visual-critic.ts";
 import {openingPublisher} from "../services/scene-controller/opening.mjs";
 import {checkStudio,resolveStudio} from "../packages/catalog/src/studio.ts";
 import {sampleMotion,sampleDrawing} from "@ls/choreography";
@@ -579,6 +580,7 @@ test("an optical path meets the painted edges at all four ports and preserves na
     assert.equal(mark("body1_name")[4],"Filter");
     for(const [j,left,right] of [[0,"body0_2","body1_2"],[1,"body1_3","body2_2"]]){
       const ray=mark("span"+j+"_0");
+      assert.equal(ray[6],mark("span0_0")[6]);
       assert.deepEqual(ray.slice(2,4),mark(left).slice(2,4));
       assert.deepEqual(ray.slice(4,6),mark(right).slice(2,4));
     }
@@ -587,6 +589,73 @@ test("an optical path meets the painted edges at all four ports and preserves na
   for(const bad of [{...chain,links:[]},{...chain,links:[{color:"#aaa"},{color:"#aaa",signal:"absorbed"}]},
     {...chain,bodies:chain.bodies.map(b=>({...b,vertices:[[0,1],[0,2],[0,3]]}))}]){
     assert.throws(()=>connectedFilm({chain:bad},["power","absorbed"],"power"));
+  }
+});
+
+test("visual review rejects crossed contours and finds a usable face within concave silhouettes",()=>{
+  assert.throws(()=>polygon([[0,0],[100,80],[0,100],[80,0]]),/Crossing/);
+  const shape=polygon([[0,0],[100,0],[100,35],[30,35],[30,100],[0,100],[0,0]]);
+  assert.equal(shape.length,6);
+  const [x,y,w,h]=inset(shape);
+  assert.ok(x+w<30 || y+h<35);
+  assert.throws(()=>inset([[0,0],[5,0],[5,5],[0,5]]),/legible/);
+  assert.equal(legibleInk("#111","#101010"),"#edfbff");
+  assert.equal(legibleInk("#fee","#111"),"#fee");
+});
+
+test("visual review distinguishes touching instruments from collisions between cues",()=>{
+  const frame=(x,y)=>[["rect","a",x,16,20,64,"#ddf",0],["rect","b",y,16,20,64,"#ffd",0]];
+  assert.throws(()=>reviewFills({frames:[frame(40,140),frame(140,40)]},["a","b"]),/Overlapping/);
+  reviewFills({frames:[frame(40,60),frame(140,160)]},["a","b"]);
+  assert.throws(()=>reviewFills({frames:[[...frame(40,60),["circle","cover",50,48,42,"#666"]]]},["a"]),/Obscured/);
+});
+
+test("an overlapping optional reading is removed without losing the subject or altering its baseline",async()=>{
+  const p=program;
+  const film={drawing:[{id:"case",parts:[{kind:"rect",color:"#123",box:[18,18,84,124]}]},
+    {id:"meter",parts:[{kind:"level",signal:"T",color:"#ff7",box:[20,20,80,120]}]},
+    {id:"clash",optional:true,parts:[{kind:"level",signal:"gap",color:"#8ff",box:[36,20,80,120]}]}]};
+  const {delegate,meter}=init(()=>assert.fail());
+  delegate.director.stage(p,film);
+  const result=await delegate.model(p);
+  assert.equal(meter.report().rejections.drawing,1);
+  assert.equal(result.standard,false);
+  for(const frame of result.views[0].frames){
+    assert.ok(!frame.some(m=>m[1]==="art-clash_0"));
+    const fill=frame.find(m=>m[1]==="art-meter_0");
+    assert.equal(fill[3]+fill[5],140);
+  }
+});
+
+test("unrecognized systems can animate interiors within connected outlines in the same model call",async()=>{
+  const utterance=questions.buffer;
+  assert.equal(explicitModel(utterance),undefined);
+  const p={title:"Buffer",initial:{q:20,s:0},next:{q:"q+2-5",s:"s+5"},checks:["q>=0"],
+    assumption:"Constant rates",steps:["Start","Receive","Send","Inspect"],
+    signals:[{key:"q",label:"Remaining",unit:"packets"},{key:"s",label:"Sent",unit:"packets"}]};
+  const base={width:104,height:94,color:"#122",trim:"#122",vertices:[[0,0],[85,0],[100,30],[100,85],[0,100]]};
+  const chain={bodies:[{...base,label:"Buffer",signal:"q",motion:"level"},
+    {...base,label:"Transmitter",signal:"s",motion:"travel"}],links:[{color:"#ef7",signal:"s",travel:true}]};
+  for(const inline of [true,false]){
+    const {delegate,meter}=init((_,options)=>{
+      assert.ok(JSON.parse(options.body).tools[0].function.parameters.required.includes("chain"));
+      return reply("propose_visual",{chain});
+    },{utterance});
+    assert.equal(delegate.director.verified,undefined);
+    if(inline)delegate.director.stage(p,{chain});
+    const result=await delegate.model(p);
+    assert.equal(result.views.length,1);
+    assert.equal(meter.report().attempts.length,inline?0:1);
+    const v=result.views[0];
+    const first=v.frames[0].find(m=>m[1]==="art-body0_4");
+    assert.ok(first);
+    for(const [i,frame] of v.frames.entries()){
+      const r=frame.find(m=>m[1]==="art-body0_4");
+      assert.ok(Math.abs(r[5]/first[5]-(20-i*3)/20)<.001);
+      assert.ok(frame.some(m=>m[1]==="art-body1_4-rail"));
+    }
+    assert.ok(v.tracks.some(t=>t.members?.includes("art-body0_name")));
+    assert.ok(v.tracks.some(t=>t.id==="art-span0_0-flow" && t.frame===3 && t.points.at(-1)[0]>0));
   }
 });
 

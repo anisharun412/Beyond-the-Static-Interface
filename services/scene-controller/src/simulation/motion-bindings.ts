@@ -19,7 +19,7 @@ export function volumeUnit(unit?:string){
   if(/^m(?:³|\^?3)$/.test(unit))return "m3";
 }
 
-export function bindMotion(art:NonNullable<Model["art"]>,bindings:z.infer<typeof motionBinding>[],run:ModelRun){
+export function bindMotion(art:NonNullable<Model["art"]>,bindings:z.infer<typeof motionBinding>[],run:ModelRun,assembly=false){
   const output=art.map(row=>[...row]);
   // Independently normalizing two tanks would make the smaller reading
   // appear empty. Share zero and a common upper scale within each unit.
@@ -55,7 +55,8 @@ export function bindMotion(art:NonNullable<Model["art"]>,bindings:z.infer<typeof
     if(end===start)throw Error("Stationary signal");
     const unit=volumeUnit(source.unit);
     const limit=channel==="fillUp" && unit?maxima.get(unit):undefined;
-    const capacity=channel==="fillUp" && source.unit && source.values.every(v=>v>=0)?energy.get(source.unit):undefined;
+    const capacity=channel==="fillUp" && source.values.every(v=>v>=0)?
+      (source.unit?energy.get(source.unit):undefined)??(assembly && !unit?source.max:undefined):undefined;
     if(capacity && (high<=low || high<=0))throw Error("Invalid energy scale");
     // A subpixel hairline preserves the shape ID at exactly zero.
     const value=capacity?"max(0.01,"+high+"*("+signal+"/"+capacity+"))":

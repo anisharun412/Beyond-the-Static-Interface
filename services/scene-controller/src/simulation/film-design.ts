@@ -207,7 +207,7 @@ export function projectLayers(scene:Studio,run:ModelRun,effects:Effect[]){
         const slot=mark[0]==="path"?3:mark[0]==="circle"?5:6;
         const color=String(mark[slot]).slice(1);
         const hex=color.length===3?color.replace(/./g,c=>c+c):color;
-        const intensity=.48+.52*fraction(effect.light);
+        const intensity=effect.flux?1:.48+.52*fraction(effect.light);
         mark[slot]="#"+hex.replace(/../g,p=>Math.round(parseInt(p,16)*intensity).toString(16).padStart(2,"0"));
       }
       if(!effect.move)continue;

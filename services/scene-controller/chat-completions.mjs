@@ -252,8 +252,9 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
     else if(compute){
       const law=/\bcooling\b/i.test(utterance) && /\b(?:halve|halves|halving)\b/i.test(utterance)
         ?" Halving a temperature difference each interval means next = room + (current - room)/2 per interval. Do not substitute a fixed decrement.":"";
-      const instruction=joint?"Include the film in this call. "+director.brief+
-        (director.angular?"":" For a straight signal path you can replace drawing with chain. Choose exactly one."):"Artwork is prepared separately.";
+      const instruction=joint?"Include the film in this call. "+(director.assembly?
+        director.assembly+" Choose either chain or drawing. For a free spatial scene use drawing instead. "+director.brief:
+        director.brief):"Artwork is prepared separately.";
       const timing=schedule?" Use exactly "+schedule.times.length+" steps, including the initial state. Each step advances "+schedule.dt+
         " "+schedule.unit+". Use short stable signal keys and a distinct key for each derived value. Include only requested signals. Omit elapsed time, ratios and helper variables from signals unless requested. Keep the title under 52 characters and the assumption under 160."+
         (/\b(?:battery|batteries)\b/i.test(utterance)?" Use energy units on energy levels and bind remaining energy to a level inside the battery.":""):"";
