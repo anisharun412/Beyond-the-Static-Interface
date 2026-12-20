@@ -226,6 +226,38 @@ The Windows x64 NSIS installer SHA-256 was `93105570A311BC7B7657A92F5CC629306BF1
 
 SQLite integrity and foreign keys passed. The original 172 session heads and drafts, 521 messages and 217 event hashes from before 0.15.16 remained unchanged after all nine live trials. The trial chats are retained, with the final cart chat active.
 
+### Independent layer recovery · 0.15.19
+
+The [three installed trials](trials-0.15.19.json) used fresh Auto chats on DeepSeek V4.1 Flash Free. The two new questions ask for histories without requesting pictures or animation. Neither uses a local model recognizer. To repeat, run `node tools/evaluation/src/installed.mjs --live rotary delegated` or substitute `optics` or `cooling` on Windows with the app closed. These commands send live prompts and leave new chats in the active profile.
+
+| Task | Calls | First readings | Scene | Result |
+|---|---:|---:|---:|---|
+| Cooling | 1 | 2.60 s | 42.09 s | Original drawing rejected. Repaired film retained three authored layers and a thermometer. |
+| Optical attenuation | 4 | 51.84 s | 70.62 s | Specialist accepted. Four authored layers, five changing marks. |
+| Rotary indexing | 3 | 48.79 s | 70.06 s | Specialist schema rejection. Two standard views, no custom movement. |
+
+The display showed the correct pairs of readings at all four cues for each task. Both integrated films also matched the plotted histories. The cooling event retained `art-part_0` and `art-part_1` alongside the chamber, provider-drawn history and instrument. The silhouette was abstract and the extra history duplicated evidence. The optical picture had a visible gap between the source line and filter. Numerical agreement alone does not establish physical continuity, visual clarity or comprehension.
+
+`artLayers` counts distinct layer prefixes in first-cue artwork IDs, excluding numbered gauge layers and the synthesized conduit. `rotatingMarks` compares child transform angles after removing the camera. `angleMatched` checks for a mark following 0, 60, 120 and 180 degrees on the rotary problem. This measures the transform from the drawn pose. It does not identify which mechanical object the viewer perceived. The count of changing bounding boxes does not measure color changes.
+
+The 0.15.19 installer SHA-256 was `150394A5F40DE3618677EE8271A06837CE41911758349378A2CA6006ED6E0FDB`. Type checking, 253 repository tests, the Windows release build and the Edge playback test passed. The browser checked the axle after seeking, the camera, playback pause and text clearance at two widths. It sampled 43 positions on the pipe.
+
+### Angular recovery · 0.15.20
+
+The [repeat trials](trials-0.15.20.json) include the failures. The updated specialist receives signal units and can submit a separate angular silhouette. The first rotary run ended in a text explanation after five calls and 73.36 s. Its proposed simulation failed validation. The text contained the expected pairs but is excluded from scene correctness. The same prompt on the second run used four calls. First readings appeared at 46.80 s. The film arrived at 63.61 s. The simplified illustration kept just the rotating polygon and hub. The joint camera stayed still. The independent child transform matched 0°, 60°, 120° and 180° and the readings and plots matched all four cues. The scene still lacked stationary machine context.
+
+Cooling used one call. Initial readings appeared at 2.54 s and the integrated film at 41.18 s. Despite one drawing rejection it preserved the two part IDs, a room, a heat indicator and a gap marker alongside the thermometer. Four marks moved with the expected sample progression. The readings and plots matched all cues. This confirms recovery of complete authored objects on this example. It does not demonstrate reliable first-attempt generation across topics.
+
+Optics used four calls. Readings appeared at 50.63 s and the scene at 71.10 s. The simplified specialist drawing retained five layers and two moving marks. Both readings and traces matched through the four cues. The beam still had a visible gap at the filter. This test measured transferred power values only. A separate check for continuous beam geometry is needed.
+
+Across these four 0.15.20 trials, three yielded an authored film. The four-cue sample checks passed on all three. Each used local simplification or repair. These are small engineering probes with one saved connection. They do not establish a general success rate or a measured gain in creativity.
+
+The 0.15.20 x64 installer SHA-256 was `BF6540E33DF0D715E80336F25B38B161469A1E9CE2C55C07DE1E570E284B4BCC`. Type checking, 254 repository tests and the release build passed. Both upgrades verified the installed executable against the release output allowing for the NSIS marker and matched all 21 controller resources. The web bundler reported a main chunk larger than 500 kB.
+
+The Edge film test passed with 37 route samples, keyboard seeking, pause during motion, axle position and narrow-window clearance. Seven targeted native tests passed for opening admission, saved mark selection, camera recovery, composition validation, linked identities, focus and resize, and metrics filtering. The other 49 native tests were filtered out. GitHub Actions was not run.
+
+SQLite integrity and foreign keys passed after the seven trials. All original 181 session heads and drafts, 547 messages and 227 event hashes were unchanged. The trial chats remain in history with the final optics chat active.
+
 ### Verification
 
 The local 0.15.2 x64 installer used uncompressed NSIS packaging to shorten local iteration. SHA-256 was `505D337E72F6A33EB7A21AD088274B466F9A7D7836EE3FDAEDAEBCD3F5DC1432`. Before each upgrade we backed up the SQLite profile. After the last upgrade the executable matched apart from the expected NSIS bundle marker and all 21 controller resources matched. The pre-install snapshot retained 123 session heads and drafts, 375 messages and 129 event hashes.

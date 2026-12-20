@@ -2,6 +2,16 @@
 
 ## Specialist contract and evaluation · Step 33
 
+### Independent repair and angular motion · 0.15.19
+
+The controller validates the complete proposal first. A standalone film can mark independent layers with `optional: true`. For a separate instrument list, scenery defaults to optional and the computed instruments remain mandatory. Each layer has a unique ID. The compiler checks the graph of `dependsOn` and `restsOn` references, including transitive dependencies. Missing or duplicate identities prevent subset recovery. If a remaining required layer would lose its support, the subset is ineligible.
+
+After excluding malformed optional layers and unavailable signal references, the repair pass considers removing up to two more optional layers for combined geometry or budget failures. It tries at most 16 subsets in descending layer count. It preserves order and IDs and runs the ordinary execution, binding, movement and bounds checks again. The caller can still fall back to a validated instrument set, alternate design or computed views. No repair attempt spends another provider call locally. The rejection counter records a failed original even if the reduced version succeeds.
+
+A `spin` part is an absolute M/L/Z path in a stationary layer. The provider draws the zero pose around the center of its bounding box and names a changing angular signal. The compiler converts degrees or radians to clockwise degrees, samples the executed state at 13 positions per cue and reserves the swept disc inside both the stage and camera. The ordinary Studio track limits apply. Angular velocity needs integration in the model before binding. There is no implicit conversion from speed to angle. The first version supports polygonal rotors, with curves still available on ordinary paths.
+
+In 0.15.20 an eligible rotary question can also carry a separate `rotation` object. The agent supplies 3–16 local vertices, a screen position, a radius, two colors and the angle key. The compiler centers the bounding box, scales the outline uniformly into the requested radius and produces a spin path plus a selectable hub. This contract has no predetermined blade, pointer or machine silhouette. The outline may survive an invalid background. A degenerate contour, a missing angular binding or an unsafe footprint cannot bypass validation. The specialist receives signal units together with the verified samples and labels. Requests explicitly naming counterclockwise motion are excluded from this shortcut.
+
 ### Contact, routed movement and joint authoring
 
 For explicit, uniformly sampled cooling and closed liquid transfers in minutes, or constant rightward motion on a track in metres and seconds, the controller can construct and execute a model before asking the director to draw it. The interpreter checks every step and the ordinary scene validator still runs. Only verified readings can seed the provisional opening. The provider gets the physical variable names and the drawing tool. It cannot replace the equations in that response. Recognition is restricted to the supported English wording, units and initial conditions. Unrecognized requests retain the general numerical model path.

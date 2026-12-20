@@ -1,5 +1,13 @@
 # Living Scene alignment
 
+## Subject preservation and visual choice · 0.15.19–0.15.20
+
+The artist controls the silhouette, visual framing, layered composition and signal references. The controller keeps the original IDs of independent layers through repair and rejects assemblies with ambiguous support. The animation compiler maps measured angular position to child motion under a common camera. Replaying or selecting a part uses the same stored samples and interaction targets as other Studio films.
+
+The [installed evidence](visual-evaluation.md#independent-layer-recovery--01519) separates measured correctness from visual acceptance. A thermometer alone would have satisfied the reading checks. The 0.15.19 cooling trial also retained the part, but its shape was hard to recognize. Optics showed custom motion without an explicit request for animation. The original indexing-table attempt fell back to accurate standard views. These observations motivate testing object recognition, physical continuity and time to first useful frame with people before advancing to Step 34.
+
+With 0.15.20 the first rotary run fell back to text. The repeat preserved an agent-drawn silhouette and hub even though its scenery failed. The installed transform matched all four angles. The mechanism still needs a recognizable stationary reference. The cooling repeat retained the subject and four moving marks. This is a recovery improvement on the tested examples, with the broader creativity goal still open.
+
 ## Physical interaction and first feedback · 0.15.18
 
 The artist chooses visual geometry and motion bindings. The compiler positions supported assemblies together, turns a flow route into a drawn pipe and a synchronized marker, and builds the well and fill from a common instrument footprint. Motion and camera transforms remain separate, with persistent mark identities. The browser tests sample forward motion during playback and the controller tests include reverse travel.
