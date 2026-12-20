@@ -9,6 +9,8 @@ import {cooling} from "./model-fixtures.mjs";
 import {questions} from "../tools/evaluation/src/score.mjs";
 import {connectedFilm} from "../services/scene-controller/src/simulation/connected-film.ts";
 import {polygon,inset,legibleInk,reviewFills} from "../services/scene-controller/src/simulation/visual-critic.ts";
+import {scalarProgram,scalarTask} from "../services/scene-controller/src/simulation/sampled-program.ts";
+import {sampleClock} from "../services/scene-controller/src/simulation/explicit-model.ts";
 import {openingPublisher} from "../services/scene-controller/opening.mjs";
 import {checkStudio,resolveStudio} from "../packages/catalog/src/studio.ts";
 import {sampleMotion,sampleDrawing} from "@ls/choreography";
@@ -677,19 +679,42 @@ test("the fixed azimuth reference remains with a rotating subject after all scen
   assert.deepEqual(shots.at(-1),shots[0]);
 });
 
-test("a novel hourly prompt keeps general equations and requests exactly the specified cues",async()=>{
+test("sampled scalar calls compile one declaration per quantity and preserve execution and camera checks",async()=>{
   const utterance=questions.battery;
   let def;
+  const compact={title:"Portable power",assumption:"Uniform draw",checks:["q+d==48"],
+    quantities:[{key:"q",label:"Remaining",start:48,next:"q-8*dt",unit:"Wh"},
+      {key:"d",label:"Delivered",start:0,next:"d+8*dt",unit:"Wh"}],
+    steps:["Ready","Draw","Continue","Inspect"]};
+  const base={width:95,height:88,color:"#156",trim:"#2fa",vertices:[[0,0],[100,0],[100,100],[0,100]]};
+  const film={chain:{bodies:[{...base,label:"Battery",signal:"q",motion:"level"},
+    {...base,label:"Load",signal:"d",motion:"pulse"}],links:[{color:"#ff6",travel:true,signal:"d"}]}};
   const {meter,delegate}=init((_,options)=>{
     def=JSON.parse(options.body).tools[0].function;
-    return reply("simulate_model",{...program,film:filmDesign});
+    return reply("simulate_model",{...compact,film});
   },{utterance});
   assert.equal(delegate.director.verified,undefined);
   const send=chatCompletions(setup.endpoint,setup.key,setup.model,meter.generate,0,utterance,true,delegate.director);
-  await send({messages:[{role:"user",content:utterance}],tools:[{name:"mcp__scene__submit_beat"}],max_tokens:4096});
+  const answer=await send({messages:[{role:"user",content:utterance}],tools:[{name:"mcp__scene__submit_beat"}],max_tokens:4096});
   assert.equal(def.parameters.properties.steps.minItems,4);
   assert.equal(def.parameters.properties.steps.maxItems,4);
-  assert.ok(def.parameters.properties.next && def.parameters.properties.film.properties.chain);
+  assert.ok(def.parameters.properties.quantities.items.properties.next && def.parameters.properties.film.properties.chain);
+  const p=(await answer.json()).content[0].input.ops[0].content.program;
+  assert.deepEqual(p.initial,{dt:1,q:48,d:0});
+  assert.deepEqual(p.next,{q:"q-8*dt",d:"d+8*dt"});
+  assert.equal(p.steps.at(-1),"3 h · Inspect");
+  const result=await delegate.model(p);
+  assert.equal(result.views.length,1);
+  assert.equal(result.views[0].frames.at(-1).find(m=>m[1]==="v-q")[4],"Remaining 24 Wh");
+  assert.equal(meter.report().attempts.length,1);
+  const clock=sampleClock(utterance);
+  assert.ok(scalarTask(clock,utterance));
+  assert.equal(scalarTask(clock,"Simulate an array each hour"),false);
+  for(const key of ["dt","pi","prototype","tick","q"]){
+    assert.equal(scalarProgram({...compact,quantities:[compact.quantities[0],{...compact.quantities[1],key}]},clock),undefined);
+  }
+  assert.equal(scalarProgram({...compact,steps:["one","two"]},clock),undefined);
+  assert.equal(scalarProgram({...compact,layout:"bad"},clock),undefined);
 });
 
 test("the director can finish a verified film in one request and a bad film falls back once",async()=>{
