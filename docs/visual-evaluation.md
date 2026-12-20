@@ -327,6 +327,21 @@ The seven targeted native tests passed for the opening preview, selected mark re
 
 SQLite integrity and foreign keys passed against both snapshots. All original 198 session heads and drafts, 597 messages and 246 event hashes were unchanged. Seven live trial chats remain in history, with the last buffer chat active.
 
+### Authored placement · 0.15.25
+
+The [four installed runs](trials-0.15.25.json) used DeepSeek V4.1 Flash Free in new Auto chats. Each produced a single animated scene with camera movement. The inspector checked each line or pipe endpoint against its neighbour's rendered stroke after seeking to each cue. Sloped links have more than two world units of vertical displacement.
+
+| Prompt | Requests | Scene visible | Evidence |
+|---|---:|---:|---|
+| Buffer | 1 | 33.99 s | Three named bodies and four contacts. The final screenshot showed 11 packets left and 15 sent. The scorer missed “Packets Left”. The original record remains unscored. |
+| Video encoder | 1 | 38.61 s | Three bodies, two sloped links and four contacts. All readings and trace shapes matched, but the relative scales were misleading. |
+| Battery | 2 | 56.63 s | The visual specialist recovered the rejected drawing. Both connections, the level profile and all values passed. |
+| Optics | 1 | 26.41 s | Four contact points, straight axis, shared beam color, thickness, readings and traces passed. The controller supplied the equations. |
+
+There were no model rejections to diagnose in these runs. A fixture forced a reserved key and a failed invariant through the rejection path. Native tests rejected unknown strings and counts exceeding the number of failed submissions. The first buffer trial does not explain what went wrong in 0.15.24.
+
+The x64 NSIS installer SHA-256 was `D870F795472077BCE91B017049EF2992667400F90FA70EE85465D00070A3EF0D`. Type checking, 267 repository tests, the Windows build, seven targeted native tests and the Edge playback check passed. Edge sampled 41 positions on the test route.
+
 ### Verification
 
 The local 0.15.2 x64 installer used uncompressed NSIS packaging to shorten local iteration. SHA-256 was `505D337E72F6A33EB7A21AD088274B466F9A7D7836EE3FDAEDAEBCD3F5DC1432`. Before each upgrade we backed up the SQLite profile. After the last upgrade the executable matched apart from the expected NSIS bundle marker and all 21 controller resources matched. The pre-install snapshot retained 123 session heads and drafts, 375 messages and 129 event hashes.

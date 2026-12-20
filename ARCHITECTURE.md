@@ -2,6 +2,12 @@
 
 ## Specialist contract and evaluation · Step 33
 
+### Stage projection and diagnostics · 0.15.25
+
+For connected illustrations, the director can set a preferred center for each object in stage percentages. The compiler reserves horizontal space for the outlines and labels in causal order. It intersects the center line between neighbours with each polygon, using the two facing outermost crossings for the link and its endpoint marks. A steep ray that would miss an outline or touch a caption triggers successively flatter projections. A tracer follows that same segment in the camera group. The optical contract still requires a common axis. These are connections between stationary components with moving interiors. Free drawings retain their own coordinates.
+
+Sample conversion accepts redundant timing fields only when they describe the supplied interval and one update per cue. It treats an empty unit as dimensionless. A malformed compact call becomes a bounded error tag at the worker boundary and receives a field-specific rejection. The adapter retains the original call for provider replay. The meter can send up to three category names through a native allowlist, each backed by a counted rejection. The evaluation record contains no equation strings or raw validation messages. Categories inferred from interpreter messages are diagnostic hints and can change when those messages change.
+
 ### General composition and review · 0.15.23–0.15.24
 
 On eligible sampled scalar turns, the first DeepSeek request groups each reading's key, label, unit, start value and next expression in one quantity. The controller takes the sample interval from the question and reserves `dt`. It compiles these records into the usual simultaneous model updates. The interpreter evaluates the expressions and assertions. The schema rejects duplicate or reserved keys and mismatched cue counts. This path does not infer the equations from the topic. The full model interface remains available for corrections and more complex programs. A correction that echoes a previous film cannot attach that artwork to the new equations.

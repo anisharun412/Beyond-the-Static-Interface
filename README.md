@@ -1,6 +1,8 @@
 # DyUI · Dynamic UI with Agents
 
-## Cinematic model composition · Step 33 · 0.15.24
+## Cinematic model composition · Step 33 · 0.15.25
+
+Connected objects can now sit at different heights. A link meets the visible outline at each end, and a moving marker follows the same path. Try *“How does a video encoder process a recording over time? It starts with 96 MB of raw input and an empty output file. Each second it consumes 16 MB of raw input and writes 4 MB of encoded output. Give the history of remaining input and encoded output in MB at 0, 1, 2 and 3 seconds.”* At the last cue, check for 48 MB remaining and 12 MB written. The agent chooses the composition on each run.
 
 Try a sampled process in a new **Auto** chat. For example, ask *“How does a network buffer change over time? It initially holds 20 packets. Each second 2 packets arrive and 5 packets are sent. Give the history of packets remaining and cumulative packets sent at 0, 1, 2 and 3 seconds.”* The expected final values are 11 remaining and 15 sent. This example uses provider-authored equations. Check the measurements as you step through the explanation.
 
