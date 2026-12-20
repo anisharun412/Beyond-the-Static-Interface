@@ -1,6 +1,7 @@
 import {z} from "zod";
 import {motionBinding} from "./motion-bindings.ts";
 import {direction,layerCommands,layerSchema} from "./film-design.ts";
+import {round} from "./art.ts";
 import type {Model} from "@ls/simulation";
 
 // One declaration per shape. The broker supplies the motion target from
@@ -78,7 +79,14 @@ function reserveDrawing(input:unknown){
   }
   return rows.join(";");
 }
-export function visualParameters(keys:string[]){
+export function visualParameters(keys:string[],angles:string[]=[]){
+  if(angles.length){
+    const {$schema:_,...parameters}=z.toJSONSchema(direction.extend({
+      rotation:rotationSchema(angles),drawing:layerSchema(keys),
+      paper:sheet.shape.paper
+    }),{target:"draft-7"});
+    return parameters;
+  }
   const {$schema:_,...parameters}=z.toJSONSchema(direction.extend({
     drawing:layerSchema(keys).describe("Back to front. Only animated parts or moving layers take signal. Signal keys: "+keys.join(", ")),
     alternate:z.array(tile.extend({signal:z.enum(keys).optional()})).min(2).max(8)
@@ -97,9 +105,51 @@ function gaugeSchema(spec:Instruments){
     .length(spec.keys.length);
 }
 
-export function filmParameters(keys?:string[],spec?:Instruments){
+function rotationSchema(angles?:string[]){
+  const v=z.number().min(-100).max(100);
+  return z.strictObject({
+    signal:angles?z.enum(angles):z.string().regex(/^[a-zA-Z]\w{0,19}$/),
+    x:coord,y:z.number().min(0).max(174),radius:z.number().min(12).max(80),
+    color:shape.shape.color,hub:shape.shape.color,
+    vertices:z.array(z.array(v).length(2)).min(3).max(16)
+      .describe("Original filled outline at zero degrees. Local [x,y] pairs from -100 to 100. Bounding box centered on the axle. Use an asymmetric shape.")
+  });
+}
+
+// Keep angular geometry independent of optional scenery. Normalizing one
+// contour preserves its proportions and orientation across every sample.
+export function rotationFilm(input:unknown,angles:string[]){
+  const {rotation,drawing,...plan}=z.strictObject({
+    rotation:rotationSchema(angles),drawing:z.unknown(),shots:z.unknown().optional(),
+    readouts:z.unknown().optional(),paper:z.unknown().optional()
+  }).parse(input);
+  const {signal,x,y,radius,color,hub,vertices}=rotation;
+  if(x<radius || x+radius>480 || y<radius || y+radius>174)throw Error("Rotation outside stage");
+  const center=[0,1].map(i=>{
+    const values=vertices.map(p=>p[i]);
+    return (Math.max(...values)+Math.min(...values))/2;
+  });
+  const local=vertices.map(([a,b])=>[a-center[0],b-center[1]]);
+  const area=local.reduce((sum,[a,b],i)=>{
+    const [c,d]=local[(i+1)%local.length];
+    return sum+a*d-b*c;
+  },0);
+  const reach=Math.max(...local.map(([a,b])=>Math.hypot(a,b)));
+  if(!reach || Math.abs(area)<reach*reach*.02 || color.toLowerCase()===hub.toLowerCase())
+    throw Error("Degenerate rotating subject");
+  const scale=(radius-.1)/reach;
+  const path=local.map(([a,b],i)=>(i?"L":"M")+round(x+scale*a)+" "+round(y+scale*b)).join(" ")+" Z";
+  const r=round(radius*.1);
+  const subject={id:"rotor",parts:[{kind:"spin",path,signal,color},
+    {kind:"disc",color:hub,box:[round(x-r),round(y-r),2*r,2*r]}]};
+  const core={...plan,drawing:[subject]};
+  return {core,full:{...plan,drawing:[...(Array.isArray(drawing)?drawing:[drawing]),subject]}};
+}
+
+export function filmParameters(keys?:string[],spec?:Instruments,angular=false){
   const film=direction.extend({drawing:layerSchema(keys),paper:sheet.shape.paper});
-  const {$schema:_,...schema}=z.toJSONSchema(spec?film.extend({instruments:gaugeSchema(spec)}):film,{target:"draft-7"});
+  const schemaRoot=spec?film.extend({instruments:gaugeSchema(spec)}):angular?film.extend({rotation:rotationSchema()}):film;
+  const {$schema:_,...schema}=z.toJSONSchema(schemaRoot,{target:"draft-7"});
   return schema;
 }
 

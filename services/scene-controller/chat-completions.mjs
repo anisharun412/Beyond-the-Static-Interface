@@ -319,7 +319,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
         tool.function.description="Design the illustration for the verified simulation. Return the film fields directly.";
         tool.function.parameters=filmParameters(verified.signals.map(s=>s.key),director.instruments);
       }else if(joint){
-        tool.function.parameters.properties.film=filmParameters();
+        tool.function.parameters.properties.film=filmParameters(undefined,undefined,director.angular);
         tool.function.parameters.required.push("film");
       }
       tools.splice(0,tools.length,tool);

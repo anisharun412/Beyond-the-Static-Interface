@@ -127,6 +127,11 @@ export function sweepBox(mark:Mark){
   return {left:x-r,right:x+r,top:y-r,bottom:y+r};
 }
 
+export function degreesPerUnit(unit?:string){
+  const u=unit?.trim()??"";
+  return /^(°|deg|degrees?)$/i.test(u)?1:/^(rad|radians?)$/i.test(u)?180/Math.PI:0;
+}
+
 // A vessel interior painted after the liquid can hide the very signal
 // being explained. Lift the fill just above a covering static panel.
 // Use one order across all cues, preserving IDs, foreground details and
@@ -171,8 +176,7 @@ export function projectLayers(scene:Studio,run:ModelRun,effects:Effect[]){
     if(route)followRoute(scene,"art-"+tag+"-flow",route.points,scene.frames.map((_,i)=>normalized(route.signal,i)));
     if(spin){
       const s=run.signals.find(v=>v.key===spin);
-      const unit=s?.unit?.trim()??"";
-      const factor=/^(°|deg|degrees?)$/i.test(unit)?1:/^(rad|radians?)$/i.test(unit)?180/Math.PI:0;
+      const factor=degreesPerUnit(s?.unit);
       if(!s || !factor)throw Error("Rotation requires an angle");
       const id="art-"+tag+"-spin";
       for(const [i,frame] of scene.frames.entries()){

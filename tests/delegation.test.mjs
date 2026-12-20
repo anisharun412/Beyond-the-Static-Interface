@@ -478,6 +478,38 @@ test("agent silhouettes rotate through real angular samples and reject non-angle
   }
 });
 
+test("an independent rotating contour survives bad scenery on both director and specialist paths",async()=>{
+  const utterance="How does a rotary arm advance 30 degrees per second? Give angle history at 0, 1, 2 and 3 seconds.";
+  const p={title:"Arm",assumption:"Uniform rotation.",initial:{a:0},next:{a:"a+30"},
+    signals:[{key:"a",label:"Angle",unit:"deg"}],steps:["Start.","Step.","Turn.","Stop."],checks:["a>=0"]};
+  const rotation={x:230,y:88,radius:70,color:"#fed",hub:"#158",signal:"a",
+    vertices:[[-80,-12],[70,-9],[100,0],[70,9],[-80,12]]};
+  const film={rotation,drawing:[filmDesign.drawing[0],{id:"broken",parts:[{kind:"disc",color:"bad"}]}]};
+  for(const inline of [true,false]){
+    let received;
+    const {delegate,meter}=init((_,options)=>{
+      received=JSON.parse(options.body);
+      return reply("propose_visual",film);
+    },{utterance});
+    assert.equal(delegate.director.angular,true);
+    if(inline)delegate.director.stage(p,film);
+    const result=await delegate.model(p);
+    assert.equal(meter.report().attempts.length,inline?0:1);
+    if(!inline){
+      assert.deepEqual(received.tools[0].function.parameters.properties.rotation.properties.signal.enum,["a"]);
+      assert.equal(JSON.parse(received.messages[1].content).signals[0].unit,"deg");
+    }
+    assert.equal(result.views.length,1);
+    const v=result.views[0];
+    assert.ok(v.frames[0].some(m=>m[1]==="art-shell_0"));
+    assert.equal(v.tracks.find(t=>t.frame===3 && t.id==="art-rotor_0-spin").points.at(-1)[2],90);
+  }
+  for(const bad of [{...rotation,signal:"other"},{...rotation,y:10},{...rotation,vertices:[[0,1],[0,2],[0,3]]}]){
+    const {delegate}=init(()=>reply("propose_visual",{...film,rotation:bad}),{utterance});
+    assert.equal((await delegate.model(p)).standard,true);
+  }
+});
+
 test("the director can finish a verified film in one request and a bad film falls back once",async()=>{
   for(const valid of [true,false]){
     let calls=0;

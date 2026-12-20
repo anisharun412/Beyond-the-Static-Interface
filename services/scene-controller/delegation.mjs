@@ -11,12 +11,13 @@ import {likelySystem} from "./src/simulation/index.ts";
 import {simulateModel} from "./src/simulation/model.ts";
 import {explicitModel} from "./src/simulation/explicit-model.ts";
 import {composeFilm} from "./src/simulation/film-composition.ts";
-import {revealFills,repairLayers} from "./src/simulation/film-design.ts";
+import {revealFills,repairLayers,degreesPerUnit} from "./src/simulation/film-design.ts";
 import {bindMotion,volumeUnit} from "./src/simulation/motion-bindings.ts";
-import {compileParts,fitDrawing,drawingArguments,drawingLayers,visualParameters,instrumentFilm} from "./src/simulation/specialist-art.ts";
+import {compileParts,fitDrawing,drawingArguments,drawingLayers,visualParameters,instrumentFilm,rotationFilm} from "./src/simulation/specialist-art.ts";
 
 const {$schema:_,...design}=z.toJSONSchema(staging,{target:"draft-7"});
 const simulation=computationTool().function.parameters;
+const rotationGuide="Use rotation for the moving silhouette. Draw an original asymmetric polygon using 5 to 10 local vertices. Pick its screen center x,y and radius with room for the whole turn. Choose contrasting color and hub. Bind the actual clockwise angle in deg or rad. In drawing put only the stationary mechanism behind it, 2 to 3 optional layers, no second rotor or chart. Layer id rotor is reserved for the rotating subject.";
 delete simulation.properties.paired;
 const artDirection=[
   "Stage the mechanism itself. Choose the viewpoint that reveals the cause: cutaway, plan, profile, wavefront or another original composition. Use paths for distinctive silhouettes, depth and negative space. Visually connect input, transformation and result. Avoid generic dashboards. Let one accent follow the changing quantity.",
@@ -33,8 +34,8 @@ const tasks={
       "Return complete JSON, no trailing commas. drawing is an array of named layers in back-to-front order on a 480 by 174 stage. Each layer owns parts. Pick a dark paper. Use 3-5 layers and 6-12 parts total. Draw vessel walls before liquid. Keep all movement inside x=6..474, y=6..168, including the full width after dx and height after dy. Use hex colors.",
       "For rect, disc, column, thermometer, level and pulse, box=[left,top,width,height]. Disc and pulse are inscribed. For line, vector and travel, box=[x1,y1,x2,y2]. For path omit box, supply path with absolute M L C Q Z. Size controls stroke or corner radius.",
       "Move any layer as a unit from signal minimum to maximum by setting signal and dx or dy on the layer. Set signal on a part to animate a fill, pulse, travel marker or extending vector inside it. A signal on a static shape controls its brightness. Leave stationary references unbound.",
-      "Choose shots by layer id, one per cue. Use wide for context. Set readouts to preferred centers on the 480 by 240 display, outside the art when possible. Values and history are automatically drawn. Alternate is a simpler second design made of independent boxes."
-    ].join(" ")+" "+artDirection
+      "Choose shots by layer id, one per cue. Use wide for context. Set readouts to preferred centers on the 480 by 240 display, outside the art when possible. Values and history are automatically drawn."
+    ].join(" ")
   },
   simulation:{
     parameters:simulation,
@@ -66,6 +67,8 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
   ].join(" ");
   let spent=false,pending;
   const known=wantsArt?explicitModel(utterance):undefined;
+  const angular=!known && /\b(?:rotary|rotat\w*|clockwise|angular|turntable)\b/i.test(utterance) &&
+    /\b(?:angle|degrees?|radians?)\b|°/i.test(utterance) && !/\b(?:anticlockwise|counter[ -]?clockwise)\b/i.test(utterance);
   if(known)offer?.("model",known.preview);
   const instruments=known && pumping?{kind:"column",keys:known.program.signals.map(s=>s.key)}:
     known && /\bthermometer\b/i.test(utterance) && known.program.signals[0].key==="T"?
@@ -74,9 +77,10 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
     ?"Use instruments for the complete tanks, side-by-side identical box sizes with room between. Each includes its shell, gauge and liquid. Do not redraw them. In drawing illustrate the pump and context. Include one flow part using an M L polyline between facing edges with 2 bends, size 5, signal "+instruments.keys[1]+". Do not duplicate the pipe."
     :"Use instruments for the complete thermometer, width 24 height 130. In drawing illustrate the subject and moving heat beside it. No second thermometer.";
   const director=wantsArt?{
+    angular,
     verified:known?.program,
     instruments,
-    brief:"drawing is 2-5 named layers, back to front, 6-12 parts total. Original engineering illustration, vivid colors on dark paper. Use x=6..474 y=6..168 including travel. Choose shots by layer ID per cue, start wide. Every shape needs a hex color. box=[left,top,width,height] except line,vector,travel endpoints [x1,y1,x2,y2]. For path use absolute M L Q C Z. flow uses its own M L polyline and a moving signal to animate a tracer. Layer signal and dx,dy move all parts together from signal minimum to maximum. Bind only changing signal keys. Use short labels, units separate. "+(instruments?instrumentGuide:physical)+" "+artDirection,
+    brief:"drawing is 2-5 named layers, back to front, 6-12 parts total. Original engineering illustration, vivid colors on dark paper. Use x=6..474 y=6..168 including travel. Choose shots by layer ID per cue, start wide. Every shape needs a hex color. box=[left,top,width,height] except line,vector,travel endpoints [x1,y1,x2,y2]. For path use absolute M L Q C Z. flow uses its own M L polyline and a moving signal to animate a tracer. Layer signal and dx,dy move all parts together from signal minimum to maximum. Bind only changing signal keys. Use short labels, units separate. "+(instruments?instrumentGuide:physical)+" "+(angular?rotationGuide:artDirection),
     stage(program,film){
       pending=film && typeof film==="object" && !Array.isArray(film) &&
         Buffer.byteLength(JSON.stringify(film))<=16384?{program:structuredClone(program),film}:undefined;
@@ -101,10 +105,13 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       let parameters=task.parameters;
       let brief=task.brief;
       let temperatureKey;
+      const angles=angular && role==="visual"?signals.filter(s=>degreesPerUnit(s.unit) &&
+        !/remaining|left to|to go/i.test(s.label)).map(s=>s.key):[];
       if(role==="visual"){
         brief+=" "+physical;
         const keys=signals.map(s=>s.key);
-        parameters=visualParameters(keys);
+        parameters=visualParameters(keys,angles);
+        brief+=" "+(angles.length?rotationGuide:artDirection+" Alternate is a simpler second design made of independent boxes.");
         const slide=/\b(?:cart|conveyor|vehicle|carriage|sled|train|elevator|lift|rail|sliding|translat\w*)\b/i.test(objective);
         const key=signals.find(s=>slide?/position|distance traveled/i.test(s.label):/temperature|voltage/i.test(s.label))?.key??keys[0];
         if(/\bthermometer\b/i.test(objective)){
@@ -145,6 +152,10 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       let core;
       if(inline!==undefined && instruments && proposal && Object.hasOwn(proposal,"instruments")){
         const compiled=instrumentFilm(proposal,instruments);
+        proposal=compiled.full;
+        core=compiled.core;
+      }else if(angles.length && proposal && Object.hasOwn(proposal,"rotation")){
+        const compiled=rotationFilm(proposal,angles);
         proposal=compiled.full;
         core=compiled.core;
       }
@@ -229,6 +240,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
         if(!accepted && core){
           layers=drawingLayers(core,links);
           accepted=check(layers.primary);
+          simplified=true;
         }else if(!accepted){
           if(layers?.issue)meter.decodeIssue(layers.issue);
           if(!layers?.alternate)throw error;
@@ -378,7 +390,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
           !illustrated.views[0].tracks?.some(t=>t.points.some(p=>p.slice(0,3).some((v,j)=>v!==t.points[0][j]))))
           throw Error("Static artwork");
         return illustrated;
-      },moving.map(({key,label})=>({key,label})),inline,links);
+      },moving.map(({key,label,unit})=>({key,label,unit})),inline,links);
       if(!result)return baseline;
       const {direction,...scene}=result;
       const separate=/\b(?:side[ -]by[ -]side|separate (?:views?|plots?|windows?|panels?|charts?|history)|two (?:views?|panels?|charts?))\b/i.test(utterance);
