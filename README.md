@@ -1,6 +1,6 @@
 # DyUI · Dynamic UI with Agents
 
-## Cinematic model composition · Step 33 · 0.15.25
+## Cinematic model composition · Step 33 · 0.15.26
 
 Connected objects can now sit at different heights. A link meets the visible outline at each end, and a moving marker follows the same path. Try *“How does a video encoder process a recording over time? It starts with 96 MB of raw input and an empty output file. Each second it consumes 16 MB of raw input and writes 4 MB of encoded output. Give the history of remaining input and encoded output in MB at 0, 1, 2 and 3 seconds.”* At the last cue, check for 48 MB remaining and 12 MB written. The agent chooses the composition on each run.
 

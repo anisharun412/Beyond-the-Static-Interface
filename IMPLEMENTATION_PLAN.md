@@ -94,7 +94,9 @@
 - [x] Constrain the generation schema to a recognized sampling schedule. Execute two additional fully specified rate laws locally. Evaluate a separate provider-authored battery model and correct the nonzero baseline error for energy fills.
 - [x] Reject crossed silhouettes, fit animated interiors, repair low contrast trim and check competing fills at cue boundaries and between cues. Preserve the incoming beam color when only transmitted power changes.
 - [x] Group scalar state declarations in a single sampled request. Check a battery and a previously unseen network buffer without adding topic-specific equations. Inspect live model and artwork rejections separately in 0.15.23 and 0.15.24.
-- [ ] Before Step 34, isolate the remaining validation failures with content-free diagnostic categories. The network buffer still required corrections. Measure repeated cold and warm trials on unfamiliar questions, assess recognition with users, test occlusion by arbitrary paths, and extend contact checks to sloped and moving surfaces.
+- [x] Record bounded model rejection categories and reject malformed compact submissions with field-specific hints. Preserve valid geometry when an optional face detail fails.
+- [x] Fit authored stage anchors and sloping links to real outlines. Inspect endpoint contact in installed playback. Compare zero-based readings in the same units on a common scale.
+- [ ] Before Step 34, repeat cold and warm trials on unfamiliar questions. Investigate recurring failure categories, assess recognition with users, test occlusion by arbitrary paths, and extend contact checks to inclined supports and moving surfaces. Sloping links between fixed components cover only part of this work.
 
 - [x] Allow temporal engineering questions to enlist the visual specialist without explicit animation language. Evaluate conservation of volume using tank identity, readings and proportional fill checks.
 - [x] Support independently translated groups, optional dark paper, a bound thermometer and an independent alternate in one request. Use the whole trajectory to size linked views and keep placement stable during selection.

@@ -342,6 +342,17 @@ There were no model rejections to diagnose in these runs. A fixture forced a res
 
 The x64 NSIS installer SHA-256 was `D870F795472077BCE91B017049EF2992667400F90FA70EE85465D00070A3EF0D`. Type checking, 267 repository tests, the Windows build, seven targeted native tests and the Edge playback check passed. Edge sampled 41 positions on the test route.
 
+### Comparable plots · 0.15.26
+
+Both [installed tests](trials-0.15.26.json) produced integrated scenes. Plot displacement per unit matched across both histories. The test compares changes in vertical position per unit at different baselines. It checks the direction and sample sequence separately.
+
+| Prompt | Requests | Scene visible | Outcome |
+|---|---:|---:|---|
+| Video encoder | 4 | 64.16 s | Caption and field rejections preceded a successful visual specialist request. One sloping link and four contacts. The central processor had an identifying stroke. The output used a pulse, so the paired level comparison was tested separately in a fixture. |
+| Network buffer | 1 | 44.15 s | All eight counts and both histories passed. Three named objects, two sloped links, four contacts and three changing marks. |
+
+The 0.15.26 x64 installer SHA-256 was `956833047C5DF3895F18D6879B76B0CD4038D682AABC78E35FA047FA51CBBEB8`. Type checking, 268 repository tests, Windows packaging, seven targeted native tests and the Edge playback check passed. Edge sampled 42 positions on the test route. These runs do not isolate model variance from the effect of the changes.
+
 ### Verification
 
 The local 0.15.2 x64 installer used uncompressed NSIS packaging to shorten local iteration. SHA-256 was `505D337E72F6A33EB7A21AD088274B466F9A7D7836EE3FDAEDAEBCD3F5DC1432`. Before each upgrade we backed up the SQLite profile. After the last upgrade the executable matched apart from the expected NSIS bundle marker and all 21 controller resources matched. The pre-install snapshot retained 123 session heads and drafts, 375 messages and 129 event hashes.

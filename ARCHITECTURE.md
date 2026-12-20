@@ -2,6 +2,12 @@
 
 ## Specialist contract and evaluation · Step 33
 
+### Comparable quantities and face details · 0.15.26
+
+In an integrated assembly, plotted histories for zero-based signals with identical nonempty units share their largest upper bound. Their levels use the same fraction of each available well. This lets two differently sized components show quantities on a comparable scale. Volume and energy bindings retain their existing physical scale rules. Case matters for units such as MB and Mb. Signed or unitless series do not opt into this common plot scale. The interpreter still computes the raw measurements.
+
+The agent can also add a single identifying stroke of two to twelve local points to a face without a meter. The compiler maps the stroke into a rectangle inside the polygon. Invalid decoration and strokes that cannot fit are omitted. A measured interior always takes precedence.
+
 ### Stage projection and diagnostics · 0.15.25
 
 For connected illustrations, the director can set a preferred center for each object in stage percentages. The compiler reserves horizontal space for the outlines and labels in causal order. It intersects the center line between neighbours with each polygon, using the two facing outermost crossings for the link and its endpoint marks. A steep ray that would miss an outline or touch a caption triggers successively flatter projections. A tracer follows that same segment in the camera group. The optical contract still requires a common axis. These are connections between stationary components with moving interiors. Free drawings retain their own coordinates.
