@@ -5,6 +5,10 @@ import {summarize} from "./score.mjs";
 
 // Two transfer questions. Only totals and the trial identifier leave this process.
 const items={
+  cart:[
+    ["At 4 m/s, what distance in meters remains on a 12 m rail after 1.5 seconds? ",/^6(?:\.0+)?$/],
+    ["At 3 m/s, how many seconds does the full 12 m journey take? ",/^4(?:\.0+)?$/]
+  ],
   graph:[
     ["In X -> Y -> Z, which vertex is ready immediately after removing X? ",/^Y$/i],
     ["If Z -> X is also present from the start, how many vertices can Kahn's algorithm remove? ",/^0$/]

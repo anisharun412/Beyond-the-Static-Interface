@@ -7,11 +7,11 @@ import {setTimeout as sleep} from "node:timers/promises";
 import {randomUUID} from "node:crypto";
 import {join} from "node:path";
 import {mkdirSync,writeFileSync} from "node:fs";
-import {questions,variants,graphScore,coolingScore} from "./score.mjs";
+import {questions,variants,graphScore,readPair,viewScore,motionScore} from "./score.mjs";
 
 const [flag,task,variant]=process.argv.slice(2);
 if(process.platform!=="win32" || flag!=="--live" || !Object.hasOwn(questions,task) || !variants.includes(variant))
-  throw Error("Usage on Windows: node tools/evaluation/src/installed.mjs --live graph|cooling original|director|delegated");
+  throw Error("Usage on Windows: node tools/evaluation/src/installed.mjs --live graph|cooling|cart original|director|delegated");
 const ps=command=>execFileSync("powershell.exe",["-NoProfile","-Command",command],
   {windowsHide:true,encoding:"utf8"}).trim();
 const version=ps('if(Get-Process dyui-desktop -ErrorAction SilentlyContinue){exit 1}; (Get-Item "$env:LOCALAPPDATA\\DyUI\\dyui-desktop.exe").VersionInfo.ProductVersion');
@@ -96,6 +96,7 @@ try{
   phase="confirm variant";
   if(metrics?.variant!==variant){trial.outcome="unconfirmed";throw Error();}
   const specialist=metrics.attempts.find(a=>a.specialist);
+  if(specialist?.recoveredFrom)trial.recoveredFrom=specialist.recoveredFrom;
   if(specialist?.reason)trial.reason=specialist.reason;
   if(specialist?.simplified)trial.simplified=true;
   if(specialist?.fitted)trial.fitted=true;
@@ -126,36 +127,23 @@ try{
         const read=prefix=>marks.filter(el=>el.dataset.region.startsWith("cue-"+i+"-"+prefix));
         const state=Object.fromEntries([...document.querySelectorAll(".execution-view .state-view button")]
           .map(b=>[b.querySelector("small")?.textContent,b.lastChild.textContent.replace(/\s/g,"")]));
-        const labels=read("v-").map(m=>m.getAttribute("aria-label"));
-        const get=matches=>{
-          const found=labels.find(s=>s && matches(s));
-          const match=found?.match(/(-?\d+(?:\.\d+)?)\s*(?:°?\s*C|degrees Celsius)?\s*$/i);
-          return match?Number(match[1]):null;
-        };
-        const gap=/gap|excess|difference|above|delta|^dT\b/i;
-        const readings=[get(s=>!gap.test(s) && /temperature|^T\b/i.test(s)),get(s=>gap.test(s))];
+        const labels=tracks.map(track=>read("v-").filter(m=>track.contains(m)).map(m=>m.getAttribute("aria-label")));
         const art=read("art-").map(el=>{
           const {x,y,width,height}=el.getBBox();
           return [el.dataset.region.slice(("cue-"+i+"-").length),x,y,width,height];
         });
-        return {state,readings,art};
+        return {state,labels,art};
       },i);
       if(!frame)throw Error();
       states.push(frame.state);
-      samples.push(frame.readings.filter(n=>n!==null));
+      samples.push(frame.labels.map(labels=>readPair(task,labels)));
       geometry.push(frame.art);
     }
-    trial.correct=task==="graph"?graphScore(states):coolingScore(samples);
-    if(task==="cooling"){
-      trial.customMotion=geometry.length<2?null:geometry[0].length>0 &&
-        geometry.slice(1).some(frame=>frame.some(([id,...box])=>{
-          const prior=geometry[0].find(m=>m[0]===id);
-          return prior && box.some((n,k)=>Math.abs(n-prior[k+1])>.01);
-        }));
-      console.log("Temperature and gap",samples,"custom shape count",geometry[0]?.length??0);
-      console.log("Changed shape bounds by cue",geometry[0]?.map(([id])=>geometry.map(frame=>
-        frame.find(mark=>mark[0]===id)?.slice(1))).filter(track=>track.every(Boolean) &&
-          track.some(box=>box.some((n,k)=>Math.abs(n-track[0][k])>.01))));
+    trial.correct=task==="graph"?graphScore(states):viewScore(task,samples);
+    if(task!=="graph"){
+      trial.views=samples[0]?.length??0;
+      Object.assign(trial,motionScore(task,geometry));
+      console.log("Readings by cue and view",JSON.stringify(samples));
     }
     if(process.env.DYUI_CAPTURE_SCENE==="1" && trial.cues){
       await page.locator("section.field").screenshot({path:"target/"+trial.id+".png"});

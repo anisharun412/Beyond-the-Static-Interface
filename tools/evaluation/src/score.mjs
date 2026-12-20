@@ -3,6 +3,7 @@ import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 
 export const questions={
+  cart:"Simulate and animate a motorized cart traveling horizontally along a 12 m rail with synchronized history. Start at 0 m and move right at constant velocity 4 m/s. Show Position and Remaining distance in meters at 0, 1, 2 and 3 seconds. Show the cart and its moving position marker.",
   graph:"Graph check: Dry run Kahn's topological sort algorithm for A -> B -> C. Animate the ready queue and output order. Explain why C is last in 6 steps.",
   cooling:"Cooling check: Animate the cooling of a hot metal part over time with a moving thermometer and synchronized history. It starts at 90 C in a room at 20 C. Halve the temperature difference each minute. Show temperature and difference at 0, 1, 2 and 3 minutes."
 };
@@ -10,7 +11,7 @@ export const variants=["original","director","delegated"];
 const count=z.number().int().nonnegative().safe();
 const time=count.nullable();
 const trial=z.strictObject({
-  id:z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),task:z.enum(["graph","cooling"]),
+  id:z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),task:z.enum(Object.keys(questions)),
   variant:z.enum(variants),model:z.string().min(1).max(128),version:z.string().min(1).max(32),
   outcome:z.enum(["scene","text","error","timeout","interrupted","unconfirmed"]),
   elapsedMs:count,openingMs:time,sceneMs:time,commitMs:time,
@@ -18,7 +19,9 @@ const trial=z.strictObject({
   specialist:z.enum(["accepted","fallback","none","unknown"]),
   simplified:z.literal(true).optional(),
   fitted:z.literal(true).optional(),
-  reason:z.enum(["transport","response","truncated","tool","arguments","parts","motion","signal","geometry","format","validation"]).optional(),
+  reason:z.enum(["transport","response","truncated","tool","arguments","parts","motion","signal","geometry","binding","bounds","layout","static","format","validation"]).optional(),
+  recoveredFrom:z.enum(["parts","motion","signal","binding","bounds","layout","static","format"]).optional(),
+  shapes:count.optional(),moving:count.optional(),matched:count.optional(),views:count.optional(),
   customMotion:z.boolean().nullable(),correct:z.boolean().nullable(),
   cues:count
 });
@@ -39,10 +42,61 @@ export function graphScore(rows){
   return previous===3 && rows.at(-1).ready==="[]";
 }
 
-export function coolingScore(samples){
+const references={
+  cooling:[[90,70],[55,35],[37.5,17.5],[28.75,8.75]],
+  cart:[[0,12],[4,8],[8,4],[12,0]]
+};
+export function coolingScore(samples){return numericScore("cooling",samples);}
+function numericScore(task,samples){
   if(!samples.length || samples.some(row=>row.length!==2))return null;
-  const expected=[[90,70],[55,35],[37.5,17.5],[28.75,8.75]];
+  const expected=references[task];
   return samples.length===expected.length && samples.every((row,i)=>row.every((v,j)=>v===expected[i][j]));
+}
+
+// Check each view independently. A correct history must never conceal a
+// wrong value on the instrument. Unreadable views are unscored.
+export function viewScore(task,samples){
+  if(!samples.length || samples.some(frame=>frame.length!==2))return null;
+  const scores=[0,1].map(index=>numericScore(task,samples.map(frame=>frame[index])));
+  return scores.includes(false)?false:scores.includes(null)?null:true;
+}
+
+export function readPair(task,labels){
+  const patterns=task==="cart"?[/position|^x\b|trave[l]+ed/i,/remaining|left|to go/i]:
+    [/temperature|^T\b|^part\b/i,/gap|excess|difference|above|delta|^dT\b/i];
+  const suffix=task==="cart"?/(-?\d+(?:\.\d+)?)\s*(?:m|met[e]rs?|metres?)?\s*$/i:
+    /(-?\d+(?:\.\d+)?)\s*(?:°?\s*C|degrees Celsius)?\s*$/i;
+  const values=[];
+  for(const label of labels){
+    if(!label)continue;
+    const i=patterns[1].test(label)?1:patterns[0].test(label)?0:-1;
+    if(i<0)continue;
+    if(task==="cooling" && i===0 && /\b(room|ambient|environment)\b/i.test(label))continue;
+    const match=label.match(suffix);
+    if(!match || values[i]!==undefined)return [];
+    values[i]=Number(match[1]);
+  }
+  return values[0]!==undefined && values[1]!==undefined?values:[];
+}
+
+// Count stable SVG marks whose motion follows the expected normalized
+// sequence. A geometric correlation alone cannot establish semantic meaning.
+export function motionScore(task,frames){
+  if(frames.length<2)return {customMotion:null};
+  const ref=references[task].map(row=>row[0]);
+  let moving=0,matched=0;
+  for(const [id,...start] of frames[0]){
+    const boxes=frames.map(f=>f.find(mark=>mark[0]===id)?.slice(1));
+    if(boxes.some(b=>!b))continue;
+    if(!boxes.some(box=>box.some((n,k)=>Math.abs(n-start[k])>.01)))continue;
+    moving++;
+    if(boxes.length===ref.length && start.some((v,k)=>{
+      const distance=boxes.at(-1)[k]-v;
+      return Math.abs(distance)>=1 && boxes.every((box,i)=>
+        Math.abs(box[k]-v-distance*(ref[i]-ref[0])/(ref.at(-1)-ref[0]))<.05);
+    }))matched++;
+  }
+  return {shapes:frames[0].length,moving,matched,customMotion:moving>0};
 }
 
 function median(values){
@@ -57,7 +111,10 @@ export function summarize(input){
   for(const t of trials){
     if(ids.has(t.id))throw Error("Duplicate trial ID");
     if(t.version!==trials[0].version || t.model!==trials[0].model)throw Error("Separate models and versions");
-    if((t.simplified || t.fitted) && t.specialist!=="accepted" || t.reason && t.specialist!=="fallback" ||
+    if((t.simplified || t.fitted || t.recoveredFrom) && t.specialist!=="accepted" ||
+      t.recoveredFrom && t.simplified || t.reason && t.specialist!=="fallback" ||
+      t.matched>t.moving || t.moving>t.shapes ||
+      t.moving!==undefined && t.customMotion!==(t.moving>0) ||
       t.outcome==="scene" && t.sceneMs===null ||
       t.outcome!=="scene" && (t.correct!==null || t.customMotion!==null) ||
       t.sceneMs>t.elapsedMs || t.openingMs>t.elapsedMs)throw Error("Inconsistent trial");
@@ -78,6 +135,8 @@ export function summarize(input){
       accepted:group.filter(t=>t.specialist==="accepted").length,fallback:group.filter(t=>t.specialist==="fallback").length,
       simplified:group.filter(t=>t.simplified).length,
       fitted:group.filter(t=>t.fitted).length,
+      alternate:group.filter(t=>t.recoveredFrom).length,
+      matchedScenes:successes.filter(t=>t.correct===true && t.matched>0).length,
       rejected:group.filter(t=>t.specialist==="fallback").map(t=>({id:t.id,reason:t.reason??"unknown"})),
       motionChecked:successes.filter(t=>t.customMotion!==null).length,
       customMotion:successes.filter(t=>t.customMotion===true).length,

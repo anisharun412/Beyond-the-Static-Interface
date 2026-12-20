@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {evaluationVariant} from "../services/scene-controller/src/turn-policy.ts";
-import {graphScore,coolingScore,summarize,variants} from "../tools/evaluation/src/score.mjs";
+import {graphScore,coolingScore,readPair,viewScore,motionScore,summarize,variants} from "../tools/evaluation/src/score.mjs";
 import {assess} from "../tools/evaluation/src/quiz.mjs";
 
 const trial={id:"first",task:"graph",version:"test",model:"fixture",variant:"director",
@@ -53,6 +53,34 @@ test("score voluntary transfer questions without retaining the typed answers",as
   assert.deepEqual(await assess({...trial,task:"cooling"},ask),{trial:"first",correct:1,total:2});
   await assert.rejects(()=>assess(trial,()=>""),/Incomplete/);
   await assert.rejects(()=>assess({...trial,outcome:"text",correct:null},ask),/delivered/);
+});
+
+test("check instrument and history separately and require two readable views",()=>{
+  const pairs=[[0,12],[4,8],[8,4],[12,0]];
+  const samples=pairs.map(pair=>[pair,pair]);
+  assert.equal(viewScore("cart",samples),true);
+  assert.equal(viewScore("cart",samples.map(([x])=>[x])),null);
+  assert.equal(viewScore("cart",samples.map(([x])=>[x,[]])),null);
+  samples[1][1]=[4,7];
+  assert.equal(viewScore("cart",samples),false);
+  assert.deepEqual(readPair("cart",["Remaining distance 12 m","Position 0 m"]),[0,12]);
+  assert.deepEqual(readPair("cooling",["Temperature 55 °C","Temperature difference 35 °C"]),[55,35]);
+  assert.deepEqual(readPair("cooling",["Room temperature 20 C","Part temperature 55 C","Gap above room 35 C"]),[55,35]);
+  assert.deepEqual(readPair("cooling",["Temperature 55 °C","Temperature 56 °C","Gap 35 °C"]),[]);
+});
+
+test("moving mark IDs must persist and follow the expected trajectory for credit",()=>{
+  const f=[116,52,20,4].map((v,i)=>[["fill",10,136-v,20,v],["other",i*10,1,1,1],["fixed",1,1,1,1]]);
+  assert.deepEqual(motionScore("cooling",f),{moving:2,shapes:3,matched:1,customMotion:true});
+  assert.equal(motionScore("cart",f).matched,1);
+  f[1][0][0]="renamed";
+  assert.equal(motionScore("cooling",f).matched,0);
+  const t={...trial,task:"cart",specialist:"accepted",views:2,recoveredFrom:"bounds",...motionScore("cart",f)};
+  const result=summarize({trials:[t]})[1];
+  assert.equal(result.alternate,1);
+  assert.equal(result.matchedScenes,1);
+  assert.throws(()=>summarize({trials:[{...t,matched:5}]}));
+  assert.throws(()=>summarize({trials:[{...t,specialist:"fallback"}]}));
 });
 
 test("score witnessed values separately from scene delivery",()=>{
