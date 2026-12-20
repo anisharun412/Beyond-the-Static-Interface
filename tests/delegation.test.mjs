@@ -87,8 +87,10 @@ test("a single metered art specialist sees only bounded task data and locally co
   assert.equal(bodies.length,2);
   assert.deepEqual(bodies[1].tools.map(t=>t.function.name),["propose_visual"]);
   const properties=bodies[1].tools[0].function.parameters.properties;
-  assert.deepEqual(properties.parts.items.properties.motion.properties.signal.enum,program.signals.map(s=>s.key));
-  assert.equal(properties.parts.items.additionalProperties,false);
+  assert.deepEqual(Object.keys(properties),["drawing"]);
+  assert.equal(properties.drawing.type,"string");
+  assert.ok(properties.drawing.description.endsWith(program.signals.map(s=>s.key).join(", ")));
+  assert.equal(bodies[1].tools[0].function.parameters.additionalProperties,false);
   const task=JSON.parse(bodies[1].messages[1].content);
   assert.deepEqual(task.verifiedFrames.map(f=>f.T),[90,55,37.5,28.75]);
   assert.doesNotMatch(JSON.stringify(bodies[1]),/private-session|private-turn|fixture-private-key|submit_beat/);
@@ -103,6 +105,28 @@ test("a single metered art specialist sees only bounded task data and locally co
   assert.doesNotMatch(JSON.stringify(report),/90 C|private|fixture|example.test/);
   await submit(candidate);
   assert.equal(bodies.length,2);
+});
+
+test("compact tool drawings bind shapes to exact readings and fail closed on malformed lines",async()=>{
+  const shapes=["rect tube 152 20 24 124 #287aa2 8","rect liquid 160 23 8 120 #f95435 | fillUp T 15 120",
+    "circle bulb 164 145 12 #f95435","line tick 180 60 190 60 #fff 2","path axis #ffffff 2 M 190 60 L 190 140"];
+  for(const separator of ["; ","\n","\\n"]){
+    const {delegate,meter}=init(()=>reply("propose_visual",{drawing:shapes.join(separator)}));
+    const result=await delegate.model(program);
+    assert.equal(meter.report().attempts[0].outcome,"accepted");
+    const levels=result.views[0].frames.map(f=>f.find(row=>row[1]==="art-liquid"));
+    assert.equal(levels[0][5],120);
+    assert.equal(levels.at(-1)[5],15);
+    assert.ok(levels.every(row=>row[3]+row[5]===143));
+  }
+  const valid=shapes.join(";");
+  for(const drawing of [valid+";"+shapes[0],valid+";script run",valid.replace(" T "," unknown "),
+    valid.replace(" 15 "," NaN "),valid.replace("120 #","1e20 #"),valid+" | y T 10 12 | y T 8 9",
+    valid.replace("145","190"),valid+";circle id 20 20 5 #fff extra"]){
+    const {delegate,meter}=init(()=>reply("propose_visual",{drawing}));
+    assert.equal((await delegate.model(program)).standard,true);
+    assert.equal(meter.report().attempts[0].outcome,"fallback");
+  }
 });
 
 test("named parts survive stop and structured tool arguments with broker-bound liquid motion",async()=>{

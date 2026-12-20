@@ -21,11 +21,10 @@ const tasks={
   },
   visual:{
     brief:[
-      "Design a distinctive moving mechanism in the top 480 by 174 pixels. Return one parts array, back to front, with 3 to 12 original shapes. The app supplies labels and signal history.",
-      "Use only the fields for your shape. Every part needs a short unique id, kind, and color in #RRGGBB. rect: top-left x,y,width,height, optional corner radius. circle: center x,y,radius. line: x,y,x2,y2,stroke. path: absolute SVG path using M L C Q Z and stroke. Leave out unused fields.",
-      "Attach motion directly to at least one part. Choose x or y for travel, radius for a circle, width or fillUp for a rect. Low and high are pixel positions or dimensions at minimum and maximum observed signal. For attached parts, list their IDs as companions on one x or y motion. Omit companions otherwise.",
-      "For a rising liquid draw a narrow rect inside its column. Use fillUp with low=4 and high=the rect height. Its base stays fixed at y+height. Leave room below for the bulb.",
-      "Keep all shapes and their entire travel inside x=5..475 and y=5..165. Use contrasting colors on dark navy. No gradients, labels, nulls, extra keys, code or wrapper."
+      "Draw an original mechanism for this experiment on a dark navy 480 by 174 canvas. Your only argument drawing is ONE plain string of 3-12 shapes separated by semicolons, back to front. No code, labels or JSON inside. The app supplies readings and history.",
+      "Use spaces between fields. Exact forms: rect id x y width height #RRGGBB [cornerRadius]; circle id centerX centerY radius #RRGGBB; line id x y x2 y2 #RRGGBB [strokeWidth]; path id #RRGGBB strokeWidth M ... L ... (absolute M L C Q Z only). Unique short IDs beginning with a letter. Use positive numbers. Omit brackets.",
+      "Animate at least one shape by appending | channel signalKey low high on that same shape. Use the exact signal key. Low and high are pixel positions or dimensions at the signal minimum and maximum. Use x or y to travel, radius on a circle, width or fillUp on a rect. For x or y, optional space-separated companion IDs after high move with it.",
+      "For liquid use a narrow rect inside the tube with fillUp from 4 to its full height. Rect x y is top left. The base stays at y+height. Keep all shapes and motion inside x=5..475 and y=5..165. Choose vivid contrasting colors."
     ].join(" ")
   },
   simulation:{
@@ -69,9 +68,8 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       if(role==="visual"){
         const keys=signals.map(s=>s.key);
         parameters=visualParameters(keys);
-        brief+=' Example moving part: '+JSON.stringify({
-          id:"tip",kind:"circle",x:120,y:80,radius:8,color:"#62EDDF",
-          motion:{channel:"y",signal:keys[0],low:130,high:30}
+        brief+=" Example syntax only: "+JSON.stringify({
+          drawing:"line rail 120 30 120 130 #638CB2 3; circle tip 120 80 8 #62EDDF | y "+keys[0]+" 130 30"
         });
       }
       const body={model,max_completion_tokens:2048,parallel_tool_calls:false,tool_choice:"required",

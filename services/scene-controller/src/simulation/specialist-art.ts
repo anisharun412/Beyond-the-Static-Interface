@@ -16,18 +16,50 @@ const shape=z.strictObject({
   motion:motion.optional()
 });
 const design=z.strictObject({parts:z.array(shape).min(1).max(32)});
+const sheet=z.strictObject({drawing:z.string().min(1).max(8192)});
 export function visualParameters(keys:string[]){
-  const scoped=shape.extend({motion:motion.extend({signal:z.enum(keys)}).optional()});
-  const {$schema:_,...parameters}=z.toJSONSchema(z.strictObject({
-    parts:z.array(scoped).min(1).max(32)
+  const {$schema:_,...parameters}=z.toJSONSchema(sheet.extend({
+    drawing:sheet.shape.drawing.describe("One shape per line. Use | channel signal low high for motion. Signal keys: "+keys.join(", "))
   }),{target:"draft-7"});
   return parameters;
+}
+
+// Decode a short line format into the same typed parts as structured calls.
+// No expressions or implicit conversions of empty strings to zero.
+function readDrawing(input:unknown){
+  const {drawing}=sheet.parse(input);
+  const number=(s:string)=>/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(s)?Number(s):NaN;
+  const lines=drawing.split(/(?:\\n|[\r\n;])/).map(s=>s.trim()).filter(Boolean);
+  if(lines.length>32)throw Error("Too many shapes");
+  return {parts:lines.map(line=>{
+    const [primitive,binding,...extra]=line.split("|");
+    if(extra.length)throw Error("Multiple motion suffixes");
+    const [kind,id,...args]=primitive.trim().split(/\s+/);
+    const part:Record<string,unknown>={kind,id};
+    if(kind==="path"){
+      const [color,stroke,...path]=args;
+      Object.assign(part,{color,stroke:number(stroke),path:path.join(" ")});
+    }else{
+      const fields=kind==="rect"?["x","y","width","height","color","radius"]:
+        kind==="line"?["x","y","x2","y2","color","stroke"]:
+        kind==="circle"?["x","y","radius","color"]:[];
+      if(args.length>fields.length)throw Error("Extra shape field");
+      args.forEach((arg,i)=>{part[fields[i]]=fields[i]==="color"?arg:number(arg);});
+    }
+    if(binding!==undefined){
+      const [channel,signal,low,high,...companions]=binding.trim().split(/\s+/);
+      part.motion={channel,signal,low:number(low),high:number(high),
+        ...(companions.length?{companions}:{})};
+    }
+    return part;
+  })};
 }
 
 const legacy=z.strictObject({art:z.array(z.array(z.union([z.string(),z.number()]))),
   bindings:z.array(motionBinding).optional()});
 
 export function compileParts(input:unknown){
+  if(input && typeof input==="object" && Object.hasOwn(input,"drawing"))input=readDrawing(input);
   if(!input || typeof input!=="object" || !Object.hasOwn(input,"parts"))return legacy.parse(input);
   const {parts}=design.parse(input);
   const art:NonNullable<Model["art"]>=[];
