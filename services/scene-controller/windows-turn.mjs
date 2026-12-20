@@ -13,6 +13,26 @@ import {textOnlyRequest} from "@ls/protocol";
 import { boundedMessages } from "./provider-gateway.mjs";
 const trace = debuglog("dyui-turn");
 
+const sampleHints=new Map([
+  ["quantity","Use a numeric start, a short label and an expression per quantity."],
+  ["identity","Give each quantity a distinct ASCII key. Never declare dt, tick or pi."],
+  ["caption","Give exactly one short step per sample including the initial state."],
+  ["description","Keep the title within 52 characters and assumption within 160."],
+  ["check","Include at least one invariant as a comparison string."],
+  ["fields","Omit extra properties and leave the supplied sample interval unchanged."]
+]);
+function failureCategory(message){
+  if(/^Check simulation model (title|assumption)/.test(message))return "description";
+  if(/^Check simulation model (steps)|caption/i.test(message))return "caption";
+  if(/^(Check simulation model checks|Model check )/.test(message))return "check";
+  if(/^Check simulation model/.test(message))return "fields";
+  if(/^(Unknown model variable|Missing model variable|Initialize |Give each signal|Derived variables)/.test(message))return "identity";
+  if(/^(Signal |At least one signal|Use fixed signal)/.test(message))return "quantity";
+  if(/expression|operator|arity|model result|Unexpected token/.test(message))return "expression";
+  if(/text|label|overlap|layout|bounds|drawing|readout/i.test(message))return "layout";
+  return "validation";
+}
+
 // Only recover a self-contained first drawing after a real host commit.
 // Never use guest code, unconfirmed proposals or a partial multi-beat answer.
 export function committedDrawingAnswer(handoff,beat,receipt){
@@ -72,7 +92,9 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter,dele
     const first=beat?.ops?.[0];
     const eligible=delegate && beat?.version===1 && beat.baseRev===0 && beat.beatNo===1 &&
       Array.isArray(beat.ops) && beat.ops.length===1 && first?.type==="create" && !textOnlyRequest(prompt);
-    const model=eligible && first.content?.type==="simulate_model"
+    const sampleIssue=first?.content?.type==="simulate_model"?first.content.program?.sampleIssue:undefined;
+    const hint=sampleHints.get(sampleIssue);
+    const model=eligible && !hint && first.content?.type==="simulate_model"
       ? await delegate.model(first.content.program,drawings?.[0],failures===0) : undefined;
     let ops=Array.isArray(beat?.ops) && beat.ops.map((op,index)=>{
       if(op?.content?.type==="direct_cache"){
@@ -102,6 +124,10 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter,dele
         return op;
       }
       if(op?.content?.type==="simulate_model"){
+        if(hint){
+          error=hint+" Resubmit the model using the current tool schema.";
+          return op;
+        }
         if(beat.ops.length!==1 || op.type!=="create" || textOnlyRequest(prompt)){
           error="Use a single model create and respect text-only requests.";
           return op;
@@ -189,7 +215,8 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter,dele
     let receipt=error?{error}:await submit(rendered?{...beat,ops}:beat);
     if(receipt.error){
       const kind=beat.ops?.[0]?.content?.type;
-      meter?.rejected(!error?"host":["direct_cache","direct_explanation","simulate_model","simulate_system"].includes(kind)?"model":"drawing");
+      meter?.rejected(!error?"host":["direct_cache","direct_explanation","simulate_model","simulate_system"].includes(kind)?"model":"drawing",
+        error && kind==="simulate_model"?(hint?sampleIssue:failureCategory(error)):undefined);
     }
     if((simulation || lesson) && !receipt.error && receipt.beatNo===beat.beatNo && receipt.revision===beat.baseRev+ops.length){
       const ids=ops.map(op=>receipt.refMap?.[op.alias]);

@@ -43,6 +43,7 @@ export function createTurnMeter({protocol,endpoint,model,sceneTurn,signal,reques
   let busy=false,available=outputLimit,submitted=false,retries=0,firstCommitMs=null;
   const attempts=[];
   const rejections={model:0,drawing:0,host:0};
+  const modelIssues=[];
   function wrap(review=false,specialist){
     return async(url,init)=>{
       signal.throwIfAborted();
@@ -126,7 +127,11 @@ export function createTurnMeter({protocol,endpoint,model,sceneTurn,signal,reques
       if(attempt)attempt.reason=reason;
     },
     beginRequest(){submitted=false;},
-    rejected(kind){rejections[kind]++;},
+    rejected(kind,issue){
+      rejections[kind]++;
+      if(kind==="model" && modelIssues.length<3 && ["description","identity","quantity","caption","check","fields","expression","layout","validation"].includes(issue))
+        modelIssues.push(issue);
+    },
     committed(){firstCommitMs??=elapsed();},
     report(){
       const sum=key=>attempts.length && attempts.every(a=>a[key]!==null)
@@ -135,6 +140,7 @@ export function createTurnMeter({protocol,endpoint,model,sceneTurn,signal,reques
         version:1,adapter:policy.adapter,elapsedMs:elapsed(),firstCommitMs,
         inputTokens:sum("input"),outputTokens:sum("output"),
         retries,
+        ...(modelIssues.length && {modelIssues:[...modelIssues]}),
         rejections:{...rejections},attempts:attempts.map(a=>({...a}))
       };
     }

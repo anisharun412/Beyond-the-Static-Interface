@@ -98,6 +98,7 @@ try{
   const specialist=metrics.attempts.find(a=>a.specialist);
   trial.drawingRejections=metrics.rejections.drawing;
   trial.modelRejections=metrics.rejections.model;
+  if(metrics.modelIssues)trial.modelIssues=metrics.modelIssues;
   if(specialist)trial.specialistRole=specialist.specialist;
   if(specialist?.recoveredFrom)trial.recoveredFrom=specialist.recoveredFrom;
   if(specialist?.primaryIssue)trial.primaryIssue=specialist.primaryIssue;

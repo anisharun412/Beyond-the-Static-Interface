@@ -82,6 +82,20 @@ struct Rejections {
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
+enum ModelIssue {
+    Description,
+    Identity,
+    Quantity,
+    Caption,
+    Check,
+    Fields,
+    Expression,
+    Layout,
+    Validation,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
 enum DecodeIssue {
     Box,
     Paint,
@@ -112,6 +126,8 @@ struct Report {
     output_tokens: Option<u64>,
     retries: u8,
     rejections: Rejections,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    model_issues: Vec<ModelIssue>,
     attempts: Vec<Attempt>,
 }
 
@@ -127,6 +143,7 @@ pub fn checked(value: Value) -> Result<Value> {
         attempts.iter().try_fold(0u64, |sum, a| Some(sum + u64::from(field(a)?)))
     };
     if report.version != 1
+        || report.model_issues.len() > usize::from(report.rejections.model.min(3))
         || reviews > 3
         || specialists > 1
         || (specialists > 0 && !matches!(report.adapter, Adapter::Chat))
@@ -172,6 +189,13 @@ mod tests {
             "attempts":[{"review":false,"startMs":1,"durationMs":10,"status":200,"input":12,"output":null}]
         });
         assert_eq!(checked(report.clone()).unwrap(), report);
+        let mut failures = report.clone();
+        failures["modelIssues"] = json!(["identity"]);
+        assert!(checked(failures.clone()).is_err());
+        failures["rejections"]["model"] = json!(1);
+        assert_eq!(checked(failures.clone()).unwrap(), failures);
+        failures["modelIssues"] = json!(["private fixture"]);
+        assert!(checked(failures).is_err());
         let mut study = report.clone();
         study["variant"] = json!("director");
         assert_eq!(checked(study.clone()).unwrap(), study);

@@ -38,6 +38,7 @@ const trial=z.strictObject({
   litSubject:z.boolean().optional(),dischargeProfile:z.boolean().optional(),
   drawingRejections:count.optional(),
   modelRejections:count.optional(),namedBodies:count.optional(),
+  modelIssues:z.array(z.enum(["description","identity","quantity","caption","check","fields","expression","layout","validation"])).max(3).optional(),
   containedInsets:z.boolean().optional(),sameBeamColor:z.boolean().optional(),
   integrated:z.literal(true).optional(),historyMatched:z.boolean().nullable().optional(),
   cameraChanged:z.boolean().optional(),

@@ -7,7 +7,7 @@ import {cacheInput,cacheTool,cacheBrief} from "./src/simulation/cache.ts";
 import {layoutGuide} from "./src/simulation/guide.ts";
 import {drawingArguments,filmParameters} from "./src/simulation/specialist-art.ts";
 import {sampleClock} from "./src/simulation/explicit-model.ts";
-import {scalarGuide,scalarProgram,scalarTask,scalarTool} from "./src/simulation/sampled-program.ts";
+import {scalarGuide,compileSamples,scalarTask,scalarTool} from "./src/simulation/sampled-program.ts";
 import {likelyModel,modelTool,modelGuide,sampleGuide,computationGuide,computationTool} from "./src/simulation/model-guide.ts";
 import { randomUUID } from "node:crypto";
 import {providerPolicy} from "./src/turn-policy.ts";
@@ -464,7 +464,13 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
           input=structuredClone(verified);
         }else if(compute && call.function.name==="simulate_model" && (joint || Object.hasOwn(input,"film"))){
           const {film,...program}=input;
-          input=compactScalars && Object.hasOwn(program,"quantities")?scalarProgram(program,schedule)??program:program;
+          input=program;
+          if(compactScalars && Object.hasOwn(program,"quantities")){
+            const sample=compileSamples(program,schedule);
+            // Keep the original call in the adapter for replay. Do not
+            // send malformed declarations or extra layouts to the worker.
+            input=sample.program??{sampleIssue:sample.issue};
+          }
           // Corrections sometimes repeat the old film even though the
           // new schema asks for equations only. Never reuse that artwork.
           if(joint)director.stage(input,calls.length===1?film:undefined);

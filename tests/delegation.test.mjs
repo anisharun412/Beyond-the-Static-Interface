@@ -715,6 +715,26 @@ test("sampled scalar calls compile one declaration per quantity and preserve exe
   }
   assert.equal(scalarProgram({...compact,steps:["one","two"]},clock),undefined);
   assert.equal(scalarProgram({...compact,layout:"bad"},clock),undefined);
+  assert.equal(scalarProgram({...compact,dt:2},clock),undefined);
+  assert.deepEqual(scalarProgram({...compact,dt:1,substeps:1},clock),p);
+});
+
+test("malformed sampled calls return field-specific hints without leaking provider fields into diagnostics",async()=>{
+  const utterance=questions.buffer;
+  const {meter,delegate}=init(()=>reply("simulate_model",{title:"Private title",assumption:"Stable",
+    checks:["q>=0"],quantities:[{key:"dt",label:"Secret",next:"dt+1",start:0}],
+    steps:["A","B","C","D"],film:{}}),{utterance});
+  const send=chatCompletions(setup.endpoint,setup.key,setup.model,meter.generate,0,utterance,true,delegate.director);
+  const answer=await send({messages:[{role:"user",content:utterance}],system:"auto",
+    tools:[{name:"mcp__scene__submit_beat"}],max_tokens:4096});
+  const proposed=(await answer.json()).content[0].input;
+  const admit=limitBeatRepairs(()=>assert.fail(),utterance,undefined,meter,delegate);
+  assert.match((await admit(proposed)).error,/distinct ASCII/);
+  assert.deepEqual(meter.report().modelIssues,["identity"]);
+  assert.doesNotMatch(JSON.stringify([proposed,meter.report()]),/Private title|Secret/);
+  proposed.ops[0].content.program={...program,checks:["0==1"]};
+  assert.match((await limitBeatRepairs(()=>assert.fail(),utterance,undefined,meter)(proposed)).error,/Model check/);
+  assert.deepEqual(meter.report().modelIssues,["identity","check"]);
 });
 
 test("the director can finish a verified film in one request and a bad film falls back once",async()=>{
