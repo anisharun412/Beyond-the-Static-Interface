@@ -163,17 +163,21 @@ try{
         const checks={names:names.length,interior:wells.length?contained:null,
           sameInk:!!beams[0] && beams[0]===beams[1]};
         const ports=[];
-        for(const j of [0,1]){
-          const beam=shape("span"+j+"_0","line");
+        let sloped=0;
+        for(const j of [0,1,2]){
+          const beam=shape("span"+j+"_0","line")??shape("span"+j+"_0-pipe","path");
           if(!beam)continue;
+          const ends=[beam.getPointAtLength(0),beam.getPointAtLength(beam.getTotalLength())];
+          if(Math.abs(ends[0].y-ends[1].y)>2)sloped++;
           for(const k of [1,2]){
             const edge=shape("body"+(j+k-1)+"_1","path");
             if(!edge)continue;
-            const p=new DOMPoint(beam["x"+k].baseVal.value,beam["y"+k].baseVal.value)
+            const p=ends[k-1]
               .matrixTransform(beam.getScreenCTM()).matrixTransform(edge.getScreenCTM().inverse());
             if(edge.isPointInStroke(p))ports.push(j+"-"+k);
           }
         }
+        checks.sloped=sloped;
         const ring=shape("azimuth_0","circle"),hub=shape("rotor_1","circle");
         const axle=ring && hub?(()=>{
           const c=new DOMPoint(hub.cx.baseVal.value,hub.cy.baseVal.value)
@@ -256,6 +260,10 @@ try{
       Object.assign(trial,motionScore(task,geometry,exposed));
       if(physical.length){
         trial.namedBodies=Math.min(...physical.map(p=>p.names));
+        if(trial.namedBodies>=2){
+          trial.connectedPorts=Math.min(...ports.map(p=>p.length));
+          trial.slopedLinks=Math.min(...physical.map(p=>p.sloped));
+        }
         if(physical.some(p=>p.interior!==null))trial.containedInsets=physical.every(p=>p.interior===true);
       }
       if(task==="cooling")trial.litSubject=thermal.length===4 && thermal.every(Boolean) && new Set(thermal).size===4;

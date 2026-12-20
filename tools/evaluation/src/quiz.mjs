@@ -5,6 +5,10 @@ import {summarize} from "./score.mjs";
 
 // Two transfer questions. Only totals and the trial identifier leave this process.
 const items={
+  encoder:[
+    ["How many MB of raw input remain after four seconds? ",/^32(?:\.0+)?$/],
+    ["If the encoder writes 6 MB each second, how many MB will it write in three seconds? ",/^18(?:\.0+)?$/]
+  ],
   buffer:[
     ["How many packets remain in the buffer after four seconds? ",/^8(?:\.0+)?$/],
     ["If 5 packets arrive per second and 5 leave, how many remain after three seconds starting with 20? ",/^20(?:\.0+)?$/]

@@ -13,6 +13,8 @@ export const body=z.strictObject({
 export function chainSchema(keys?:string[],optical=false){
   const signal=keys?z.enum(keys):z.string().regex(/^[a-zA-Z]\w{0,19}$/);
   const subject=body.extend({signal:signal.optional(),
+    anchor:z.tuple([z.number().min(0).max(100),z.number().min(0).max(100)]).optional()
+      .describe("Preferred stage center [x,y] as percentages from top left. Increase x in path order."),
     motion:z.enum(["level","travel","pulse","light"]).optional()});
   const link=z.strictObject({color,signal:signal.optional()});
   return z.strictObject({
@@ -22,7 +24,7 @@ export function chainSchema(keys?:string[],optical=false){
   });
 }
 
-export const assemblyGuide="For connected objects use film.chain with 2-4 bodies in causal order and one link per gap. Design a different recognizable silhouette per body. Give each a short label, width 60-110, height 60-110, dark color, bright trim, and 5-9 local [x,y] vertices 0..100 in boundary order. Bind changing bodies with signal (exact key) and motion: level for stores, travel for position, pulse for intensity, light for activity. Use link color and optionally a signal for changing links. Geometry, labels and camera are compiled locally. Do not repeat a meter in scenery.";
+export const assemblyGuide="For connected objects use film.chain with 2-4 bodies in causal order and one link per gap. Design a distinct recognizable silhouette per body. Stage each with anchor [x,y] in percent from top left, increasing x. Vary height and scale to reveal the cause, e.g. descending transfer, rising output or elevated intermediary. Keep physically aligned objects level. Give each a short label, width 60-110, height 60-110, dark color, bright trim, and 5-9 local [x,y] vertices 0..100 in boundary order. Bind changing bodies with signal (exact key) and motion: level for stores, travel for position, pulse for intensity, light for activity. Use link color and optionally a signal for changing links. Use travel:true on a link only with a cumulative transfer signal. Labels, ports and camera are compiled locally. Do not repeat a meter in scenery.";
 
 export const chainGuide="Author chain instead of drawing for this straight path. Use three bodies in order: source, transforming element, receiver. Give each a short recognizable label, width and height, two contrasting colors (color and trim) and a distinct original outline as 4-8 local [x,y] vertices in boundary order, coordinates 0 to 100. No numbers in labels. Exactly two links. First link has only color (steady incident power), second has color and the transmitted power signal. The compiler places components, connects ports, labels them and directs the camera.";
 
@@ -46,7 +48,69 @@ function outline(b:z.infer<typeof body>,x:number,y:number){
   const start=round(Math.min(...hits)),end=round(Math.max(...hits));
   if(hits.length<2 || end-start<5 || Math.abs(area)<b.width*b.height*.2)
     throw Error("Ambiguous ports");
-  return {points,start,end,path:points.map(([u,v],i)=>(i?"L":"M")+u+" "+v).join(" ")+" Z"};
+  return {points,x,y,path:points.map(([u,v],i)=>(i?"L":"M")+u+" "+v).join(" ")+" Z"};
+}
+
+type Face=ReturnType<typeof outline>;
+// The outermost crossing towards the neighbour is the visible port,
+// including on a notched or concave surface. Work in the link's frame.
+function port(from:Face,to:Face){
+  const slope=(to.y-from.y)/(to.x-from.x);
+  const hits:number[]=[];
+  for(const [i,[x,y]] of from.points.entries()){
+    const [u,v]=from.points[(i+1)%from.points.length];
+    const a=y-from.y-slope*(x-from.x),b=v-from.y-slope*(u-from.x);
+    if(Math.abs(a)<1e-8)hits.push(x);
+    if(a*b<0)hits.push(x+a*(u-x)/(a-b));
+  }
+  if(!hits.length || Math.max(...hits)-Math.min(...hits)<5)return;
+  const x=to.x>from.x?Math.max(...hits):Math.min(...hits);
+  return [round(x),round(from.y+slope*(x-from.x))];
+}
+
+type Subject=z.infer<typeof body>&{anchor?:[number,number]};
+function stage(bodies:Subject[]){
+  // Reserve the label footprint as part of each cell. Project authored
+  // anchors into feasible intervals, leaving space for every later body.
+  const half=bodies.map(b=>Math.max(Math.min(b.width,bodies.length===4?86:112)/2,b.label.length*4.5));
+  const room=464-bodies.length*116;
+  const weight=bodies.reduce((sum,b)=>sum+b.width,0);
+  const centers:number[]=[];
+  let cursor=8;
+  for(const [i,b] of bodies.entries()){
+    const cell=116+room*b.width/weight;
+    const desired=b.anchor?b.anchor[0]*4.8:cursor+cell/2;
+    const min=i?centers[i-1]+half[i-1]+half[i]+16:half[i]+10;
+    const max=470-half[i]-half.slice(i+1).reduce((sum,h)=>sum+2*h+16,0);
+    if(max<min)throw Error("No room for labels");
+    centers.push(round(Math.max(min,Math.min(max,desired))));
+    cursor+=cell;
+  }
+  // Attenuate a steep pitch only if the ray misses a silhouette or
+  // would paint over a caption. At zero pitch the original axis is safe.
+  for(const pitch of [1,.65,.35,0]){
+    const faces=bodies.map((b,i)=>{
+      const desired=b.anchor?Math.min(143-b.height/2,Math.max(9+b.height/2,b.anchor[1]*1.52)):75;
+      const x=centers[i],y=round(75+(desired-75)*pitch);
+      const width=Math.min(b.width,2*half[i]);
+      return outline({...b,width},x,y);
+    });
+    const labels=faces.map(({x,y},i)=>({x,y:round(y+bodies[i].height/2+15),text:bodies[i].label}));
+    const rays=[];
+    for(const [i,a] of faces.slice(0,-1).entries()){
+      const b=faces[i+1],start=port(a,b),end=port(b,a);
+      if(!start || !end || end[0]-start[0]<12)break;
+      const at=(x:number)=>a.y+(x-a.x)*(b.y-a.y)/(b.x-a.x);
+      if(labels.some(({x,y,text})=>{
+        const left=Math.max(start[0],x-text.length*4.5-5);
+        const right=Math.min(end[0],x+text.length*4.5+5);
+        return left<=right && Math.max(at(left),at(right))>=y-13 && Math.min(at(left),at(right))<=y+13;
+      }))break;
+      rays.push({start,end});
+    }
+    if(rays.length===bodies.length-1)return {faces,labels,rays};
+  }
+  throw Error("No unobstructed connection");
 }
 
 // Fit an independent subject beside the instrument. Its visual identity
@@ -68,43 +132,34 @@ export function besideGauge(subject:z.infer<typeof body>,box:number[],signal:str
 }
 
 export function connectedFilm(input:unknown,keys:string[],transmitted?:string){
-  const {chain:{bodies,links},paper,shots}=z.strictObject({
-    chain:chainSchema(keys,!!transmitted),paper:color.optional(),shots:direction.shape.shots
+  const {chain:{bodies,links},paper,shots,readouts}=direction.extend({
+    chain:chainSchema(keys,!!transmitted),paper:color.optional()
   }).parse(input);
   if(links.length!==bodies.length-1 || new Set(bodies.map(b=>b.label.toLowerCase())).size!==bodies.length)
     throw Error("Expected distinct components and one link per gap");
   if(transmitted && (bodies.length!==3 || links[0].signal || links[1].signal!==transmitted))
     throw Error("Bind only the outgoing beam to the transmitted power");
-  // Distribute spare width in proportion to the authored component widths.
-  const room=464-bodies.length*116,y=75;
-  const weight=bodies.reduce((sum,b)=>sum+b.width,0);
-  let cursor=8;
-  const silhouettes=bodies.map(b=>{
-    const cell=116+room*b.width/weight;
-    const x=cursor+cell/2;
-    cursor+=cell;
-    return {...outline({...b,width:Math.min(b.width,cell-30)},x,y),x};
-  });
+  const {faces,labels,rays}=stage(bodies);
   const spans=links.map((link,i)=>{
     const {signal}=link;
     const color=legibleInk(transmitted?links[0].color:link.color,"#0a1629");
-    const start=silhouettes[i].end,end=silhouettes[i+1].start;
+    const {start,end}=rays[i];
     if("travel" in link && link.travel){
       if(!signal)throw Error("Tracer needs a signal");
-      return {id:"span"+i,parts:[{kind:"flow",path:"M"+start+" "+y+" L"+end+" "+y,color,size:4,signal}]};
+      return {id:"span"+i,parts:[{kind:"flow",path:"M"+start.join(" ")+" L"+end.join(" "),color,size:4,signal}]};
     }
-    return {id:"span"+i,parts:[{kind:"line",box:[start,y,end,y],color,size:7,signal}]};
+    return {id:"span"+i,parts:[{kind:"line",box:[...start,...end],color,size:7,signal}]};
   });
   const components=bodies.map((b,i)=>{
     const {color}=b,trim=legibleInk(b.trim,color);
-    const {path,start,end,points}=silhouettes[i];
+    const {path,points}=faces[i];
     const signal="signal" in b?b.signal:undefined;
     const motion="motion" in b?b.motion:undefined;
     if(motion && !signal)throw Error("Missing component signal");
-    const ports=[...(i?[start]:[]),...(i<links.length?[end]:[])];
+    const ports=[...(i?[rays[i-1].end]:[]),...(i<links.length?[rays[i].start]:[])];
     const parts:Record<string,unknown>[]=[
       {kind:"path",path,color,signal:!motion || motion==="light"?signal:undefined},{kind:"path",path,color:trim,size:1.6},
-      ...ports.map(u=>({kind:"disc",color:trim,box:[round(u-4),y-4,8,8]}))
+      ...ports.map(([u,v])=>({kind:"disc",color:trim,box:[round(u-4),round(v-4),8,8]}))
     ];
     if(motion && motion!=="light"){
       const [l,t,w,h]=inset(points);
@@ -117,7 +172,6 @@ export function connectedFilm(input:unknown,keys:string[],transmitted?:string){
     }
     return {id:"body"+i,parts};
   });
-  const labels=bodies.map((b,i)=>({x:round(silhouettes[i].x),y:150,text:b.label}));
-  return {labels,proposal:{paper,shots,drawing:[...spans.filter(s=>s.parts[0].kind!=="flow"),
+  return {labels,proposal:{paper,shots,readouts,drawing:[...spans.filter(s=>s.parts[0].kind!=="flow"),
     ...components,...spans.filter(s=>s.parts[0].kind==="flow")]}};
 }

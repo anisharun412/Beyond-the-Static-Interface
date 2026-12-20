@@ -3,6 +3,7 @@ import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 
 export const questions={
+  encoder:"How does a video encoder process a recording over time? It starts with 96 MB of raw input and an empty output file. Each second it consumes 16 MB of raw input and writes 4 MB of encoded output. Give the history of remaining input and encoded output in MB at 0, 1, 2 and 3 seconds.",
   buffer:"How does a network buffer change over time? It initially holds 20 packets. Each second 2 packets arrive and 5 packets are sent. Give the history of packets remaining and cumulative packets sent at 0, 1, 2 and 3 seconds.",
   battery:"How does a battery in a field recorder change as it powers a load? It starts with 48 Wh and supplies 8 Wh each hour without charging. Give the history of remaining and delivered energy in Wh at 0, 1, 2 and 3 hours.",
   rotary:"How does a rotary indexing table turn a workpiece clockwise from 0 degrees toward a stop at 180 degrees? It advances 60 degrees per second. Give the history of angle and remaining angle in degrees at 0, 1, 2 and 3 seconds.",
@@ -34,7 +35,7 @@ const trial=z.strictObject({
   containedProfiles:z.number().int().min(0).max(2).optional(),
   rollingContacts:count.optional(),routedMarkers:count.optional(),
   rotatingMarks:count.optional(),artLayers:count.optional(),angleMatched:z.boolean().optional(),
-  connectedPorts:count.max(4).optional(),powerMatched:z.boolean().optional(),alignedAxle:z.boolean().optional(),
+  connectedPorts:count.max(6).optional(),slopedLinks:count.max(3).optional(),powerMatched:z.boolean().optional(),alignedAxle:z.boolean().optional(),
   litSubject:z.boolean().optional(),dischargeProfile:z.boolean().optional(),
   drawingRejections:count.optional(),
   modelRejections:count.optional(),namedBodies:count.optional(),
@@ -63,6 +64,7 @@ export function graphScore(rows){
 }
 
 const references={
+  encoder:[[96,0],[80,4],[64,8],[48,12]],
   buffer:[[20,0],[17,5],[14,10],[11,15]],
   battery:[[48,0],[40,8],[32,16],[24,24]],
   rotary:[[0,180],[60,120],[120,60],[180,0]],
@@ -105,6 +107,7 @@ export function filmScore(task,samples,plots){
 
 export function readPair(task,labels,indices=[]){
   const patterns=task==="transfer"?[/\btank\s*A\b|^A\b/i,/\btank\s*B\b|^B\b/i]:
+    task==="encoder"?[/input|raw|remaining/i,/output|encoded|compressed|written/i]:
     task==="buffer"?[/remaining|buffer|queued|backlog|occupancy/i,/sent|transmitted|forwarded|departed/i]:
     task==="battery"?[/remaining|stored|left/i,/delivered|used|consumed|supplied/i]:
     task==="rotary"?[/angle|position|turned|rotation|^θ/i,/remaining|left|to go|to stop/i]:
@@ -112,6 +115,7 @@ export function readPair(task,labels,indices=[]){
     task==="cart"?[/position|^x\b|trave[l]+ed/i,/remaining|left|to go/i]:
     [/\btemp(?:erature)?\b|^T\b|^part\b/i,/gap|excess|difference|above|delta|^dT\b/i];
   const suffix=task==="transfer"?/(-?\d+(?:\.\d+)?)\s*(?:l|liters?|litres?)?\s*$/i:
+    task==="encoder"?/(-?\d+(?:\.\d+)?)\s*MB\s*$/:
     task==="buffer"?/(-?\d+(?:\.\d+)?)\s*(?:packets?|pkts?)?\s*$/i:
     task==="battery"?/(-?\d+(?:\.\d+)?)\s*Wh\s*$/:
     task==="rotary"?/(-?\d+(?:\.\d+)?)\s*(?:°|deg|degrees?)?\s*$/i:
@@ -212,7 +216,10 @@ export function summarize(input){
       t.angleMatched!==undefined && (t.task!=="rotary" || t.angleMatched && !t.rotatingMarks) ||
       t.alignedAxle!==undefined && t.task!=="rotary" ||
       t.litSubject!==undefined && t.task!=="cooling" || t.dischargeProfile!==undefined && t.task!=="battery" ||
-      (t.connectedPorts!==undefined || t.powerMatched!==undefined || t.sameBeamColor!==undefined) && t.task!=="optics" ||
+      (t.powerMatched!==undefined || t.sameBeamColor!==undefined) && t.task!=="optics" ||
+      t.modelIssues && t.modelIssues.length>(t.modelRejections??0) ||
+      t.slopedLinks!==undefined && t.slopedLinks>Math.max(0,(t.namedBodies??0)-1) ||
+      t.connectedPorts!==undefined && t.connectedPorts>(t.task==="optics"?4:2*Math.max(0,(t.namedBodies??0)-1)) ||
       t.volumeProfiles!==undefined && (t.task!=="transfer" || !t.customMotion || t.volumeProfiles>t.moving) ||
         t.selectableProfiles!==undefined && (t.volumeProfiles===undefined || t.selectableProfiles>t.volumeProfiles) ||
         t.containedProfiles!==undefined && (t.volumeProfiles===undefined || t.containedProfiles>t.volumeProfiles) ||

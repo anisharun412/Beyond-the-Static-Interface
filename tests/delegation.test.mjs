@@ -662,6 +662,41 @@ test("unrecognized systems can animate interiors within connected outlines in th
   }
 });
 
+test("staged connections meet angled edges, preserve readouts and separate crowded anchors",()=>{
+  const diamond={width:80,height:60,color:"#134",trim:"#4ef",vertices:[[50,0],[100,50],[50,100],[0,50]]};
+  const readouts=[{signal:"q",x:80,y:210}];
+  for(const anchors of [[[10,10],[50,90],[90,10]],[[70,80],[70,10],[2,50]]]){
+    const bodies=anchors.map((anchor,i)=>({...diamond,anchor,label:["Intake","Relay","Output"][i]}));
+    const links=[{color:"#fc3"},{color:"#f8a"}];
+    const {labels,proposal}=connectedFilm({chain:{bodies,links},readouts},["q"]);
+    assert.deepEqual(proposal.readouts,readouts);
+    for(const j of [0,1]){
+      const [x,y,u,v]=proposal.drawing[j].parts[0].box;
+      assert.ok(u-x>=16 && Math.abs(y-v)>5);
+      for(const [i,a,b] of [[j,x,y],[j+1,u,v]]){
+        const {x:cx,y:cy}=labels[i];
+        assert.ok(Math.abs(Math.abs(a-cx)/40+Math.abs(b-(cy-45))/30-1)<.001);
+      }
+    }
+  }
+});
+
+test("a rising transfer keeps the pipe and traveler in a single camera group",async()=>{
+  const {delegate}=init(()=>assert.fail(),{utterance:questions.buffer});
+  const p={title:"Upload",initial:{q:20,s:0},next:{q:"q-3",s:"s+5"},checks:["q>=0"],
+    assumption:"Constant rates",steps:["Start","Receive","Send","Inspect"],
+    signals:[{key:"q",label:"Remaining"},{key:"s",label:"Sent"}]};
+  const base={width:92,height:68,color:"#125",trim:"#8ee",vertices:[[0,0],[100,0],[100,100],[0,100]]};
+  delegate.director.stage(p,{chain:{bodies:[
+    {...base,label:"Queue",anchor:[20,87],signal:"q",motion:"level"},
+    {...base,label:"Receiver",anchor:[78,12],signal:"s",motion:"pulse"}],
+    links:[{color:"#ff7",signal:"s",travel:true}]}});
+  const {views:[film]}=await delegate.model(p);
+  const end=film.tracks.find(t=>t.id==="art-span0_0-flow" && t.frame===3).points.at(-1);
+  assert.ok(end[0]>100 && end[1]<-40);
+  assert.ok(film.tracks.some(t=>t.members?.includes("art-span0_0-pipe") && t.members.includes("art-span0_0-flow")));
+});
+
 test("the fixed azimuth reference remains with a rotating subject after all scenery fails",async()=>{
   const {delegate,meter}=init(()=>assert.fail(),{utterance:questions.rotary});
   const p=delegate.director.verified;

@@ -8,13 +8,15 @@ import {likelyModel} from "../services/scene-controller/src/simulation/model-gui
 import {explicitModel} from "../services/scene-controller/src/simulation/explicit-model.ts";
 
 test("distinguish deterministic rate laws from the general model and check each independently",()=>{
-  for(const q of [questions.optics,questions.rotary,questions.battery,questions.buffer]){
+  for(const q of [questions.optics,questions.rotary,questions.battery,questions.buffer,questions.encoder]){
     assert.equal(likelyModel(q),true);
     assert.equal(!!explicitModel(q),[questions.optics,questions.rotary].includes(q));
     assert.equal(likelyModel(q+" Text only."),false);
   }
   assert.deepEqual(readPair("battery",["Delivered 8 Wh","Remaining 40 Wh"]),[40,8]);
   assert.deepEqual(readPair("buffer",["Packets sent 15","Buffer 11 packets"]),[11,15]);
+  assert.deepEqual(readPair("encoder",["Encoded 12 MB","Raw input 48 MB"]),[48,12]);
+  assert.deepEqual(readPair("encoder",["Encoded 12 KB","Raw input 48 MB"]),[]);
   const buffer=[[20,0],[17,5],[14,10],[11,15]].map(r=>[r,r.slice()]);
   assert.equal(viewScore("buffer",buffer),true);
   buffer[2][1].reverse();
