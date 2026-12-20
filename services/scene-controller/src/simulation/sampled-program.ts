@@ -40,20 +40,30 @@ export function scalarGuide(clock:Clock){
 // Some providers echo supplied clock metadata or spell a dimensionless
 // unit as "". Accept only redundant values with identical semantics.
 export function compileSamples(input:unknown,clock:Clock){
-  const parsed=schema(clock).extend({
+  const contract=schema(clock);
+  const parsed=contract.extend({
+    steps:z.unknown().optional(),
     quantities:z.array(quantity.extend({unit:quantity.shape.unit.or(z.literal(""))})).min(1).max(6),
     dt:z.literal(clock.dt).optional(),substeps:z.literal(1).optional(),paired:z.boolean().optional()
   }).safeParse(input);
   if(!parsed.success){
     const [field,,child]=parsed.error.issues[0].path;
     const category=field==="quantities"?child==="key"?"identity":"quantity":
-      field==="steps"?"caption":field==="checks"?"check":field==="title" || field==="assumption"?"description":"fields";
+      field==="checks"?"check":field==="title" || field==="assumption"?"description":"fields";
     return {issue:category};
   }
-  const {quantities,steps,dt:_,substeps:__,...rest}=parsed.data;
+  const {quantities,steps:rawSteps,dt:_,substeps:__,...rest}=parsed.data;
   const keys=quantities.map(q=>q.key);
   if(new Set(keys).size!==keys.length)return {issue:"identity"};
   const unit=clock.unit.startsWith("hour")?"h":clock.seconds?"s":"min";
+  // The clock, not the number of authored captions, determines how many
+  // simultaneous updates execute. Do not guess where a missing cue belongs.
+  // Substitute computed readings for the entire sequence if prose fails.
+  const authored=contract.shape.steps.safeParse(rawSteps);
+  const usable=authored.success && authored.data.every(s=>!/[{}]/.test(
+    s.replace(/\{(\w+)\}/g,(token,key)=>keys.includes(key)?"":token)));
+  const readings=quantities.slice(0,2).map(q=>q.label+" {"+q.key+"}"+(q.unit?" "+q.unit:"")).join(" · ");
+  const steps=usable?authored.data:clock.times.map(()=>readings);
   return {program:{
     ...rest,
     initial:Object.fromEntries([["dt",clock.dt],...quantities.map(q=>[q.key,q.start])]),

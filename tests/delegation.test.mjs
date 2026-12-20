@@ -774,7 +774,17 @@ test("sampled scalar calls compile one declaration per quantity and preserve exe
   for(const key of ["dt","pi","prototype","tick","q"]){
     assert.equal(scalarProgram({...compact,quantities:[compact.quantities[0],{...compact.quantities[1],key}]},clock),undefined);
   }
-  assert.equal(scalarProgram({...compact,steps:["one","two"]},clock),undefined);
+  for(const steps of [undefined,["one","two"],["one","{ghost}","three","four"],[{t:0},{t:1},{t:2},{t:3}]]){
+    const repaired=scalarProgram({...compact,steps},clock);
+    assert.deepEqual(repaired.next,p.next);
+    assert.equal(repaired.steps.length,4);
+    const fresh=init(()=>assert.fail(),{utterance});
+    fresh.delegate.director.stage(repaired,film);
+    const checked=await fresh.delegate.model(repaired);
+    assert.equal(checked.views.length,1);
+    assert.equal(checked.views[0].steps.at(-1),"3 h · Remaining 24 Wh · Delivered 24 Wh");
+    assert.equal(fresh.meter.report().attempts.length,0);
+  }
   assert.equal(scalarProgram({...compact,layout:"bad"},clock),undefined);
   assert.equal(scalarProgram({...compact,dt:2},clock),undefined);
   assert.deepEqual(scalarProgram({...compact,dt:1,substeps:1},clock),p);
