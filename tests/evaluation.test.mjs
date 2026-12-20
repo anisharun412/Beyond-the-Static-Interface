@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {evaluationVariant} from "../services/scene-controller/src/turn-policy.ts";
-import {graphScore,coolingScore,readPair,viewScore,motionScore,summarize,variants} from "../tools/evaluation/src/score.mjs";
+import {graphScore,coolingScore,readPair,viewScore,filmScore,motionScore,summarize,variants} from "../tools/evaluation/src/score.mjs";
 import {assess} from "../tools/evaluation/src/quiz.mjs";
 
 const trial={id:"first",task:"graph",version:"test",model:"fixture",variant:"director",
@@ -21,6 +21,19 @@ test("a transfer must conserve volume and keep the two tanks in the right order"
   assert.equal(motionScore("transfer",boxes).volumeProfiles,1);
   frames[2][0].reverse();
   assert.equal(viewScore("transfer",frames),false);
+});
+
+test("a single world has one readout set and independently measured chart points",()=>{
+  const indices=[];
+  assert.deepEqual(readPair("cart",["Remaining 6 m","Position 6 m"],indices),[6,6]);
+  assert.deepEqual(indices,[1,0]);
+  const frames=[0,4,8,12].map(v=>[[v,12-v]]);
+  const dots=frames.map(([[x,y]],i)=>[[i*20,80-x],[i*20,80-y]]);
+  assert.deepEqual(filmScore("cart",frames,dots),{correct:true,historyMatched:true});
+  assert.equal(viewScore("cart",frames),null);
+  dots[2][1][1]++;
+  assert.deepEqual(filmScore("cart",frames,dots),{correct:true,historyMatched:false});
+  assert.equal(filmScore("cart",frames,[]).historyMatched,null);
 });
 
 test("evaluation switches can only remove capabilities on fresh eligible scenes",()=>{

@@ -19,12 +19,15 @@ const trial=z.strictObject({
   input:count.nullable(),output:count.nullable(),calls:count.nullable(),
   specialist:z.enum(["accepted","fallback","none","unknown"]),
   specialistRole:z.enum(["visual","simulation","staging"]).optional(),
+  primaryIssue:z.enum(["box","paint","identity","primitive","schema","fields"]).optional(),
   simplified:z.literal(true).optional(),
   fitted:z.literal(true).optional(),
   reason:z.enum(["transport","response","truncated","tool","arguments","parts","motion","signal","geometry","binding","bounds","layout","static","format","validation"]).optional(),
   recoveredFrom:z.enum(["parts","motion","signal","binding","bounds","layout","static","format"]).optional(),
   shapes:count.optional(),moving:count.optional(),matched:count.optional(),views:count.optional(),
   volumeProfiles:z.number().int().min(0).max(2).optional(),
+  integrated:z.literal(true).optional(),historyMatched:z.boolean().nullable().optional(),
+  cameraChanged:z.boolean().optional(),
   customMotion:z.boolean().nullable(),correct:z.boolean().nullable(),
   cues:count
 });
@@ -65,7 +68,24 @@ export function viewScore(task,samples){
   return scores.includes(false)?false:scores.includes(null)?null:true;
 }
 
-export function readPair(task,labels){
+// A composite has one set of values and separate plotted histories. Never
+// count a copy of the same text as independent evidence from a second view.
+export function filmScore(task,samples,plots){
+  const reference=references[task];
+  const correct=numericScore(task,samples.map(f=>f.length===1?f[0]:[]));
+  if(plots.length!==reference.length || plots.some(f=>f.length!==2 ||
+    f.some(p=>p===null || p.length!==2 || !p.every(Number.isFinite))))return {correct,historyMatched:null};
+  const historyMatched=[0,1].every(col=>{
+    const [x,y]=plots[0][col],end=plots.at(-1)[col];
+    const delta=reference.at(-1)[col]-reference[0][col];
+    return end[0]>x && delta*(end[1]-y)<0 && plots.every((f,i)=>
+      Math.abs(f[col][0]-x-i*(end[0]-x)/(plots.length-1))<.05 &&
+      Math.abs(f[col][1]-y-(reference[i][col]-reference[0][col])*(end[1]-y)/delta)<.05);
+  });
+  return {correct,historyMatched};
+}
+
+export function readPair(task,labels,indices=[]){
   const patterns=task==="transfer"?[/\btank\s*A\b|^A\b/i,/\btank\s*B\b|^B\b/i]:
     task==="cart"?[/position|^x\b|trave[l]+ed/i,/remaining|left|to go/i]:
     [/\btemp(?:erature)?\b|^T\b|^part\b/i,/gap|excess|difference|above|delta|^dT\b/i];
@@ -73,7 +93,7 @@ export function readPair(task,labels){
     task==="cart"?/(-?\d+(?:\.\d+)?)\s*(?:m|met[e]rs?|metres?)?\s*$/i:
     /(-?\d+(?:\.\d+)?)\s*(?:°?\s*C|degrees Celsius)?\s*$/i;
   const values=[];
-  for(const label of labels){
+  for(const [index,label] of labels.entries()){
     if(!label)continue;
     const i=patterns[1].test(label)?1:patterns[0].test(label)?0:-1;
     if(i<0)continue;
@@ -81,6 +101,7 @@ export function readPair(task,labels){
     const match=label.match(suffix);
     if(!match || values[i]!==undefined)return [];
     values[i]=Number(match[1]);
+    indices[i]=index;
   }
   return values[0]!==undefined && values[1]!==undefined?values:[];
 }
@@ -130,6 +151,8 @@ export function summarize(input){
     if(ids.has(t.id))throw Error("Duplicate trial ID");
     if(t.version!==trials[0].version || t.model!==trials[0].model)throw Error("Separate models and versions");
     if(t.specialistRole && !["accepted","fallback"].includes(t.specialist) ||
+      t.integrated && (t.views!==1 || t.outcome!=="scene" || t.task==="graph") ||
+      !t.integrated && (t.historyMatched!==undefined || t.cameraChanged!==undefined) ||
       (t.simplified || t.fitted || t.recoveredFrom) && (t.specialist!=="accepted" || t.specialistRole && t.specialistRole!=="visual") ||
       t.recoveredFrom && t.simplified || t.reason && t.specialist!=="fallback" ||
       t.matched>t.moving || t.moving>t.shapes ||

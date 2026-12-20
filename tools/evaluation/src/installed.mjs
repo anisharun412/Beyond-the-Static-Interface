@@ -7,7 +7,7 @@ import {setTimeout as sleep} from "node:timers/promises";
 import {randomUUID} from "node:crypto";
 import {join} from "node:path";
 import {mkdirSync,writeFileSync} from "node:fs";
-import {questions,variants,graphScore,readPair,viewScore,motionScore} from "./score.mjs";
+import {questions,variants,graphScore,readPair,viewScore,motionScore,filmScore} from "./score.mjs";
 
 const [flag,task,variant]=process.argv.slice(2);
 if(process.platform!=="win32" || flag!=="--live" || !Object.hasOwn(questions,task) || !variants.includes(variant))
@@ -98,6 +98,7 @@ try{
   const specialist=metrics.attempts.find(a=>a.specialist);
   if(specialist)trial.specialistRole=specialist.specialist;
   if(specialist?.recoveredFrom)trial.recoveredFrom=specialist.recoveredFrom;
+  if(specialist?.primaryIssue)trial.primaryIssue=specialist.primaryIssue;
   if(specialist?.reason)trial.reason=specialist.reason;
   if(specialist?.simplified)trial.simplified=true;
   if(specialist?.fitted)trial.fitted=true;
@@ -117,7 +118,7 @@ try{
     phase="inspect";
     await page.locator(".motion-layer[data-phase=settled]").waitFor({state:"attached"});
     trial.cues=await page.locator(".cinematic .cue-list button").count();
-    const states=[],samples=[],geometry=[];
+    const states=[],samples=[],geometry=[],plots=[],cameras=[];
     for(let i=0;i<trial.cues;i++){
       await btn("Cue "+(i+1)).click();
       await sleep(500);
@@ -133,16 +134,32 @@ try{
           const {x,y,width,height}=el.getBBox();
           return [el.dataset.region.slice(("cue-"+i+"-").length),x,y,width,height];
         });
-        return {state,labels,art};
+        const film=tracks.length===1 && tracks[0].hasAttribute("data-film");
+        const plot=film?read("v-").map((_,j)=>{
+          const dot=read("sample"+j)[0]?.querySelector("circle");
+          return dot?[dot.cx.baseVal.value,dot.cy.baseVal.value]:null;
+        }):null;
+        return {state,labels,art,plot,camera:film?read("art-")[0]?.parentElement?.getAttribute("transform"):null};
       },i);
       if(!frame)throw Error();
       states.push(frame.state);
       samples.push(frame.labels.map(labels=>readPair(task,labels)));
       geometry.push(frame.art);
+      if(frame.plot){
+        // Match the observed label order to the reference, including when
+        // the director chose the second physical quantity first.
+        const indices=[];
+        const pair=readPair(task,frame.labels[0],indices);
+        plots.push(pair.map((_,j)=>frame.plot[indices[j]]??null));
+        cameras.push(frame.camera);
+      }
     }
     trial.correct=task==="graph"?graphScore(states):viewScore(task,samples);
     if(task!=="graph"){
       trial.views=samples[0]?.length??0;
+      if(plots.length && plots.length===samples.length){
+        Object.assign(trial,{integrated:true,cameraChanged:new Set(cameras).size>1},filmScore(task,samples,plots));
+      }
       Object.assign(trial,motionScore(task,geometry));
       console.log("Readings by cue and view",JSON.stringify(samples));
     }

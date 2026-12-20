@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import {build} from "esbuild";
+import {chromium} from "playwright-core";
+import {executeModel} from "@ls/simulation";
+import {resolveStudio} from "../packages/catalog/src/studio.ts";
+import {simulateModel} from "../services/scene-controller/src/simulation/model.ts";
+import {composeFilm} from "../services/scene-controller/src/simulation/film-composition.ts";
+import {cooling} from "./model-fixtures.mjs";
+
+const world=simulateModel({...cooling,art:cooling.art.map(([kind,id,...args])=>[kind,id+"_0",...args])}).views[0];
+const scene=composeFilm(world,executeModel(cooling),{shots:["wide","core","probe","wide"]},true);
+assert.ok(scene);
+const data=resolveStudio(scene);
+const bundle=await build({
+  stdin:{resolveDir:process.cwd(),loader:"tsx",contents:`
+    import {createRoot} from "react-dom/client";
+    import {LiveStage} from "./apps/desktop/src/LiveStage";
+    import {StageGroup} from "./apps/desktop/src/StageGroup";
+    import {timeline} from "./apps/desktop/src/cinematicTimeline";
+    const data=${JSON.stringify(data)};
+    const root=createRoot(document.getElementById("root"));
+    const plan=timeline([{id:"film",stage:data,storageKey:"film"}]);
+    root.render(<StageGroup plan={plan}><LiveStage stage={data} interactive/></StageGroup>);
+  `},
+  jsx:"automatic",bundle:true,write:false,outdir:"out",define:{"process.env.NODE_ENV":'"production"'}
+});
+const browser=await chromium.launch({channel:"msedge",headless:true});
+try{
+  const page=await browser.newPage({viewport:{width:1160,height:740},reducedMotion:"reduce"});
+  const errors=[];
+  page.on("pageerror",e=>errors.push(e.message));
+  await page.route("https://fixture.invalid/**",r=>r.fulfill({contentType:"text/html",body:'<style>body{margin:0}#root{height:580px}</style><div id="root"></div>'}));
+  await page.goto("https://fixture.invalid/");
+  for(const file of bundle.outputFiles){
+    if(file.path.endsWith(".css"))await page.addStyleTag({content:file.text});
+    else if(file.path.endsWith(".js"))await page.addScriptTag({content:file.text});
+  }
+  const stage=page.locator(".live-stage[data-film]");
+  await stage.waitFor();
+  const area=stage.locator(".stage-area");
+  await area.press("ArrowRight");
+  const core=stage.locator('[data-region="cue-1-art-core_0"]');
+  await core.waitFor();
+  const atRest=await core.evaluate(e=>e.parentElement.getAttribute("transform"));
+  await core.press("Enter");
+  assert.equal(await stage.getAttribute("data-running"),"false");
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  await page.locator(".stage-play").click();
+  await page.waitForFunction(()=>document.querySelector("[data-film]")?.dataset.running==="true");
+  await page.waitForTimeout(380);
+  const moving=await core.evaluate(e=>e.parentElement.getAttribute("transform"));
+  assert.notEqual(moving,atRest);
+  await core.dispatchEvent("pointerdown");
+  await page.waitForFunction(()=>document.querySelector("[data-film]")?.dataset.running==="false");
+  const frozen=await core.evaluate(e=>e.parentElement.getAttribute("transform"));
+  await page.waitForTimeout(160);
+  assert.equal(await core.evaluate(e=>e.parentElement.getAttribute("transform")),frozen);
+  await page.getByRole("button",{name:"Cue 4",exact:true}).click();
+  await stage.locator('[data-region="cue-3-trace0"]').waitFor();
+  for(const width of [1160,560]){
+    await page.setViewportSize({width,height:740});
+    const boxes=await stage.evaluate(el=>{
+      const box=s=>[...el.querySelectorAll(s)].map(n=>n.getBoundingClientRect());
+      const svg=el.querySelector("svg").getBoundingClientRect();
+      const labels=box('[data-region^="cue-3-v-"]');
+      return {labels:labels.length,clear:box('[data-region^="cue-3-art-"]').every(b=>
+        b.left>=svg.left && b.right<=svg.right && b.top>=svg.top && b.bottom<=svg.bottom &&
+        labels.every(l=>l.top>b.bottom || l.bottom<b.top || l.left>b.right || l.right<b.left))};
+    });
+    assert.deepEqual(boxes,{labels:2,clear:true});
+  }
+  assert.deepEqual(errors,[]);
+  console.log("Single-stage camera, keyboard seek, moving hit pause, evidence and narrow clearance passed");
+}finally{await browser.close();}

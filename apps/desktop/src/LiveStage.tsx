@@ -169,7 +169,9 @@ function StageView({stage:program,interactive,selected,review}:Props) {
   const clock=reduced?1:(index+progress)/stage.cues.length;
   const water=design?.name==="watershed";
   const style={backgroundColor:background,color:ink,"--paper":background,"--ink":ink,"--accent":accent} as CSSProperties;
-  return <div className="live-stage" data-structure={stage.structure} data-look={stage.studio?"studio":stage.trace?"trace":stage.cinema?"cinema":design?.name} data-camera={cue.camera} style={style} data-cue={index} data-running={running}
+  const film=stage.studio?.tracks?.some(t=>"members" in t && t.members.every(id=>id.startsWith("art-"))) &&
+    stage.studio.frames[0].some(m=>m[1].startsWith("v-"));
+  return <div className="live-stage" data-film={film || undefined} data-structure={stage.structure} data-look={stage.studio?"studio":stage.trace?"trace":stage.cinema?"cinema":design?.name} data-camera={cue.camera} style={style} data-cue={index} data-running={running}
     data-progress={progress}>
     <div className="stage-title"><strong data-region="title">{stage.title}</strong></div>
     <div className="stage-area" ref={area} tabIndex={interactive?0:undefined} role="group" aria-label="Live explanation">
