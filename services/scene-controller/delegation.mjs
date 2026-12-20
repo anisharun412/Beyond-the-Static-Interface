@@ -24,6 +24,7 @@ const tasks={
       "Illustrate the actual mechanism in motion on a dark navy 480 x 174 stage. Use contrasting silhouettes, a vivid focal element, quieter supports, and enough space for motion. We draw the labels and history. Avoid dashboards.",
       "Each field is ONE plain string with shapes separated by semicolons. Unique short IDs starting with letters. Keep edges within x=10..470 and y=8..166. Use numbers, spaces, and #RRGGBB colors. Never include sample values, labels, comments or code.",
       "drawing: the complete moving subject. details: optional static backdrop such as wiring or structure. alternate: a simpler complete mechanism with an identifiable reference. A lone dot or bare rectangle is insufficient.",
+      "In details draw the most important static reference FIRST as a self-contained shape. For a vehicle on a track, start with a single line under its wheels spanning the whole journey. Add decorations last.",
       "Static syntax: rect id left top width height color; circle id cx cy radius color; line id x1 y1 x2 y2 color; path id color stroke M x y Q x y x y (absolute M L C Q Z).",
       "Each moving declaration ends with the exact signal key. Motion endpoints correspond to signal minimum and maximum, even if time runs from high to low."
     ].join(" ")
@@ -151,16 +152,21 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       }
       if(!recoveredFrom && layers?.full){
         const wasFitted=fitted;
-        try{
-          const decorated=check(layers.full);
-          // A backdrop must not change the accepted motion or re-anchor a fill.
-          const same=accepted.views[0].frames.every((frame,i)=>{
-            const all=decorated.views[0].frames[i];
-            return isDeepStrictEqual(frame,all.slice(-frame.length));
-          });
-          if(!same)throw Error("Backdrop changed the primary drawing");
-          accepted=decorated;
-        }catch{simplified=true;fitted=wasFitted;}
+        // At most one local retry, with the independent reference only.
+        // Never salvage individual fragments of the moving subject.
+        for(const layer of [layers.full,layers.reference]){
+          if(!layer)break;
+          try{
+            const decorated=check(layer);
+            const same=accepted.views[0].frames.every((frame,i)=>{
+              const all=decorated.views[0].frames[i];
+              return isDeepStrictEqual(frame,all.slice(-frame.length));
+            });
+            if(!same)throw Error("Backdrop changed the primary drawing");
+            accepted=decorated;
+            break;
+          }catch{simplified=true;fitted=wasFitted;}
+        }
       }
       reason="transport";
       deadline.throwIfAborted();

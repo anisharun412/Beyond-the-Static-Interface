@@ -265,6 +265,23 @@ test("a rigid assembly translates as a unit while backdrop, offsets and line len
   }
 });
 
+test("keep a verified track when secondary scenery fails, without moving the fitted subject",async()=>{
+  const drawing="shift T 310 0; rect body 82 45 94 42 #6af; circle wheel 110 86 10 #fff";
+  const rail="line rail 15 96 465 96 #fff";
+  const {delegate,meter}=init(()=>reply("propose_visual",{drawing,details:rail+"; circle light 120 230 8 #f43"}));
+  const result=await delegate.model(program);
+  const attempt=meter.report().attempts[0];
+  assert.equal(attempt.fitted,true);
+  assert.equal(attempt.simplified,true);
+  for(const [track,body,wheel] of result.views[0].frames){
+    assert.equal(track[1],"art-rail");
+    assert.equal(track[3],wheel[3]+wheel[4]);
+    assert.equal(Math.round(wheel[2]-body[2]),28);
+  }
+  const invalid=init(()=>reply("propose_visual",{drawing,details:"line rail 2 96 465 96 #fff; ???"}));
+  assert.ok((await invalid.delegate.model(program)).views[0].frames.every(f=>f[0][1]==="art-body"));
+});
+
 test("moving endpoints and tips remain connected when translated to fit",async()=>{
   const drawing="vector needle 120 75 220 173 10 #ffb511 gap";
   const {delegate,meter}=init(()=>reply("propose_visual",{drawing}));

@@ -52,12 +52,13 @@ export function visualParameters(keys:string[]){
   return parameters;
 }
 
+const split=(s:string)=>s.split(/(?:\\[rn]|[\r\n;])/).map(s=>s.trim()).filter(Boolean);
+
 // Decode a short line format into the same typed parts as structured calls.
 // No expressions or implicit conversions of empty strings to zero.
 function readDrawing(input:unknown){
   const {drawing,details}=sheet.parse(input);
   const number=(s:string)=>/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(s)?Number(s):NaN;
-  const split=(s:string)=>s.split(/(?:\\[rn]|[\r\n;])/).map(s=>s.trim()).filter(Boolean);
   const core=split(drawing);
   const backdrop=split(details??"");
   // A rigid body uses one shared displacement. Its author supplies all
@@ -195,7 +196,9 @@ export function drawingLayers(input:unknown){
   const {drawing,details,alternate}=sheet.extend({
     details:sheet.shape.details.nullable(),alternate:sheet.shape.alternate.nullable()
   }).parse(input);
+  const scenery=split(details??"");
   return {primary:{drawing},full:details?.trim()?{drawing,details}:undefined,
+    reference:scenery.length>1?{drawing,details:scenery[0]}:undefined,
     alternate:alternate?{drawing:alternate}:undefined};
 }
 

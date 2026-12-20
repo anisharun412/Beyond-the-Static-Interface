@@ -59,7 +59,7 @@ function LastRequest({metrics:m}:{metrics:TurnMetrics}){
     <p>Rejected proposals · Simulation {m.rejections.model} · Drawing {m.rejections.drawing} · Host {m.rejections.host}</p>
     <ol>{m.attempts.map((a,i)=><li key={i}>{a.specialist?
       ({simulation:"Simulation repair",visual:"Visual design",staging:"Scene staging"}[a.specialist]+" specialist · "+
-      (a.outcome==="accepted"?(a.simplified?"Drawing accepted without optional details":"Proposal accepted"):"Director fallback ("+a.reason+")")):a.review?"Visual review":"Generation"} · {a.status?"HTTP "+a.status:"No response"} · {a.durationMs} ms
+      (a.outcome==="accepted"?(a.simplified?"Drawing accepted with reduced detail":"Proposal accepted"):"Director fallback ("+a.reason+")")):a.review?"Visual review":"Generation"} · {a.status?"HTTP "+a.status:"No response"} · {a.durationMs} ms
       {a.fitted && " · Repositioned to fit"}
       {a.recoveredFrom && " · Alternate drawing used ("+a.recoveredFrom+")"}
       <br/>Input {count(a.input)} · Output {count(a.output)}</li>)}</ol>
