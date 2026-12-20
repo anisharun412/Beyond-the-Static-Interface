@@ -91,7 +91,8 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
         brief+="travel id x1 y1 x2 y2 radius color key draws a moving marker and guide. ";
         if(/\bthermometer\b/i.test(objective))
           brief+="In BOTH drawing and alternate include thermometer id centerX top width height color key. This one command draws tube, ticks, bulb and moving liquid. Width 18-32, height 120-154. Bind to "+(temperatureKey??"the temperature key")+". Draw the subject alongside it. Keep alternate to two commands.";
-        else if(slide)brief+="For alternate, use a simple shift assembly with a body and wheels. Keep displaced edges inside the canvas.";
+        else if(slide)brief+="For alternate, use a shift assembly with a body and wheels. After end add one static line for the track. Keep displaced edges inside the canvas.";
+        else if(/\btanks?\b/i.test(objective))brief+="Use equal-height level fills in separate equal-size tanks. Volume uses a shared zero-based scale. Draw a physical connection. Use the same two levels in alternate.";
         else brief+="For alternate, use a simple signal-driven instrument with a fixed reference. Keep it specific to the question.";
       }
       const body={model,max_completion_tokens:2048,parallel_tool_calls:false,tool_choice:"required",

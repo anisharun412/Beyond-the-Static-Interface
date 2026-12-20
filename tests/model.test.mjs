@@ -6,6 +6,23 @@ import {drawModel} from "../services/agent-runtime/src/author.ts";
 import {auditModel,simulateModel} from "../services/scene-controller/src/simulation/model.ts";
 
 const run=input=>executeModel(parseModel(input));
+test("explicit cooling half-lives are independent of the submitted recurrence and survive fallback",()=>{
+  const question="Cooling a hot part. It starts at 90 C in a room at 20 C. Halve the temperature difference each minute. Show temperature and difference at 0, 1, 2 and 3 minutes.";
+  const check=(p,q=question)=>simulateModel({...cooling,...p},undefined,true,q);
+  const wrong={next:{T:"T-0.3"}};
+  assert.throws(()=>check(wrong),/Incorrect cooling at 1 min/);
+  assert.throws(()=>check({...wrong,art:undefined}),/Incorrect cooling/);
+  assert.throws(()=>check({derive:{gap:"T-room-1"}}),/Incorrect cooling/);
+  assert.throws(()=>check({},question.replace("90 C","92 C")),/Incorrect cooling/);
+  assert.throws(()=>check({},question.replace("each minute","every 2 minutes")),/Incorrect cooling/);
+  check({},question.replace("each minute","every 2 minutes").replace("1, 2 and 3","2, 4 and 6"));
+  check(wrong,question.replace("Halve","Do not halve"));
+  check({signals:cooling.signals.slice(0,1)},question.replace(" and difference",""));
+  const drawn=check({}),plain=check({art:undefined});
+  assert.equal(drawn.views[0].title,plain.views[0].title);
+  assert.deepEqual(drawn.views[0].steps,drawn.views[1].steps);
+});
+
 test("explicit RC sample times and SI current are checked independently of the model",()=>{
   const prompt="How does a 1 kOhm resistor charge a 1000 microfarad capacitor from zero under a 5 V step? Use the exponential solution at 0, 1, 2 and 3 seconds. Show voltage and current with a synchronized history.";
   const validate=(p,q=prompt)=>simulateModel({...circuit,layout:undefined,...p},undefined,true,q);

@@ -239,6 +239,18 @@ test("temperature instrument follows the correct signal even after losing the ma
   }
 });
 
+test("same-unit volume fills share zero and scale across containers including a nonzero minimum",async()=>{
+  const drawing="level left 70 30 100 120 #36f A; level right 300 30 100 120 #fc4 B";
+  const {delegate}=init(()=>reply("propose_visual",{drawing}));
+  const scene=await delegate.model({title:"Transfer",assumption:"Closed system",
+    initial:{A:10,B:1},next:{A:"A-2",B:"B+2"},checks:["A+B==11"],
+    signals:[{key:"A",label:"Tank A",unit:"litres"},{key:"B",label:"Tank B",unit:"L"}],
+    steps:["Start","Transfer","Transfer","Finish"]});
+  assert.equal(scene.standard,false);
+  assert.deepEqual(scene.views[0].frames.map(([left,right])=>[left[5],right[5]]),
+    [[120,12],[96,36],[72,60],[48,84]]);
+});
+
 test("group motion ends explicitly and each group retains its own signal, reference and paint",async()=>{
   const drawing=["shift T 100 0","circle head 50 80 10 #fee","end",
     "line rail 20 100 460 100 #fff","shift gap -90 0","rect payload 360 45 50 50 #efe","end"];
