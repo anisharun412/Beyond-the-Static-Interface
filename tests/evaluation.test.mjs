@@ -7,12 +7,13 @@ import {questions} from "../tools/evaluation/src/score.mjs";
 import {likelyModel} from "../services/scene-controller/src/simulation/model-guide.ts";
 import {explicitModel} from "../services/scene-controller/src/simulation/explicit-model.ts";
 
-test("new engineering probes require general modeling and independent physical checks",()=>{
-  for(const q of [questions.optics,questions.rotary]){
+test("distinguish deterministic rate laws from the general model and check each independently",()=>{
+  for(const q of [questions.optics,questions.rotary,questions.battery]){
     assert.equal(likelyModel(q),true);
-    assert.equal(explicitModel(q),undefined);
+    assert.equal(!!explicitModel(q),q!==questions.battery);
     assert.equal(likelyModel(q+" Text only."),false);
   }
+  assert.deepEqual(readPair("battery",["Delivered 8 Wh","Remaining 40 Wh"]),[40,8]);
   assert.equal(likelyModel("How does an optical filter work?"),false);
   assert.deepEqual(readPair("rotary",["Remaining angle 120°","Angle 60 deg"]),[60,120]);
   assert.deepEqual(readPair("optics",["Absorbed 70 mW","Transmitted 10 mW"]),[10,70]);

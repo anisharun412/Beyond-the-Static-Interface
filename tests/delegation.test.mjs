@@ -6,6 +6,8 @@ import {drawingArguments} from "../services/scene-controller/src/simulation/spec
 import {chatCompletions} from "../services/scene-controller/chat-completions.mjs";
 import {limitBeatRepairs} from "../services/scene-controller/windows-turn.mjs";
 import {cooling} from "./model-fixtures.mjs";
+import {questions} from "../tools/evaluation/src/score.mjs";
+import {connectedFilm} from "../services/scene-controller/src/simulation/connected-film.ts";
 import {openingPublisher} from "../services/scene-controller/opening.mjs";
 import {checkStudio,resolveStudio} from "../packages/catalog/src/studio.ts";
 import {sampleMotion,sampleDrawing} from "@ls/choreography";
@@ -508,6 +510,77 @@ test("an independent rotating contour survives bad scenery on both director and 
     const {delegate}=init(()=>reply("propose_visual",{...film,rotation:bad}),{utterance});
     assert.equal((await delegate.model(p)).standard,true);
   }
+});
+
+test("bounded angular and power laws honor the sampling clock and reject ambiguous assumptions",()=>{
+  const {rotary,optics}=questions;
+  const different=rotary.replace("0 degrees toward","15 degrees toward").replace("60 degrees","20 degrees").replace("1, 2 and 3","2, 4 and 6");
+  assert.match(explicitModel(different).preview.steps.at(-1),/135 deg with 45 deg/);
+  assert.match(explicitModel(optics.replace("80 mW","64 mW").replace("1, 2 and 3","2, 4 and 6")).preview.steps.at(-1),/1 mW passes through and 63 mW/);
+  for(const q of [rotary.replace("clockwise","counterclockwise"),rotary.replace("60 degrees","70 degrees"),
+    rotary.replace("1, 2","1, 1.5"),rotary+" Then reverse.",optics.replace("no reflection","some reflection"),
+    optics.replace("80 mW","80 MW"),optics+" Also calculate energy.",optics.replace("halves","doubles")])
+    assert.equal(explicitModel(q),undefined);
+});
+
+test("an optical path meets the painted edges at all four ports and preserves names and power",async()=>{
+  const body={width:68,height:80,color:"#456",trim:"#fed",vertices:[[0,0],[100,50],[0,100]]};
+  const chain={bodies:["Emitter","Filter","Sensor"].map(label=>({...body,label})),
+    links:[{color:"#f88"},{color:"#f66",signal:"power"}]};
+  const {delegate,meter}=init(()=>assert.fail(),{utterance:questions.optics});
+  const p=delegate.director.verified;
+  delegate.director.stage(p,{chain});
+  const result=await delegate.model(p);
+  assert.equal(meter.report().attempts.length,0);
+  assert.equal(result.views.length,1);
+  const v=result.views[0];
+  assert.ok(v.tracks.some(t=>t.members?.includes("art-body1_name")));
+  for(const [i,frame] of v.frames.entries()){
+    const mark=id=>frame.find(m=>m[1]==="art-"+id);
+    assert.equal(mark("body1_name")[4],"Filter");
+    for(const [j,left,right] of [[0,"body0_2","body1_2"],[1,"body1_3","body2_2"]]){
+      const ray=mark("span"+j+"_0");
+      assert.deepEqual(ray.slice(2,4),mark(left).slice(2,4));
+      assert.deepEqual(ray.slice(4,6),mark(right).slice(2,4));
+    }
+    assert.ok(Math.abs(mark("span1_0")[7]-(.5+6.5/2**i))<.01);
+  }
+  for(const bad of [{...chain,links:[]},{...chain,links:[{color:"#aaa"},{color:"#aaa",signal:"absorbed"}]},
+    {...chain,bodies:chain.bodies.map(b=>({...b,vertices:[[0,1],[0,2],[0,3]]}))}]){
+    assert.throws(()=>connectedFilm({chain:bad},["power","absorbed"],"power"));
+  }
+});
+
+test("the fixed azimuth reference remains with a rotating subject after all scenery fails",async()=>{
+  const {delegate,meter}=init(()=>assert.fail(),{utterance:questions.rotary});
+  const p=delegate.director.verified;
+  delegate.director.stage(p,{rotation:{signal:"angle",x:245,y:90,radius:72,color:"#ec9",hub:"#ff3",
+    vertices:[[-80,-25],[100,0],[-80,25]]},drawing:[{id:"broken",parts:[]}]});
+  const {views}=await delegate.model(p);
+  assert.equal(meter.report().attempts.length,0);
+  assert.equal(views.length,1);
+  const v=views[0],reference=f=>f.filter(m=>m[1].startsWith("art-azimuth_"));
+  assert.equal(reference(v.frames[0]).length,4);
+  for(const f of v.frames)assert.deepEqual(reference(f),reference(v.frames[0]));
+  assert.deepEqual(v.tracks.filter(t=>t.id==="art-rotor_0-spin").map(t=>t.points.at(-1)[2]),[0,60,120,180]);
+  const shots=v.tracks.filter(t=>t.members).map(t=>t.points.at(-1));
+  assert.notDeepEqual(shots[0],shots[1]);
+  assert.deepEqual(shots.at(-1),shots[0]);
+});
+
+test("a novel hourly prompt keeps general equations and requests exactly the specified cues",async()=>{
+  const utterance=questions.battery;
+  let def;
+  const {meter,delegate}=init((_,options)=>{
+    def=JSON.parse(options.body).tools[0].function;
+    return reply("simulate_model",{...program,film:filmDesign});
+  },{utterance});
+  assert.equal(delegate.director.verified,undefined);
+  const send=chatCompletions(setup.endpoint,setup.key,setup.model,meter.generate,0,utterance,true,delegate.director);
+  await send({messages:[{role:"user",content:utterance}],tools:[{name:"mcp__scene__submit_beat"}],max_tokens:4096});
+  assert.equal(def.parameters.properties.steps.minItems,4);
+  assert.equal(def.parameters.properties.steps.maxItems,4);
+  assert.ok(def.parameters.properties.next && def.parameters.properties.film.properties.chain);
 });
 
 test("the director can finish a verified film in one request and a bad film falls back once",async()=>{

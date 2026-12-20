@@ -119,7 +119,7 @@ try{
     phase="inspect";
     await page.locator(".motion-layer[data-phase=settled]").waitFor({state:"attached"});
     trial.cues=await page.locator(".cinematic .cue-list button").count();
-    const states=[],samples=[],geometry=[],plots=[],cameras=[],exposed=[],contacts=[],tracers=[];
+    const states=[],samples=[],geometry=[],plots=[],cameras=[],exposed=[],contacts=[],tracers=[],ports=[],axles=[];
     for(let i=0;i<trial.cues;i++){
       await btn("Cue "+(i+1)).click();
       await sleep(500);
@@ -134,6 +134,26 @@ try{
         const exposed=[];
         const contacts=[],tracers=[];
         const marksInWorld=read("art-");
+        const shape=(id,tag)=>marksInWorld.find(el=>el.dataset.region==="cue-"+i+"-art-"+id)?.querySelector(tag);
+        const ports=[];
+        for(const j of [0,1]){
+          const beam=shape("span"+j+"_0","line");
+          if(!beam)continue;
+          for(const k of [1,2]){
+            const edge=shape("body"+(j+k-1)+"_1","path");
+            if(!edge)continue;
+            const p=new DOMPoint(beam["x"+k].baseVal.value,beam["y"+k].baseVal.value)
+              .matrixTransform(beam.getScreenCTM()).matrixTransform(edge.getScreenCTM().inverse());
+            if(edge.isPointInStroke(p))ports.push(j+"-"+k);
+          }
+        }
+        const ring=shape("azimuth_0","circle"),hub=shape("rotor_1","circle");
+        const axle=ring && hub?(()=>{
+          const c=new DOMPoint(hub.cx.baseVal.value,hub.cy.baseVal.value)
+            .matrixTransform(hub.getScreenCTM()).matrixTransform(ring.getScreenCTM().inverse());
+          return Math.hypot(c.x-ring.cx.baseVal.value,c.y-ring.cy.baseVal.value)<.05 &&
+            !!shape("azimuth_1","path") && !!shape("azimuth_3","line");
+        })():false;
         const rail=marksInWorld.find(el=>el.dataset.region.endsWith("-art-rail_0"))?.firstElementChild;
         const art=read("art-").map(el=>{
           const {x,y,width,height}=el.getBBox();
@@ -164,6 +184,10 @@ try{
             if(hits>=5)exposed.push(id);
           }
           const angle=Math.atan2(child.b,child.a)*180/Math.PI;
+          if(id==="art-span1_0" && el.querySelector("line")){
+            const thickness=Number(el.querySelector("line").getAttribute("stroke-width"));
+            return [id,x,y-thickness/2,width,thickness,0];
+          }
           return [id,center.x-width/2,center.y-height/2,width,height,Math.abs(angle+180)<.001?180:angle];
         });
         const film=tracks.length===1 && tracks[0].hasAttribute("data-film");
@@ -171,12 +195,14 @@ try{
           const dot=read("sample"+j)[0]?.querySelector("circle");
           return dot?[dot.cx.baseVal.value,dot.cy.baseVal.value]:null;
         }):null;
-        return {state,labels,art,plot,exposed,contacts,tracers,camera:film?read("art-")[0]?.parentElement?.getAttribute("transform"):null};
+        return {state,labels,art,plot,exposed,contacts,tracers,ports,axle,camera:film?read("art-")[0]?.parentElement?.getAttribute("transform"):null};
       },{i,inspectFills:task==="transfer"});
       if(!frame)throw Error();
       states.push(frame.state);
       samples.push(frame.labels.map(labels=>readPair(task,labels)));
       geometry.push(frame.art);
+      ports.push(frame.ports);
+      axles.push(frame.axle);
       exposed.push(frame.exposed);
       contacts.push(frame.contacts);
       tracers.push(frame.tracers);
@@ -196,6 +222,12 @@ try{
         Object.assign(trial,{integrated:true,cameraChanged:new Set(cameras).size>1},filmScore(task,samples,plots));
       }
       Object.assign(trial,motionScore(task,geometry,exposed));
+      if(task==="rotary")trial.alignedAxle=axles.length===4 && axles.every(Boolean);
+      if(task==="optics"){
+        trial.connectedPorts=ports.length===4?Math.min(...ports.map(p=>p.length)):0;
+        trial.powerMatched=geometry.length===4 && geometry.every((f,i)=>
+          Math.abs(f.find(m=>m[0]==="art-span1_0")?.[4]-(.5+6.5/2**i))<.01);
+      }
       const movingAcrossCues=frames=>(frames[0]??[]).filter(([id,x,y=0])=>{
         const samples=frames.map(rows=>rows.find(r=>r[0]===id));
         return samples.every(Boolean) && samples.some(([,a,b=0])=>Math.hypot(a-x,b-y)>1);

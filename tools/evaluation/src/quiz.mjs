@@ -5,6 +5,10 @@ import {summarize} from "./score.mjs";
 
 // Two transfer questions. Only totals and the trial identifier leave this process.
 const items={
+  battery:[
+    ["After five hours at the same rate, how many Wh remain? ",/^8(?:\.0+)?$/],
+    ["If the recorder uses 12 Wh each hour, how many hours does 48 Wh last? ",/^4(?:\.0+)?$/]
+  ],
   rotary:[
     ["How many degrees remain at 1.5 seconds? ",/^90(?:\.0+)?$/],
     ["At 45 degrees per second, how many seconds does a half-turn take? ",/^4(?:\.0+)?$/]
