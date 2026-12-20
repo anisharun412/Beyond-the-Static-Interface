@@ -5,19 +5,21 @@ import {drawing,pen,round} from "./art.ts";
 import {composeFilm} from "./film-composition.ts";
 import {legibleInk} from "./visual-critic.ts";
 
-const id=z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,12}$/);
+const id=z.string().regex(/^[a-zA-Z][\w-]{0,17}$/);
 const color=z.string().regex(/^#(?:[\da-fA-F]{3}|[\da-fA-F]{6})$/);
 const coord=z.number().min(-480).max(960);
 const size=z.number().min(2).max(600);
 const box=z.tuple([coord,coord,size,size]);
 const unit=z.number().min(0).max(100);
 const point=z.tuple([unit,unit]);
-const path=z.string().trim().min(1).max(240).regex(/^[MLCQZ0-9.,\s]+$/);
+const path=z.string().trim().min(1).max(240).regex(/^[MLHVCQZz0-9.,\s]+$/);
 const part=z.strictObject({
   path,color,stroke:z.number().min(0).max(10).optional(),
   morph:path.optional().describe("End contour with the same command sequence and number of points.")
 });
-const joint=z.strictObject({from:id,to:id,a:point,b:point,color});
+const joint=z.strictObject({from:id,to:id,a:point,b:point,color,spring:z.boolean().optional()});
+const tether=z.strictObject({support:id,load:id});
+const contact=z.strictObject({fixed:id,moving:id,a:point,b:point,closed:z.array(z.boolean()).min(3).max(6)});
 const actor=z.strictObject({
   id,label:z.string().trim().min(1).max(18).regex(/^[^\r\n{}]+$/).optional(),
   box:box.describe("World rectangle [left,top,width,height] at progress zero."),
@@ -30,9 +32,10 @@ const rig=z.strictObject({
     poses:z.array(z.number().min(0).max(1)).min(2).max(8).optional()
   })).min(2).max(7),
   joints:z.array(joint).max(7).optional(),
+  suspension:tether.optional(),contact:contact.optional(),
   shots:z.array(id).max(8).optional(),paper:color.optional()
 });
-export const measuredRig=rig.extend({
+export const measuredRig=rig.omit({contact:true}).extend({
   actors:z.array(rig.shape.actors.element.omit({poses:true})).min(2).max(7)
 });
 const story=z.strictObject({
@@ -42,12 +45,18 @@ const story=z.strictObject({
 });
 const guide="Draw ONE physical or conceptual space. Use rig.actors in paint order. Use 3-5 named actors and 8-14 parts total. Place them freely in a 480x240 world with box=[left,top,width,height]. Compose in depth, use vertical space, cutaways, nested parts and negative space. Avoid a row of icons or cards. Each part is an ORIGINAL local path inside its own actor: absolute M L C Q Z, coordinates 0..100, hex color, stroke 0 for fill or 1-4 for a line. Layer materials, silhouettes, shadows, small details. Use distinct short ASCII ids. Give key actors short labels. Animate at least one actor with to=[left,top,width,height] or a part morph (matching commands). Keep stationary references fixed. Optional joints are rods or cables connecting from and to actor ids at local points a and b in 0..100. Use shots, one id per cue, wide then successive moving details then wide. No code.";
 export const rigGuide=guide+" For each moving actor set signal to one exact changing key. Its sampled MINIMUM maps to box and original paths, MAXIMUM to to and morph. When a quantity decreases it starts at to. Never invent readings. Use film.rig, without chain or drawing.";
-export function spatialParameters(){
-  const {$schema:_,...parameters}=z.toJSONSchema(z.strictObject({rig:measuredRig}),{target:"draft-7"});
+export const hanging=(text:string)=>/\b(?:overhead cable|suspended|hoist|winch)\b/i.test(text) &&
+  /\b(?:lift|raises?|rise[sn]?|lower\w*|height|pallet|load)\b/i.test(text);
+export const switching=(text:string)=>/\b(?:relay|contacts?)\b/i.test(text) && /\b(?:circuit|switch|closes?|opens?)\b/i.test(text);
+export const cableGuide=" Include rig.suspension with support (stationary hoist actor id) and load (single suspended actor id). The load box is at floor level, to above it, driven by HEIGHT. Combine all cargo and hooks into that one actor. Draw the hoist to its bottom edge and the load to its top edge. The compiler supplies the entire cable and both joints. Do not add another cable, hook or joints.";
+export const switchGuide=" Include rig.contact with fixed and moving actor ids, a and b the local [x,y] contact tips on the respective painted surfaces, and closed booleans matching each step. Use one rigid moving armature including its contact plate, box in open position. The compiler slides it to join a and b when closed. Use a spring:true joint between a stationary support and the armature for the return spring. Never draw a separate floating spring.";
+export function spatialParameters(suspended=false){
+  const {$schema:_,...parameters}=z.toJSONSchema(z.strictObject({rig:suspended?measuredRig.required({suspension:true}):measuredRig}),{target:"draft-7"});
   return parameters;
 }
-export function spatialTool(){
-  const {$schema:_,...parameters}=z.toJSONSchema(story,{target:"draft-7"});
+export function spatialTool(switching=false){
+  const schema=switching?story.extend({rig:story.shape.rig.required({contact:true})}):story;
+  const {$schema:_,...parameters}=z.toJSONSchema(schema,{target:"draft-7"});
   return {type:"function",function:{name:"direct_mechanism",parameters,
     description:"Explain a working mechanism through a single illustrated, narrated sequence."}};
 }
@@ -60,19 +69,22 @@ export function spatialQuestion(text:string){
 // Only numeric shape coordinates reach the renderer. Preserve compatible
 // paths across frames so interpolation cannot swap one part for another.
 function parsePath(d:string){
-  const tokens=d.match(/[MLCQZ]|\d+(?:\.\d+)?|\.\d+/g)??[];
+  const tokens=d.toUpperCase().match(/[MLHVCQZ]|\d+(?:\.\d+)?|\.\d+/g)??[];
   if(tokens[0]!=="M" || tokens.length>100 || /\d*\.\d*\.|\.(?!\d)/.test(d))throw Error("Invalid local contour");
   const commands:{verb:string;values:number[]}[]=[];
-  let i=0,last="";
+  let i=0,last="",x=0,y=0;
   while(i<tokens.length){
     let verb=tokens[i];
-    if(/^[MLCQZ]$/.test(verb))i++;
+    if(/^[MLHVCQZ]$/.test(verb))i++;
     else if(last && last!=="Z")verb=last==="M"?"L":last;
     else throw Error("Missing path command");
-    const count=verb==="Z"?0:verb==="Q"?4:verb==="C"?6:2;
+    const count=verb==="Z"?0:verb==="Q"?4:verb==="C"?6:verb==="H" || verb==="V"?1:2;
     const values=tokens.slice(i,i+count).map(Number);
     if(values.length!==count || values.some(v=>!Number.isFinite(v) || v<0 || v>100))throw Error("Use 0..100 local coordinates");
-    commands.push({verb,values});
+    if(verb==="H")values.push(y);
+    if(verb==="V")values.unshift(x);
+    if(values.length){x=values.at(-2)!;y=values.at(-1)!;}
+    commands.push({verb:count===1?"L":verb,values});
     last=verb;
     i+=count;
   }
@@ -106,11 +118,47 @@ function prepare(a:Rig["actors"][number],n:number,run?:ModelRun){
 }
 
 type Prepared=ReturnType<typeof prepare>;
+function pin(box:Box,[x,y]:number[]){
+  return [box[0]+x*box[2]/100,box[1]+y*box[3]/100] as const;
+}
+
+// Resolve attachments in world space before fitting the complete sweep.
+// A moving part inherits a single rigid translation. Marks, contact points
+// and links then interpolate with exactly the same cue clock.
+function constrain(plan:Rig,lookup:Map<string,Prepared>){
+  const {suspension,contact}=plan;
+  if(suspension && contact)throw Error("Ambiguous assembly");
+  if(suspension){
+    const support=lookup.get(suspension.support),load=lookup.get(suspension.load);
+    if(!support || !load || support===load || support.to || !load.to)throw Error("Invalid suspension");
+    const [cx,bottom]=pin(support.box,[50,100]);
+    const [,y,w,h]=load.box;
+    const gap=Math.max(14,h*.3);
+    // Never allow a suspended object to pass through its support.
+    const limit=bottom+gap;
+    const start=Math.max(y,limit),end=Math.max(load.to[1],limit);
+    if(Math.abs(start-end)<5)throw Error("No usable vertical travel");
+    load.boxes=load.poses.map(t=>[cx-w/2,start+(end-start)*t,w,h]);
+    const other=(plan.joints??[]).filter(j=>![j.from,j.to].includes(load.id)).slice(0,6);
+    plan.joints=[{from:support.id,to:load.id,a:[50,100],b:[50,0],color:"#dce9f5"},...other];
+  }
+  if(contact){
+    const fixed=lookup.get(contact.fixed),moving=lookup.get(contact.moving);
+    if(!fixed || !moving || fixed===moving || fixed.to || contact.closed.length!==moving.boxes.length ||
+      !contact.closed.includes(true) || !contact.closed.includes(false))throw Error("Invalid switching sequence");
+    const [x,y,w,h]=moving.box;
+    const [u,v]=pin(fixed.box,contact.a),[a,b]=pin(moving.box,contact.b);
+    if(Math.hypot(u-a,v-b)<6)throw Error("Missing open gap");
+    moving.boxes=contact.closed.map(closed=>closed?[x+u-a,y+v-b,w,h]:[x,y,w,h]);
+  }
+}
 function drawWorld(view:Studio,plan:Rig,run?:ModelRun){
-  const actors=plan.actors.map(a=>prepare(a,view.frames.length,run));
+  const actors=plan.actors.map(a=>prepare(plan.contact?.moving===a.id?
+    {...a,poses:plan.contact.closed.map(Number)}:a,view.frames.length,run));
   const lookup=new Map(actors.map(a=>[a.id,a]));
   if(lookup.size!==actors.length || lookup.has("wide") || actors.reduce((n,a)=>n+a.parts.length,0)>28)
     throw Error("Use distinct ids and fewer parts");
+  constrain(plan,lookup);
   const boxes=actors.flatMap(a=>a.boxes);
   const left=Math.min(...boxes.map(b=>b[0])),top=Math.min(...boxes.map(b=>b[1]));
   const w=Math.max(...boxes.map(b=>b[0]+b[2]))-left,h=Math.max(...boxes.map(b=>b[1]+b[3]))-top;
@@ -141,9 +189,22 @@ function drawWorld(view:Studio,plan:Rig,run?:ModelRun){
       const u=at(a,...link.a),v=at(b,...link.b);
       const tag="art-joint-"+j;
       const ink=legibleInk(link.color,view.background);
-      draw.line(tag,...u,...v,ink,3);
+      if(link.spring){
+        const dx=v[0]-u[0],dy=v[1]-u[1],length=Math.hypot(dx,dy);
+        if(length<4)throw Error("Collapsed spring");
+        const zig=Array.from({length:9},(_,k)=>{
+          const t=(k+1)/10,s=(k%2?1:-1)*Math.min(4,length/6)/length;
+          return "L"+round(u[0]+dx*t-dy*s)+" "+round(u[1]+dy*t+dx*s);
+        });
+        draw.path(tag,"M"+u.join(" ")+" "+zig.join(" ")+" L"+v.join(" "),ink,1.8);
+      }else draw.line(tag,...u,...v,ink,3);
       draw.dot(tag+"-a",...u,4,ink);
       draw.dot(tag+"-b",...v,4,ink);
+    }
+    if(plan.contact){
+      const {fixed,moving,a,b}=plan.contact;
+      draw.dot("art-switch-fixed",...at(lookup.get(fixed)!,...a),3,"#ffbf60");
+      draw.dot("art-switch-moving",...at(lookup.get(moving)!,...b),3,"#f8fbfc");
     }
   }
   const geometry=view.frames.map(f=>JSON.stringify(f.filter(m=>m[0]==="path")));
@@ -164,7 +225,11 @@ function drawWorld(view:Studio,plan:Rig,run?:ModelRun){
       const x=Math.min(...poses.map(p=>p[0])),y=Math.min(...poses.map(p=>p[1]));
       const sweep:Box=[x-width/2,y-7,Math.max(...poses.map(p=>p[0]))-x+width,Math.max(...poses.map(p=>p[1]))-y+14];
       if(sweep[1]<1 || sweep[1]+sweep[3]>239 || placed.some(b=>overlaps(b,sweep)) ||
-        poses.some(([x,y],i)=>actors.some(b=>overlaps([x-width/2,y-7,width,14],b.boxes[i]))))continue;
+        poses.some(([x,y],i)=>actors.some(b=>{
+          const [, ,bw,bh]=b.boxes[i];
+          if(b!==a && !b.to && bw*bh>5*a.boxes[i][2]*a.boxes[i][3])return false;
+          return overlaps([x-width/2,y-7,width,14],b.boxes[i]);
+        })))continue;
       placed.push(sweep);
       poses.forEach(([x,y],i)=>pen(view.frames[i]).text("art-"+a.id+"_name",x,y,a.label!,"#eff8ff",10));
       break;

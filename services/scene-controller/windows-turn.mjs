@@ -6,7 +6,7 @@ import {cinemaIssue,parseComposition} from "@ls/catalog";
 import {drawingIssue,reviewArtwork} from "./src/drawing-review.ts";
 import {simulate} from "./src/simulation/index.ts";
 import {simulateModel} from "./src/simulation/model.ts";
-import {spatialFilm} from "./src/simulation/spatial-film.ts";
+import {spatialFilm,switching} from "./src/simulation/spatial-film.ts";
 import {compileExplanation} from "./src/explanation-director.ts";
 import {cacheScene} from "./src/simulation/cache.ts";
 import {InvalidSimulation,program as simulationProgram} from "@ls/simulation";
@@ -121,6 +121,7 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter,dele
           return op;
         }
         try{
+          if(switching(prompt) && !op.content.plan?.rig?.contact)throw Error("Missing contact");
           const film=spatialFilm(op.content.plan);
           simulation=[film];
           modelSummary=film.steps.join("\n\n");

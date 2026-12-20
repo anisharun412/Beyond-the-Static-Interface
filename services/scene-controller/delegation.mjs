@@ -9,7 +9,7 @@ import {wantsDirector} from "./src/explanation-director.ts";
 import {computationGuide,computationTool,likelyModel} from "./src/simulation/model-guide.ts";
 import {likelySystem} from "./src/simulation/index.ts";
 import {simulateModel} from "./src/simulation/model.ts";
-import {spatialQuestion,spatialFilm,spatialParameters,rigGuide} from "./src/simulation/spatial-film.ts";
+import {spatialQuestion,spatialFilm,spatialParameters,rigGuide,hanging,cableGuide} from "./src/simulation/spatial-film.ts";
 import {explicitModel,sampleClock} from "./src/simulation/explicit-model.ts";
 import {composeFilm} from "./src/simulation/film-composition.ts";
 import {connectedFilm,chainGuide,assemblyGuide} from "./src/simulation/connected-film.ts";
@@ -146,9 +146,10 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       }
       if(role==="visual" && signals.some(s=>s.unit==="Wh"))
         brief+=" Use a level inside the battery bound to remaining energy in Wh. Use the load to illustrate consumption. Never normalize a fractional charge to the sampled range.";
-      if(role==="visual" && director?.spatial){
-        parameters=spatialParameters();
-        brief=rigGuide.replace("film.rig","rig")+" Changing keys: "+signals.map(s=>s.key).join(", ")+".";
+      if(role==="visual" && director?.spatial && spatialQuestion(utterance)){
+        parameters=spatialParameters(hanging(utterance));
+        brief=rigGuide.replace("film.rig","rig")+" Changing keys: "+signals.map(s=>s.key).join(", ")+". "+
+          (hanging(utterance)?cableGuide:"");
       }
       const deadline=inline===undefined?AbortSignal.any([signal,AbortSignal.timeout(30000)]):signal;
       let raw=inline;
@@ -395,6 +396,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       const result=await ask("visual",{objective:utterance,verifiedFrames:run.frames},({art,bindings,rig},stage=()=>{},paper,effects,assembly)=>{
         if(rig){
           const separate=/\b(?:side[ -]by[ -]side|separate (?:views?|plots?|windows?|panels?|charts?|history)|two (?:views?|panels?|charts?))\b/i.test(utterance);
+          if(hanging(utterance) && !rig.suspension)throw Error("Missing suspension");
           const scene=spatialFilm(rig,{source:baseline.views[0],run,paired:!separate && baseline.views.length===2});
           return {...baseline,standard:false,views:[scene,...(separate?baseline.views.slice(1):[])]};
         }

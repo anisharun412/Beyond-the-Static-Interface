@@ -183,9 +183,17 @@ try{
         checks.paths=paths.map(m=>m.querySelector("path")?.getAttribute("d"));
         checks.camera=paths[0]?.parentElement?.getAttribute("transform");
         checks.contacts=0;
+        const fixed=shape("switch-fixed","circle"),moving=shape("switch-moving","circle");
+        if(fixed && moving){
+          const tip=el=>new DOMPoint(el.cx.baseVal.value,el.cy.baseVal.value).matrixTransform(el.getScreenCTM());
+          const a=tip(fixed),b=tip(moving);
+          checks.closed=Math.hypot(a.x-b.x,a.y-b.y)<.1;
+        }
         for(let j=0;j<7;j++){
-          const id="joint-"+j,rod=shape(id,"line");
+          const id="joint-"+j,rod=shape(id,"line")??shape(id,"path");
           if(!rod)continue;
+          if(j===0 && rod.localName==="line" && Math.abs(rod.x1.baseVal.value-rod.x2.baseVal.value)<.1)
+            checks.drop=rod.y2.baseVal.value-rod.y1.baseVal.value;
           for(const k of [1,2]){
             const pin=shape(id+(k===1?"-a":"-b"),"circle");
             if(!pin)continue;
@@ -281,6 +289,12 @@ try{
         trial.spatialActors=Math.min(...physical.map(p=>p.actors));
         trial.jointContacts=Math.min(...physical.map(p=>p.contacts));
         trial.spatialCamera=new Set(physical.map(p=>p.camera)).size>1;
+        if(task==="lift"){
+          trial.suspended=physical.length===4 && physical.every((p,i)=>p.contacts>=2 &&
+            p.drop>0 && (!i || p.drop<physical[i-1].drop));
+        }
+        if(task==="relay" && physical.every(p=>typeof p.closed==="boolean"))
+          trial.contactStates=physical.map(p=>p.closed);
         trial.changingPaths=physical[0].paths.filter((d,k)=>physical.some(p=>p.paths[k]!==d)).length;
         trial.customMotion=trial.changingPaths>0 || trial.moving>0;
       }

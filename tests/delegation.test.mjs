@@ -781,6 +781,35 @@ test("spatial rig binds vertical travel to the computed state and stays attached
   assert.ok(view.frames[0].find(m=>m[1]==="art-joint-0")[5]>view.frames[3].find(m=>m[1]==="art-joint-0")[5]);
 });
 
+test("suspension preserves a positive vertical clearance and real switch tips coincide only when closed",()=>{
+  const rig=structuredClone(liftRig);
+  delete rig.actors[1].signal;
+  rig.actors[1].poses=[0,.3,.7,1];
+  rig.actors[1].to=[260,5,60,30];
+  rig.actors[1].parts[0].path="M0 0 H100 V100 H0 z";
+  const plan={title:"Motion",steps:["Start","Engage","Hold","Release"],rig};
+  rig.suspension={support:"motor",load:"cargo"};
+  const film=spatialFilm(plan);
+  for(const frame of film.frames){
+    const line=frame.find(m=>m[1]==="art-joint-0");
+    assert.equal(line[2],line[4]);
+    assert.ok(line[5]>line[3]+6);
+    assert.equal(+frame.find(m=>m[1]==="art-cargo_p0")[2].split(" ")[1],line[5]);
+  }
+  delete rig.suspension;
+  rig.joints[0].spring=true;
+  rig.joints[0].b=[0,100];
+  rig.contact={fixed:"motor",moving:"cargo",a:[50,100],b:[50,0],closed:[false,true,true,false]};
+  delete rig.actors[1].poses;
+  for(const [i,frame] of spatialFilm(plan).frames.entries()){
+    const [a,b]=frame.filter(m=>m[1].startsWith("art-switch-"));
+    assert.equal(Math.hypot(a[2]-b[2],a[3]-b[3])<.1,rig.contact.closed[i]);
+    assert.equal(frame.find(m=>m[1]==="art-joint-0")[0],"path");
+  }
+  rig.contact.closed.fill(false);
+  assert.throws(()=>spatialFilm(plan));
+});
+
 test("qualitative directing commits inert illustrated sequences and rejects invalid joints and poses",async()=>{
   const utterance="How does an electric hoist lift a crate?";
   const rig=structuredClone(liftRig);
