@@ -90,9 +90,10 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
         }
         brief+="travel id x1 y1 x2 y2 radius color key draws a moving marker and guide. ";
         if(/\bthermometer\b/i.test(objective))
-          brief+="In BOTH drawing and alternate include thermometer id centerX top width height color key. This one command draws tube, ticks, bulb and moving liquid. Width 18-32, height 120-154. Bind to "+(temperatureKey??"the temperature key")+". Draw the subject alongside it. Keep alternate to two commands.";
+          brief+="In BOTH drawing and alternate include thermometer id centerX top width height color key. This one command draws tube, ticks, bulb and moving liquid. Width 18-32, height 120-154. Bind to "+(temperatureKey??"the temperature key")+". Place the thermometer in one third and a large recognizable silhouette of the subject in the other two thirds. For alternate include a solid body and one thermal pulse on it.";
         else if(slide)brief+="For alternate, use a shift assembly with a body and wheels. After end add one static line for the track. Keep displaced edges inside the canvas.";
-        else if(/\btanks?\b/i.test(objective))brief+="Use equal-height level fills in separate equal-size tanks. Volume uses a shared zero-based scale. Draw a physical connection. Use the same two levels in alternate.";
+        else if(/\btanks?\b/i.test(objective))brief+="Use equal-height level fills in separate equal-size tanks. Volume uses a shared zero-based scale. Draw a physical connection. In alternate use only a static line and two column commands, each with its own signal. Column includes its rim, ticks and fill. No shift.";
+        if(!slide && !temperatureKey)brief+=" Example syntax: column gauge 125 24 68 118 #78DCF1 "+key+"; substitute your own geometry.";
         else brief+="For alternate, use a simple signal-driven instrument with a fixed reference. Keep it specific to the question.";
       }
       const body={model,max_completion_tokens:2048,parallel_tool_calls:false,tool_choice:"required",
@@ -118,7 +119,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       const proposal=typeof raw!=="string"?raw:role==="visual"?drawingArguments(raw):JSON.parse(raw);
       const field=role==="simulation"?"program":role==="visual"?"art":"design";
       let fitted=false,simplified=false,recoveredFrom;
-      function check(value){
+      function check(value,alternate=false){
         reason=role==="visual"?"parts":"format";
         const payload=role==="visual"?compileParts(value):{[field]:value};
         reason="format";
@@ -145,6 +146,19 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
         try{
           const result=checked(candidate);
           fitted=false;
+          if(alternate){
+            const centered=fitDrawing(candidate.art,candidate.bindings,true);
+            if(centered){
+              try{
+                const composed=checked(matchProposal(job,{...identity,...centered}));
+                fitted=true;
+                return composed;
+              }catch{
+                // The original complete drawing already passed all checks.
+                return result;
+              }
+            }
+          }
           return result;
         }catch(error){
           if(reason!=="bounds" && reason!=="binding")throw error;
@@ -164,7 +178,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
         signal.throwIfAborted();
         deadline.throwIfAborted();
         recoveredFrom=reason;
-        accepted=check(layers.alternate);
+        accepted=check(layers.alternate,true);
       }
       if(!recoveredFrom && layers?.full){
         const wasFitted=fitted;

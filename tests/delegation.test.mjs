@@ -268,6 +268,20 @@ test("group motion ends explicitly and each group retains its own signal, refere
     assert.equal((await run(invalid))[0].standard,true);
 });
 
+test("a compact alternate is centered once across all cues while primary placement stays authored",async()=>{
+  const alternate="Circle pin, 16, 90, 8, #ffe; travel tip 40 80 136 80 4 T #fff";
+  const {delegate,meter}=init(()=>reply("propose_visual",{drawing:"?",alternate}));
+  const scene=await delegate.model(program);
+  assert.equal(meter.report().attempts[0].fitted,true);
+  const frames=scene.views[0].frames;
+  assert.ok(frames.every(f=>f[0][2]===182));
+  assert.equal(frames[0][2][2]-frames[3][2][2],96);
+  const original=await init(()=>reply("propose_visual",{drawing:alternate})).delegate.model(program);
+  assert.equal(original.views[0].frames[0][0][2],16);
+  for(const drawing of [alternate.replace(", 16",",, 16"),alternate.replace(" T "," t "),alternate+"; eval(42)"])
+    assert.equal((await init(()=>reply("propose_visual",{drawing})).delegate.model(program)).standard,true);
+});
+
 test("a lone moving dot needs an independent reference or falls back",async()=>{
   const drawing="pulse p 240 80 4 28 #fe8 T";
   const alternate="column tube 162 20 22 110 #f34 T; circle bulb 173 132 12 #f34";

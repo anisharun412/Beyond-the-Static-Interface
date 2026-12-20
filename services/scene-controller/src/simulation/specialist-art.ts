@@ -86,8 +86,17 @@ function readDrawing(input:unknown){
     }
     const [primitive,binding,...extra]=line.split("|");
     if(extra.length)throw Error("Multiple motion suffixes");
-    const [kind,id,...args]=primitive.trim().split(/\s+/);
+    // The compact grammar has no expressions. Permit comma-separated
+    // fields and case variants of commands, never case-fold IDs or keys.
+    const [verb,id,...args]=primitive.trim().split(/\s*,\s*|\s+/);
+    const kind=verb.toLowerCase();
     const animated=["level","column","travel","vector","pulse","thermometer"].includes(kind);
+    // A hex paint can never be a valid signal name, and vice versa.
+    if(animated && /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(args.at(-1)??"") &&
+      /^[A-Za-z]\w*$/.test(args.at(-2)??"")){
+      const k=args.length-2;
+      [args[k],args[k+1]]=[args[k+1],args[k]];
+    }
     if(shift && i>=backdrop.length && (animated || binding!==undefined || kind==="path"))
       throw Error("Rigid assembly requires unbound geometry");
     if(i<backdrop.length && (binding!==undefined || animated))throw Error("Moving decoration");
@@ -253,7 +262,7 @@ export function drawingLayers(input:unknown){
 // Permit a small rigid translation of a complete mechanism. Never clamp a
 // reading, resize a part or infer the target of a motion. Paths, arbitrary
 // expressions and companion offsets require a different bounds proof.
-export function fitDrawing(art:NonNullable<Model["art"]>,bindings:z.infer<typeof motionBinding>[]){
+export function fitDrawing(art:NonNullable<Model["art"]>,bindings:z.infer<typeof motionBinding>[],centerAlternate=false){
   const bounds=[{min:Infinity,max:-Infinity},{min:Infinity,max:-Infinity}];
   const include=(axis:number,a:number,b:number)=>{
     bounds[axis].min=Math.min(bounds[axis].min,a);
@@ -282,12 +291,19 @@ export function fitDrawing(art:NonNullable<Model["art"]>,bindings:z.infer<typeof
       include(1,Math.min(y0,v0)-stroke/2,Math.max(y1,v1)+stroke/2);
     }else return;
   }
-  const [dx,dy]=bounds.map(({min,max},i)=>{
+  let [dx,dy]=bounds.map(({min,max},i)=>{
     const limit=i?174:480;
     if(max-min>limit)return NaN;
     return min<0?-min:max>limit?limit-max:0;
   });
-  if(!(Math.max(Math.abs(dx),Math.abs(dy))<=24) || (!dx && !dy))return;
+  if(!(Math.max(Math.abs(dx),Math.abs(dy))<=24))return;
+  if(centerAlternate){
+    // Only an already valid, isolated alternate can move away from an
+    // empty margin. Use the union over time, never chase individual cues.
+    if(dx || dy || (bounds[0].max>210 && bounds[0].min<270))return;
+    dx=Math.round(240-(bounds[0].min+bounds[0].max)/2);
+  }
+  if(!dx && !dy)return;
   const moved=art.map(row=>{
     const copy=row.slice();
     for(const k of row[0]==="line"?[2,3,4,5]:[2,3])copy[k]=Number(row[k])+(k%2?dy:dx);
