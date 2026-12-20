@@ -28,7 +28,7 @@ export function bindMotion(art:NonNullable<Model["art"]>,bindings:z.infer<typeof
       throw Error("Invalid motion target");
     const start=Math.min(...source.values),end=Math.max(...source.values);
     if(end===start)throw Error("Stationary signal");
-    const value="("+low+"+("+high+"-"+low+")*(("+signal+")-("+start+"))/("+end+"-("+start+")))";
+    const value="("+low+"+("+high+"-"+low+")*((("+signal+")-("+start+"))/("+end+"-("+start+"))))";
     if(companions){
       if(channel!=="x" && channel!=="y")throw Error("Only translations can move companions");
       const origin=row[slot];

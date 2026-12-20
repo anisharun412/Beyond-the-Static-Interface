@@ -16,11 +16,13 @@ const shape=z.strictObject({
   motion:motion.optional()
 });
 const design=z.strictObject({parts:z.array(shape).min(1).max(32)});
-const sheet=z.strictObject({drawing:z.string().min(1).max(8192),details:z.string().max(4096).optional()});
+const sheet=z.strictObject({drawing:z.string().min(1).max(8192),details:z.string().max(4096).optional(),
+  alternate:z.string().max(2048).optional()});
 export function visualParameters(keys:string[]){
   const {$schema:_,...parameters}=z.toJSONSchema(sheet.extend({
-    drawing:sheet.shape.drawing.describe("Complete moving object in 3-6 shapes. Separate shapes with semicolons. Signal keys: "+keys.join(", ")),
-    details:sheet.shape.details.describe("Optional static decoration in the same syntax, up to 4 shapes.")
+    drawing:sheet.shape.drawing.describe("Complete animated composition. Separate shapes with semicolons. Signal keys: "+keys.join(", ")),
+    details:sheet.shape.details.describe("Optional static backdrop in the same syntax."),
+    alternate:sheet.shape.alternate.describe("A simpler independent moving illustration if the main design is invalid.")
   }),{target:"draft-7"});
   return parameters;
 }
@@ -32,19 +34,58 @@ function readDrawing(input:unknown){
   const number=(s:string)=>/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(s)?Number(s):NaN;
   const split=(s:string)=>s.split(/(?:\\n|[\r\n;])/).map(s=>s.trim()).filter(Boolean);
   const core=split(drawing);
-  const lines=[...core,...split(details??"")];
+  const backdrop=split(details??"");
+  const lines=[...backdrop,...core];
   if(lines.length>32)throw Error("Too many shapes");
-  return {parts:lines.map((line,i)=>{
+  const axes:z.infer<typeof motionBinding>[]=[];
+  const parts=lines.flatMap((line,i):unknown[]=>{
     const [primitive,binding,...extra]=line.split("|");
     if(extra.length)throw Error("Multiple motion suffixes");
     const [kind,id,...args]=primitive.trim().split(/\s+/);
-    if(i>=core.length && (binding!==undefined || kind==="level"))throw Error("Moving decoration");
+    const animated=["level","column","travel","vector","pulse"].includes(kind);
+    if(i<backdrop.length && (binding!==undefined || animated))throw Error("Moving decoration");
+    if(animated && binding!==undefined)throw Error("Redundant motion suffix");
+    if(kind==="column" || kind==="pulse" || kind==="travel" || kind==="vector"){
+      const travel=kind==="travel" || kind==="vector";
+      if(args.length!==(travel?7:6))throw Error("Invalid motion fields");
+      const [x,y,a,b,r]=args.map(number);
+      const [color,signal]=args.slice(-2);
+      if(kind==="pulse"){
+        if(!(a>0 && b>0))throw Error("Invalid radius");
+        return [{kind:"circle",id,x,y,color,radius:a,motion:{channel:"radius",signal,low:a,high:b}}];
+      }
+      if(kind==="column"){
+        // A single bottom-anchored instrument. The author supplies its
+        // footprint. The internal track and scale share the same origin.
+        if(a<6 || b<16)throw Error("Column too small");
+        const inset=Math.min(4,a/4);
+        return [
+          {kind:"rect",id:id+"-rim",x,y,width:a,height:b,radius:inset,color:"#456078"},
+          {kind:"rect",id:id+"-well",x:x+1,y:y+1,width:a-2,height:b-2,radius:inset,color:"#11263E"},
+          {kind:"rect",id,x:x+inset,y:y+inset,width:a-2*inset,height:b-2*inset,color,
+            motion:{channel:"fillUp",signal,low:3,high:b-2*inset}},
+          ...[.25,.5,.75].map((t,j)=>({kind:"line",id:id+"-t"+j,x,y:y+b*t,x2:x+inset,y2:y+b*t,
+            color:"#C9DDEE",stroke:1}))
+        ];
+      }
+      if(!(r>0) || (x===a && y===b))throw Error("Invalid travel");
+      // One declaration produces coordinated endpoints from a single
+      // verified sample, including travel on an oblique guide.
+      for(const [axis,low,high] of [["x",x,a],["y",y,b]] as const){
+        if(low===high)continue;
+        axes.push({id,channel:axis,signal,low,high});
+        if(kind==="vector")axes.push({id:id+"-arm",channel:axis==="x"?"x2":"y2",signal,low,high});
+      }
+      const guide={kind:"line",id:id+"-rail",x,y,x2:a,y2:b,color:"#526B87",stroke:2};
+      return [guide,...(kind==="vector"?[{...guide,id:id+"-arm",color,stroke:3}]:[]),
+        {kind:"circle",id,x,y,radius:r,color}];
+    }
     if(kind==="level"){
       if(args.length!==6 || binding!==undefined)throw Error("Invalid level");
       const [x,y,width,height,color,signal]=args;
       const high=number(height);
-      return {kind:"rect",id,x:number(x),y:number(y),width:number(width),height:high,color,
-        motion:{channel:"fillUp",signal,low:Math.min(4,high/4),high}};
+      return [{kind:"rect",id,x:number(x),y:number(y),width:number(width),height:high,color,
+        motion:{channel:"fillUp",signal,low:Math.min(4,high/4),high}}];
     }
     const part:Record<string,unknown>={kind,id};
     if(kind==="path"){
@@ -62,19 +103,24 @@ function readDrawing(input:unknown){
       part.motion={channel,signal,low:number(low),high:number(high),
         ...(companions.length?{companions}:{})};
     }
-    return part;
-  })};
+    return [part];
+  });
+  return {parts,axes:z.array(motionBinding).max(12).parse(axes)};
 }
 
 const legacy=z.strictObject({art:z.array(z.array(z.union([z.string(),z.number()]))),
   bindings:z.array(motionBinding).optional()});
 
 export function compileParts(input:unknown){
-  if(input && typeof input==="object" && Object.hasOwn(input,"drawing"))input=readDrawing(input);
+  const bindings:z.infer<typeof motionBinding>[]=[];
+  if(input && typeof input==="object" && Object.hasOwn(input,"drawing")){
+    const {parts,axes}=readDrawing(input);
+    input={parts};
+    bindings.push(...axes);
+  }
   if(!input || typeof input!=="object" || !Object.hasOwn(input,"parts"))return legacy.parse(input);
   const {parts}=design.parse(input);
   const art:NonNullable<Model["art"]>=[];
-  const bindings:z.infer<typeof motionBinding>[]=[];
   const ids=new Set<string>();
   for(const part of parts){
     const {id,kind,color,motion:move,x,y,width,height,radius,x2,y2,path,stroke}=part;
@@ -102,40 +148,44 @@ export function compileParts(input:unknown){
 
 // Only an explicitly separate decorative layer can be omitted. A broken
 // primary drawing still fails as a whole. Never remove unknown envelope keys.
-export function primaryDrawing(input:unknown){
-  if(!input || typeof input!=="object" || !Object.hasOwn(input,"details"))return;
-  const {details,...primary}=input as Record<string,unknown>;
-  if(typeof primary.drawing==="string" && typeof details==="string" && details.trim())return primary;
+export function drawingLayers(input:unknown){
+  if(!input || typeof input!=="object" || !Object.hasOwn(input,"drawing"))return;
+  const {drawing,details,alternate}=sheet.parse(input);
+  return {primary:{drawing},full:details?.trim()?{drawing,details}:undefined,
+    alternate:alternate?{drawing:alternate}:undefined};
 }
 
 // Permit a small rigid translation of a complete mechanism. Never clamp a
 // reading, resize a part or infer the target of a motion. Paths, arbitrary
-// expressions and compound motion require a different bounds proof.
+// expressions and companion offsets require a different bounds proof.
 export function fitDrawing(art:NonNullable<Model["art"]>,bindings:z.infer<typeof motionBinding>[]){
   const bounds=[{min:Infinity,max:-Infinity},{min:Infinity,max:-Infinity}];
   const include=(axis:number,a:number,b:number)=>{
     bounds[axis].min=Math.min(bounds[axis].min,a);
     bounds[axis].max=Math.max(bounds[axis].max,b);
   };
-  if(bindings.some(b=>b.companions || !["fillUp","x","y"].includes(b.channel)))return;
+  if(bindings.some(b=>b.companions))return;
   for(const [kind,id,x,y,w,h,,stroke] of art){
     if(typeof x!=="number" || typeof y!=="number" || typeof w!=="number")return;
-    const binding=bindings.find(b=>b.id===id);
-    for(const endpoint of binding?[binding.low,binding.high]:[0]){
-      const left=binding?.channel==="x"?endpoint:x;
-      const top=binding?.channel==="y"?endpoint:y;
-      if(kind==="circle"){
-        include(0,left-w,left+w);
-        include(1,top-w,top+w);
-      }else if(kind==="rect" && typeof h==="number"){
-        if(binding?.channel==="fillUp" && endpoint>h)return;
-        include(0,left,left+w);
-        include(1,top,top+h);
-      }else if(kind==="line" && typeof h==="number" && typeof stroke==="number"){
-        include(0,Math.min(left,w)-stroke/2,Math.max(left,w)+stroke/2);
-        include(1,Math.min(top,h)-stroke/2,Math.max(top,h)+stroke/2);
-      }else return;
-    }
+    const moves=bindings.filter(b=>b.id===id);
+    const limits=(channel:string,base:number)=>{
+      const b=moves.find(m=>m.channel===channel);
+      return b?[Math.min(b.low,b.high),Math.max(b.low,b.high)]:[base,base];
+    };
+    const [x0,x1]=limits("x",x),[y0,y1]=limits("y",y);
+    if(kind==="circle"){
+      const radius=limits("radius",w)[1];
+      include(0,x0-radius,x1+radius);
+      include(1,y0-radius,y1+radius);
+    }else if(kind==="rect" && typeof h==="number"){
+      if(limits("fillUp",h)[1]>h)return;
+      include(0,x0,x1+limits("width",w)[1]);
+      include(1,y0,y1+limits("height",h)[1]);
+    }else if(kind==="line" && typeof h==="number" && typeof stroke==="number"){
+      const [u0,u1]=limits("x2",w),[v0,v1]=limits("y2",h);
+      include(0,Math.min(x0,u0)-stroke/2,Math.max(x1,u1)+stroke/2);
+      include(1,Math.min(y0,v0)-stroke/2,Math.max(y1,v1)+stroke/2);
+    }else return;
   }
   const [dx,dy]=bounds.map(({min,max},i)=>{
     const limit=i?174:480;
@@ -149,7 +199,7 @@ export function fitDrawing(art:NonNullable<Model["art"]>,bindings:z.infer<typeof
     return copy;
   });
   const shifted=bindings.map(b=>{
-    const delta=b.channel==="x"?dx:b.channel==="y"?dy:0;
+    const delta=["x","x2"].includes(b.channel)?dx:["y","y2"].includes(b.channel)?dy:0;
     return {...b,low:b.low+delta,high:b.high+delta};
   });
   return {art:moved,bindings:shifted};

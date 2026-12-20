@@ -43,7 +43,9 @@ export interface TurnMetrics {
   retries:number;
   rejections:{model:number;drawing:number;host:number};
   attempts:Array<{review:boolean;status:number;startMs:number;durationMs:number;input:number|null;output:number|null;
-    specialist?:"simulation"|"visual"|"staging";simplified?:boolean;fitted?:boolean;outcome?:"accepted"|"fallback";reason?:"transport"|"response"|"truncated"|"tool"|"arguments"|"parts"|"motion"|"signal"|"geometry"|"format"|"validation"}>;
+    specialist?:"simulation"|"visual"|"staging";simplified?:boolean;fitted?:boolean;outcome?:"accepted"|"fallback";
+    recoveredFrom?:"parts"|"motion"|"signal"|"binding"|"bounds"|"layout"|"static"|"format";
+    reason?:"transport"|"response"|"truncated"|"tool"|"arguments"|"parts"|"motion"|"signal"|"geometry"|"binding"|"bounds"|"layout"|"static"|"format"|"validation"}>;
 }
 
 function LastRequest({metrics:m}:{metrics:TurnMetrics}){
@@ -59,6 +61,7 @@ function LastRequest({metrics:m}:{metrics:TurnMetrics}){
       ({simulation:"Simulation repair",visual:"Visual design",staging:"Scene staging"}[a.specialist]+" specialist · "+
       (a.outcome==="accepted"?(a.simplified?"Drawing accepted without optional details":"Proposal accepted"):"Director fallback ("+a.reason+")")):a.review?"Visual review":"Generation"} · {a.status?"HTTP "+a.status:"No response"} · {a.durationMs} ms
       {a.fitted && " · Repositioned to fit"}
+      {a.recoveredFrom && " · Alternate drawing used ("+a.recoveredFrom+")"}
       <br/>Input {count(a.input)} · Output {count(a.output)}</li>)}</ol>
     <p>Totals require usage from every call. These counts include retries and reviews.</p>
   </details>;

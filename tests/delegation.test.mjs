@@ -87,7 +87,7 @@ test("a single metered art specialist sees only bounded task data and locally co
   assert.equal(bodies.length,2);
   assert.deepEqual(bodies[1].tools.map(t=>t.function.name),["propose_visual"]);
   const properties=bodies[1].tools[0].function.parameters.properties;
-  assert.deepEqual(Object.keys(properties),["drawing","details"]);
+  assert.deepEqual(Object.keys(properties),["drawing","details","alternate"]);
   assert.deepEqual(bodies[1].tools[0].function.parameters.required,["drawing"]);
   assert.equal(properties.drawing.type,"string");
   assert.ok(properties.drawing.description.endsWith(program.signals.map(s=>s.key).join(", ")));
@@ -148,9 +148,9 @@ test("fit the entire trajectory without changing the relative positions or the r
   assert.equal(values("fill",5)[0],120);
   assert.equal(values("fill",5).at(-1),4);
   assert.match(scene.summary,/28.75/);
-  assert.equal((await run(drawing.replace("170","210"))).attempt.reason,"geometry");
+  assert.equal((await run(drawing.replace("170","210"))).attempt.reason,"bounds");
   assert.equal((await run(drawing.replace("y T","y missing"))).attempt.reason,"signal");
-  assert.equal((await run(drawing+"; circle fixed 60 5 5 #fff")).attempt.reason,"geometry");
+  assert.equal((await run(drawing+"; circle fixed 60 5 5 #fff")).attempt.reason,"bounds");
 });
 
 test("level motion uses verified samples and an optional detail can fail independently",async()=>{
@@ -171,6 +171,65 @@ test("level motion uses verified samples and an optional detail can fail indepen
   for(const invalid of [drawing.replace(" T;"," error;"),drawing.replace(" T;"," T 10 5;"),drawing.replace("level","rect")]){
     const {delegate}=init(()=>reply("propose_visual",{drawing:invalid,details:"circle bulb 20 20 3 #fff"}));
     assert.equal((await delegate.model(program)).standard,true);
+  }
+});
+
+test("independent instruments, paths and two-axis movement use the same computed samples",async()=>{
+  const drawing="column mercury 50 20 22 120 #fb6947 T; vector pointer 135 130 210 60 6 #fed753 gap; "+
+    "travel cart 310 60 420 115 10 #65ffe6 T; pulse glow 275 80 5 25 #f40 gap";
+  const details="path arch #66ffff 2 M 120 115 Q 160 12 230 55";
+  const {delegate,meter}=init(()=>reply("propose_visual",{drawing,details}));
+  const result=await delegate.model(program);
+  assert.equal(meter.report().attempts[0].outcome,"accepted");
+  assert.equal(meter.report().attempts[0].simplified,undefined);
+  const frames=result.views[0].frames;
+  for(const [i,frame] of frames.entries()){
+    assert.equal(frame[0][1],"art-arch");
+    const mark=id=>frame.find(row=>row[1]==="art-"+id);
+    assert.deepEqual(mark("pointer-arm").slice(4,6),mark("pointer").slice(2,4));
+    assert.equal(mark("mercury")[3]+mark("mercury")[5],136);
+    assert.equal(mark("glow")[4],[25,13.57,7.86,5][i]);
+    assert.equal(mark("cart")[2],[420,357.14,325.71,310][i]);
+    assert.equal(mark("cart")[3],[115,83.57,67.86,60][i]);
+  }
+});
+
+test("a single response can recover a rejected primary using its independently validated alternate",async()=>{
+  const alternate="travel cargo 120 90 240 60 10 #49ffe8 T";
+  for(const [drawing,reason] of [
+    ["pulse p 200 120 4 95 #fff T","bounds"],["level f 90 140 10 90 #fff T","binding"],
+    ["circle p 100 90 4 #fff | x missing 10 110","signal"],["???","parts"]]){
+    const {delegate,meter}=init(()=>reply("propose_visual",{drawing,alternate}));
+    const result=await delegate.model(program);
+    assert.equal(meter.report().attempts.length,1);
+    assert.equal(meter.report().attempts[0].recoveredFrom,reason);
+    assert.equal(meter.report().attempts[0].outcome,"accepted");
+    assert.equal(result.views[0].frames[0].find(m=>m[1]==="art-cargo")[2],240);
+  }
+  for(const value of [{drawing:"bad",alternate:"static"},{drawing:"bad",alternate,extra:"bad"},
+    {drawing:"bad",alternate:"column cc 15 15 18 98 #fff nonSignal"}]){
+    const {delegate,meter}=init(()=>reply("propose_visual",value));
+    assert.equal((await delegate.model(program)).standard,true);
+    assert.equal(meter.report().attempts[0].outcome,"fallback");
+  }
+});
+
+test("backdrops cannot cover the mechanism or silently re-anchor its motion",async()=>{
+  const drawing="level fill 100 40 20 110 #f37 T";
+  const {delegate,meter}=init(()=>reply("propose_visual",{drawing,details:"rect tube 95 20 30 120 #fff"}));
+  const result=await delegate.model(program);
+  assert.equal(meter.report().attempts[0].simplified,true);
+  assert.ok(result.views[0].frames.every(f=>f[0][3]+f[0][5]===150));
+});
+
+test("moving endpoints and tips remain connected when translated to fit",async()=>{
+  const drawing="vector needle 120 75 220 173 10 #ffb511 gap";
+  const {delegate,meter}=init(()=>reply("propose_visual",{drawing}));
+  const result=await delegate.model(program);
+  assert.equal(meter.report().attempts[0].fitted,true);
+  for(const frame of result.views[0].frames){
+    assert.deepEqual(frame[1].slice(4,6),frame[2].slice(2,4));
+    assert.equal(frame[0][5],164);
   }
 });
 

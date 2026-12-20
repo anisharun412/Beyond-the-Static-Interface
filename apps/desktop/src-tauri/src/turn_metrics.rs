@@ -39,6 +39,10 @@ enum FallbackReason {
     Motion,
     Signal,
     Geometry,
+    Binding,
+    Bounds,
+    Layout,
+    Static,
     Format,
     Validation,
 }
@@ -53,6 +57,8 @@ struct Attempt {
     outcome: Option<Outcome>,
     #[serde(skip_serializing_if = "Option::is_none")]
     reason: Option<FallbackReason>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    recovered_from: Option<FallbackReason>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     simplified: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -113,7 +119,12 @@ pub fn checked(value: Value) -> Result<Value> {
         || (specialists > 0 && !matches!(report.adapter, Adapter::Chat))
         || attempts.iter().any(|a| {
             a.specialist.is_some() != a.outcome.is_some()
-                || ((a.simplified || a.fitted) && !(matches!(a.specialist, Some(Specialist::Visual)) && matches!(a.outcome, Some(Outcome::Accepted))))
+                || ((a.simplified || a.fitted || a.recovered_from.is_some()) &&
+                    !(matches!(a.specialist, Some(Specialist::Visual)) && matches!(a.outcome, Some(Outcome::Accepted))))
+                || (a.recovered_from.is_some() && (a.simplified || !matches!(a.recovered_from,
+                    Some(FallbackReason::Parts | FallbackReason::Motion | FallbackReason::Format |
+                        FallbackReason::Signal | FallbackReason::Binding | FallbackReason::Bounds |
+                        FallbackReason::Layout | FallbackReason::Static))))
                 || matches!(a.outcome, Some(Outcome::Fallback)) != a.reason.is_some()
                 || (a.specialist.is_some() && a.review)
                 || (matches!(a.outcome, Some(Outcome::Accepted)) && a.status != 200)
@@ -160,6 +171,11 @@ mod tests {
         assert_eq!(checked(partial.clone()).unwrap(), partial);
         partial["attempts"][0]["specialist"] = json!("staging");
         assert!(checked(partial).is_err());
+        let mut recovered = delegated.clone();
+        recovered["attempts"][0]["recoveredFrom"] = json!("bounds");
+        assert_eq!(checked(recovered.clone()).unwrap(), recovered);
+        recovered["attempts"][0]["recoveredFrom"] = json!("transport");
+        assert!(checked(recovered).is_err());
         delegated["attempts"][0]["outcome"] = json!("fallback");
         assert!(checked(delegated.clone()).is_err());
         delegated["attempts"][0]["reason"] = json!("validation");
