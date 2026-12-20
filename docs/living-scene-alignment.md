@@ -1,5 +1,13 @@
 # Living Scene alignment
 
+## Agent placement and measurement integrity · 0.15.25–0.15.27
+
+The agent can vary placement within an ordered connected scene. The compiler adjusts positions to preserve labels, finds ports on actual outlines and keeps motion and hit regions in one world. The encoder and buffer tests exercised sloping links and named components in the installed app. Geometry checks establish contact at the sampled poses. They cannot establish that a person recognizes an object or understands the mechanism.
+
+Live review exposed a comparison problem. Independent ranges made a 12 MB output appear more full than a 48 MB input. Zero-based signals with matching units can now share a scale in the integrated assembly. The revised check measures the vertical change per unit across plots. The [evaluation log](visual-evaluation.md) records what was measured for each version.
+
+The connected format still favours a left-to-right path with evidence below. More variety in outline and elevation has limited effect on that overall composition. Step 34 remains pending. The next evaluation should compare connected scenes with spatial mechanisms and state transitions on unfamiliar engineering prompts. Include identification without labels, comprehension, recovery after interruption, generation latency and the number of retries.
+
 ## Composition and visual criticism · 0.15.23–0.15.24
 
 The director can choose free layers or a connected assembly. Each connected object can have its own original outline and signal-driven interior. The compiler fits indicators, locates edge contacts and moves the assembly under one camera. A deterministic critic checks outline geometry, trim contrast, measured-fill visibility and sampled overlap. The thermometer tests distinguish a genuine obstruction from a bulb intentionally meeting its stem.

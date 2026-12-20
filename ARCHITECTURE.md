@@ -2,6 +2,10 @@
 
 ## Specialist contract and evaluation · Step 33
 
+### Caption recovery · 0.15.27
+
+The compact interface still asks for one caption per cue. On a regular clock specified in the question, the controller can now replace a missing or malformed sequence, including an incorrect number of captions, with the requested times and up to two computed readings per cue. It discards the entire faulty caption sequence to avoid assigning a statement to the wrong moment. This preserves the submitted artwork and equations. The original interpreter and scene checks still govern acceptance. This recovery cannot fix inaccurate but well-formed prose or infer a missing equation.
+
 ### Comparable quantities and face details · 0.15.26
 
 In an integrated assembly, plotted histories for zero-based signals with identical nonempty units share their largest upper bound. Their levels use the same fraction of each available well. This lets two differently sized components show quantities on a comparable scale. Volume and energy bindings retain their existing physical scale rules. Case matters for units such as MB and Mb. Signed or unitless series do not opt into this common plot scale. The interpreter still computes the raw measurements.

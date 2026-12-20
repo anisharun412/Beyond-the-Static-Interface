@@ -353,6 +353,21 @@ Both [installed tests](trials-0.15.26.json) produced integrated scenes. Plot dis
 
 The 0.15.26 x64 installer SHA-256 was `956833047C5DF3895F18D6879B76B0CD4038D682AABC78E35FA047FA51CBBEB8`. Type checking, 268 repository tests, Windows packaging, seven targeted native tests and the Edge playback check passed. Edge sampled 42 positions on the test route. These runs do not isolate model variance from the effect of the changes.
 
+### Caption recovery · 0.15.27
+
+The [two installed trials](trials-0.15.27.json) used the saved DeepSeek V4.1 Flash Free connection in fresh Auto chats. Both generated a custom scene on the first request with zero counted model or artwork rejections. Both had three named objects, four attached endpoints, a moving camera, contained insets and horizontal links. No specialist was called. Each trial's readouts and both plotted histories passed at all four cues, including the shared vertical scale check.
+
+| Prompt | Scene visible | Readings at 0, 1, 2 and 3 seconds |
+|---|---:|---|
+| Video encoder | 33.67 s | Remaining input and encoded output in MB were (96, 0), (80, 4), (64, 8), (48, 12). |
+| Network buffer | 39.08 s | Remaining and sent packet counts were (20, 0), (17, 5), (14, 10), (11, 15). |
+
+The fixture forced missing captions, wrong counts, structured entries and invalid placeholders. The live records do not establish whether caption recovery ran. Two successful trials cannot establish a first-attempt success rate or a speed improvement. To repeat on Windows, close the app and run `node tools/evaluation/src/installed.mjs --live encoder delegated` or substitute `buffer`. This sends a synthetic prompt and adds a chat.
+
+The 0.15.27 x64 installer SHA-256 was `6C6E73B2CFC52A3B7DB7FA64870CC242B8D18303650A5F74230CA017B28A3508`. Type checking, 268 repository tests, Windows packaging, Edge film playback with 42 route samples and seven targeted desktop tests passed. Vite warned about chunk size. The other 49 desktop tests and Windows CI were not run. Each installation verified the executable apart from its NSIS marker and all 21 controller resources. The two intermediate installers were removed to recover disk space.
+
+SQLite integrity and foreign keys passed. All original 205 session heads and drafts, 617 messages and 253 event hashes remained unchanged across the three upgrades. Eight test chats remain in history. The last buffer trial became active. Earlier saved scenes keep their original geometry and scale.
+
 ### Verification
 
 The local 0.15.2 x64 installer used uncompressed NSIS packaging to shorten local iteration. SHA-256 was `505D337E72F6A33EB7A21AD088274B466F9A7D7836EE3FDAEDAEBCD3F5DC1432`. Before each upgrade we backed up the SQLite profile. After the last upgrade the executable matched apart from the expected NSIS bundle marker and all 21 controller resources matched. The pre-install snapshot retained 123 session heads and drafts, 375 messages and 129 event hashes.

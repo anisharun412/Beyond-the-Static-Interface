@@ -96,6 +96,7 @@
 - [x] Group scalar state declarations in a single sampled request. Check a battery and a previously unseen network buffer without adding topic-specific equations. Inspect live model and artwork rejections separately in 0.15.23 and 0.15.24.
 - [x] Record bounded model rejection categories and reject malformed compact submissions with field-specific hints. Preserve valid geometry when an optional face detail fails.
 - [x] Fit authored stage anchors and sloping links to real outlines. Inspect endpoint contact in installed playback. Compare zero-based readings in the same units on a common scale.
+- [x] Recover missing or malformed sampled captions using the explicit clock and verified state without shifting the narration onto the wrong cue.
 - [ ] Before Step 34, repeat cold and warm trials on unfamiliar questions. Investigate recurring failure categories, assess recognition with users, test occlusion by arbitrary paths, and extend contact checks to inclined supports and moving surfaces. Sloping links between fixed components cover only part of this work.
 
 - [x] Allow temporal engineering questions to enlist the visual specialist without explicit animation language. Evaluate conservation of volume using tank identity, readings and proportional fill checks.
