@@ -359,6 +359,10 @@ const filmDesign={
 };
 
 test("explicit laws use the user's units, sample interval and initial state or defer to the director",()=>{
+  const rail="Simulate a train on a 42 m track. Start at 2 m and travel right at constant velocity 5 m/s. Plot position and remaining distance at 0, 2 and 4 seconds.";
+  assert.match(explicitModel(rail).preview.steps.at(-1),/22 m.*20 m/);
+  for(const invalid of [rail.replace("42 m","10 m"),rail.replace("seconds","minutes"),rail.replace("right","left")])
+    assert.equal(explicitModel(invalid),undefined);
   const cooling="Simulate cooling. It starts at 65 C in a room at 5 C. Halve the difference every 2 minutes. Show temperature and gap at 0, 1 and 2 minutes.";
   assert.match(explicitModel(cooling).preview.steps.at(-1),/35 C, 30 C/);
   const transfer="Closed pump transfers 1.5 liters per minute from tank Y to tank X. X has 2 liters and Y holds 7 liters. Give volume history at 0, 2 and 4 minutes.";
@@ -389,6 +393,31 @@ test("closed transfer publishes readings before the artist and binds a reversed 
   assert.equal(views[0].frames[0].find(m=>m[1].endsWith("-pipe"))[2],"M90 80 L200 80 L200 60 L355 60");
   assert.deepEqual(views[0].tracks.find(t=>t.id && t.frame===2).points.at(-1).slice(0,2),[265,-20]);
   assert.equal(meter.report().attempts.length,1);
+});
+
+test("independent tank footprints survive broken scenery without a network retry or an unbound fill",async()=>{
+  const utterance="Simulate a closed pump that transfers 2 litres per minute from tank X to tank Y. X has 12 litres and Y has 4 litres. Plot history at 0, 1 and 2 minutes.";
+  const instruments=[{box:[50,20,90,130],color:"#fd4",signal:"X"},{box:[300,20,90,130],color:"#4bf",signal:"Y"}];
+  for(const invalid of [false,true]){
+    const {meter,delegate}=init(()=>assert.fail(),{utterance});
+    const program=delegate.director.verified;
+    assert.equal(delegate.director.instruments.kind,"column");
+    delegate.director.stage(program,{instruments,drawing:[{id:"wheel",parts:[
+      {kind:"disc",color:invalid?"#oo":"#baf",box:[180,60,64,64]}]}]});
+    const result=await delegate.model(program);
+    assert.equal(meter.report().rejections.drawing,invalid?1:0);
+    assert.equal(meter.report().attempts.length,0);
+    assert.equal(result.views.length,1);
+    for(const frame of result.views[0].frames){
+      assert.equal(frame.some(m=>m[1]==="art-wheel_0"),!invalid);
+      for(const j of [0,1]){
+        const id="art-gauge"+j+"_0";
+        const fill=frame.find(m=>m[1]===id),well=frame.find(m=>m[1]===id+"-well");
+        assert.ok(fill[2]>well[2] && fill[2]+fill[4]<well[2]+well[4]);
+        assert.ok(fill[3]>well[3] && fill[3]+fill[5]<well[3]+well[5]);
+      }
+    }
+  }
 });
 
 test("the director can finish a verified film in one request and a bad film falls back once",async()=>{

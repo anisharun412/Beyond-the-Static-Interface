@@ -91,11 +91,37 @@ export function visualParameters(keys:string[]){
 // The director can describe geometry in the same response as the model.
 // Its keys are unknown until execution. Verification still uses the actual
 // changing signals, just like a separately authored visual proposal.
-export function filmParameters(keys?:string[]){
-  const {$schema:_,...schema}=z.toJSONSchema(direction.extend({
-    drawing:layerSchema(keys),paper:sheet.shape.paper
-  }),{target:"draft-7"});
+export type Instruments={kind:"column"|"thermometer";keys:string[]};
+function gaugeSchema(spec:Instruments){
+  return z.array(z.strictObject({signal:z.enum(spec.keys),box:z.array(coord).length(4),color:shape.shape.color}))
+    .length(spec.keys.length);
+}
+
+export function filmParameters(keys?:string[],spec?:Instruments){
+  const film=direction.extend({drawing:layerSchema(keys),paper:sheet.shape.paper});
+  const {$schema:_,...schema}=z.toJSONSchema(spec?film.extend({instruments:gaugeSchema(spec)}):film,{target:"draft-7"});
   return schema;
+}
+
+// An independently typed set of instrument footprints can stand on its
+// own when optional scenery is unusable. Positions and colors are still
+// authored, and only the controller materializes the well and liquid.
+export function instrumentFilm(input:unknown,spec:Instruments){
+  const film=z.strictObject({instruments:gaugeSchema(spec),drawing:z.unknown(),
+    shots:z.unknown().optional(),readouts:z.unknown().optional(),paper:z.unknown().optional()}).parse(input);
+  const {instruments,drawing,...direction}=film;
+  if(new Set(instruments.map(v=>v.signal)).size!==spec.keys.length)throw Error("Duplicate instrument");
+  const base=instruments.map(({box,color,signal},i)=>{
+    const [x,y,w,h]=box;
+    const width=spec.kind==="thermometer"?Math.min(40,w):w;
+    if(width<14 || h<36 || x+w>480 || y+h>174)throw Error("Instrument outside stage");
+    if(instruments.slice(0,i).some(({box:[a,b,c,d]})=>a<x+w && x<a+c && b<y+h && y<b+d))
+      throw Error("Overlapping instruments");
+    return {id:"gauge"+i,parts:[{kind:spec.kind,signal,color,box:[x+(w-width)/2,y,width,h]}]};
+  });
+  const core={...direction,drawing:base};
+  const groups=Array.isArray(drawing)?drawing:[drawing];
+  return {full:{...direction,drawing:[...groups,...base]},core};
 }
 
 const split=(s:string)=>s.split(/(?:\\[rn]|[\r\n;])/).map(s=>s.trim()).filter(Boolean);

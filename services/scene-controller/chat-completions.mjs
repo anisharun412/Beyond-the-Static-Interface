@@ -317,7 +317,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
       const tool=computationTool();
       if(verified){
         tool.function.description="Design the illustration for the verified simulation. Return the film fields directly.";
-        tool.function.parameters=filmParameters(verified.signals.map(s=>s.key));
+        tool.function.parameters=filmParameters(verified.signals.map(s=>s.key),director.instruments);
       }else if(joint){
         tool.function.parameters.properties.film=filmParameters();
         tool.function.parameters.required.push("film");

@@ -28,6 +28,7 @@ const trial=z.strictObject({
   volumeProfiles:z.number().int().min(0).max(2).optional(),
   selectableProfiles:z.number().int().min(0).max(2).optional(),
   rollingContacts:count.optional(),routedMarkers:count.optional(),
+  drawingRejections:count.optional(),
   integrated:z.literal(true).optional(),historyMatched:z.boolean().nullable().optional(),
   cameraChanged:z.boolean().optional(),
   customMotion:z.boolean().nullable(),correct:z.boolean().nullable(),

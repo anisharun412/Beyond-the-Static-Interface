@@ -5,13 +5,13 @@ import {simulateModel} from "./model.ts";
 // director retains every ambiguous question and every other calculation.
 // Visual composition always comes from the agent.
 function clock(text:string){
-  const matches=[...text.matchAll(/\bat\s+(0(?:\s*,\s*\d+(?:\.\d+)?)*(?:\s*,?\s+and\s+\d+(?:\.\d+)?)?)\s+minutes?\b/gi)];
+  const matches=[...text.matchAll(/\bat\s+(0(?:\s*,\s*\d+(?:\.\d+)?)*(?:\s*,?\s+and\s+\d+(?:\.\d+)?)?)\s+(minutes?|seconds?)\b/gi)];
   if(matches.length!==1)return;
   const times=matches[0][1].match(/\d+(?:\.\d+)?/g)!.map(Number);
   const dt=times[1];
   if(times.length<2 || times.length>8 || !(dt>0) || dt>1e6 ||
      times.some((t,i)=>!Number.isFinite(t) || Math.abs(t-dt*i)>1e-9))return;
-  return {times,dt,rest:text.replace(matches[0][0],"")};
+  return {times,dt,seconds:/^sec/i.test(matches[0][2]),rest:text.replace(matches[0][0],"")};
 }
 
 function specified(text:string):Model|undefined{
@@ -20,6 +20,22 @@ function specified(text:string):Model|undefined{
   if(!samples)return;
   const {times,dt,rest}=samples;
   const paired=/\b(?:histor(?:y|ies)|plot|paired|two views|separate views)\b/i.test(text);
+  if(samples.seconds){
+    const distance=rest.match(/\b(?:a|an|the|along)\s+(\d+(?:\.\d+)?)\s*(?:m|meters?|metres?)\s+(?:rail|track)\b/i);
+    const origin=rest.match(/\bstarts? at (\d+(?:\.\d+)?)\s*(?:m|meters?|metres?)\b/i);
+    const speed=rest.match(/\b(?:constant|uniform) (?:speed|velocity) (?:of )?(\d+(?:\.\d+)?)\s*m\/s\b/i);
+    if(!distance || !origin || !speed || !/\b(?:right|rightwards?|positive direction)\b/i.test(rest) ||
+      !/\bremaining\b/i.test(rest) || !/\bposition\b/i.test(rest) || /\b(?:left|acceleration|accelerates?|turns?|friction)\b/i.test(rest) ||
+      /\d/.test(rest.replace(distance[0],"").replace(origin[0],"").replace(speed[0],"")))return;
+    const length=+distance[1],start=+origin[1],v=+speed[1];
+    if(v<=0 || start+v*times.at(-1)!>length)return;
+    return {title:"Constant velocity along a track",paired,
+      initial:{x:start,v,dt,length},next:{x:"x+v*dt"},derive:{remaining:"length-x"},
+      assumption:"Rightward motion at "+formatReading(v)+" m/s on a "+formatReading(length)+" m track.",
+      checks:["x>=0 && remaining>=0","abs(x+remaining-length)<1e-7"],
+      signals:[{key:"x",label:"Position",unit:"m"},{key:"remaining",label:"Remaining distance",unit:"m"}],
+      steps:times.map(t=>formatReading(t)+" s · Position {x} m. The remaining distance is {remaining} m.")};
+  }
   const cooling=/\bcooling\b/i.test(text) && /\b(?:difference|gap)\b/i.test(text);
   if(cooling){
     const law=rest.match(/\b(?:halve (?:the )?(?:temperature )?(?:difference|gap)|(?:temperature )?(?:difference|gap) halves) (?:each|every) (?:(\d+(?:\.\d+)?) )?minutes?\b/i);

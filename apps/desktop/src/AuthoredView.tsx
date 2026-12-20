@@ -62,6 +62,10 @@ export function StudioView({scene,index,time,progress,interactive,selected,hold}
         for(let j=order-1;j>=0;j--){
           const {mark:base,opacity}=layers[j];
           if(opacity<.5)continue;
+          // Film evidence stays outside the moving world. An untransformed
+          // world rectangle under this coordinate isn't its background.
+          if(!groups.has(mark[1]) && mark[1].startsWith("v-") &&
+            base[1].startsWith("art-") && groups.has(base[1]))continue;
           if(base[0]==="rect" && x>=base[2] && x<=base[2]+base[4] && y>=base[3] && y<=base[3]+base[5]){
             paper=base[6];break;
           }

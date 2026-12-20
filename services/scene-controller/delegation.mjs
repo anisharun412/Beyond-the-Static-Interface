@@ -13,7 +13,7 @@ import {explicitModel} from "./src/simulation/explicit-model.ts";
 import {composeFilm} from "./src/simulation/film-composition.ts";
 import {revealFills} from "./src/simulation/film-design.ts";
 import {bindMotion,volumeUnit} from "./src/simulation/motion-bindings.ts";
-import {compileParts,fitDrawing,drawingArguments,drawingLayers,visualParameters} from "./src/simulation/specialist-art.ts";
+import {compileParts,fitDrawing,drawingArguments,drawingLayers,visualParameters,instrumentFilm} from "./src/simulation/specialist-art.ts";
 
 const {$schema:_,...design}=z.toJSONSchema(staging,{target:"draft-7"});
 const simulation=computationTool().function.parameters;
@@ -63,9 +63,16 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
   let spent=false,pending;
   const known=wantsArt?explicitModel(utterance):undefined;
   if(known)offer?.("model",known.preview);
+  const instruments=known && pumping?{kind:"column",keys:known.program.signals.map(s=>s.key)}:
+    known && /\bthermometer\b/i.test(utterance) && known.program.signals[0].key==="T"?
+      {kind:"thermometer",keys:["T"]}:undefined;
+  const instrumentGuide=instruments?.kind==="column"
+    ?"Use instruments for the complete tanks, side-by-side identical box sizes with room between. Each includes its shell, gauge and liquid. Do not redraw them. In drawing illustrate the pump and context. Include one flow part using an M L polyline between facing edges with 2 bends, size 5, signal "+instruments.keys[1]+". Do not duplicate the pipe."
+    :"Use instruments for the complete thermometer, width 24 height 130. In drawing illustrate the subject and moving heat beside it. No second thermometer.";
   const director=wantsArt?{
     verified:known?.program,
-    brief:"film.drawing is 2-5 named layers, back to front, 6-12 parts total. Original engineering illustration, vivid colors on dark paper. Use x=6..474 y=6..168 including travel. Choose film.shots layer IDs by cue, start wide. Every shape needs a hex color. box=[left,top,width,height] except line,vector,travel endpoints [x1,y1,x2,y2]. For path use absolute M L Q C Z. flow uses its own M L polyline and a moving signal to animate a tracer. Layer signal and dx,dy move all parts together from signal minimum to maximum. Bind only changing signal keys. Use short labels, units separate. "+physical,
+    instruments,
+    brief:"drawing is 2-5 named layers, back to front, 6-12 parts total. Original engineering illustration, vivid colors on dark paper. Use x=6..474 y=6..168 including travel. Choose shots by layer ID per cue, start wide. Every shape needs a hex color. box=[left,top,width,height] except line,vector,travel endpoints [x1,y1,x2,y2]. For path use absolute M L Q C Z. flow uses its own M L polyline and a moving signal to animate a tracer. Layer signal and dx,dy move all parts together from signal minimum to maximum. Bind only changing signal keys. Use short labels, units separate. "+(instruments?instrumentGuide:physical),
     stage(program,film){
       pending=film && typeof film==="object" && !Array.isArray(film) &&
         Buffer.byteLength(JSON.stringify(film))<=16384?{program:structuredClone(program),film}:undefined;
@@ -130,7 +137,13 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       }
       if(!raw || !["string","object"].includes(typeof raw) ||
         Buffer.byteLength(typeof raw==="string"?raw:JSON.stringify(raw))>16384)throw Error("Invalid proposal envelope");
-      const proposal=typeof raw!=="string"?raw:role==="visual"?drawingArguments(raw):JSON.parse(raw);
+      let proposal=typeof raw!=="string"?raw:role==="visual"?drawingArguments(raw):JSON.parse(raw);
+      let core;
+      if(inline!==undefined && instruments && proposal && Object.hasOwn(proposal,"instruments")){
+        const compiled=instrumentFilm(proposal,instruments);
+        proposal=compiled.full;
+        core=compiled.core;
+      }
       const field=role==="simulation"?"program":role==="visual"?"art":"design";
       let fitted=false,simplified=false,recoveredFrom;
       function check(value,alternate=false){
@@ -186,17 +199,25 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
         }
       }
       if(role==="visual")reason="parts";
-      const layers=role==="visual"?drawingLayers(proposal,links):undefined;
-      if(inline!==undefined && (!layers?.authored || !layers.projection))throw Error("Invalid director film");
+      let layers=role==="visual"?drawingLayers(proposal,links):undefined;
       let accepted;
-      try{accepted=check(layers?.primary??proposal);}
+      try{
+        if(inline!==undefined && (!layers?.authored || !layers.projection))throw Error("Invalid director film");
+        accepted=check(layers?.primary??proposal);
+      }
       catch(error){
-        if(layers?.issue)meter.decodeIssue(layers.issue);
-        if(!layers?.alternate)throw error;
-        signal.throwIfAborted();
-        deadline.throwIfAborted();
-        recoveredFrom=reason;
-        accepted=check(layers.alternate,true);
+        if(core){
+          meter.rejected("drawing");
+          layers=drawingLayers(core,links);
+          accepted=check(layers.primary);
+        }else{
+          if(layers?.issue)meter.decodeIssue(layers.issue);
+          if(!layers?.alternate)throw error;
+          signal.throwIfAborted();
+          deadline.throwIfAborted();
+          recoveredFrom=reason;
+          accepted=check(layers.alternate,true);
+        }
       }
       if(!recoveredFrom && layers?.full){
         const wasFitted=fitted;
