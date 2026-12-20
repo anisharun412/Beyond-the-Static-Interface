@@ -26,7 +26,7 @@ node tools/evaluation/src/installed.mjs --live graph director
 node tools/evaluation/src/installed.mjs --live graph delegated
 ```
 
-Repeat with `cooling` for the moving thermometer task. The exact questions are in [score.mjs](../tools/evaluation/src/score.mjs). Rotate order across repetitions. Keep the model, provider, effort, viewport, app build and machine fixed. Record exceptions. These are three conditions of **one current binary**.
+Repeat with `cooling` for the moving thermometer or `cart` for constant velocity on a 12 m rail. The exact questions are in [score.mjs](../tools/evaluation/src/score.mjs). Rotate order across repetitions. Keep the model, provider, effort, viewport, app build and machine fixed. Record exceptions. These are three conditions of **one current binary**.
 
 | Condition | Enabled path |
 | --- | --- |
@@ -48,6 +48,14 @@ npm.cmd run evaluation -- docs/trials-0.15.0.json
 - A delivered scene requires a confirmed commit and a displayed node. Failures, text answers and interrupted trials remain in the denominator for delivery. The sum of reported usage across attempts, including failed ones, is divided by delivered scenes. Unknown usage or zero deliveries gives no estimate. Optional `usdPerMillion` requires verified numeric `input` and `output` rates. No dollar inference is made from a model name.
 - Graph scoring checks observed output prefixes, non-regression, consistency of a nonempty queue with the next vertex and the final empty queue with A,B,C emitted. It does not establish the quality of the explanation. Cooling compares the four temperature and difference pairs against (90,70), (55,35), (37.5,17.5) and (28.75,8.75). Unrecognized readings are unscored. Custom motion requires a matching artwork ID with a changed SVG bounding box across cues. This proxy cannot detect all motion or establish that the artwork explains the right mechanism.
 - For a consenting participant, show the scene without revealing the mode, then run `node tools/evaluation/src/quiz.mjs target/trials/<id>.json`. Each task has two short transfer questions. Append the returned score object to the study's optional `assessments` array once per completed assessment. Do not save participant names or typed responses. A blank response withdraws the assessment. Counterbalance the tasks and avoid repeating the same quiz for one person. Automated correctness is reported separately from human comprehension.
+
+## Stronger visual checks from 0.15.4
+
+Read the instrument and history separately at every cue. The cart reference pairs are (0,12), (4,8), (8,4) and (12,0) in meters. An incorrect readable value fails the check. Missing or ambiguous labels leave it unscored. The first 0.15.4 cooling trial included both part and room temperature, which the evaluator confused. The corrected evaluator ignores explicitly labeled ambient temperature for the part reading. The first result remains unscored.
+
+Track each SVG mark by ID. Count changing boxes as moving. Give trajectory credit when at least one dimension or position changes by one drawing unit or more and follows the normalized reference sequence within 0.05 units across all four cues. The test accepts reversed travel. It cannot prove physical direction, artistic quality, semantic relevance or visible motion when a shape is covered. Inspect the actual scene too. Older trial files lack these trajectory counts. Do not interpret missing measurements as zero motion.
+
+Record first-choice artwork, alternate artwork and standard fallback separately. Alternate artwork comes from the same specialist response. The broker checks it independently and reports the first design's failure under `recoveredFrom`. Optional detail rejection and rigid repositioning have their own flags. The specialist still has a single request with the original time and token limits.
 
 ## Installed pilot results
 
@@ -85,6 +93,42 @@ The [two installed runs](trials-0.15.3.json) delivered all four temperature and 
 
 Only one of these two trials produced custom motion. Neither reported a successful automatic fit. The fit is verified in tests, and its effect on live acceptance remains unmeasured. Keep the rejection gate. Before adjusting the policy again, distinguish motion binding, frame bounds and layout review in a larger sample with multiple independent tasks. Do not infer a cause for a particular rejection from a category alone.
 
+### Installed 0.15.4
+
+The [four installed trials](trials-0.15.4.json) ran in the order cooling fallback, cart fallback, cooling fallback and cart acceptance. All four delivered scenes. Three could be scored and had correct readings on both views. The three rejected proposals failed during part decoding. Separate temporary native probes accepted artwork on fixed verified samples. A complete temporary-profile turn did not record an accepted visual proposal. Development probes are excluded from the installed counts.
+
+The accepted cart had 19 shapes. Six changed in step with the readings, but several pieces ended up bunched together. The previous instruction let independent shapes target the same absolute limits, so their different offsets could disappear. This led to a shared displacement for the complete moving assembly. The two cooling trials and first cart trial do not count as successful custom motion.
+
+### Installed 0.15.5
+
+The specialist gets a shorter set of instructions for translating machinery. A drawing such as `shift x 280 0; rect deck 45 70 85 28 #3288CA; circle a 60 101 10 #FFD057; circle b 115 101 10 #FFD057` uses the observed signal named x to translate every part by up to 280 units. The agent chooses the shape, dimensions, palette and displacement. The backdrop stays still. This operation applies to a complete drawing of rectangles, lines and circles. Paths can appear in the backdrop. Combining a shift with a second motion inside the same assembly is rejected.
+
+The [0.15.5 trials](trials-0.15.5.json) delivered motion four times. Both carts kept their wheels and body apart. Seven marks in each cart followed the expected sequence. The first cart touched the right edge. The first cooling design had three matching marks, but the labels displayed a literal `{tick}` and the evaluator did not recognize “Temp”. That trial remains numerically unscored. The second cooling design recovered from a part decoding error using the alternate. Its two moving shapes followed the expected sequence. That recovery is a simpler depiction than the first choice.
+
+### Installed 0.15.6
+
+Signal roles stay fixed through playback. A trailing time placeholder such as `Temp at {tick} min` becomes `Temp` before duplicate-name checks. Unresolved variables in other signal names or units are rejected. Captions can still use computed placeholders. Earlier committed scenes keep their original content.
+
+[Three trials](trials-0.15.6.json) delivered correct readings in both views. The cart fell back after an argument error. In the first cooling trial a rejected drawing was replaced by a single pulsing mark. It tracked the signal correctly but failed to depict the thermometer. The second cooling trial displayed 23 shapes with four matching moving marks. This difference is why the numerical score alone cannot establish visual quality.
+
+### Installed 0.15.7
+
+Compact drawings now need at least two rendered marks. A lone pulse cannot pass on its own. The specialist receives more specific guidance for an independent alternate illustration, with a connected bulb for a requested thermometer and a moving body and wheels for a cart. The mark minimum is a basic safeguard. Two marks can still make a poor illustration.
+
+The visual tool parser first tries strict JSON. If that fails it can escape raw tabs and line breaks in quoted strings, then parses the entire document again. Incomplete documents and trailing content remain errors. The earlier argument failure is recorded by category only. Its exact cause is unknown.
+
+[All three trials](trials-0.15.7.json) produced custom motion with correct readings at every cue in both views. The first cooling scene kept 14 marks, four moving. The cart moved all nine parts together after fitting. The second cooling scene recovered from a parts rejection with an 11-mark alternate, two moving. Each moving mark followed the expected normalized progression. The first cooling and cart trials dropped optional scenery. Inspection of the cart showed a recognizable vehicle but no rail, which the numerical checks did not penalize.
+
+### Installed 0.15.8
+
+The specialist is asked to draw the most important fixed reference first in the optional scenery. If the complete backdrop fails, the broker checks that first shape separately with the subject. It retains the reference only when it passes normal validation and preserves the previously accepted foreground exactly at every cue. This is one bounded local check with no extra provider request. A missing or invalid first reference can still leave the subject without scenery.
+
+In the [installed cart trial](trials-0.15.8.json), the vehicle, fixed rails and position markers were all visible. All nine moving parts out of 19 total marks followed the expected trajectory. Both views reported the four correct pairs. The full background passed directly. The isolated reference recovery path is covered by a regression test with an intentionally invalid decoration. The difference between two generated scenes cannot be attributed to any single change.
+
+Three cooling runs kept both views correct at each cue. The first rejected the visual parts. The second spent the specialist request on simulation repair, which failed validation. The main turn still delivered the correct computed scene. The third produced 11 custom marks. The two moving marks tracked the readings, though the requested thermometer was difficult to recognize. These are distinct failure modes. A numeric match should not be interpreted as a human assessment.
+
+In total, two of the three visual specialist attempts produced accepted artwork. Two of four delivered scenes had custom motion. The evaluator now stores the actual specialist role. For the first three trials on this build the role was transcribed from the corresponding console output. The fourth trial recorded it directly. Earlier versions without recorded roles remain unclassified. This pilot used two explicit animation prompts on the saved DeepSeek connection. It does not measure spontaneous visual selection or general artwork reliability.
+
 ### Verification
 
 The local 0.15.2 x64 installer used uncompressed NSIS packaging to shorten local iteration. SHA-256 was `505D337E72F6A33EB7A21AD088274B466F9A7D7836EE3FDAEDAEBCD3F5DC1432`. Before each upgrade we backed up the SQLite profile. After the last upgrade the executable matched apart from the expected NSIS bundle marker and all 21 controller resources matched. The pre-install snapshot retained 123 session heads and drafts, 375 messages and 129 event hashes.
@@ -96,3 +140,15 @@ The 0.15.3 x64 NSIS installer SHA-256 was `F1E38F02BD7A83505DAD0DA75F5EC47060167
 After 12 installed trials across the four versions, SQLite integrity and foreign keys passed. All 117 pre-pilot session heads and drafts, 357 messages and 117 event hashes were preserved. The test chats remain in the profile, with the last cooling trial active.
 
 On the final 0.15.3 sources, `npm.cmd run test:opening`, `npm.cmd run test:stage-pair` and `npm.cmd run test:scene-ui` passed. The paired fixture recorded 73 frames, zero collisions and zero drift.
+
+The 0.15.5 installer SHA-256 was `6474D5A3AB13E827BB0D85673712982BCAC1D1D7AF5B47A2C398F22724863A55`. Local x64 NSIS packaging used compression disabled. The installed executable matched the release after accounting for the NSIS marker. All 21 controller resources matched. On the final sources, `npm.cmd run check` passed type checking, 219 tests and the web build. Vite warned about the main bundle size. Opening, paired-stage and scene browser checks passed. The paired fixture measured 73 frames with zero collisions and zero drift. Five native tests passed for opening admission, metrics, authored motion selection, linked drawings and cinematic recovery. The other 51 native tests were filtered out.
+
+The 0.15.6 x64 installer SHA-256 was `8AFB3803B782C89A93209D4B4A6AA6B9F5E722173859B851487AE723DED6C013`. The same executable and resource checks passed. The pre-install comparison preserved 137 session heads and drafts, 416 messages and 155 event hashes. Type checking, all 220 repository tests, the web build and the same five native checks passed. The full native suite, Windows CI and the human evaluation remain outstanding.
+
+The 0.15.7 x64 installer SHA-256 was `C26FDFCBB8101B4DBD6941EFDABAB0A4425555A4199B4BFCC10113D7D5AC7A1D`. The same executable and resource checks passed. The pre-install comparison preserved 140 session heads and drafts, 425 messages and 161 event hashes. The repository check passed with 222 tests. The three browser checks passed, as did the 21 default scene-store tests and the separate controller round trip.
+
+The 0.15.7 desktop suite passed 54 tests with two opt-in live tests ignored. Live trials here ran separately through the installed application.
+
+The 0.15.8 x64 NSIS installer SHA-256 was `062B04099C83821C38AA0D32B9CF970CC8404232270533CF1D0946FE1968B400`. This local build used uncompressed packaging. The executable and 21 controller files matched after accounting for the NSIS marker. The active session, 143 session heads and drafts, 434 messages and 167 event hashes survived installation. Type checking, 223 repository tests and the web build passed with a bundle size warning. Five targeted desktop tests passed, with 51 filtered out. The opening, paired stage, scene, figure and mechanism browser checks passed. The paired stage fixture recorded 73 frames with zero collisions and zero drift. Windows CI and human evaluation remain open.
+
+After the evaluator update, the final repository check passed all 224 tests, type checking and web build. SQLite integrity and foreign keys passed after the 18 trials across 0.15.4 through 0.15.8. The original 129 session heads and drafts, 392 messages and 139 event hashes remained intact. The test chats remain in the profile with the last cooling run active.

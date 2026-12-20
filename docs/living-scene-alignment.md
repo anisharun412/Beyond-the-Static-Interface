@@ -1,5 +1,11 @@
 # Living Scene alignment
 
+## Coordinated artwork and review · 0.15.8
+
+The [Step 33 follow-up](visual-evaluation.md) keeps the verified model authoritative while the artist supplies an original arrangement of parts. A complete group can travel without its parts collapsing onto a shared coordinate. Each part remains selectable. A second design may be checked within the original specialist call. Its acceptance is visible in Settings. This adds ways to illustrate numerical explanations within the existing two-view layout. The pilot does not establish general creative quality or participant comprehension.
+
+The stronger evaluator checks two independent views and stable shape trajectories. Trial screenshots caught defects missed by numerical scoring, including an assembly whose pieces bunched up and a literal time placeholder in a readout. The controller now normalizes redundant tick suffixes and rejects other unresolved signal labels. Existing saved scenes replay unchanged.
+
 ## Specialist drawings and controlled comparisons · 0.15.3
 
 [Step 33](visual-evaluation.md) keeps the model responsible for the visual design and the controller responsible for turning observed values into motion. A fill is an executable binding to the same readings used by the history view. Optional decoration can fail independently. The permitted geometry and channel set remains bounded. The compact instruction applies to the numerical art specialist, not to the entire component catalog.

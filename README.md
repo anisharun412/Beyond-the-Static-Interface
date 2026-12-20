@@ -1,10 +1,12 @@
 # DyUI · Dynamic UI with Agents
 
-## Specialist drawings and evaluation · Step 33 · 0.15.3
+## Specialist drawings and evaluation · Step 33 · 0.15.8
 
 In a new DeepSeek Auto chat try *“Animate the cooling of a hot metal part over time with a moving thermometer and synchronized history. It starts at 90 C in a room at 20 C. Halve the temperature difference each minute. Show temperature and difference at 0, 1, 2 and 3 minutes.”*
 
 DyUI checks the readings before the drawing specialist starts. If the artwork fails, you can still inspect the computed model. Settings shows a diagnostic category for the failed attempt. [Compare the installed runs and reproduce the measurements](docs/visual-evaluation.md).
+
+For a different kind of movement, try *“Simulate and animate a motorized cart traveling horizontally along a 12 m rail with synchronized history. Start at 0 m and move right at constant velocity 4 m/s. Show Position and Remaining distance in meters at 0, 1, 2 and 3 seconds. Show the cart and its moving position marker.”* Use a fresh Auto chat. The artist can draw a complete assembly and move it together. Under **Settings → Last request details**, check whether it used the primary design, a separately checked alternate, or the standard calculated view.
 
 ## Adaptive generation · Step 32 · 0.14.1
 

@@ -81,7 +81,12 @@
 - [x] Compare the three paths on a graph trace. Check the displayed queue and output at each cue. Track specialist acceptance separately from displayed correctness.
 - [x] Reproduce the cooling failures in 0.15.0 and 0.15.1. Install 0.15.2 and observe eight authored shapes, two changing geometries and all eight correct readings across four cues.
 - [x] Test rigid placement repair in 0.15.3 and repeat the installed cooling question twice. Both scenes showed the correct readings. One displayed custom motion and the other rejected the geometry.
-- [ ] Measure custom artwork acceptance across a broader sample. Separate binding, frame bounds and layout rejection diagnostics before attributing the remaining failures to a particular cause.
+- [x] Separate binding, frame, readout layout and static artwork rejection. Validate alternate proposals independently and keep the existing one-call specialist budget.
+- [x] Compare a motorized cart with cooling, check both views independently and track each moving mark through every cue. Test rigid displacements, layer isolation, signal selection, optional backdrop failures, alternate recovery and stable readout labels.
+- [x] Reject one-mark compact illustrations, handle literal line breaks in complete drawing arguments and preserve a valid static reference when secondary scenery fails. Confirm that fitting and simplification leave relative motion intact.
+- [x] Record the actual specialist role so simulation repair attempts cannot inflate the count of rejected visual proposals.
+- [ ] Resolve intermittent part decoding on cooling. Existing diagnostics identify a category only. Verify repeated successful primary and alternate designs on unseen prompts before drawing acceptance conclusions.
+- [ ] Measure acceptance on a larger prompt set. Include unassisted prompts and a blinded inspection of subject clarity, artistic variety, labels, clipping and direction. Treat the two worked examples as a pilot.
 - [x] Report delivery failures, first opening, first commit, scene latency and usage per delivered scene. Keep missing rates, usage and participant results explicit. See [trial protocol and results](docs/visual-evaluation.md).
 - [x] Add an optional two-question comprehension check and validate scores against delivered trials.
 - [ ] Run a counterbalanced participant study with repeated trials, verified rates and separate human comprehension and preference measurements.
