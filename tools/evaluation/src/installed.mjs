@@ -97,6 +97,7 @@ try{
   if(metrics?.variant!==variant){trial.outcome="unconfirmed";throw Error();}
   const specialist=metrics.attempts.find(a=>a.specialist);
   trial.drawingRejections=metrics.rejections.drawing;
+  trial.modelRejections=metrics.rejections.model;
   if(specialist)trial.specialistRole=specialist.specialist;
   if(specialist?.recoveredFrom)trial.recoveredFrom=specialist.recoveredFrom;
   if(specialist?.primaryIssue)trial.primaryIssue=specialist.primaryIssue;
@@ -120,7 +121,7 @@ try{
     await page.locator(".motion-layer[data-phase=settled]").waitFor({state:"attached"});
     trial.cues=await page.locator(".cinematic .cue-list button").count();
     const states=[],samples=[],geometry=[],plots=[],cameras=[],exposed=[],contacts=[],tracers=[],ports=[],axles=[];
-    const thermal=[];
+    const thermal=[],physical=[];
     for(let i=0;i<trial.cues;i++){
       phase="seek "+i;
       await page.locator(".cinematic .cue-list button").nth(i).click();
@@ -143,6 +144,23 @@ try{
         const contacts=[],tracers=[];
         const marksInWorld=read("art-");
         const shape=(id,tag)=>marksInWorld.find(el=>el.dataset.region==="cue-"+i+"-art-"+id)?.querySelector(tag);
+        const names=read("art-body").filter(el=>el.dataset.region.endsWith("_name"));
+        const wells=marksInWorld.filter(el=>/-art-body\d+_\d+$/.test(el.dataset.region) && el.querySelector("rect"));
+        const contained=wells.every(el=>{
+          const body=el.dataset.region.match(/(body\d+)_/)[1];
+          const hull=shape(body+"_0","path");
+          if(!hull)return false;
+          const {x,y,width,height}=el.getBBox();
+          const toHull=hull.getScreenCTM().inverse().multiply(el.getScreenCTM());
+          return [0,.5,1].every(u=>[0,.5,1].every(v=>hull.isPointInFill(
+            new DOMPoint(x+u*width,y+v*height).matrixTransform(toHull))));
+        });
+        const beams=[0,1].map(j=>{
+          const beam=shape("span"+j+"_0","line");
+          return beam && getComputedStyle(beam).stroke;
+        });
+        const checks={names:names.length,interior:wells.length?contained:null,
+          sameInk:!!beams[0] && beams[0]===beams[1]};
         const ports=[];
         for(const j of [0,1]){
           const beam=shape("span"+j+"_0","line");
@@ -205,13 +223,14 @@ try{
         }):null;
         const subject=shape("subject_1","path"),name=shape("subject_name","text");
         const shade=subject && name?.textContent?.trim() && shape("gauge0_0","rect")?subject.getAttribute("fill"):null;
-        return {state,labels,art,plot,exposed,contacts,tracers,ports,axle,shade,camera:film?read("art-")[0]?.parentElement?.getAttribute("transform"):null};
+        return {state,labels,art,plot,exposed,contacts,tracers,ports,axle,shade,checks,camera:film?read("art-")[0]?.parentElement?.getAttribute("transform"):null};
       },{i,inspectFills:task==="transfer"});
       if(!frame)throw Error();
       states.push(frame.state);
       samples.push(frame.labels.map(labels=>readPair(task,labels)));
       geometry.push(frame.art);
       thermal.push(frame.shade);
+      physical.push(frame.checks);
       ports.push(frame.ports);
       axles.push(frame.axle);
       exposed.push(frame.exposed);
@@ -234,9 +253,14 @@ try{
         Object.assign(trial,{integrated:true,cameraChanged:new Set(cameras).size>1},filmScore(task,samples,plots));
       }
       Object.assign(trial,motionScore(task,geometry,exposed));
+      if(physical.length){
+        trial.namedBodies=Math.min(...physical.map(p=>p.names));
+        if(physical.some(p=>p.interior!==null))trial.containedInsets=physical.every(p=>p.interior===true);
+      }
       if(task==="cooling")trial.litSubject=thermal.length===4 && thermal.every(Boolean) && new Set(thermal).size===4;
       if(task==="rotary")trial.alignedAxle=axles.length===4 && axles.every(Boolean);
       if(task==="optics"){
+        trial.sameBeamColor=physical.length===4 && physical.every(p=>p.sameInk);
         trial.connectedPorts=ports.length===4?Math.min(...ports.map(p=>p.length)):0;
         trial.powerMatched=geometry.length===4 && geometry.every((f,i)=>
           Math.abs(f.find(m=>m[0]==="art-span1_0")?.[4]-(.5+6.5/2**i))<.01);

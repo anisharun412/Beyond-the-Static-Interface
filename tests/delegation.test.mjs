@@ -580,7 +580,8 @@ test("an optical path meets the painted edges at all four ports and preserves na
     assert.equal(mark("body1_name")[4],"Filter");
     for(const [j,left,right] of [[0,"body0_2","body1_2"],[1,"body1_3","body2_2"]]){
       const ray=mark("span"+j+"_0");
-      assert.equal(ray[6],mark("span0_0")[6]);
+      const rgb=ray[6].length===4?ray[6].replace(/[^#]/g,c=>c+c):ray[6];
+      assert.equal(rgb.toLowerCase(),"#ff8888");
       assert.deepEqual(ray.slice(2,4),mark(left).slice(2,4));
       assert.deepEqual(ray.slice(4,6),mark(right).slice(2,4));
     }

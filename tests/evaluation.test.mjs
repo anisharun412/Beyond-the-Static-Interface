@@ -8,12 +8,17 @@ import {likelyModel} from "../services/scene-controller/src/simulation/model-gui
 import {explicitModel} from "../services/scene-controller/src/simulation/explicit-model.ts";
 
 test("distinguish deterministic rate laws from the general model and check each independently",()=>{
-  for(const q of [questions.optics,questions.rotary,questions.battery]){
+  for(const q of [questions.optics,questions.rotary,questions.battery,questions.buffer]){
     assert.equal(likelyModel(q),true);
-    assert.equal(!!explicitModel(q),q!==questions.battery);
+    assert.equal(!!explicitModel(q),[questions.optics,questions.rotary].includes(q));
     assert.equal(likelyModel(q+" Text only."),false);
   }
   assert.deepEqual(readPair("battery",["Delivered 8 Wh","Remaining 40 Wh"]),[40,8]);
+  assert.deepEqual(readPair("buffer",["Packets sent 15","Buffer 11 packets"]),[11,15]);
+  const buffer=[[20,0],[17,5],[14,10],[11,15]].map(r=>[r,r.slice()]);
+  assert.equal(viewScore("buffer",buffer),true);
+  buffer[2][1].reverse();
+  assert.equal(viewScore("buffer",buffer),false);
   assert.deepEqual(readPair("battery",["Remaining energy 24 Wh","Delivered energy 24 Wh","Charge remaining 0.5","Elapsed time 3 h"]),[24,24]);
   const heights=values=>values.map(h=>[["art-cell_0",75,140-h,48,h,0]]);
   assert.equal(motionScore("battery",heights([120,100,80,60])).dischargeProfile,true);

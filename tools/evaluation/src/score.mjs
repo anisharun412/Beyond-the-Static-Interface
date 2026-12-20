@@ -3,6 +3,7 @@ import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 
 export const questions={
+  buffer:"How does a network buffer change over time? It initially holds 20 packets. Each second 2 packets arrive and 5 packets are sent. Give the history of packets remaining and cumulative packets sent at 0, 1, 2 and 3 seconds.",
   battery:"How does a battery in a field recorder change as it powers a load? It starts with 48 Wh and supplies 8 Wh each hour without charging. Give the history of remaining and delivered energy in Wh at 0, 1, 2 and 3 hours.",
   rotary:"How does a rotary indexing table turn a workpiece clockwise from 0 degrees toward a stop at 180 degrees? It advances 60 degrees per second. Give the history of angle and remaining angle in degrees at 0, 1, 2 and 3 seconds.",
   optics:"How does an optical attenuator affect a laser beam? Starting at 80 mW, each second the filter halves the transmitted power. There is no reflection. Give the history of transmitted and absorbed power in mW at 0, 1, 2 and 3 seconds.",
@@ -36,6 +37,8 @@ const trial=z.strictObject({
   connectedPorts:count.max(4).optional(),powerMatched:z.boolean().optional(),alignedAxle:z.boolean().optional(),
   litSubject:z.boolean().optional(),dischargeProfile:z.boolean().optional(),
   drawingRejections:count.optional(),
+  modelRejections:count.optional(),namedBodies:count.optional(),
+  containedInsets:z.boolean().optional(),sameBeamColor:z.boolean().optional(),
   integrated:z.literal(true).optional(),historyMatched:z.boolean().nullable().optional(),
   cameraChanged:z.boolean().optional(),
   customMotion:z.boolean().nullable(),correct:z.boolean().nullable(),
@@ -59,6 +62,7 @@ export function graphScore(rows){
 }
 
 const references={
+  buffer:[[20,0],[17,5],[14,10],[11,15]],
   battery:[[48,0],[40,8],[32,16],[24,24]],
   rotary:[[0,180],[60,120],[120,60],[180,0]],
   optics:[[80,0],[40,40],[20,60],[10,70]],
@@ -100,12 +104,14 @@ export function filmScore(task,samples,plots){
 
 export function readPair(task,labels,indices=[]){
   const patterns=task==="transfer"?[/\btank\s*A\b|^A\b/i,/\btank\s*B\b|^B\b/i]:
+    task==="buffer"?[/remaining|buffer|queued|backlog|occupancy/i,/sent|transmitted|forwarded|departed/i]:
     task==="battery"?[/remaining|stored|left/i,/delivered|used|consumed|supplied/i]:
     task==="rotary"?[/angle|position|turned|rotation|^θ/i,/remaining|left|to go|to stop/i]:
     task==="optics"?[/transmi|output|through/i,/absorb|loss|lost/i]:
     task==="cart"?[/position|^x\b|trave[l]+ed/i,/remaining|left|to go/i]:
     [/\btemp(?:erature)?\b|^T\b|^part\b/i,/gap|excess|difference|above|delta|^dT\b/i];
   const suffix=task==="transfer"?/(-?\d+(?:\.\d+)?)\s*(?:l|liters?|litres?)?\s*$/i:
+    task==="buffer"?/(-?\d+(?:\.\d+)?)\s*(?:packets?|pkts?)?\s*$/i:
     task==="battery"?/(-?\d+(?:\.\d+)?)\s*Wh\s*$/:
     task==="rotary"?/(-?\d+(?:\.\d+)?)\s*(?:°|deg|degrees?)?\s*$/i:
     task==="optics"?/(-?\d+(?:\.\d+)?)\s*(?:mW|milliwatts?)\s*$/:
@@ -205,7 +211,7 @@ export function summarize(input){
       t.angleMatched!==undefined && (t.task!=="rotary" || t.angleMatched && !t.rotatingMarks) ||
       t.alignedAxle!==undefined && t.task!=="rotary" ||
       t.litSubject!==undefined && t.task!=="cooling" || t.dischargeProfile!==undefined && t.task!=="battery" ||
-      (t.connectedPorts!==undefined || t.powerMatched!==undefined) && t.task!=="optics" ||
+      (t.connectedPorts!==undefined || t.powerMatched!==undefined || t.sameBeamColor!==undefined) && t.task!=="optics" ||
       t.volumeProfiles!==undefined && (t.task!=="transfer" || !t.customMotion || t.volumeProfiles>t.moving) ||
         t.selectableProfiles!==undefined && (t.volumeProfiles===undefined || t.selectableProfiles>t.volumeProfiles) ||
         t.containedProfiles!==undefined && (t.volumeProfiles===undefined || t.containedProfiles>t.volumeProfiles) ||

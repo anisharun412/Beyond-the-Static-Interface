@@ -5,6 +5,10 @@ import {summarize} from "./score.mjs";
 
 // Two transfer questions. Only totals and the trial identifier leave this process.
 const items={
+  buffer:[
+    ["How many packets remain in the buffer after four seconds? ",/^8(?:\.0+)?$/],
+    ["If 5 packets arrive per second and 5 leave, how many remain after three seconds starting with 20? ",/^20(?:\.0+)?$/]
+  ],
   battery:[
     ["After five hours at the same rate, how many Wh remain? ",/^8(?:\.0+)?$/],
     ["If the recorder uses 12 Wh each hour, how many hours does 48 Wh last? ",/^4(?:\.0+)?$/]
