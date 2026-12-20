@@ -77,6 +77,12 @@
 
 ## Step 33 · Evaluation
 
+- [x] Allow temporal engineering questions to enlist the visual specialist without explicit animation language. Evaluate conservation of volume using tank identity, readings and proportional fill checks.
+- [x] Support independently translated groups, optional dark paper, a bound thermometer and an independent alternate in one request. Use the whole trajectory to size linked views and keep placement stable during selection.
+- [x] Reject an incorrect explicit cooling half-life before preview and commit. Keep opening and final titles aligned and share captions between the subject and its history.
+- [x] Retain compact primary artwork and give its alternate a separate typed representation. Generate alternate IDs locally and run the same motion and frame checks.
+- [ ] Extend physical scale and rate-law checks beyond the documented units and prompt forms. Include ambiguous prompts and layouts with more than two independent foreground subjects.
+
 - [x] Restrict opt-in comparison modes to eligible fresh turns. Verify the effective mode through native telemetry and use the same installed binary for all three paths in each comparison.
 - [x] Compare the three paths on a graph trace. Check the displayed queue and output at each cue. Track specialist acceptance separately from displayed correctness.
 - [x] Reproduce the cooling failures in 0.15.0 and 0.15.1. Install 0.15.2 and observe eight authored shapes, two changing geometries and all eight correct readings across four cues.

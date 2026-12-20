@@ -26,7 +26,7 @@ node tools/evaluation/src/installed.mjs --live graph director
 node tools/evaluation/src/installed.mjs --live graph delegated
 ```
 
-Repeat with `cooling` for the moving thermometer or `cart` for constant velocity on a 12 m rail. The exact questions are in [score.mjs](../tools/evaluation/src/score.mjs). Rotate order across repetitions. Keep the model, provider, effort, viewport, app build and machine fixed. Record exceptions. These are three conditions of **one current binary**.
+Repeat with `cooling` for the moving thermometer, `cart` for constant velocity on a 12 m rail or `transfer` for conservation of volume. The transfer question asks for a history without requesting artwork or animation. It checks the ordered pairs (10, 1), (8, 3), (6, 5) and (4, 7) in liters in each view. The exact questions are in [score.mjs](../tools/evaluation/src/score.mjs). Rotate order across repetitions. Keep the model, provider, effort, viewport, app build and machine fixed. Record exceptions. These are three conditions of **one current binary**.
 
 | Condition | Enabled path |
 | --- | --- |
@@ -129,6 +129,36 @@ Three cooling runs kept both views correct at each cue. The first rejected the v
 
 In total, two of the three visual specialist attempts produced accepted artwork. Two of four delivered scenes had custom motion. The evaluator now stores the actual specialist role. For the first three trials on this build the role was transcribed from the corresponding console output. The fourth trial recorded it directly. Earlier versions without recorded roles remain unclassified. This pilot used two explicit animation prompts on the saved DeepSeek connection. It does not measure spontaneous visual selection or general artwork reliability.
 
+### Installed 0.15.9
+
+The [three installed runs](trials-0.15.9.json) exposed two important limits. The transfer question triggered original artwork without an explicit request for animation. Both views were numerically correct. The drawing nearly emptied Tank A at four liters because it scaled each fill over its own observed range. The cart's alternate drawing and readings passed the motion and value checks. Cooling used an alternate illustration and showed 89.7 °C after one minute despite the stated halving rule requiring 55 °C. This run is retained as a failed numerical trial. Do not reuse it as a worked solution.
+
+### Installed 0.15.10
+
+The controller now checks this class of explicit halving rule before offering a preview or committing artwork. Comparable volume fills use a shared scale starting at zero. The new transfer metric counts distinct expected volume profiles matched by a stable shape's height ratios and fixed bottom edge. Matching normalized deltas alone cannot detect a false empty tank. The test does not identify the intended object, prove orientation from labels, or infer physical tank capacity.
+
+[All three installed trials](trials-0.15.10.json) delivered both views with correct readings. The cooling alternate showed the correct sequence of 90, 55, 37.5 and 28.75 °C, though the small illustration clustered at the left edge. The cart had 20 shapes and seven matching moving marks. The pump fell back to the standard simulation on a parts rejection. This run provided no evidence for the new fill check.
+
+### Installed 0.15.11
+
+The compact adapter accepts comma-separated fields, command capitalization and a hex color swapped with an unambiguous signal key. IDs and signal keys remain case sensitive. These changes cover tested variations. The previous parts error itself cannot be reconstructed from the redacted trials. Narrow, isolated alternates can be recentered over the complete motion envelope.
+
+The [three installed runs](trials-0.15.11.json) all displayed correct values. One used a custom alternate. Both pump fills passed the absolute height check with a fixed baseline. The cooling and cart trials reported parts failures and displayed the standard computation. The primary and reserve shared the same command syntax.
+
+### Installed 0.15.12
+
+The new alternate uses a typed list of objects and local identifiers. The primary remains a compact command string. The two paths share numerical validation and rendering. A reserve lets the specialist avoid repeating a syntax error without another network request. A malformed response envelope, invalid signal or failure of both designs can still prevent artwork.
+
+[Three installed trials](trials-0.15.12.json) used the saved DeepSeek V4.1 Flash Free connection in fresh Auto chats. The model produced a visual explanation for the pump question without explicit illustration instructions. All three delivered both views and the expected readings at four cues. Every primary artwork failed part decoding. The diagnostics omit provider payloads, so the exact fields responsible are unknown.
+
+| Prompt | First opening | Full scene | Artwork and review |
+| --- | ---: | ---: | --- |
+| Cart | 20.59 s | 38.79 s | Standard computed view after a parts failure. No moving vehicle appeared. |
+| Cooling | 22.48 s | 40.56 s | Alternate with 12 marks and two matching trajectories. Recognizable thermometer, simple metal block. |
+| Transfer | 23.19 s | 40.33 s | Alternate with 15 marks, two matching trajectories and two proportional fills. The pipe and pump remain stationary. |
+
+These three trials cannot establish a change in acceptance rate. The current fallback keeps the math usable, but primary decoding and visual variety remain open. For future analysis, differentiate grammar, numeric bounds, identifiers and missing motion using content-free categories. Continue to report reserve usage separately.
+
 ### Verification
 
 The local 0.15.2 x64 installer used uncompressed NSIS packaging to shorten local iteration. SHA-256 was `505D337E72F6A33EB7A21AD088274B466F9A7D7836EE3FDAEDAEBCD3F5DC1432`. Before each upgrade we backed up the SQLite profile. After the last upgrade the executable matched apart from the expected NSIS bundle marker and all 21 controller resources matched. The pre-install snapshot retained 123 session heads and drafts, 375 messages and 129 event hashes.
@@ -152,3 +182,11 @@ The 0.15.7 desktop suite passed 54 tests with two opt-in live tests ignored. Liv
 The 0.15.8 x64 NSIS installer SHA-256 was `062B04099C83821C38AA0D32B9CF970CC8404232270533CF1D0946FE1968B400`. This local build used uncompressed packaging. The executable and 21 controller files matched after accounting for the NSIS marker. The active session, 143 session heads and drafts, 434 messages and 167 event hashes survived installation. Type checking, 223 repository tests and the web build passed with a bundle size warning. Five targeted desktop tests passed, with 51 filtered out. The opening, paired stage, scene, figure and mechanism browser checks passed. The paired stage fixture recorded 73 frames with zero collisions and zero drift. Windows CI and human evaluation remain open.
 
 After the evaluator update, the final repository check passed all 224 tests, type checking and web build. SQLite integrity and foreign keys passed after the 18 trials across 0.15.4 through 0.15.8. The original 129 session heads and drafts, 392 messages and 139 event hashes remained intact. The test chats remain in the profile with the last cooling run active.
+
+The 0.15.9 and 0.15.10 installed builds passed 229 and 231 repository tests respectively. The initial 0.15.10 packaging attempt failed while another build refreshed the web assets. Running packaging separately succeeded. Avoid running `npm.cmd run check` concurrently with `npm.cmd run desktop:build` because both write to the same web output.
+
+The 0.15.11 x64 installer SHA-256 was `E864C5343643E6BA3720C7F1692802452C9F2D6B8F1DBB551001B536FC49F5D7`. Local NSIS packaging used compression disabled. The installed executable matched after accounting for the NSIS marker and all 21 controller resources matched. Type checking, the web and native builds, 232 repository tests and seven targeted native desktop tests passed. The latter covered opening admission, motion grounding, linked drawings, camera recovery, composition, resize and metrics. The other 49 native tests were filtered out. Opening, paired stage and mechanism browser checks passed. The paired fixture recorded 74 frames with zero collisions and zero drift. This measurement applies only to that fixture.
+
+The 0.15.12 x64 NSIS installer SHA-256 was `06D48A72BCF000A434F709C7772EE222CFFD3AB63BD9DC21A6A37D4C6D7DC59C`. The executable and 21 controller resources matched the local build after accounting for the NSIS marker. All 156 session heads and drafts, 473 messages and 193 event hashes survived this upgrade. Type checking, the web and native builds, 233 repository tests and the same seven targeted desktop tests passed. The full native suite and Windows CI have not run on this release.
+
+After 12 trials across 0.15.9 through 0.15.12, SQLite integrity and foreign keys passed. All original 147 session heads and drafts, 446 messages and 175 event hashes remained unchanged. The test chats remain, with the transfer trial active. The failed 0.15.9 cooling example in history is a record of a defect.

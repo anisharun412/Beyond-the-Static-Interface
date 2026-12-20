@@ -1,5 +1,11 @@
 # Living Scene alignment
 
+## Adaptive model composition · 0.15.12
+
+The controller derives the primary illustration and its companion from persistent marks, verified signals and the relationship between the objects. A moving subject can occupy more of a wide display and stays in place when focus moves to its history. Independent groups use the same playback clock and can move according to different signals. The selected mark remains a region on its parent illustration. Arbitrary numbers of independent foreground objects and unconstrained visual composition remain open.
+
+The [installed trials](visual-evaluation.md) now include a transfer question without explicit animation instructions. They distinguish correct displayed readings, normalized motion, absolute volume profiles and human interpretation. A failed cooling trial demonstrated that a model can satisfy its own invariants while violating a user-specified rate law. The new cooling check covers explicit Celsius halving problems with a stated ambient and sample schedule. It does not provide general scientific verification.
+
 ## Coordinated artwork and review · 0.15.8
 
 The [Step 33 follow-up](visual-evaluation.md) keeps the verified model authoritative while the artist supplies an original arrangement of parts. A complete group can travel without its parts collapsing onto a shared coordinate. Each part remains selectable. A second design may be checked within the original specialist call. Its acceptance is visible in Settings. This adds ways to illustrate numerical explanations within the existing two-view layout. The pilot does not establish general creative quality or participant comprehension.

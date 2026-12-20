@@ -1,6 +1,10 @@
 # DyUI · Dynamic UI with Agents
 
-## Specialist drawings and evaluation · Step 33 · 0.15.8
+## Adaptive model illustrations · Step 33 · 0.15.12
+
+In a fresh DeepSeek **Auto** chat try *“How does conservation of volume work when a pump transfers 2 liters per minute from tank A to tank B? Initially A holds 10 liters and B holds 1 liter. Give the volume history for Tank A and Tank B at 0, 1, 2 and 3 minutes.”*
+
+Worked questions about change over time can now trigger artwork without an explicit animation request. A linked illustration gets more room for travel. The history stays visible alongside it or below it, depending on the available space. Use the shared playback controls to step through both views. A failed illustration still leaves the computed readings available.
 
 In a new DeepSeek Auto chat try *“Animate the cooling of a hot metal part over time with a moving thermometer and synchronized history. It starts at 90 C in a room at 20 C. Halve the temperature difference each minute. Show temperature and difference at 0, 1, 2 and 3 minutes.”*
 
