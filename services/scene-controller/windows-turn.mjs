@@ -6,6 +6,7 @@ import {cinemaIssue,parseComposition} from "@ls/catalog";
 import {drawingIssue,reviewArtwork} from "./src/drawing-review.ts";
 import {simulate} from "./src/simulation/index.ts";
 import {simulateModel} from "./src/simulation/model.ts";
+import {spatialFilm} from "./src/simulation/spatial-film.ts";
 import {compileExplanation} from "./src/explanation-director.ts";
 import {cacheScene} from "./src/simulation/cache.ts";
 import {InvalidSimulation,program as simulationProgram} from "@ls/simulation";
@@ -110,6 +111,21 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter,dele
         }catch(e){
           if(!(e instanceof InvalidSimulation))throw e;
           error=e.message;
+        }
+        return op;
+      }
+      if(op?.content?.type==="direct_mechanism"){
+        if(beat.version!==1 || beat.beatNo!==1 || beat.baseRev!==0 || beat.ops.length!==1 ||
+           op.type!=="create" || op.alias!=="lesson" || textOnlyRequest(prompt)){
+          error="Use one mechanism in a new visual scene.";
+          return op;
+        }
+        try{
+          const film=spatialFilm(op.content.plan);
+          simulation=[film];
+          modelSummary=film.steps.join("\n\n");
+        }catch{
+          error="Resubmit a compact rig with 0..100 local path coordinates, distinct actor ids, matching morph commands and one pose per step for moving actors.";
         }
         return op;
       }

@@ -9,6 +9,7 @@ import {wantsDirector} from "./src/explanation-director.ts";
 import {computationGuide,computationTool,likelyModel} from "./src/simulation/model-guide.ts";
 import {likelySystem} from "./src/simulation/index.ts";
 import {simulateModel} from "./src/simulation/model.ts";
+import {spatialQuestion,spatialFilm,spatialParameters,rigGuide} from "./src/simulation/spatial-film.ts";
 import {explicitModel,sampleClock} from "./src/simulation/explicit-model.ts";
 import {composeFilm} from "./src/simulation/film-composition.ts";
 import {connectedFilm,chainGuide,assemblyGuide} from "./src/simulation/connected-film.ts";
@@ -54,7 +55,8 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
     /\b(?:briefly|short answer|one sentence|(?:no|without|skip|avoid) (?:agents?|specialists?|delegation)|(?:do not|don't) delegate|mermaid|code only)\b/i.test(utterance))return;
   const lesson=wantsDirector(utterance);
   const numeric=!lesson && likelyModel(utterance) && /\d/.test(utterance);
-  if(!lesson && !numeric)return;
+  const qualitative=!lesson && !numeric && !/\d/.test(utterance) && spatialQuestion(utterance);
+  if(!lesson && !numeric && !qualitative)return;
   const illustrate=/\b(?:animat\w*|illustrat\w*|visuali[sz]\w*|depict\w*|moving|motion|choreograph\w*)\b/i.test(utterance);
   const temporal=/\b(?:history|paired|synchroni[sz]\w*|over time|steps?|seconds?|minutes?|hours?|ticks?|samples?)\b/i.test(utterance);
   const evolving=/\b(?:explain|why|how|what happens|simulation|simulate|evolves?|changes?)\b/i.test(utterance);
@@ -79,7 +81,9 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
   const instrumentGuide=instruments?.kind==="column"
     ?"Use instruments for the complete tanks, side-by-side identical box sizes with room between. Each includes its shell, gauge and liquid. Do not redraw them. In drawing illustrate the pump and context. Include one flow part using an M L polyline between facing edges with 2 bends, size 5, signal "+instruments.keys[1]+". Do not duplicate the pipe."
     :"Use instruments for the complete thermometer near the right edge, width 24 height 130. In subject give the object a short identifying label, width 90-110, height 65-90, hot color, metallic trim and a distinctive beveled outline of 6-10 local [x,y] vertices in the range 0 to 100. The compiler fits this object to the left of the gauge, lights it from T and reserves layer id subject. In drawing add only independent optional scenery such as rising heat near the top. No extra gauges, charts or indicators.";
-  const director=wantsArt?{
+  const director=qualitative?{qualitative:true}:wantsArt?{
+    spatial:!known && !angular && !rolling && !pumping && (spatialQuestion(utterance) ||
+      /\b(?:cutaway|inside|layers|transform\w*|spatial|cross.section|compress\w*|encod\w*|decod\w*)\b/i.test(utterance)),
     assembly:!known && !angular && !rolling && !pumping?assemblyGuide:undefined,
     angular,
     connected,
@@ -142,6 +146,10 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       }
       if(role==="visual" && signals.some(s=>s.unit==="Wh"))
         brief+=" Use a level inside the battery bound to remaining energy in Wh. Use the load to illustrate consumption. Never normalize a fractional charge to the sampled range.";
+      if(role==="visual" && director?.spatial){
+        parameters=spatialParameters();
+        brief=rigGuide.replace("film.rig","rig")+" Changing keys: "+signals.map(s=>s.key).join(", ")+".";
+      }
       const deadline=inline===undefined?AbortSignal.any([signal,AbortSignal.timeout(30000)]):signal;
       let raw=inline;
       if(inline===undefined){
@@ -166,6 +174,15 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       if(!raw || !["string","object"].includes(typeof raw) ||
         Buffer.byteLength(typeof raw==="string"?raw:JSON.stringify(raw))>16384)throw Error("Invalid proposal envelope");
       let proposal=typeof raw!=="string"?raw:role==="visual"?drawingArguments(raw):JSON.parse(raw);
+      if(role==="visual" && director?.assembly && proposal && Object.hasOwn(proposal,"rig")){
+        reason="parts";
+        const rig=matchProposal(job,{...proposal,...identity});
+        reason="geometry";
+        const scene=validate(rig);
+        deadline.throwIfAborted();
+        if(inline===undefined)meter.accepted(role);
+        return scene;
+      }
       let core,labels;
       if(role==="visual" && (connected || !known && !angular && proposal && Object.hasOwn(proposal,"chain"))){
         const compiled=connectedFilm(proposal,signals.map(s=>s.key),connected?"power":undefined);
@@ -375,7 +392,12 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
         const target=volumes.find(s=>s.values.at(-1)>s.values[0]);
         if(source && target)links.transfer=[source.key,target.key];
       }
-      const result=await ask("visual",{objective:utterance,verifiedFrames:run.frames},({art,bindings},stage=()=>{},paper,effects,assembly)=>{
+      const result=await ask("visual",{objective:utterance,verifiedFrames:run.frames},({art,bindings,rig},stage=()=>{},paper,effects,assembly)=>{
+        if(rig){
+          const separate=/\b(?:side[ -]by[ -]side|separate (?:views?|plots?|windows?|panels?|charts?|history)|two (?:views?|panels?|charts?))\b/i.test(utterance);
+          const scene=spatialFilm(rig,{source:baseline.views[0],run,paired:!separate && baseline.views.length===2});
+          return {...baseline,standard:false,views:[scene,...(separate?baseline.views.slice(1):[])]};
+        }
         stage("binding");
         if(/\btanks?\b/i.test(utterance)){
           if(volumes.length>=2 && volumes.some(s=>!bindings?.some(b=>b.signal===s.key && b.channel==="fillUp")))

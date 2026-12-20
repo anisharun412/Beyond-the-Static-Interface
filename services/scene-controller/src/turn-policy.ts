@@ -2,6 +2,7 @@ import {z} from "zod";
 import {geminiEndpoint} from "@ls/protocol";
 import {modelSchema} from "@ls/simulation";
 import {motionBinding} from "./simulation/motion-bindings.ts";
+import {measuredRig} from "./simulation/spatial-film.ts";
 
 const groqEndpoint="https://api.groq.com/openai/v1/chat/completions";
 
@@ -55,8 +56,9 @@ export const staging=z.strictObject({
     parts:z.array(z.enum(["core","ring","blades","rays","wave","stack","vessel","filament","plate","signal","orbit"])).min(1).max(3)
   })).min(2).max(6)
 });
-const proposal=z.discriminatedUnion("role",[
+const proposal=z.union([
   identity.extend({role:z.literal("simulation"),program:computation}),
+  identity.extend({role:z.literal("visual"),rig:measuredRig}),
   identity.extend({role:z.literal("visual"),art:modelSchema.shape.art.unwrap(),
     bindings:z.array(motionBinding).min(1).max(12).optional()}),
   identity.extend({role:z.literal("staging"),design:staging})

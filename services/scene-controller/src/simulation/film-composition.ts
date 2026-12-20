@@ -7,7 +7,7 @@ import {move,pen,round} from "./art.ts";
 import {sweepBox,type direction} from "./film-design.ts";
 import type {z} from "zod";
 
-type Direction=z.infer<typeof direction>&{labels?:{text:string;x:number;y:number}[]};
+type Direction=z.infer<typeof direction>&{labels?:{text:string;x:number;y:number}[];spatial?:boolean};
 type Box={left:number;right:number;top:number;bottom:number};
 type Dot={x:number;y:number};
 const mid=(b:Box)=>({x:(b.left+b.right)/2,y:(b.top+b.bottom)/2});
@@ -81,9 +81,9 @@ function history(view:Studio,run:ModelRun,anchors:Dot[],widths:number[],paired:b
 // Compose immutable, individually addressable marks in a single world.
 // The camera transforms only the world. Signal evidence stays stationary.
 // 13 samples use the existing cinematic player and its pause/seek clock.
-export function composeFilm(source:Studio,run:ModelRun,plan:Direction,paired:boolean){
+export function composeFilm(source:Studio,run:ModelRun|undefined,plan:Direction,paired:boolean){
   // The pipe and the swept disc bound child motion within the camera.
-  if(source.tracks?.some(t=>!("id" in t) || !/-(flow|spin)$/.test(t.id)) || run.signals.length>3)return;
+  if(source.tracks?.some(t=>!("id" in t) || !/-(flow|spin)$/.test(t.id)) || (run?.signals.length??0)>3)return;
   const view=structuredClone(source);
   for(const frame of view.frames)for(const [i,label] of (plan.labels??[]).entries())
     pen(frame).text(plan.labels?.length===1?"art-subject_name":"art-body"+i+"_name",label.x,label.y,label.text,"#e0f3ff",10);
@@ -93,20 +93,29 @@ export function composeFilm(source:Studio,run:ModelRun,plan:Direction,paired:boo
   const spinning=new Set(source.tracks?.flatMap(t=>"id" in t && t.id.endsWith("-spin")?[t.id]:[]));
   const bounds=(m:Mark)=>spinning.has(m[1])?sweepBox(m):extent(m);
   const world=layers.flat().map(bounds).reduce(span);
-  const count=run.signals.length;
-  const widths=run.signals.map(s=>{
+  const signals=run?.signals??[];
+  const count=signals.length;
+  const widths=signals.map(s=>{
     const length=Math.max(...view.frames.map(f=>String(f.find(m=>m[1]==="v-"+s.key)?.[4]).length));
     return Math.min(480/count-4,Math.max(118,Math.ceil(length*8.6)+26));
   });
-  const preferred=run.signals.map(s=>plan.readouts?.find(r=>r.signal===s.key));
+  const preferred=signals.map(s=>plan.readouts?.find(r=>r.signal===s.key));
   let anchors:Dot[]=preferred.every(Boolean)?preferred as Dot[]:[];
-  let area=anchors.length?space(anchors,widths,world):undefined;
+  let area=anchors.length?space(anchors,widths,world):!count?{left:0,top:0,right:480,bottom:240}:undefined;
+  if(plan.spatial && count && !area){
+    const side=signals.map((_,j)=>({x:478-widths[j]/2,y:240*(j+.5)/count}));
+    const right=space(side,widths,world);
+    if(right && (right.right-right.left)/(world.right-world.left)>180/(world.bottom-world.top)){
+      area=right;
+      anchors=side;
+    }
+  }
   if(!area){
-    anchors=run.signals.map((_,j)=>({x:480*(j+.5)/count,y:211}));
+    anchors=signals.map((_,j)=>({x:480*(j+.5)/count,y:211}));
     area=space(anchors,widths,world);
   }
   if(!area)return;
-  history(view,run,anchors,widths,paired,(plan.labels?.length??0)>1);
+  if(run)history(view,run,anchors,widths,paired,!!plan.spatial || (plan.labels?.length??0)>1);
   const w=world.right-world.left,h=world.bottom-world.top;
   const width=area.right-area.left,height=area.bottom-area.top;
   const scale=Math.min(2,(width-16)/w,(height-16)/h);
@@ -126,7 +135,7 @@ export function composeFilm(source:Studio,run:ModelRun,plan:Direction,paired:boo
       chosen=layers[i].filter((m,j)=>JSON.stringify(m)!==JSON.stringify(layers[i-1][j]) || /-(pipe|spin)$/.test(m[1]));
     }
     const focus=chosen.length?mid(chosen.map(bounds).reduce(span)):origin;
-    const zoom=Math.floor(scale*(chosen.length ? .995 : .84)*100)/100;
+    const zoom=Math.floor(scale*(chosen.length ? .995 : plan.spatial ? .77 : .84)*100)/100;
     const offset=(delta:number,room:number)=>Math.max(-room,Math.min(room,delta*zoom));
     return [center.x-origin.x+offset(origin.x-focus.x,(width-w*zoom)/2-5),
       center.y-origin.y+offset(origin.y-focus.y,(height-h*zoom)/2-5),zoom];
@@ -139,7 +148,7 @@ export function composeFilm(source:Studio,run:ModelRun,plan:Direction,paired:boo
       return [x,y,0,k,1];
     });
   }
-  auditModel(view,run);
+  if(run)auditModel(view,run);
   if("error" in checkStudio(view) || drawingIssue(view))return;
   return view;
 }

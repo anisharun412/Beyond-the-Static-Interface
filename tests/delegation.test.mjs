@@ -5,6 +5,7 @@ import {createDelegator} from "../services/scene-controller/delegation.mjs";
 import {drawingArguments} from "../services/scene-controller/src/simulation/specialist-art.ts";
 import {chatCompletions} from "../services/scene-controller/chat-completions.mjs";
 import {limitBeatRepairs} from "../services/scene-controller/windows-turn.mjs";
+import {spatialFilm} from "../services/scene-controller/src/simulation/spatial-film.ts";
 import {cooling} from "./model-fixtures.mjs";
 import {questions} from "../tools/evaluation/src/score.mjs";
 import {connectedFilm} from "../services/scene-controller/src/simulation/connected-film.ts";
@@ -738,6 +739,73 @@ test("the fixed azimuth reference remains with a rotating subject after all scen
   const shots=v.tracks.filter(t=>t.members).map(t=>t.points.at(-1));
   assert.notDeepEqual(shots[0],shots[1]);
   assert.deepEqual(shots.at(-1),shots[0]);
+});
+
+const panel={path:"M0 0 L100 0 L100 100 L0 100 Z",color:"#1276aa"};
+const liftRig={actors:[
+  {id:"motor",label:"Hoist",box:[190,10,100,42],parts:[panel,
+    {path:"M20 50 Q50 0 80 50 Q50 100 20 50 Z",color:"#f95"}]},
+  {id:"cargo",label:"Crate",box:[200,180,80,50],to:[200,74,80,50],signal:"h",
+    parts:[panel,{path:"M10 90 L90 10",stroke:3,color:"#ff9",morph:"M10 75 L90 25"}]}],
+  joints:[{from:"motor",to:"cargo",a:[50,100],b:[50,0],color:"#9ce"}],shots:["wide","motor","cargo","wide"]};
+
+test("spatial rig binds vertical travel to the computed state and stays attached through camera and morph",async()=>{
+  const utterance="How does a lift move over time? It rises 2 m each second. Give height and remaining history at 0, 1, 2 and 3 seconds.";
+  const {delegate,meter}=init((_,options)=>{
+    const schema=JSON.parse(options.body).tools[0].function.parameters;
+    assert.ok(schema.properties.film.properties.rig);
+    return reply("simulate_model",{title:"Hoisting",assumption:"Steady speed",checks:["h+d==6"],
+      quantities:[{key:"h",label:"Height",unit:"m",start:0,next:"h+2*dt"},
+        {key:"d",label:"Remaining",unit:"m",start:6,next:"d-2*dt"}],
+      steps:["Load","Lift","Ascend","Arrive"],film:{rig:liftRig}});
+  },{utterance});
+  const send=chatCompletions(setup.endpoint,setup.key,setup.model,meter.generate,0,utterance,delegate.wantsArt,delegate.director);
+  const result=await send({messages:[{role:"user",content:utterance}],tools:[{name:"mcp__scene__submit_beat"}],max_tokens:4096});
+  const proposed=(await result.json()).content[0].input;
+  let saved;
+  await limitBeatRepairs(async b=>{saved=b;return {};},utterance,undefined,meter,delegate)(proposed);
+  assert.equal(meter.report().attempts.length,1);
+  const {type,...view}=saved.ops[0].content;
+  assert.equal(type,"spawn_studio");
+  assert.ok(resolveStudio(view));
+  assert.equal(view.tracks.length,4);
+  assert.equal(view.frames[3].find(m=>m[1]==="v-h")[4],"Height 6 m");
+  for(let i=1;i<4;i++)for(let n=0;n<=24;n++){
+    const marks=sampleDrawing(view.frames[i-1],view.frames[i],n/24);
+    const get=id=>marks.find(m=>m.mark[1]==="art-"+id).mark;
+    const line=get("joint-0");
+    assert.ok(Math.abs(get("cargo_p0")[2].match(/\d+(?:\.\d+)?/g)[1]-line[5])<.02);
+    assert.deepEqual(get("joint-0-b").slice(2,4),line.slice(4,6));
+    assert.equal(get("cargo_p1")[0],"path");
+  }
+  assert.ok(view.frames[0].find(m=>m[1]==="art-joint-0")[5]>view.frames[3].find(m=>m[1]==="art-joint-0")[5]);
+});
+
+test("qualitative directing commits inert illustrated sequences and rejects invalid joints and poses",async()=>{
+  const utterance="How does an electric hoist lift a crate?";
+  const rig=structuredClone(liftRig);
+  delete rig.actors[1].signal;
+  rig.actors[1].poses=[0,0,.4,1];
+  const plan={title:"Hoist",steps:["Engage","Wind","Raise","Stop"],rig};
+  const {delegate,meter}=init((_,options)=>{
+    assert.equal(JSON.parse(options.body).tools[0].function.name,"direct_mechanism");
+    return reply("direct_mechanism",plan);
+  },{utterance});
+  const send=chatCompletions(setup.endpoint,setup.key,setup.model,meter.generate,0,utterance,delegate.wantsArt,delegate.director);
+  const answer=await send({messages:[{role:"user",content:utterance}],tools:[{name:"mcp__scene__submit_beat"}],max_tokens:4096});
+  const beat=(await answer.json()).content[0].input;
+  const saved=await limitBeatRepairs(async b=>b,utterance,undefined,meter,delegate)(beat);
+  assert.equal(saved.ops[0].content.type,"spawn_studio");
+  assert.equal(saved.ops[0].content.tracks.length,4);
+  assert.ok(!JSON.stringify(saved).includes('"poses"'));
+  assert.equal(init(()=>assert.fail(),{utterance:utterance+" Text only."}).delegate,undefined);
+  for(const mutate of [r=>r.actors[1].poses.pop(),r=>r.actors[1].id="motor",r=>r.joints[0].from="missing",
+    r=>r.actors[0].parts[0].path="M0 0 L10 999",r=>r.actors[1].parts[1].morph="M1 2 C3 4 5 6 7 8",
+    r=>r.actors[1].poses.fill(0),r=>r.actors[0].onclick="fetch()"]){
+    const copy=structuredClone(plan);
+    mutate(copy.rig);
+    assert.throws(()=>spatialFilm(copy));
+  }
 });
 
 test("sampled scalar calls compile one declaration per quantity and preserve execution and camera checks",async()=>{

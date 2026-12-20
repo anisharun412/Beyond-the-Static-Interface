@@ -3,6 +3,7 @@ import {motionBinding} from "./motion-bindings.ts";
 import {direction,layerCommands,layerSchema} from "./film-design.ts";
 import {round} from "./art.ts";
 import {chainSchema,body,besideGauge} from "./connected-film.ts";
+import {measuredRig} from "./spatial-film.ts";
 import type {Model} from "@ls/simulation";
 
 // One declaration per shape. The broker supplies the motion target from
@@ -177,10 +178,10 @@ export function filmParameters(keys?:string[],spec?:Instruments,angular=false,co
   const film=direction.extend({drawing:layerSchema(keys),paper:sheet.shape.paper});
   const schemaRoot=spec?.kind==="thermometer"?film.extend({instruments:gaugeSchema(spec),subject:body,drawing:layerSchema(keys).optional()}):
     spec?film.extend({instruments:gaugeSchema(spec)}):angular?film.extend({rotation:rotationSchema()}):
-    !keys?film.partial({drawing:true}).extend({chain:chainSchema().optional()
+    !keys?film.partial({drawing:true}).extend({rig:measuredRig.optional(),chain:chainSchema().optional()
       .describe("Instead of drawing, use for a linear signal path. One link per gap. Each body uses local polygon vertices [x,y].")}):film;
   const {$schema:_,...schema}=z.toJSONSchema(schemaRoot,{target:"draft-7"});
-  if(!keys && !spec && !angular)Object.assign(schema,{oneOf:[{required:["drawing"]},{required:["chain"]}]});
+  if(!keys && !spec && !angular)Object.assign(schema,{oneOf:[{required:["drawing"]},{required:["chain"]},{required:["rig"]}]});
   return schema;
 }
 
