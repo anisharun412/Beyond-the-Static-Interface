@@ -43,11 +43,40 @@ export function drawingArguments(raw:string):unknown{
 
 const sheet=z.strictObject({drawing:z.string().min(1).max(8192),details:z.string().max(4096).optional(),
   alternate:z.string().max(2048).optional(),paper:z.string().regex(/^#[0-9a-fA-F]{6}$/).optional()});
+// Give the reserve design a separate encoding. Its boxes have no provider
+// IDs, expression language, separators or references to the main drawing.
+const tile=z.strictObject({
+  kind:z.enum(["rect","disc","column","thermometer"]),
+  x:coord,y:coord,width:coord.positive(),height:coord.positive(),color:shape.shape.color,
+  signal:z.string().regex(/^[a-zA-Z]\w{0,19}$/).optional(),
+  dx:z.number().min(-480).max(480).optional(),dy:z.number().min(-174).max(174).optional()
+});
+const reserve=z.array(tile).min(2).max(8);
+function reserveDrawing(input:unknown){
+  const parsed=reserve.safeParse(input);
+  if(!parsed.success)return;
+  const rows:string[]=[];
+  for(const [i,{kind,x,y,width:w,height:h,color,signal,dx=0,dy=0}] of parsed.data.entries()){
+    const id="part"+i;
+    if(kind==="column" || kind==="thermometer"){
+      if(!signal || dx || dy)return;
+      rows.push([kind,id,kind==="column"?x:x+w/2,y,w,h,color,signal].join(" "));
+    }else{
+      if(!!signal!==!!(dx||dy))return;
+      if(signal)rows.push(["shift",signal,dx,dy].join(" "));
+      rows.push((kind==="disc"?["circle",id,x+w/2,y+h/2,Math.min(w,h)/2,color]:
+        ["rect",id,x,y,w,h,color]).join(" "));
+      if(signal)rows.push("end");
+    }
+  }
+  return rows.join(";");
+}
 export function visualParameters(keys:string[]){
   const {$schema:_,...parameters}=z.toJSONSchema(sheet.extend({
     drawing:sheet.shape.drawing.describe("Complete animated composition. Separate shapes with semicolons. Signal keys: "+keys.join(", ")),
     details:sheet.shape.details.describe("Optional static backdrop in the same syntax."),
-    alternate:z.string().min(1).max(2048).describe("Independent compact moving design. Reuse no shapes from drawing by reference."),
+    alternate:z.array(tile.extend({signal:z.enum(keys).optional()})).min(2).max(8)
+      .describe("Independent illustration. Each object uses a top-left bounding box. Column and thermometer need signal. To move rect or disc set signal and dx or dy. Omit motion fields for fixed objects."),
     paper:sheet.shape.paper.describe("Optional dark canvas color #RRGGBB chosen for this subject.")
   }),{target:"draft-7"});
   return parameters;
@@ -250,7 +279,7 @@ export function drawingLayers(input:unknown){
   };
   const drawing=field(envelope.drawing,8192)??"";
   const details=field(envelope.details,4096);
-  const alternate=field(envelope.alternate,2048);
+  const alternate=reserveDrawing(envelope.alternate)??field(envelope.alternate,2048);
   const paper=sheet.shape.paper.safeParse(envelope.paper).data;
   const scenery=split(details??"");
   return {primary:{drawing},paper,invalidDetails:envelope.details!=null && details===undefined,

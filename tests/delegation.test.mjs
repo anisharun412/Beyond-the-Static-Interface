@@ -91,6 +91,8 @@ test("a single metered art specialist sees only bounded task data and locally co
   assert.deepEqual(Object.keys(properties),["drawing","details","alternate","paper"]);
   assert.deepEqual(bodies[1].tools[0].function.parameters.required,["drawing","alternate"]);
   assert.equal(properties.drawing.type,"string");
+  assert.equal(properties.alternate.type,"array");
+  assert.deepEqual(properties.alternate.items.properties.signal.enum,program.signals.map(s=>s.key));
   assert.ok(properties.drawing.description.endsWith(program.signals.map(s=>s.key).join(", ")));
   assert.equal(bodies[1].tools[0].function.parameters.additionalProperties,false);
   const task=JSON.parse(bodies[1].messages[1].content);
@@ -280,6 +282,28 @@ test("a compact alternate is centered once across all cues while primary placeme
   assert.equal(original.views[0].frames[0][0][2],16);
   for(const drawing of [alternate.replace(", 16",",, 16"),alternate.replace(" T "," t "),alternate+"; eval(42)"])
     assert.equal((await init(()=>reply("propose_visual",{drawing})).delegate.model(program)).standard,true);
+});
+
+test("structured alternates bind boxes independently without ingesting command strings or provider IDs",async()=>{
+  const body={kind:"rect",x:34,y:44,width:100,height:40,color:"#7ae",signal:"T",dx:252};
+  const wheel={...body,kind:"disc",x:44,y:76,width:24,height:24};
+  const run=async alternate=>{
+    const {delegate}=init(()=>reply("propose_visual",{drawing:"bad",alternate}));
+    return delegate.model(program);
+  };
+  const result=await run([body,wheel,{...wheel,x:100}]);
+  assert.equal(result.standard,false);
+  for(const [base,a,b] of result.views[0].frames){
+    assert.equal(base[1],"art-part0");
+    assert.equal(Math.round(a[2]-base[2]),22);
+    assert.equal(Math.round(b[2]-a[2]),56);
+  }
+  const probe={kind:"thermometer",x:330,y:15,width:22,height:130,color:"#eb4",signal:"T"};
+  const column={...probe,kind:"column",x:60,width:70,signal:"gap"};
+  const pair=await run([probe,column]);
+  assert.ok(pair.views[0].frames.every(f=>f.some(m=>m[1]==="art-part0-bulb" && m[2]===341)));
+  for(const patch of [{signal:"wrong"},{signal:"T; end"},{id:"foreign"},{dx:600},{dx:0},{color:"url()"}])
+    assert.equal((await run([{...body,...patch},wheel])).standard,true);
 });
 
 test("a lone moving dot needs an independent reference or falls back",async()=>{
