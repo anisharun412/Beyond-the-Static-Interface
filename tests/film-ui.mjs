@@ -5,9 +5,13 @@ import {executeModel} from "@ls/simulation";
 import {resolveStudio} from "../packages/catalog/src/studio.ts";
 import {simulateModel} from "../services/scene-controller/src/simulation/model.ts";
 import {composeFilm} from "../services/scene-controller/src/simulation/film-composition.ts";
+import {followRoute} from "../services/scene-controller/src/simulation/physical-links.ts";
 import {cooling} from "./model-fixtures.mjs";
 
 const world=simulateModel({...cooling,art:cooling.art.map(([kind,id,...args])=>[kind,id+"_0",...args])}).views[0];
+for(const frame of world.frames)frame.push(["path","art-guide-pipe","M48 20 L100 20 L100 44 L420 44","#456",10],
+  ["circle","art-guide-flow",48,20,5,"#fc1"]);
+followRoute(world,"art-guide-flow",[[48,20],[100,20],[100,44],[420,44]],[0,1,0,1]);
 const scene=composeFilm(world,executeModel(cooling),{shots:["wide","core","probe","wide"]},true);
 assert.ok(scene);
 const data=resolveStudio(scene);
@@ -45,6 +49,20 @@ try{
   await core.press("Enter");
   assert.equal(await stage.getAttribute("data-running"),"false");
   await page.emulateMedia({reducedMotion:"no-preference"});
+  await page.evaluate(()=>{
+    window.positions=[];
+    function measure(){
+      const dot=document.querySelector('[data-region="cue-1-art-guide-flow"] circle');
+      const pipe=document.querySelector('[data-region="cue-1-art-guide-pipe"] path');
+      if(dot && pipe){
+        const p=new DOMPoint(dot.cx.baseVal.value,dot.cy.baseVal.value)
+          .matrixTransform(dot.getScreenCTM()).matrixTransform(pipe.getScreenCTM().inverse());
+        window.positions.push({x:p.x,y:p.y,onPipe:pipe.isPointInStroke(p)});
+      }
+      if(window.positions.length<120 && dot)requestAnimationFrame(measure);
+    }
+    measure();
+  });
   await page.locator(".stage-play").click();
   await page.waitForFunction(()=>document.querySelector("[data-film]")?.dataset.running==="true");
   await page.waitForTimeout(380);
@@ -55,6 +73,9 @@ try{
   const frozen=await core.evaluate(e=>e.parentElement.getAttribute("transform"));
   await page.waitForTimeout(160);
   assert.equal(await core.evaluate(e=>e.parentElement.getAttribute("transform")),frozen);
+  const points=await page.evaluate(()=>window.positions);
+  assert.ok(points.length>2 && points.every(p=>p.onPipe));
+  assert.ok(points.some(p=>Math.abs(p.x-points[0].x)>1 || Math.abs(p.y-points[0].y)>1));
   await page.getByRole("button",{name:"Cue 4",exact:true}).click();
   await stage.locator('[data-region="cue-3-trace0"]').waitFor();
   for(const width of [1160,560]){
@@ -70,5 +91,5 @@ try{
     assert.deepEqual(boxes,{labels:2,clear:true});
   }
   assert.deepEqual(errors,[]);
-  console.log("Single-stage camera, keyboard seek, moving hit pause, evidence and narrow clearance passed");
+  console.log("Single-stage camera, keyboard seek, moving hit pause, evidence and narrow clearance passed. Route samples:",points.length);
 }finally{await browser.close();}

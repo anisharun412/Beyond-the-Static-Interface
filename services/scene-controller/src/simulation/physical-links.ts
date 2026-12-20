@@ -61,7 +61,8 @@ export function bindLinks(groups:Layer[],links:Links){
   };
   anchor(pts[0],start,a);
   anchor(pts.at(-1)!,end,b);
-  route.path=pts.map(([x,y],i)=>(i?"L":"M")+x+" "+y).join(" ");
+  const unique=pts.filter(([x,y],i)=>!i || x!==pts[i-1][0] || y!==pts[i-1][1]);
+  route.path=unique.map(([x,y],i)=>(i?"L":"M")+x+" "+y).join(" ");
   route.signal=target;
 }
 

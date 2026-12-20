@@ -118,7 +118,7 @@ try{
     phase="inspect";
     await page.locator(".motion-layer[data-phase=settled]").waitFor({state:"attached"});
     trial.cues=await page.locator(".cinematic .cue-list button").count();
-    const states=[],samples=[],geometry=[],plots=[],cameras=[],exposed=[];
+    const states=[],samples=[],geometry=[],plots=[],cameras=[],exposed=[],contacts=[],tracers=[];
     for(let i=0;i<trial.cues;i++){
       await btn("Cue "+(i+1)).click();
       await sleep(500);
@@ -131,9 +131,27 @@ try{
           .map(b=>[b.querySelector("small")?.textContent,b.lastChild.textContent.replace(/\s/g,"")]));
         const labels=tracks.map(track=>read("v-").filter(m=>track.contains(m)).map(m=>m.getAttribute("aria-label")));
         const exposed=[];
+        const contacts=[],tracers=[];
+        const marksInWorld=read("art-");
+        const rail=marksInWorld.find(el=>el.dataset.region.endsWith("-art-rail_0"))?.firstElementChild;
         const art=read("art-").map(el=>{
           const {x,y,width,height}=el.getBBox();
           const id=el.dataset.region.slice(("cue-"+i+"-").length);
+          // Apply the child translation only. The camera is a common
+          // transform and must not count as movement or close a gap.
+          const child=el.parentElement.getScreenCTM().inverse().multiply(el.getScreenCTM());
+          const center=new DOMPoint(x+width/2,y+height/2).matrixTransform(child);
+          if(el.querySelector("circle") && rail && ["line","rect"].includes(rail.localName)){
+            const box=rail.getBBox();
+            const top=box.y-(rail.localName==="line"?rail.strokeWidth?.baseVal?.value??Number(rail.getAttribute("stroke-width")):0)/2;
+            if(center.x>=box.x && center.x<=box.x+box.width && Math.abs(center.y+height/2-top)<.05)
+              contacts.push([id,center.x]);
+          }
+          if(id.endsWith("-flow")){
+            const pipe=marksInWorld.find(m=>m.dataset.region===el.dataset.region.replace(/-flow$/,"-pipe"))?.querySelector("path");
+            // isPointInStroke uses the actual rendered path, in world coordinates.
+            if(pipe?.isPointInStroke(center))tracers.push([id,center.x,center.y]);
+          }
           // A correct SVG box can be hidden behind an opaque panel.
           // Check the actual selection target after camera transforms.
           if(inspectFills && el.querySelector("rect")){
@@ -144,20 +162,22 @@ try{
             }
             if(hits>=5)exposed.push(id);
           }
-          return [id,x,y,width,height];
+          return [id,center.x-width/2,center.y-height/2,width,height];
         });
         const film=tracks.length===1 && tracks[0].hasAttribute("data-film");
         const plot=film?read("v-").map((_,j)=>{
           const dot=read("sample"+j)[0]?.querySelector("circle");
           return dot?[dot.cx.baseVal.value,dot.cy.baseVal.value]:null;
         }):null;
-        return {state,labels,art,plot,exposed,camera:film?read("art-")[0]?.parentElement?.getAttribute("transform"):null};
+        return {state,labels,art,plot,exposed,contacts,tracers,camera:film?read("art-")[0]?.parentElement?.getAttribute("transform"):null};
       },{i,inspectFills:task==="transfer"});
       if(!frame)throw Error();
       states.push(frame.state);
       samples.push(frame.labels.map(labels=>readPair(task,labels)));
       geometry.push(frame.art);
       exposed.push(frame.exposed);
+      contacts.push(frame.contacts);
+      tracers.push(frame.tracers);
       if(frame.plot){
         // Match the observed label order to the reference, including when
         // the director chose the second physical quantity first.
@@ -174,6 +194,12 @@ try{
         Object.assign(trial,{integrated:true,cameraChanged:new Set(cameras).size>1},filmScore(task,samples,plots));
       }
       Object.assign(trial,motionScore(task,geometry,exposed));
+      const movingAcrossCues=frames=>(frames[0]??[]).filter(([id,x,y=0])=>{
+        const samples=frames.map(rows=>rows.find(r=>r[0]===id));
+        return samples.every(Boolean) && samples.some(([,a,b=0])=>Math.hypot(a-x,b-y)>1);
+      }).length;
+      if(task==="cart")trial.rollingContacts=movingAcrossCues(contacts);
+      if(task==="transfer")trial.routedMarkers=movingAcrossCues(tracers);
       console.log("Readings by cue and view",JSON.stringify(samples));
     }
     if(process.env.DYUI_CAPTURE_SCENE==="1" && trial.cues){

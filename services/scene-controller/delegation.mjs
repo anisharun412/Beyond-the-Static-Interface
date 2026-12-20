@@ -9,6 +9,7 @@ import {wantsDirector} from "./src/explanation-director.ts";
 import {computationGuide,computationTool,likelyModel} from "./src/simulation/model-guide.ts";
 import {likelySystem} from "./src/simulation/index.ts";
 import {simulateModel} from "./src/simulation/model.ts";
+import {explicitModel} from "./src/simulation/explicit-model.ts";
 import {composeFilm} from "./src/simulation/film-composition.ts";
 import {revealFills} from "./src/simulation/film-design.ts";
 import {bindMotion,volumeUnit} from "./src/simulation/motion-bindings.ts";
@@ -56,11 +57,14 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
   const pumping=/\b(?:tank|tanks)\b/i.test(utterance) && /\b(?:transfers?|pumps?|flow\w*)\b/i.test(utterance);
   const physical=[
     rolling?"Use a fixed layer id rail whose first part is a horizontal line. Set restsOn:'rail' on a single moving layer holding the body, two equal disc wheels and position marker. Leave the wheels lowest. Use position signal and dx leaving room for body at both ends.":"",
-    pumping?"Use equal size level parts bound separately to each tank volume. Connect the facing edges with a flow part. Its path is the pipe, M then 2-5 absolute L segments. Signal is the rising destination volume. Never draw a second pipe or travel shortcut.":"",
+    pumping?"Use one level part per tank, with a separate signal on each and equal sized boxes. Connect their facing edges with one flow part, drawn last. Its path is the pipe: M then 2-5 absolute L segments. Use size 5 and the rising destination signal. Never draw a second pipe or travel shortcut.":"",
     /\bthermometer\b/i.test(utterance)?"Use a thermometer part with box width 24 height 130 and signal for temperature. Show the subject beside it.":""
   ].join(" ");
   let spent=false,pending;
+  const known=wantsArt?explicitModel(utterance):undefined;
+  if(known)offer?.("model",known.preview);
   const director=wantsArt?{
+    verified:known?.program,
     brief:"film.drawing is 2-5 named layers, back to front, 6-12 parts total. Original engineering illustration, vivid colors on dark paper. Use x=6..474 y=6..168 including travel. Choose film.shots layer IDs by cue, start wide. Every shape needs a hex color. box=[left,top,width,height] except line,vector,travel endpoints [x1,y1,x2,y2]. For path use absolute M L Q C Z. flow uses its own M L polyline and a moving signal to animate a tracer. Layer signal and dx,dy move all parts together from signal minimum to maximum. Bind only changing signal keys. Use short labels, units separate. "+physical,
     stage(program,film){
       pending=film && typeof film==="object" && !Array.isArray(film) &&
@@ -286,7 +290,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       }
       if(!wantsArt || !baseline.standard || program.companionLayout)return baseline;
       const run=executeModel(parseModel(program));
-      offer?.("model",baseline.views[0]);
+      if(!known)offer?.("model",baseline.views[0]);
       const moving=run.signals.filter(s=>run.frames.some(f=>f[s.key]!==run.frames[0][s.key]));
       if(!moving.length)return baseline;
       const volumes=moving.filter(s=>volumeUnit(s.unit));

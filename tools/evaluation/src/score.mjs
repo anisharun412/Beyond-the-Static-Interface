@@ -27,6 +27,7 @@ const trial=z.strictObject({
   shapes:count.optional(),moving:count.optional(),matched:count.optional(),views:count.optional(),
   volumeProfiles:z.number().int().min(0).max(2).optional(),
   selectableProfiles:z.number().int().min(0).max(2).optional(),
+  rollingContacts:count.optional(),routedMarkers:count.optional(),
   integrated:z.literal(true).optional(),historyMatched:z.boolean().nullable().optional(),
   cameraChanged:z.boolean().optional(),
   customMotion:z.boolean().nullable(),correct:z.boolean().nullable(),
@@ -164,6 +165,8 @@ export function summarize(input){
       t.matched>t.moving || t.moving>t.shapes ||
       t.volumeProfiles!==undefined && (t.task!=="transfer" || !t.customMotion || t.volumeProfiles>t.moving) ||
         t.selectableProfiles!==undefined && (t.volumeProfiles===undefined || t.selectableProfiles>t.volumeProfiles) ||
+        t.rollingContacts!==undefined && (t.task!=="cart" || t.rollingContacts>t.moving) ||
+        t.routedMarkers!==undefined && (t.task!=="transfer" || t.routedMarkers>t.moving) ||
       t.moving!==undefined && t.customMotion!==(t.moving>0) ||
       t.outcome==="scene" && t.sceneMs===null ||
       t.outcome!=="scene" && (t.correct!==null || t.customMotion!==null) ||

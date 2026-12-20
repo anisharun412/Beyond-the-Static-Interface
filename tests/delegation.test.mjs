@@ -10,6 +10,7 @@ import {openingPublisher} from "../services/scene-controller/opening.mjs";
 import {checkStudio,resolveStudio} from "../packages/catalog/src/studio.ts";
 import {sampleMotion,sampleDrawing} from "@ls/choreography";
 import {routePoints} from "../services/scene-controller/src/simulation/physical-links.ts";
+import {explicitModel} from "../services/scene-controller/src/simulation/explicit-model.ts";
 import {afterOpening,timeline} from "../apps/desktop/src/cinematicTimeline.ts";
 
 const {art,paired,...program}=cooling;
@@ -356,6 +357,39 @@ const filmDesign={
   shots:["wide","cradle","meter","wide"],
   readouts:[{signal:"T",x:120,y:31},{signal:"gap",x:360,y:31}]
 };
+
+test("explicit laws use the user's units, sample interval and initial state or defer to the director",()=>{
+  const cooling="Simulate cooling. It starts at 65 C in a room at 5 C. Halve the difference every 2 minutes. Show temperature and gap at 0, 1 and 2 minutes.";
+  assert.match(explicitModel(cooling).preview.steps.at(-1),/35 C, 30 C/);
+  const transfer="Closed pump transfers 1.5 liters per minute from tank Y to tank X. X has 2 liters and Y holds 7 liters. Give volume history at 0, 2 and 4 minutes.";
+  assert.match(explicitModel(transfer).preview.steps.at(-1),/Y holds 1 L and X holds 8 L/);
+  for(const q of [transfer.replace("Y holds 7","Y holds 5"),transfer+" After a leak.",transfer.replace("Y holds","X holds"),
+    transfer.replace("liters per minute","liters per second"),transfer.replace("2 and 4","2 and 3"),
+    cooling.replace("at 5 C","at 80 C"),cooling+" Compare against 20 C.",cooling.replace("2 minutes.","0 minutes.")])
+    assert.equal(explicitModel(q),undefined);
+});
+
+test("closed transfer publishes readings before the artist and binds a reversed path to the facing ports",async()=>{
+  const utterance="How does conservation work when a pump transfers 1 liter per minute from tank C to tank D? C holds 6 liters and D holds 3 liters. Show history at 0, 1 and 2 minutes.";
+  const preview=[];
+  const {meter,delegate}=init((_,options)=>{
+    assert.equal(preview.length,1);
+    const tool=JSON.parse(options.body).tools[0].function;
+    assert.equal(tool.parameters.properties.next,undefined);
+    return reply("simulate_model",{drawing:[
+      {id:"src",parts:[{kind:"level",box:[10,22,80,130],signal:"C",color:"#afa"}]},
+      {id:"dst",parts:[{kind:"level",box:[355,22,80,130],signal:"D",color:"#afa"}]},
+      {id:"hose",parts:[{kind:"flow",path:"M350 60 L200 60 L200 80 L100 80",signal:"C",color:"#f44"}]}]});
+  },{utterance,offer:(_,view)=>preview.push(view)});
+  const send=chatCompletions(setup.endpoint,setup.key,setup.model,meter.generate,0,utterance,true,delegate.director);
+  const response=await send({messages:[{role:"user",content:utterance}],tools:[{name:"mcp__scene__submit_beat"}],max_tokens:4096});
+  const beat=(await response.json()).content[0].input;
+  const {views}=await delegate.model(beat.ops[0].content.program);
+  assert.equal(views.length,1);
+  assert.equal(views[0].frames[0].find(m=>m[1].endsWith("-pipe"))[2],"M90 80 L200 80 L200 60 L355 60");
+  assert.deepEqual(views[0].tracks.find(t=>t.id && t.frame===2).points.at(-1).slice(0,2),[265,-20]);
+  assert.equal(meter.report().attempts.length,1);
+});
 
 test("the director can finish a verified film in one request and a bad film falls back once",async()=>{
   for(const valid of [true,false]){

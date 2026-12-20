@@ -91,9 +91,9 @@ export function visualParameters(keys:string[]){
 // The director can describe geometry in the same response as the model.
 // Its keys are unknown until execution. Verification still uses the actual
 // changing signals, just like a separately authored visual proposal.
-export function filmParameters(){
+export function filmParameters(keys?:string[]){
   const {$schema:_,...schema}=z.toJSONSchema(direction.extend({
-    drawing:layerSchema(),paper:sheet.shape.paper
+    drawing:layerSchema(keys),paper:sheet.shape.paper
   }),{target:"draft-7"});
   return schema;
 }
