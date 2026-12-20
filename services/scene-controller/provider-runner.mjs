@@ -71,7 +71,7 @@ try {
     endpoint,model,key,sceneTurn,signal:controller.signal});
   const upstream=offline
     ? offlineProvider(handoff,utterance) : protocol==="openai"
-      ? chatCompletions(endpoint,key,model,meter.generate,sceneTurn && !original && !handoff.continuation ? handoff.revision : undefined,utterance,delegate?.wantsArt)
+      ? chatCompletions(endpoint,key,model,meter.generate,sceneTurn && !original && !handoff.continuation ? handoff.revision : undefined,utterance,delegate?.wantsArt,delegate?.director)
       : anthropicMessages(key,endpoint,model,meter.generate);
   // Expose only a local, bounded error class. An upstream body may contain private data.
   function progress(phase) {

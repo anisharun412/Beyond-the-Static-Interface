@@ -88,6 +88,16 @@ export function visualParameters(keys:string[]){
   return parameters;
 }
 
+// The director can describe geometry in the same response as the model.
+// Its keys are unknown until execution. Verification still uses the actual
+// changing signals, just like a separately authored visual proposal.
+export function filmParameters(){
+  const {$schema:_,...schema}=z.toJSONSchema(direction.extend({
+    drawing:layerSchema(),paper:sheet.shape.paper
+  }),{target:"draft-7"});
+  return schema;
+}
+
 const split=(s:string)=>s.split(/(?:\\[rn]|[\r\n;])/).map(s=>s.trim()).filter(Boolean);
 
 // Decode a short line format into the same typed parts as structured calls.
@@ -273,7 +283,7 @@ export function compileParts(input:unknown,projected=false){
 
 // Only an explicitly separate decorative layer can be omitted. A broken
 // primary drawing still fails as a whole. Never remove unknown envelope keys.
-export function drawingLayers(input:unknown){
+export function drawingLayers(input:unknown,links?:Parameters<typeof layerCommands>[1]){
   if(!input || typeof input!=="object" || !Object.hasOwn(input,"drawing"))return;
   // A broken optional layer must not invalidate an independent design.
   // Only normalize complete lists of declaration strings. Reject extra keys.
@@ -295,7 +305,7 @@ export function drawingLayers(input:unknown){
   let projection;
   if(authored){
     try{
-      projection=layerCommands(source);
+      projection=layerCommands(source,links);
       drawing=projection.drawing;
     }
     catch(error){

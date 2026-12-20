@@ -77,7 +77,9 @@ function history(view:Studio,run:ModelRun,anchors:Dot[],widths:number[],paired:b
 // The camera transforms only the world. Signal evidence stays stationary.
 // 13 samples use the existing cinematic player and its pause/seek clock.
 export function composeFilm(source:Studio,run:ModelRun,plan:Direction,paired:boolean){
-  if(source.tracks?.length || run.signals.length>3)return;
+  // Only the compiler's pipe markers can share a camera. Their full
+  // travel is bounded by the stroked centerline included in the world.
+  if(source.tracks?.some(t=>!("id" in t) || !t.id.endsWith("-flow")) || run.signals.length>3)return;
   const view=structuredClone(source);
   const layers=view.frames.map(f=>f.filter(m=>m[1].startsWith("art-")));
   const members=layers[0].map(m=>m[1]);
@@ -108,7 +110,7 @@ export function composeFilm(source:Studio,run:ModelRun,plan:Direction,paired:boo
     // When an alternate has different layer names, follow the observed
     // movement instead of retaining an invalid target from the primary.
     if(!chosen.length && id!=="wide" && i>0 && (id || i<layers.length-1)){
-      chosen=layers[i].filter((m,j)=>JSON.stringify(m)!==JSON.stringify(layers[i-1][j]));
+      chosen=layers[i].filter((m,j)=>JSON.stringify(m)!==JSON.stringify(layers[i-1][j]) || m[1].endsWith("-pipe"));
     }
     const focus=chosen.length?mid(chosen.map(extent).reduce(span)):origin;
     const zoom=Math.floor(scale*(chosen.length ? .995 : .90)*100)/100;

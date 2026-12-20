@@ -8,7 +8,8 @@ import {limitBeatRepairs} from "../services/scene-controller/windows-turn.mjs";
 import {cooling} from "./model-fixtures.mjs";
 import {openingPublisher} from "../services/scene-controller/opening.mjs";
 import {checkStudio,resolveStudio} from "../packages/catalog/src/studio.ts";
-import {sampleMotion} from "@ls/choreography";
+import {sampleMotion,sampleDrawing} from "@ls/choreography";
+import {routePoints} from "../services/scene-controller/src/simulation/physical-links.ts";
 import {afterOpening,timeline} from "../apps/desktop/src/cinematicTimeline.ts";
 
 const {art,paired,...program}=cooling;
@@ -355,6 +356,92 @@ const filmDesign={
   shots:["wide","cradle","meter","wide"],
   readouts:[{signal:"T",x:120,y:31},{signal:"gap",x:360,y:31}]
 };
+
+test("the director can finish a verified film in one request and a bad film falls back once",async()=>{
+  for(const valid of [true,false]){
+    let calls=0;
+    const {meter,delegate}=init((_,options)=>{
+      calls++;
+      const def=JSON.parse(options.body).tools[0].function;
+      if(calls===1){
+        assert.ok(def.parameters.required.includes("film"));
+        assert.equal(def.parameters.properties.film.additionalProperties,false);
+        return reply("simulate_model",{...program,paired:true,film:valid?filmDesign:{drawing:[{bad:1}]}});
+      }
+      assert.equal(def.name,"propose_visual");
+      return reply(def.name,filmDesign);
+    });
+    const send=chatCompletions(setup.endpoint,setup.key,setup.model,meter.generate,0,prompt,true,delegate.director);
+    const response=await send({messages:[{role:"user",content:prompt}],system:"auto",
+      tools:[{name:"mcp__scene__submit_beat"}],max_tokens:4096});
+    const beat=(await response.json()).content[0].input;
+    assert.equal(beat.ops[0].content.program.film,undefined);
+    let saved;
+    const admit=limitBeatRepairs(async b=>{
+      saved=b.ops[0].content;
+      return {revision:1,beatNo:1,nodeId:"n",refMap:{simulation:"n"}};
+    },prompt,undefined,meter,delegate);
+    await admit(beat);
+    assert.equal(calls,valid?1:2);
+    assert.equal(meter.report().rejections.drawing,valid?0:1);
+    assert.ok(saved.tracks.some(t=>t.members?.includes("art-cradle_0")));
+  }
+});
+
+test("director drawings cannot cross a program change or be used twice",async()=>{
+  for(const change of [true,false]){
+    let requests=0;
+    const {delegate}=init(()=>{requests++;return reply("propose_visual",{drawing:[]});});
+    delegate.director.stage(program,filmDesign);
+    const result=await delegate.model(change?{...program,title:"Changed computation"}:program);
+    assert.equal(result.standard,change);
+    if(!change)assert.equal((await delegate.model(program)).standard,true);
+    assert.equal(requests,1);
+  }
+});
+
+test("a rolling group remains seated through every sampled transition and rejects ambiguous contacts",async()=>{
+  const utterance="Simulate a motorized cart on a horizontal rail at 4 m/s over 3 seconds.";
+  const drawing=[{id:"rail",parts:[{kind:"line",box:[20,140,450,140],color:"#ddd",size:4}]},
+    {id:"body",restsOn:"rail",signal:"T",dx:290,parts:filmDesign.drawing[1].parts}];
+  const run=d=>init(()=>reply("propose_visual",{drawing:d}),{utterance}).delegate.model(program);
+  const scene=await run(drawing);
+  assert.equal(scene.standard,false);
+  const frames=scene.views[0].frames;
+  for(let i=1;i<frames.length;i++)for(let n=0;n<=36;n++){
+    const [line,body,a,b]=sampleDrawing(frames[i-1],frames[i],n/36).map(m=>m.mark);
+    for(const wheel of [a,b]){
+      assert.ok(Math.abs(wheel[3]+wheel[4]-line[3]+line[7]/2)<.001);
+      assert.ok(wheel[2]>=line[2] && wheel[2]<=line[4]);
+      assert.equal(wheel[3]-body[3],42);
+    }
+  }
+  for(const patch of [{restsOn:"missing"},{dy:8},{dx:455},{restsOn:"body"}])
+    assert.equal((await run([drawing[0],{...drawing[1],...patch}])).standard,true);
+});
+
+test("tracer turns at every pipe bend in both directions and shares camera and replay coordinates",async()=>{
+  const drawing=[{id:"main",parts:[{kind:"flow",color:"#aff",signal:"s",size:5,
+    path:"M40 40 L74 40 L74 122 L400 122 L400 60"}]}];
+  const {delegate}=init(()=>reply("propose_visual",{drawing,shots:["wide","main","wide","main"]}));
+  const scene=await delegate.model({title:"Transport",assumption:"Reversing flow",
+    initial:{s:0},next:{s:"1-s"},checks:["s>=0"],signals:[{key:"s",label:"Travel"}],
+    paired:true,steps:["Origin","Forward","Backward","Forward again"]});
+  assert.equal(scene.standard,false);
+  const view=JSON.parse(JSON.stringify(scene.views[0]));
+  assert.ok("data" in checkStudio(view));
+  for(let i=1;i<4;i++){
+    const track=view.tracks.find(t=>t.frame===i && t.id==="art-main_0-flow");
+    assert.ok(view.tracks.some(t=>t.frame===i && t.members?.includes(track.id) && t.members.includes("art-main_0-pipe")));
+    assert.deepEqual(track.points[0].slice(0,2),i===2?[360,20]:[0,0]);
+    for(let n=0;n<=360;n++){
+      const [x,y]=sampleMotion(track.points,n/360);
+      assert.ok(y===0 && x<=34 || x===34 && y<=82 || y===82 && x>=34 && x<=360 || x===360 && y>=20);
+    }
+  }
+  for(const bad of ["M4 5 L10 9","M8 8 L8 8","M8 8 Q10 10 20 20","M8 8 L22 171","M8 8 LNaN 5"])
+    assert.throws(()=>routePoints(bad,5));
+});
 
 test("a typed composition commits one film with individually selectable parts and grounded traces",async()=>{
   const openings=[];

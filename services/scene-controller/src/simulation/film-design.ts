@@ -2,6 +2,7 @@ import {z} from "zod";
 import type {ModelRun} from "@ls/simulation";
 import type {Studio} from "@ls/catalog";
 import {round} from "./art.ts";
+import {bindLinks,seatGroup,routePoints,followRoute,type Links} from "./physical-links.ts";
 
 // The provider authors geometry and the order of layers. Keys and shape
 // IDs occupy distinct fields, and no model string is executed as code.
@@ -10,7 +11,7 @@ const key=z.string().regex(/^[a-zA-Z]\w{0,19}$/);
 const name=z.string().regex(/^[a-zA-Z][\w-]{0,14}$/);
 const paint=z.string().regex(/^#(?:[\da-fA-F]{3}|[\da-fA-F]{6})$/);
 const part=z.strictObject({
-  kind:z.enum(["rect","disc","line","path","level","column","thermometer","pulse","travel","vector"]),
+  kind:z.enum(["rect","disc","line","path","level","column","thermometer","pulse","travel","vector","flow"]),
   color:paint,
   box:z.array(coord).length(4).optional(),
   path:z.string().min(1).max(300).regex(/^[MLCQZ\d.,\s]+$/).optional(),
@@ -19,6 +20,7 @@ const part=z.strictObject({
 });
 const layer=z.strictObject({
   id:name,
+  restsOn:name.optional(),
   parts:z.array(part).min(1).max(20),
   signal:key.optional(),
   dx:z.number().min(-480).max(480).optional(),
@@ -30,8 +32,8 @@ export const direction=z.strictObject({
   readouts:z.array(z.strictObject({signal:key,x:coord,y:z.number().min(0).max(240)})).max(6).optional()
 });
 
-export function layerSchema(keys:string[]){
-  const signal=z.enum(keys).optional();
+export function layerSchema(keys?:string[]){
+  const signal=(keys?z.enum(keys):key).optional();
   // Keep the provider schema explicit about which fields each primitive
   // requires. The local reader also understands older inherited signals.
   const base=part.omit({box:true,path:true,signal:true});
@@ -39,12 +41,14 @@ export function layerSchema(keys:string[]){
   const primitive=z.union([
     base.extend({kind:z.enum(["rect","disc","line"]),box,signal}),
     base.extend({kind:z.enum(["level","column","thermometer","pulse","travel","vector"]),box,signal:signal.unwrap()}),
-    base.extend({kind:z.literal("path"),path:part.shape.path.unwrap(),signal})
+    base.extend({kind:z.literal("path"),path:part.shape.path.unwrap(),signal}),
+    base.extend({kind:z.literal("flow"),path:part.shape.path.unwrap(),signal:signal.unwrap()})
   ]);
   return z.array(layer.extend({signal,parts:z.array(primitive).min(1).max(20)})).min(1).max(12);
 }
 
-type Effect={tag:string;move?:string;dx:number;dy:number;light?:string};
+type Effect={tag:string;move?:string;dx:number;dy:number;light?:string;
+  route?:{points:ReturnType<typeof routePoints>;signal:string}};
 
 // A vessel interior painted after the liquid can hide the very signal
 // being explained. Lift the fill just above a covering static panel.
@@ -79,14 +83,18 @@ export function revealFills(view:Studio,ids:string[]){
 // Apply parent translation after child motion using the same verified
 // sample. No provider formula, path fragment or operation is evaluated.
 export function projectLayers(scene:Studio,run:ModelRun,effects:Effect[]){
-  for(const [i,frame] of scene.frames.entries()){
-    const fraction=(key:string)=>{
+  const normalized=(key:string,i:number)=>{
       const s=run.signals.find(v=>v.key===key);
       if(!s)throw Error("Unknown signal");
       const lo=Math.min(...s.values),hi=Math.max(...s.values);
       if(hi===lo)throw Error("Stationary signal");
       return (s.values[i*run.stride]-lo)/(hi-lo);
-    };
+  };
+  for(const {tag,route} of effects){
+    if(route)followRoute(scene,"art-"+tag+"-flow",route.points,scene.frames.map((_,i)=>normalized(route.signal,i)));
+  }
+  for(const [i,frame] of scene.frames.entries()){
+    const fraction=(key:string)=>normalized(key,i);
     for(const mark of frame){
       if(!mark[1].startsWith("art-") || mark[0]==="text")continue;
       const effect=effects.find(e=>mark[1]==="art-"+e.tag || mark[1].startsWith("art-"+e.tag+"-"));
@@ -117,8 +125,10 @@ export function projectLayers(scene:Studio,run:ModelRun,effects:Effect[]){
 
 // Canonicalize validated fields only. No raw punctuation can introduce
 // another declaration. A missing axis is a zero displacement.
-export function layerCommands(input:unknown){
+export function layerCommands(input:unknown,links:Links={}){
   const groups=layers.parse(input);
+  bindLinks(groups,links);
+  for(const group of groups)seatGroup(group,groups);
   const names=new Set<string>();
   const rows:string[]=[];
   const effects:Effect[]=[];
@@ -140,6 +150,15 @@ export function layerCommands(input:unknown){
       const size=p.size || undefined;
       const driver=p.signal??signal;
       if(p.signal)keys.add(p.signal);
+      if(kind==="flow"){
+        if(!driver || !path || translating || box)throw Error("Expected fixed flow path and signal");
+        const r=size??6,points=routePoints(path,r);
+        const d=points.map(([x,y],j)=>(j?"L":"M")+x+" "+y).join(" ");
+        rows.push(["path",tag+"-pipe","#47657b",r*2,d].join(" "));
+        rows.push(["circle",tag+"-flow",...points[0],r,color].join(" "));
+        effects.push({tag,dx:0,dy:0,route:{points,signal:driver}});
+        continue;
+      }
       const light=["rect","disc","line","path"].includes(kind) &&
         (!translating || p.signal && p.signal!==signal)?driver:undefined;
       if(translating || light)effects.push({tag,move:translating?signal:undefined,dx,dy,light});
