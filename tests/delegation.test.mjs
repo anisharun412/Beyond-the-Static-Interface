@@ -87,7 +87,8 @@ test("a single metered art specialist sees only bounded task data and locally co
   assert.equal(bodies.length,2);
   assert.deepEqual(bodies[1].tools.map(t=>t.function.name),["propose_visual"]);
   const properties=bodies[1].tools[0].function.parameters.properties;
-  assert.deepEqual(Object.keys(properties),["drawing"]);
+  assert.deepEqual(Object.keys(properties),["drawing","details"]);
+  assert.deepEqual(bodies[1].tools[0].function.parameters.required,["drawing"]);
   assert.equal(properties.drawing.type,"string");
   assert.ok(properties.drawing.description.endsWith(program.signals.map(s=>s.key).join(", ")));
   assert.equal(bodies[1].tools[0].function.parameters.additionalProperties,false);
@@ -126,6 +127,27 @@ test("compact tool drawings bind shapes to exact readings and fail closed on mal
     const {delegate,meter}=init(()=>reply("propose_visual",{drawing}));
     assert.equal((await delegate.model(program)).standard,true);
     assert.equal(meter.report().attempts[0].outcome,"fallback");
+  }
+});
+
+test("level motion uses verified samples and an optional detail can fail independently",async()=>{
+  const drawing="rect tube 152 20 24 124 #287aa2; level liquid 160 23 8 120 #f95435 T; circle bulb 164 145 12 #f95435";
+  for(const details of ["line tick 180 60 190 60 #fff","circle bad 240 220 4 #fff","level wrong 20 8 10 15 #fff gap","???"]){
+    const {delegate,meter}=init(()=>reply("propose_visual",{drawing,details}));
+    const result=await delegate.model(program);
+    const attempt=meter.report().attempts[0];
+    assert.equal(attempt.outcome,"accepted");
+    assert.equal(!!attempt.simplified,!details.startsWith("line"));
+    const frames=result.views[0].frames;
+    assert.equal(frames[0].some(m=>m[1]==="art-tick"),!attempt.simplified);
+    const levels=frames.map(f=>f.find(row=>row[1]==="art-liquid"));
+    assert.equal(levels[0][5],120);
+    assert.equal(levels.at(-1)[5],4);
+    assert.ok(levels.every(row=>row[3]+row[5]===143));
+  }
+  for(const invalid of [drawing.replace(" T;"," error;"),drawing.replace(" T;"," T 10 5;"),drawing.replace("level","rect")]){
+    const {delegate}=init(()=>reply("propose_visual",{drawing:invalid,details:"circle bulb 20 20 3 #fff"}));
+    assert.equal((await delegate.model(program)).standard,true);
   }
 });
 

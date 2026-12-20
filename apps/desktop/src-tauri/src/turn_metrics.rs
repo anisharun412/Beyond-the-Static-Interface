@@ -51,6 +51,8 @@ struct Attempt {
     outcome: Option<Outcome>,
     #[serde(skip_serializing_if = "Option::is_none")]
     reason: Option<FallbackReason>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    simplified: bool,
     start_ms: u32,
     duration_ms: u32,
     status: u16,
@@ -107,6 +109,7 @@ pub fn checked(value: Value) -> Result<Value> {
         || (specialists > 0 && !matches!(report.adapter, Adapter::Chat))
         || attempts.iter().any(|a| {
             a.specialist.is_some() != a.outcome.is_some()
+                || (a.simplified && !(matches!(a.specialist, Some(Specialist::Visual)) && matches!(a.outcome, Some(Outcome::Accepted))))
                 || matches!(a.outcome, Some(Outcome::Fallback)) != a.reason.is_some()
                 || (a.specialist.is_some() && a.review)
                 || (matches!(a.outcome, Some(Outcome::Accepted)) && a.status != 200)
@@ -147,6 +150,11 @@ mod tests {
         assert!(checked(delegated.clone()).is_err());
         delegated["attempts"][0]["outcome"] = json!("accepted");
         assert_eq!(checked(delegated.clone()).unwrap(), delegated);
+        let mut partial = delegated.clone();
+        partial["attempts"][0]["simplified"] = json!(true);
+        assert_eq!(checked(partial.clone()).unwrap(), partial);
+        partial["attempts"][0]["specialist"] = json!("staging");
+        assert!(checked(partial).is_err());
         delegated["attempts"][0]["outcome"] = json!("fallback");
         assert!(checked(delegated.clone()).is_err());
         delegated["attempts"][0]["reason"] = json!("validation");

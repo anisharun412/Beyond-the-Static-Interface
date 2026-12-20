@@ -16,10 +16,11 @@ const shape=z.strictObject({
   motion:motion.optional()
 });
 const design=z.strictObject({parts:z.array(shape).min(1).max(32)});
-const sheet=z.strictObject({drawing:z.string().min(1).max(8192)});
+const sheet=z.strictObject({drawing:z.string().min(1).max(8192),details:z.string().max(4096).optional()});
 export function visualParameters(keys:string[]){
   const {$schema:_,...parameters}=z.toJSONSchema(sheet.extend({
-    drawing:sheet.shape.drawing.describe("One shape per line. Use | channel signal low high for motion. Signal keys: "+keys.join(", "))
+    drawing:sheet.shape.drawing.describe("Complete moving object in 3-6 shapes. Separate shapes with semicolons. Signal keys: "+keys.join(", ")),
+    details:sheet.shape.details.describe("Optional static decoration in the same syntax, up to 4 shapes.")
   }),{target:"draft-7"});
   return parameters;
 }
@@ -27,14 +28,24 @@ export function visualParameters(keys:string[]){
 // Decode a short line format into the same typed parts as structured calls.
 // No expressions or implicit conversions of empty strings to zero.
 function readDrawing(input:unknown){
-  const {drawing}=sheet.parse(input);
+  const {drawing,details}=sheet.parse(input);
   const number=(s:string)=>/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(s)?Number(s):NaN;
-  const lines=drawing.split(/(?:\\n|[\r\n;])/).map(s=>s.trim()).filter(Boolean);
+  const split=(s:string)=>s.split(/(?:\\n|[\r\n;])/).map(s=>s.trim()).filter(Boolean);
+  const core=split(drawing);
+  const lines=[...core,...split(details??"")];
   if(lines.length>32)throw Error("Too many shapes");
-  return {parts:lines.map(line=>{
+  return {parts:lines.map((line,i)=>{
     const [primitive,binding,...extra]=line.split("|");
     if(extra.length)throw Error("Multiple motion suffixes");
     const [kind,id,...args]=primitive.trim().split(/\s+/);
+    if(i>=core.length && (binding!==undefined || kind==="level"))throw Error("Moving decoration");
+    if(kind==="level"){
+      if(args.length!==6 || binding!==undefined)throw Error("Invalid level");
+      const [x,y,width,height,color,signal]=args;
+      const high=number(height);
+      return {kind:"rect",id,x:number(x),y:number(y),width:number(width),height:high,color,
+        motion:{channel:"fillUp",signal,low:Math.min(4,high/4),high}};
+    }
     const part:Record<string,unknown>={kind,id};
     if(kind==="path"){
       const [color,stroke,...path]=args;
@@ -87,4 +98,12 @@ export function compileParts(input:unknown){
   }
   if(!bindings.length)throw Error("Missing motion");
   return {art,bindings};
+}
+
+// Only an explicitly separate decorative layer can be omitted. A broken
+// primary drawing still fails as a whole. Never remove unknown envelope keys.
+export function primaryDrawing(input:unknown){
+  if(!input || typeof input!=="object" || !Object.hasOwn(input,"details"))return;
+  const {details,...primary}=input as Record<string,unknown>;
+  if(typeof primary.drawing==="string" && typeof details==="string" && details.trim())return primary;
 }

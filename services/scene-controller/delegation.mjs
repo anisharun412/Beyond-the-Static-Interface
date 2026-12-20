@@ -9,7 +9,7 @@ import {computationGuide,computationTool,likelyModel} from "./src/simulation/mod
 import {likelySystem} from "./src/simulation/index.ts";
 import {simulateModel} from "./src/simulation/model.ts";
 import {bindMotion} from "./src/simulation/motion-bindings.ts";
-import {compileParts,visualParameters} from "./src/simulation/specialist-art.ts";
+import {compileParts,primaryDrawing,visualParameters} from "./src/simulation/specialist-art.ts";
 
 const {$schema:_,...design}=z.toJSONSchema(staging,{target:"draft-7"});
 const simulation=computationTool().function.parameters;
@@ -21,10 +21,12 @@ const tasks={
   },
   visual:{
     brief:[
-      "Draw an original mechanism for this experiment on a dark navy 480 by 174 canvas. Your only argument drawing is ONE plain string of 3-12 shapes separated by semicolons, back to front. No code, labels or JSON inside. The app supplies readings and history.",
-      "Use spaces between fields. Exact forms: rect id x y width height #RRGGBB [cornerRadius]; circle id centerX centerY radius #RRGGBB; line id x y x2 y2 #RRGGBB [strokeWidth]; path id #RRGGBB strokeWidth M ... L ... (absolute M L C Q Z only). Unique short IDs beginning with a letter. Use positive numbers. Omit brackets.",
-      "Animate at least one shape by appending | channel signalKey low high on that same shape. Use the exact signal key. Low and high are pixel positions or dimensions at the signal minimum and maximum. Use x or y to travel, radius on a circle, width or fillUp on a rect. For x or y, optional space-separated companion IDs after high move with it.",
-      "For liquid use a narrow rect inside the tube with fillUp from 4 to its full height. Rect x y is top left. The base stays at y+height. Keep all shapes and motion inside x=5..475 and y=5..165. Choose vivid contrasting colors."
+      "Design ONE clear moving object on dark navy. We already draw the history graph and all labels. Use a large silhouette and vivid colors. Stay inside x=15..465 y=12..158.",
+      "drawing is a plain string of 3 to 6 essential shapes separated by semicolons. Every shape has a unique short letter ID. Use only these forms:",
+      "rect id x y width height #RRGGBB ; circle id centerX centerY radius #RRGGBB ; line id x y x2 y2 #RRGGBB ; level id x y width height #RRGGBB signalKey",
+      "Use level for any liquid or rising fill. It is a rectangle that fills from the bottom. Give its top-left corner and full size. The app computes the motion. End the level with ONLY the signal key.",
+      "For other motion, append | x signalKey start end or | y signalKey start end to a circle or rect. Supply exactly two pixel limits at signal min and max. Never list samples. You need at least one moving shape.",
+      "Finish the main object in drawing. Optional details string may add up to four static decoration shapes. No text, plots, background or code."
     ].join(" ")
   },
   simulation:{
@@ -68,8 +70,8 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       if(role==="visual"){
         const keys=signals.map(s=>s.key);
         parameters=visualParameters(keys);
-        brief+=" Example syntax only: "+JSON.stringify({
-          drawing:"line rail 120 30 120 130 #638CB2 3; circle tip 120 80 8 #62EDDF | y "+keys[0]+" 130 30"
+        brief+=" Example syntax: "+JSON.stringify({
+          drawing:"rect shell 210 20 60 130 #384B65; level charge 218 28 44 114 #62EDDF "+keys[0]+"; line base 190 151 290 151 #D4F5FF"
         });
       }
       const body={model,max_completion_tokens:2048,parallel_tool_calls:false,tool_choice:"required",
@@ -94,14 +96,23 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
         Buffer.byteLength(typeof raw==="string"?raw:JSON.stringify(raw))>16384)throw Error("Invalid proposal envelope");
       const proposal=typeof raw==="string"?JSON.parse(raw):raw;
       const field=role==="simulation"?"program":role==="visual"?"art":"design";
-      reason=role==="visual"?"parts":"format";
-      const payload=role==="visual"?compileParts(proposal):{[field]:proposal};
-      reason="format";
-      const candidate=matchProposal(job,{...identity,...payload});
-      reason="validation";
-      const accepted=validate(candidate);
+      function check(value){
+        reason=role==="visual"?"parts":"format";
+        const payload=role==="visual"?compileParts(value):{[field]:value};
+        reason="format";
+        const candidate=matchProposal(job,{...identity,...payload});
+        reason="validation";
+        return validate(candidate);
+      }
+      const primary=role==="visual" && primaryDrawing(proposal);
+      let accepted=check(primary||proposal);
+      let simplified=false;
+      if(primary){
+        try{accepted=check(proposal);}
+        catch{simplified=true;}
+      }
       deadline.throwIfAborted();
-      meter.accepted(role);
+      meter.accepted(role,simplified);
       return accepted;
     }catch(error){
       // A specialist failure is visible in the meter. Never convert parent

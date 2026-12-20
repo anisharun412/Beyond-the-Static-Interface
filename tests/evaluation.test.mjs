@@ -41,6 +41,9 @@ test("include failed attempts in the cost per committed scene, never invent usag
   assert.deepEqual(summarize({trials:[rejected]})[1].rejected,[{id:"first",reason:"parts"}]);
   assert.throws(()=>summarize({trials:[{...rejected,reason:"private content"}]}));
   assert.throws(()=>summarize({trials:[{...trial,reason:"parts"}]}));
+  assert.throws(()=>summarize({trials:[{...rejected,simplified:true}]}));
+  const simple={...trial,specialist:"accepted",simplified:true};
+  assert.equal(summarize({trials:[simple]})[1].simplified,1);
 });
 
 test("score voluntary transfer questions without retaining the typed answers",async()=>{

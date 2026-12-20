@@ -106,10 +106,11 @@ export function createTurnMeter({protocol,endpoint,model,sceneTurn,signal,reques
         throw new TurnBudgetError();
       return wrap(false,role)(url,init);
     },
-    accepted(role){
+    accepted(role,simplified=false){
       const attempt=attempts.find(a=>a.specialist===role);
       if(attempt?.status===200){
         attempt.outcome="accepted";
+        if(simplified)attempt.simplified=true;
         delete attempt.reason;
       }
     },

@@ -97,6 +97,7 @@ try{
   if(metrics?.variant!==variant){trial.outcome="unconfirmed";throw Error();}
   const specialist=metrics.attempts.find(a=>a.specialist);
   if(specialist?.reason)trial.reason=specialist.reason;
+  if(specialist?.simplified)trial.simplified=true;
   Object.assign(trial,{input:metrics.inputTokens,output:metrics.outputTokens,calls:metrics.attempts.length,
     commitMs:metrics.firstCommitMs,specialist:specialist?.outcome??"none"});
   if(specialist)console.log("Specialist",specialist.specialist,specialist.outcome,specialist.reason??"");
@@ -151,6 +152,9 @@ try{
           return prior && box.some((n,k)=>Math.abs(n-prior[k+1])>.01);
         }));
       console.log("Temperature and gap",samples,"custom shape count",geometry[0]?.length??0);
+      console.log("Changed shape bounds by cue",geometry[0]?.map(([id])=>geometry.map(frame=>
+        frame.find(mark=>mark[0]===id)?.slice(1))).filter(track=>track.every(Boolean) &&
+          track.some(box=>box.some((n,k)=>Math.abs(n-track[0][k])>.01))));
     }
     if(process.env.DYUI_CAPTURE_SCENE==="1" && trial.cues){
       await page.locator("section.field").screenshot({path:"target/"+trial.id+".png"});

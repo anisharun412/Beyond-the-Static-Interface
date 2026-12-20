@@ -16,6 +16,7 @@ const trial=z.strictObject({
   elapsedMs:count,openingMs:time,sceneMs:time,commitMs:time,
   input:count.nullable(),output:count.nullable(),calls:count.nullable(),
   specialist:z.enum(["accepted","fallback","none","unknown"]),
+  simplified:z.literal(true).optional(),
   reason:z.enum(["transport","response","truncated","tool","arguments","parts","motion","format","validation"]).optional(),
   customMotion:z.boolean().nullable(),correct:z.boolean().nullable(),
   cues:count
@@ -55,7 +56,8 @@ export function summarize(input){
   for(const t of trials){
     if(ids.has(t.id))throw Error("Duplicate trial ID");
     if(t.version!==trials[0].version || t.model!==trials[0].model)throw Error("Separate models and versions");
-    if(t.reason && t.specialist!=="fallback" || t.outcome==="scene" && t.sceneMs===null ||
+    if(t.simplified && t.specialist!=="accepted" || t.reason && t.specialist!=="fallback" ||
+      t.outcome==="scene" && t.sceneMs===null ||
       t.outcome!=="scene" && (t.correct!==null || t.customMotion!==null) ||
       t.sceneMs>t.elapsedMs || t.openingMs>t.elapsedMs)throw Error("Inconsistent trial");
     ids.set(t.id,t);
@@ -73,6 +75,7 @@ export function summarize(input){
       failures:group.filter(t=>t.outcome!=="scene").map(t=>({id:t.id,outcome:t.outcome})),
       checked:measured.length,correct:measured.filter(t=>t.correct).length,
       accepted:group.filter(t=>t.specialist==="accepted").length,fallback:group.filter(t=>t.specialist==="fallback").length,
+      simplified:group.filter(t=>t.simplified).length,
       rejected:group.filter(t=>t.specialist==="fallback").map(t=>({id:t.id,reason:t.reason??"unknown"})),
       motionChecked:successes.filter(t=>t.customMotion!==null).length,
       customMotion:successes.filter(t=>t.customMotion===true).length,
