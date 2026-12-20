@@ -73,7 +73,7 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter,dele
     const eligible=delegate && beat?.version===1 && beat.baseRev===0 && beat.beatNo===1 &&
       Array.isArray(beat.ops) && beat.ops.length===1 && first?.type==="create" && !textOnlyRequest(prompt);
     const model=eligible && first.content?.type==="simulate_model"
-      ? await delegate.model(first.content.program,drawings?.[0]) : undefined;
+      ? await delegate.model(first.content.program,drawings?.[0],failures===0) : undefined;
     let ops=Array.isArray(beat?.ops) && beat.ops.map((op,index)=>{
       if(op?.content?.type==="direct_cache"){
         if(beat.version!==1 || beat.beatNo!==1 || beat.baseRev!==0 || beat.ops.length!==1 ||

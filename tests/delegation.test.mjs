@@ -7,6 +7,9 @@ import {chatCompletions} from "../services/scene-controller/chat-completions.mjs
 import {limitBeatRepairs} from "../services/scene-controller/windows-turn.mjs";
 import {cooling} from "./model-fixtures.mjs";
 import {openingPublisher} from "../services/scene-controller/opening.mjs";
+import {checkStudio,resolveStudio} from "../packages/catalog/src/studio.ts";
+import {sampleMotion} from "@ls/choreography";
+import {afterOpening,timeline} from "../apps/desktop/src/cinematicTimeline.ts";
 
 const {art,paired,...program}=cooling;
 const prompt="Animate the cooling of a 90 C part over time in a 20 C room. Halve the gap each step.";
@@ -88,9 +91,10 @@ test("a single metered art specialist sees only bounded task data and locally co
   assert.equal(bodies.length,2);
   assert.deepEqual(bodies[1].tools.map(t=>t.function.name),["propose_visual"]);
   const properties=bodies[1].tools[0].function.parameters.properties;
-  assert.deepEqual(Object.keys(properties),["drawing","details","alternate","paper"]);
+  assert.deepEqual(Object.keys(properties),["shots","readouts","drawing","alternate","paper"]);
   assert.deepEqual(bodies[1].tools[0].function.parameters.required,["drawing","alternate"]);
-  assert.equal(properties.drawing.type,"string");
+  assert.equal(properties.drawing.type,"array");
+  assert.equal(properties.drawing.items.properties.parts.items.additionalProperties,false);
   assert.equal(properties.alternate.type,"array");
   assert.deepEqual(properties.alternate.items.properties.signal.enum,program.signals.map(s=>s.key));
   assert.ok(properties.drawing.description.endsWith(program.signals.map(s=>s.key).join(", ")));
@@ -306,6 +310,89 @@ test("structured alternates bind boxes independently without ingesting command s
     assert.equal((await run([{...body,...patch},wheel])).standard,true);
 });
 
+const filmDesign={
+  drawing:[
+    {id:"shell",parts:[{kind:"path",path:"M50 122 Q90 48 138 132 L54 140 Z",color:"#324452"},
+      {kind:"line",box:[12,146,420,146],color:"#469"}]},
+    {id:"cradle",signal:"T",dx:166,parts:[
+      {kind:"rect",box:[55,72,70,40],color:"#ff9420",size:6},
+      {kind:"disc",box:[60,103,22,22],color:"#9bf"},
+      {kind:"disc",box:[99,103,22,22],color:"#9bf"}]},
+    {id:"meter",parts:[{kind:"thermometer",box:[378,13,30,144],color:"#f94",signal:"T"}]}],
+  shots:["wide","cradle","meter","wide"],
+  readouts:[{signal:"T",x:120,y:31},{signal:"gap",x:360,y:31}]
+};
+
+test("a typed composition commits one film with individually selectable parts and grounded traces",async()=>{
+  const openings=[];
+  const {delegate,meter}=init(()=>reply("propose_visual",filmDesign),{
+    offer:openingPublisher(setup,{directScenes:true},opening=>openings.push(opening))});
+  const scene=await delegate.model({...program,paired:true});
+  const view=scene.views[0];
+  assert.equal(scene.views.length,1);
+  assert.equal(meter.report().attempts[0].outcome,"accepted");
+  assert.equal(meter.report().attempts[0].recoveredFrom,undefined);
+  assert.ok("data" in checkStudio(view));
+  assert.equal(view.tracks.length,4);
+  assert.notDeepEqual(view.tracks[1].points[0],view.tracks[1].points.at(-1));
+  for(const [i,track] of view.tracks.entries()){
+    if(i)assert.deepEqual(view.tracks[i-1].points.at(-1),track.points[0]);
+    assert.ok(track.members.every(m=>m.startsWith("art-")));
+    for(let t=0;t<=24;t++){
+      const [x,y,,s]=sampleMotion(track.points,t/24);
+      assert.ok(track.pivot[1]+y-72*s>56);
+      assert.ok(track.pivot[0]+x+204*s<=480);
+    }
+    const frame=view.frames[i],read=id=>frame.find(m=>m[1]===id);
+    assert.equal(read("v-T")[3],18);
+    assert.ok(Math.abs(read("art-cradle_2")[2]-read("art-cradle_1")[2]-39)<1e-6);
+    assert.equal(!!read("trace0"),i>0);
+    assert.ok(read("sample1"));
+    assert.equal(read("art-shell_0")[0],"path");
+  }
+  const plan=timeline([{id:"scene",stage:resolveStudio(view)}]);
+  assert.equal(afterOpening(plan,openings[0]),2);
+});
+
+test("explicit separate views, invalid layers, and unsafe readout placement keep their contracts",async()=>{
+  const run=(payload,utterance=prompt)=>init(()=>reply("propose_visual",payload),{utterance}).delegate.model({...program,paired:true});
+  assert.equal((await run(filmDesign,prompt+" Use separate views.")).views.length,2);
+  const bad={...filmDesign,readouts:[{signal:"T",x:50,y:40},{signal:"gap",x:50,y:40}]};
+  const result=await run(bad);
+  assert.equal(result.views.length,1);
+  assert.ok(result.views[0].frames[0].find(m=>m[1]==="v-T")[3]>174);
+  for(const layer of [{...filmDesign.drawing[1],signal:"unknown"},{...filmDesign.drawing[1],id:"bad; end"},
+    {id:"bad",parts:[{kind:"path",color:"#fff",path:"M0 0; rect injected"}]},
+    {...filmDesign.drawing[2],dx:20},filmDesign.drawing[0]]){
+    assert.equal((await run({...filmDesign,drawing:[...filmDesign.drawing,layer]})).standard,true);
+  }
+});
+
+test("one invalid computation can be corrected before the single visual request is used",async()=>{
+  const {delegate,meter}=init(()=>reply("propose_visual",{...filmDesign,drawing:JSON.stringify(filmDesign.drawing)}));
+  let content;
+  const submit=limitBeatRepairs(async b=>{
+    content=b.ops[0].content;
+    return {revision:1,beatNo:1,nodeId:"n",refMap:{simulation:"n"}};
+  },prompt,undefined,meter,delegate);
+  assert.ok((await submit(beat({...program,next:{T:"unknown"}}))).error);
+  assert.equal(meter.report().attempts.length,0);
+  assert.equal((await submit(beat({...program,paired:true}))).revision,1);
+  assert.ok(content.tracks.some(t=>t.members.includes("art-cradle_0")));
+  assert.deepEqual(meter.report().attempts.map(a=>a.specialist),["visual"]);
+});
+
+test("a malformed layer reports a bounded cause without its content",async()=>{
+  const {delegate,meter}=init(()=>reply("propose_visual",{
+    drawing:[{id:"secret",parts:[{kind:"disc",box:[20,30,40],color:"#aff"}]}],
+    alternate:"column c 90 40 18 100 #ffe T"}));
+  await delegate.model(program);
+  const [a]=meter.report().attempts;
+  assert.equal(a.primaryIssue,"box");
+  assert.equal(a.recoveredFrom,"parts");
+  assert.doesNotMatch(JSON.stringify(a),/secret/);
+});
+
 test("a lone moving dot needs an independent reference or falls back",async()=>{
   const drawing="pulse p 240 80 4 28 #fe8 T";
   const alternate="column tube 162 20 22 110 #f34 T; circle bulb 173 132 12 #f34";
@@ -470,7 +557,7 @@ test("repair can propose equations but cannot write, add code or bypass executio
   const bad={...program,next:{T:"undeclared+2"}};
   for(const [proposed,ok] of [[bad,false],[{...program,layout:"evil()"},false],
     [{...program,initial:{T:75,room:20}},false],[program,true]]){
-    const {meter,delegate}=init(()=>reply("propose_simulation",proposed));
+    const {meter,delegate}=init(()=>reply("propose_simulation",proposed),{utterance:"Simulate cooling at 90 C."});
     let writes=0;
     const result=await limitBeatRepairs(async()=>{writes++;return {};},prompt,undefined,meter,delegate)(beat(bad));
     assert.equal(writes,ok?1:0);

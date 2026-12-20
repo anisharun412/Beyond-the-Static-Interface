@@ -1,5 +1,6 @@
 import {z} from "zod";
 import {motionBinding} from "./motion-bindings.ts";
+import {direction,layerCommands,layerSchema} from "./film-design.ts";
 import type {Model} from "@ls/simulation";
 
 // One declaration per shape. The broker supplies the motion target from
@@ -72,9 +73,8 @@ function reserveDrawing(input:unknown){
   return rows.join(";");
 }
 export function visualParameters(keys:string[]){
-  const {$schema:_,...parameters}=z.toJSONSchema(sheet.extend({
-    drawing:sheet.shape.drawing.describe("Complete animated composition. Separate shapes with semicolons. Signal keys: "+keys.join(", ")),
-    details:sheet.shape.details.describe("Optional static backdrop in the same syntax."),
+  const {$schema:_,...parameters}=z.toJSONSchema(direction.extend({
+    drawing:layerSchema(keys).describe("Back to front. Only animated parts or moving layers take signal. Signal keys: "+keys.join(", ")),
     alternate:z.array(tile.extend({signal:z.enum(keys).optional()})).min(2).max(8)
       .describe("Independent illustration. Each object uses a top-left bounding box. Column and thermometer need signal. To move rect or disc set signal and dx or dy. Omit motion fields for fixed objects."),
     paper:sheet.shape.paper.describe("Optional dark canvas color #RRGGBB chosen for this subject.")
@@ -272,17 +272,37 @@ export function drawingLayers(input:unknown){
   // Only normalize complete lists of declaration strings. Reject extra keys.
   const commands=z.union([z.string(),z.array(z.string().min(1)).max(32).transform(lines=>lines.join(";"))]);
   const envelope=z.strictObject({drawing:z.unknown(),details:z.unknown().optional(),
+    shots:z.unknown().optional(),readouts:z.unknown().optional(),
     alternate:z.unknown().optional(),paper:z.unknown().optional()}).parse(input);
   const field=(v:unknown,limit:number)=>{
     const parsed=commands.safeParse(v);
     return parsed.success && parsed.data.length<=limit?parsed.data:undefined;
   };
-  const drawing=field(envelope.drawing,8192)??"";
+  let source=envelope.drawing;
+  if(typeof source==="string" && source.trimStart().startsWith("[")){
+    try{source=drawingArguments(source);}catch{source=undefined;}
+  }
+  const authored=Array.isArray(source) && source.some(x=>typeof x==="object");
+  let drawing=field(source,8192)??"";
+  let issue;
+  if(authored){
+    try{drawing=layerCommands(source);}
+    catch(error){
+      const path=error instanceof z.ZodError?error.issues[0].path:[];
+      issue=path.includes("box")?"box":path.includes("color")?"paint":
+        path.includes("id")?"identity":path.includes("kind")?"primitive":
+        error instanceof z.ZodError?"schema":"fields";
+      drawing="";
+    }
+  }
   const details=field(envelope.details,4096);
   const alternate=reserveDrawing(envelope.alternate)??field(envelope.alternate,2048);
   const paper=sheet.shape.paper.safeParse(envelope.paper).data;
   const scenery=split(details??"");
-  return {primary:{drawing},paper,invalidDetails:envelope.details!=null && details===undefined,
+  return {primary:{drawing},paper,authored,issue,
+    direction:{shots:direction.shape.shots.safeParse(envelope.shots).data,
+      readouts:direction.shape.readouts.safeParse(envelope.readouts).data},
+    invalidDetails:envelope.details!=null && details===undefined,
     full:details?.trim()?{drawing,details}:undefined,
     reference:scenery.length>1?{drawing,details:scenery[0]}:undefined,
     alternate:alternate?{drawing:alternate}:undefined};

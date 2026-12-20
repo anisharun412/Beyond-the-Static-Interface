@@ -106,6 +106,11 @@ export function createTurnMeter({protocol,endpoint,model,sceneTurn,signal,reques
         throw new TurnBudgetError();
       return wrap(false,role)(url,init);
     },
+    decodeIssue(code){
+      const attempt=attempts.find(a=>a.specialist==="visual");
+      if(attempt && ["box","paint","identity","primitive","schema","fields"].includes(code))
+        attempt.primaryIssue=code;
+    },
     accepted(role,simplified=false,fitted=false,recoveredFrom){
       const attempt=attempts.find(a=>a.specialist===role);
       if(attempt?.status===200){

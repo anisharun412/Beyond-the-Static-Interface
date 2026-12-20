@@ -1,0 +1,125 @@
+import {checkStudio,type Mark,type Studio} from "@ls/catalog";
+import type {ModelRun} from "@ls/simulation";
+import {drawingIssue} from "../drawing-review.ts";
+import {auditModel} from "./model.ts";
+import {move,pen,round} from "./art.ts";
+import type {direction} from "./film-design.ts";
+import type {z} from "zod";
+
+type Direction=z.infer<typeof direction>;
+type Box={left:number;right:number;top:number;bottom:number};
+type Dot={x:number;y:number};
+const mid=(b:Box)=>({x:(b.left+b.right)/2,y:(b.top+b.bottom)/2});
+const overlaps=(a:Box,b:Box)=>a.left<b.right && b.left<a.right && a.top<b.bottom && b.top<a.bottom;
+const span=(a:Box,b:Box)=>({left:Math.min(a.left,b.left),right:Math.max(a.right,b.right),
+  top:Math.min(a.top,b.top),bottom:Math.max(a.bottom,b.bottom)});
+
+// The path parser has already admitted only absolute M/L/C/Q/Z. Include
+// the control hull and stroke. A chord between two safe boxes is safe too.
+function extent(m:Mark):Box{
+  if(m[0]==="rect")return {left:m[2],right:m[2]+m[4],top:m[3],bottom:m[3]+m[5]};
+  if(m[0]==="circle")return {left:m[2]-m[4],right:m[2]+m[4],top:m[3]-m[4],bottom:m[3]+m[4]};
+  if(m[0]==="text")throw Error("Unexpected text in art layer");
+  const pairs=m[0]==="path"?m[2].match(/[-+]?(?:\d+(?:\.\d*)?|\.\d+)/g)!.map(Number):[m[2],m[3],m[4],m[5]];
+  const xs=pairs.filter((_,i)=>!(i%2)),ys=pairs.filter((_,i)=>i%2);
+  const r=(m[0]==="line"?m[7]:m[4])/2;
+  return {left:Math.min(...xs)-r,right:Math.max(...xs)+r,top:Math.min(...ys)-r,bottom:Math.max(...ys)+r};
+}
+
+// Try the director's anchors, then use an unobstructed baseline. Empty
+// rectangles are induced by readout edges, not a list of panel layouts.
+function space(anchors:Dot[],widths:number[],world:Box){
+  const boxes=anchors.map(({x,y},i)=>({left:x-widths[i]/2,right:x+widths[i]/2,top:y-26,bottom:y+26}));
+  if(boxes.some((b,i)=>b.left<0 || b.right>480 || b.top<0 || b.bottom>240 ||
+    boxes.slice(0,i).some(a=>overlaps(a,b))))return;
+  let best:Box|undefined,score=0;
+  for(const left of [0,...boxes.map(b=>b.right)])for(const right of [480,...boxes.map(b=>b.left)])
+    for(const top of [0,...boxes.map(b=>b.bottom)])for(const bottom of [240,...boxes.map(b=>b.top)]){
+      const w=right-left,h=bottom-top;
+      if(w<228 || h<98)continue;
+      const area={left,right,top,bottom};
+      const size=Math.min(w/(world.right-world.left),h/(world.bottom-world.top));
+      if(size>score && !boxes.some(b=>overlaps(b,area))){score=size;best=area;}
+    }
+  if(best && score>=.68)return best;
+}
+
+function history(view:Studio,run:ModelRun,anchors:Dot[],widths:number[],paired:boolean){
+  const colors=["#5de2cf","#ffb866","#bbabff"];
+  for(const [i,frame] of view.frames.entries()){
+    const draw=pen(frame);
+    for(const [j,s] of run.signals.entries()){
+      const {x,y}=anchors[j],w=widths[j]-22;
+      const label=frame.find(m=>m[1]==="v-"+s.key);
+      if(!label || label[0]!=="text")throw Error("Missing signal label");
+      const color=colors[j];
+      label[2]=x;label[3]=paired?y-13:y;label[5]=color;
+      label[6]=Math.min(label[6],Math.floor((w-2)/(.66*label[4].length)),13);
+      if(!paired)continue;
+      const px=(k:number)=>x-w/2+w*k/(s.values.length-1);
+      const py=(k:number)=>y+18-17*(s.values[k]-s.min)/(s.max-s.min);
+      draw.line("axis"+j,px(0),y+18,px(s.values.length-1),y+18,"#687886",.7);
+      const end=i*run.stride;
+      if(end){
+        const count=Math.min(end,24);
+        const d=Array.from({length:count+1},(_,q)=>{
+          const k=Math.round(q*end/count);
+          return (q?"L":"M")+round(px(k))+" "+round(py(k));
+        }).join("");
+        draw.path("trace"+j,d,color,1.6);
+      }
+      draw.dot("sample"+j,px(end),py(end),2.4,color);
+    }
+  }
+}
+
+// Compose immutable, individually addressable marks in a single world.
+// The camera transforms only the world. Signal evidence stays stationary.
+// 13 samples use the existing cinematic player and its pause/seek clock.
+export function composeFilm(source:Studio,run:ModelRun,plan:Direction,paired:boolean){
+  if(source.tracks?.length || run.signals.length>3)return;
+  const view=structuredClone(source);
+  const layers=view.frames.map(f=>f.filter(m=>m[1].startsWith("art-")));
+  const members=layers[0].map(m=>m[1]);
+  if(members.length<2 || layers.some(f=>f.length!==members.length || f.some((m,k)=>m[1]!==members[k])))return;
+  const world=layers.flat().map(extent).reduce(span);
+  const count=run.signals.length;
+  const widths=run.signals.map(s=>{
+    const length=Math.max(...view.frames.map(f=>String(f.find(m=>m[1]==="v-"+s.key)?.[4]).length));
+    return Math.min(480/count-4,Math.max(118,Math.ceil(length*8.6)+26));
+  });
+  const preferred=run.signals.map(s=>plan.readouts?.find(r=>r.signal===s.key));
+  let anchors:Dot[]=preferred.every(Boolean)?preferred as Dot[]:[];
+  let area=anchors.length?space(anchors,widths,world):undefined;
+  if(!area){
+    anchors=run.signals.map((_,j)=>({x:480*(j+.5)/count,y:211}));
+    area=space(anchors,widths,world);
+  }
+  if(!area)return;
+  history(view,run,anchors,widths,paired);
+  const w=world.right-world.left,h=world.bottom-world.top;
+  const width=area.right-area.left,height=area.bottom-area.top;
+  const scale=Math.min(2,(width-16)/w,(height-16)/h);
+  const origin=mid(world),center=mid(area);
+  const pivot:[number,number]=[round(origin.x),round(origin.y)];
+  const pose=(i:number)=>{
+    const id=plan.shots?.[i];
+    const chosen=id && id!=="wide"?layers[i].filter(m=>m[1].startsWith("art-"+id+"_")):[];
+    const focus=chosen.length?mid(chosen.map(extent).reduce(span)):origin;
+    const zoom=Math.floor(scale*(chosen.length ? .995 : .90)*100)/100;
+    const offset=(delta:number,room:number)=>Math.max(-room,Math.min(room,delta*zoom));
+    return [center.x-origin.x+offset(origin.x-focus.x,(width-w*zoom)/2-5),
+      center.y-origin.y+offset(origin.y-focus.y,(height-h*zoom)/2-5),zoom];
+  };
+  for(let i=0;i<layers.length;i++){
+    const from=pose(Math.max(0,i-1)),to=pose(i);
+    move(view,i,{members,pivot},t=>{
+      const u=Math.min(1,t*2),a=u*u*(3-2*u);
+      const [x,y,k]=to.map((v,j)=>from[j]+(v-from[j])*a);
+      return [x,y,0,k,1];
+    });
+  }
+  auditModel(view,run);
+  if("error" in checkStudio(view) || drawingIssue(view))return;
+  return view;
+}

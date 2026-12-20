@@ -50,6 +50,8 @@ enum FallbackReason {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Attempt {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    primary_issue: Option<DecodeIssue>,
     review: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     specialist: Option<Specialist>,
@@ -76,6 +78,17 @@ struct Rejections {
     model: u8,
     drawing: u8,
     host: u8,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum DecodeIssue {
+    Box,
+    Paint,
+    Identity,
+    Primitive,
+    Schema,
+    Fields,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -119,6 +132,10 @@ pub fn checked(value: Value) -> Result<Value> {
         || (specialists > 0 && !matches!(report.adapter, Adapter::Chat))
         || attempts.iter().any(|a| {
             a.specialist.is_some() != a.outcome.is_some()
+                || (a.primary_issue.is_some()
+                    && !(matches!(a.specialist, Some(Specialist::Visual))
+                        && (matches!(a.outcome, Some(Outcome::Fallback))
+                            || matches!(a.recovered_from, Some(FallbackReason::Parts)))))
                 || ((a.simplified || a.fitted || a.recovered_from.is_some()) &&
                     !(matches!(a.specialist, Some(Specialist::Visual)) && matches!(a.outcome, Some(Outcome::Accepted))))
                 || (a.recovered_from.is_some() && (a.simplified || !matches!(a.recovered_from,
@@ -176,6 +193,13 @@ mod tests {
         assert_eq!(checked(recovered.clone()).unwrap(), recovered);
         recovered["attempts"][0]["recoveredFrom"] = json!("transport");
         assert!(checked(recovered).is_err());
+        let mut decoded = delegated.clone();
+        decoded["attempts"][0]["primaryIssue"] = json!("box");
+        assert!(checked(decoded.clone()).is_err());
+        decoded["attempts"][0]["recoveredFrom"] = json!("parts");
+        assert!(checked(decoded.clone()).is_ok());
+        decoded["attempts"][0]["primaryIssue"] = json!("private text");
+        assert!(checked(decoded).is_err());
         delegated["attempts"][0]["outcome"] = json!("fallback");
         assert!(checked(delegated.clone()).is_err());
         delegated["attempts"][0]["reason"] = json!("validation");
