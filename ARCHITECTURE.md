@@ -2,6 +2,20 @@
 
 ## Specialist contract and evaluation · Step 33
 
+### Contact, routed movement and joint authoring
+
+For explicit, uniformly sampled cooling and closed liquid transfers in minutes, or constant rightward motion on a track in metres and seconds, the controller can construct and execute a model before asking the director to draw it. The interpreter checks every step and the ordinary scene validator still runs. Only verified readings can seed the provisional opening. The provider gets the physical variable names and the drawing tool. It cannot replace the equations in that response. Recognition is restricted to the supported English wording, units and initial conditions. Unrecognized requests retain the general numerical model path.
+
+In 0.15.18, instruments for these recognized tank and thermometer examples use a separate list of signal names, footprints and colours. The drawing tool emits each container, well and level from one footprint. If optional scenery fails validation, the controller tries the instrument list independently, records the rejection and rechecks the resulting scene. A malformed or ambiguous instrument set cannot authorize a partial recovery. A label outside the camera uses the actual stage background for contrast.
+
+On an eligible fresh numerical turn, the director can return equations and a film in the same tool response. The provider adapter removes the film before the numerical worker sees the program. A turn-local reference holds the proposed film for one matching program only. After the controller executes the model, it checks the same bounded proposal, bindings, visual geometry and history as it checks for the artist. A missing or unusable drawing can consume the existing specialist allowance. A successful director film records no specialist attempt. The worker still has no direct provider access.
+
+The `restsOn` property names a stationary support layer whose first mark is a horizontal line or rectangular surface. The compiler aligns the bottom of the assembly with its upper edge, including stroke width. A small correction moves the entire assembly. Both endpoints must fit on the support. A common camera transform preserves contact. For wheeled horizontal rail examples the compiler checks for two bottom contacts. This contract does not simulate forces, traction, suspension or inclined rails.
+
+A `flow` part uses one open polyline with one to twelve straight segments. Its pointer follows the rendered centerline. The compiler maps signal values to distance, allocates a track knot to each crossed bend and interpolates only within one segment at a time. Endpoints follow verified samples. The nearest available knot approximates the time of an intermediate bend. Pausing, seeking and replay use the existing recorded tracks. For a pair of side-by-side stationary volumes in matching units, the receiving signal drives the pointer and the compiler anchors the conduit to the facing edges. These checks do not prove general physical correctness.
+
+### Earlier visual contracts
+
 Version 0.15.15 separates ordinary geometry, instrument boxes and paths in the tool schema. The decoder can normalize a trailing comma after a complete JSON value. It still rejects truncation, extra documents and missing fields. For a requested history the broker can supply an omitted plot flag. For straight geometry the fitting pass considers the union of parent travel and child motion before trying a single translation of up to 24 units per axis. It never shifts the evidence labels.
 
 Tank explanations with multiple changing volumes in recognized units require one computed fill per volume. The binding compiler shares the maximum and the shortest available fill height within each unit. In a layered design, a fixed opaque rectangle covering more than half a fill at any cue moves behind that fill for every cue. This is a rectangular overlap check. It cannot establish visibility behind arbitrary paths or moving obstructions.

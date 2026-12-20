@@ -196,6 +196,36 @@ The uncompressed Windows x64 NSIS installer SHA-256 was `F93635185B99B4E4B460241
 
 After installation the active chat matched the backup. After testing, all 168 pre-upgrade session heads and drafts, 509 messages and 212 event hashes remained unchanged. SQLite integrity and foreign keys passed. The four new chats remain in history with the cooling repeat active. The original pre-0.15.13 backup also matched all 159 session heads and drafts, 482 messages and 199 event hashes.
 
+### Installed 0.15.16
+
+In the [three installed trials](trials-0.15.16.json) the director could propose a film with its numerical model. A successful joint proposal records a real HTTP call and no separate artist. A missing or invalid design can still invoke the specialist once. The delegated mode now measures this adaptive policy. Its calls must be distinguished from the earlier policy, which always requested art separately.
+
+The cart arrived in one call at 31.7 s. Two moving circles touched the rail at every paused cue. The transfer used two calls and delivered the correct computed charts at 58.7 s, but the artist failed binding validation. Cooling returned text after four calls in 55.6 s and had no scene to score. All three attempts are retained. This motivated a separate computation path for clearly specified laws.
+
+From this version the harness measures the position of a child relative to its parent, excluding the shared camera. For the cart, `rollingContacts` counts moving circles touching the top of the first mark in the rail layer within 0.05 drawing units at every paused cue. For transfer, `routedMarkers` counts moving pointers inside the SVG stroke of their own pipe at all paused cues. A zero count can mean the required marks were missing. The deterministic route test also samples intermediate points on forward and reverse trips. The browser test checks the drawn stroke during playback.
+
+### Installed 0.15.17
+
+The [three trials](trials-0.15.17.json) all displayed correct values. Transfer showed a verified opening in 2.2 s and a single stage in 34.3 s with one provider request. The marker stayed on the pipe and both liquid profiles were selectable. Screenshot inspection found that the fills extended outside the vessel walls. The label outline also picked up the colour of a shape that the camera had moved elsewhere. Cooling opened in 2.1 s and recovered the standard charts after an artwork transport failure. Cart took 58.0 s with a specialist repair. Both wheels touched the rail. The camera stayed fixed.
+
+### Installed 0.15.18
+
+Each of the [three final trials](trials-0.15.18.json) used one DeepSeek V4.1 Flash Free call in a fresh Auto chat. Each displayed one stage with a changing camera. The readings and the two plotted endpoints matched at all four cues. The opening time measures the first provisional readings. The scene time measures the saved scene appearing, including the wait for the provider.
+
+| Question | Opening | Scene | Physical or visual check |
+|---|---:|---:|---|
+| Tank transfer | 2.28 s | 36.05 s | Two proportional, selectable fills stayed within their own wells. One tracer stayed on its bent pipe. |
+| Cooling | 2.72 s | 43.42 s | The full drawing was rejected. The independent thermometer and histories survived locally, without the surrounding illustration. |
+| Rail cart | 2.65 s | 41.97 s | Both wheels touched the rail at each paused cue. Five moving marks matched the position trajectory. |
+
+The new `containedProfiles` count checks the edges of a proportional fill against the corresponding well at every cue. A bent pipe changes direction, so only two of the three moving transfer marks met the older single-axis linear motion test. The separate pipe test checks the marker against its actual stroke. The tests do not model liquid dynamics, wheel rotation or general collision physics.
+
+For the same three questions, the first 0.15.15 attempts took 38.58, 41.13 and 53.08 s respectively. The initial cooling attempt then delivered a standard chart. The later 0.15.15 cooling repeat took 46.69 s. There were nine calls across the first three 0.15.15 attempts and three on 0.15.18. The current version computes these three narrowly specified laws locally. The provider still designs the artwork. Cooling and cart on 0.15.18 overlapped a native test run. One sample per task, variable provider latency and differing system load do not establish a general speedup. Cooling still needs better recovery of its authored subject.
+
+The Windows x64 NSIS installer SHA-256 was `93105570A311BC7B7657A92F5CC629306BF18BAEBC68CB6951BABD27E8AB8EB0`. The installed executable and 21 resources matched the build accounting for the NSIS marker. Type checking, 249 repository tests, the web and native builds and the Edge camera and route check passed. Edge collected 47 route samples. Five native tests first failed at AppContainer setup under restricted permissions. All seven targeted tests passed with normal Windows profile access, with 49 filtered out. Windows CI and the full native suite remain unverified. The web build warned about the main bundle size.
+
+SQLite integrity and foreign keys passed. The original 172 session heads and drafts, 521 messages and 217 event hashes from before 0.15.16 remained unchanged after all nine live trials. The trial chats are retained, with the final cart chat active.
+
 ### Verification
 
 The local 0.15.2 x64 installer used uncompressed NSIS packaging to shorten local iteration. SHA-256 was `505D337E72F6A33EB7A21AD088274B466F9A7D7836EE3FDAEDAEBCD3F5DC1432`. Before each upgrade we backed up the SQLite profile. After the last upgrade the executable matched apart from the expected NSIS bundle marker and all 21 controller resources matched. The pre-install snapshot retained 123 session heads and drafts, 375 messages and 129 event hashes.

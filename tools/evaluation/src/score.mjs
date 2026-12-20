@@ -27,6 +27,7 @@ const trial=z.strictObject({
   shapes:count.optional(),moving:count.optional(),matched:count.optional(),views:count.optional(),
   volumeProfiles:z.number().int().min(0).max(2).optional(),
   selectableProfiles:z.number().int().min(0).max(2).optional(),
+  containedProfiles:z.number().int().min(0).max(2).optional(),
   rollingContacts:count.optional(),routedMarkers:count.optional(),
   drawingRejections:count.optional(),
   integrated:z.literal(true).optional(),historyMatched:z.boolean().nullable().optional(),
@@ -116,6 +117,7 @@ export function motionScore(task,frames,exposed){
   const ref=references[task].map(row=>row[0]);
   const profiles=new Set();
   const selectable=new Set();
+  const contained=new Set();
   let moving=0,matched=0;
   for(const [id,...start] of frames[0]){
     const boxes=frames.map(f=>f.find(mark=>mark[0]===id)?.slice(1));
@@ -131,6 +133,12 @@ export function motionScore(task,frames,exposed){
           Math.abs(y+height-start[1]-start[3])<.05 &&
           Math.abs(height-scale*references.transfer[i][column])<.1)){
           profiles.add(column);
+          if(frames.every((frame,i)=>{
+            const well=frame.find(m=>m[0]===id+"-well");
+            const [x,y,w,h]=boxes[i];
+            return well && well[1]<=x && well[2]<=y &&
+              x+w<=well[1]+well[3]+.01 && y+h<=well[2]+well[4]+.01;
+          }))contained.add(column);
           if(exposed?.length===frames.length && exposed.every(ids=>ids.includes(id)))selectable.add(column);
         }
       }
@@ -142,7 +150,7 @@ export function motionScore(task,frames,exposed){
     }))matched++;
   }
   return {shapes:frames[0].length,moving,matched,customMotion:moving>0,
-    ...(task==="transfer" && moving>0 && {volumeProfiles:profiles.size,
+    ...(task==="transfer" && moving>0 && {volumeProfiles:profiles.size,containedProfiles:contained.size,
       ...(exposed && {selectableProfiles:selectable.size})})};
 }
 
@@ -166,6 +174,7 @@ export function summarize(input){
       t.matched>t.moving || t.moving>t.shapes ||
       t.volumeProfiles!==undefined && (t.task!=="transfer" || !t.customMotion || t.volumeProfiles>t.moving) ||
         t.selectableProfiles!==undefined && (t.volumeProfiles===undefined || t.selectableProfiles>t.volumeProfiles) ||
+        t.containedProfiles!==undefined && (t.volumeProfiles===undefined || t.containedProfiles>t.volumeProfiles) ||
         t.rollingContacts!==undefined && (t.task!=="cart" || t.rollingContacts>t.moving) ||
         t.routedMarkers!==undefined && (t.task!=="transfer" || t.routedMarkers>t.moving) ||
       t.moving!==undefined && t.customMotion!==(t.moving>0) ||

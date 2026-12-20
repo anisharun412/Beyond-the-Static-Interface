@@ -16,6 +16,13 @@ test("a transfer must conserve volume and keep the two tanks in the right order"
   assert.equal(viewScore("transfer",frames),true);
   const boxes=frames.map(([[a,b]])=>[["a",0,100-10*a,40,10*a],["b",90,100-10*b,40,10*b]]);
   assert.equal(motionScore("transfer",boxes).volumeProfiles,2);
+  const bounded=boxes.map(pair=>[...pair,["a-well",0,0,40,100],["b-well",90,0,40,100]]);
+  assert.equal(motionScore("transfer",bounded).containedProfiles,2);
+  bounded[1][2][1]=9;
+  assert.equal(motionScore("transfer",bounded).containedProfiles,1);
+  assert.throws(()=>summarize({trials:[{...trial,containedProfiles:1}]}));
+  assert.throws(()=>summarize({trials:[{...trial,rollingContacts:1}]}));
+  assert.throws(()=>summarize({trials:[{...trial,routedMarkers:1}]}));
   const exposed=boxes.map(()=>["a","b"]);
   assert.equal(motionScore("transfer",boxes,exposed).selectableProfiles,2);
   exposed[2]=["b"];

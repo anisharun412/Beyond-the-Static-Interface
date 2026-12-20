@@ -1,5 +1,11 @@
 # Living Scene alignment
 
+## Physical interaction and first feedback · 0.15.18
+
+The artist chooses visual geometry and motion bindings. The compiler positions supported assemblies together, turns a flow route into a drawn pipe and a synchronized marker, and builds the well and fill from a common instrument footprint. Motion and camera transforms remain separate, with persistent mark identities. The browser tests sample forward motion during playback and the controller tests include reverse travel.
+
+The local equation path covers a narrow family of explicitly stated English rate laws. It can emit the first checked readings while DeepSeek draws the scene. Other cases retain the model interpreter and bounded specialist repair. The [installed trials](visual-evaluation.md) distinguish time to first readings, time to scene, displayed values, physical contact, and visibility. This evidence is limited to examples. Reliable visual generation across unfamiliar topics and human comprehension remain open.
+
 ## Cinematic model composition · 0.15.15
 
 The agent supplies original paths, interacting layers, signal bindings, shot targets and preferred measurement positions. The controller resolves motion against verified samples and the choreography player applies the recorded transforms. A film uses one shared coordinate space, clock and bottom follow-up dock. A user can pause on a moving mark without losing its region ID. The renderer never receives the model's drawing commands.

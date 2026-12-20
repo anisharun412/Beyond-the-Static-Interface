@@ -83,7 +83,11 @@
 - [x] Require visible, proportional fills in the tank comparison. Measure whether the center and surrounding points of each liquid level are selectable throughout all four paused cues. Preserve requested history if the numerical proposal omits its flag.
 - [x] Check bounded translation of a moving layer and its reference together. Keep rejecting oversized motion, unknown signals and incomplete argument documents.
 - [x] Verify primary artwork, camera changes and measured history on the installed 0.15.15 cart, transfer and cooling trials. Record the additional cooling attempt that needed the standard display.
-- [ ] Add constraints for contacts and routes between independently authored layers. Test wheel contact with a rail and a fluid marker following the pipe. Evaluate a calculation repair that leaves no call for art.
+- [x] Add horizontal support and polyline routing constraints. Verify moving wheel contact in the installed 0.15.16 and 0.15.17 carts and a routed pointer and two contained selectable fills in the installed 0.15.18 transfer.
+- [x] Let the director propose artwork with equations in a single call. For three recognized rate laws, verify the numerical model and show early readings before requesting artwork. Recheck a valid instrument set independently of faulty scenery.
+- [x] Verify two contacts, containment of the two fills and a routed marker on 0.15.18. All three questions returned histories in one call each. Record cooling as partial artwork recovery.
+- [ ] Preserve valid subject layers separately when another layer fails. Keep ambiguous dependencies out of the scene and measure preserved subject identity, including the cooling example.
+- [ ] Evaluate arithmetic repair and specialist timeouts outside the locally recognized cases. Compare speed and acceptance with repeated cold and warm runs on unseen questions. Test contact with sloped and moving surfaces before claiming general physical constraints.
 
 - [x] Allow temporal engineering questions to enlist the visual specialist without explicit animation language. Evaluate conservation of volume using tank identity, readings and proportional fill checks.
 - [x] Support independently translated groups, optional dark paper, a bound thermometer and an independent alternate in one request. Use the whole trajectory to size linked views and keep placement stable during selection.

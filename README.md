@@ -1,10 +1,12 @@
 # DyUI · Dynamic UI with Agents
 
-## Cinematic model composition · Step 33 · 0.15.15
+## Cinematic model composition · Step 33 · 0.15.18
 
 Try *“How does conservation of volume work when a pump transfers 2 liters per minute from tank A to tank B? Initially A holds 10 liters and B holds 1 liter. Give the volume history for Tank A and Tank B at 0, 1, 2 and 3 minutes.”* Use a new DeepSeek chat in **Auto** mode.
 
-The specialist can place several moving objects, choose their layering and camera targets, and suggest where the measurements belong. When the scene fits, you can inspect the artwork and its signal traces on one stage. Select a part to pause, ask about it from the bottom dock, or use the arrow keys with the stage focused. Request *separate views* to keep the history in a second view.
+The director can place several moving objects, choose their layering and camera targets, and suggest where the measurements belong. It can submit a model and artwork together. A specialist can repair the illustration if necessary. When the scene fits, you can inspect the artwork and its signal traces on one stage. Select a part to pause, ask about it from the bottom dock, or use the arrow keys with the stage focused. Request *separate views* to keep the history in a second view.
+
+For a second example, ask *“Simulate a train on a 42 m track. Start at 2 m and travel right at constant velocity 5 m/s. Plot position and remaining distance at 0, 2 and 4 seconds.”* Watch the wheels and the track as you step through the cues. Fully specified constant rightward motion, cooling and closed-volume transfers can show locally computed readings while the artist is working. This shortcut supports a limited set of English expressions and uniformly spaced samples. Other numerical questions still use the general model tool.
 
 The current compiler integrates up to three signals. It keeps the earlier layout for dense scenes or unsafe placements. Settings shows whether a primary or alternate drawing was accepted. For tank transfers with recognized volume units, both levels must follow the computed volumes. If the artist omits one, DyUI checks its alternate and can fall back to the computed views. Run `npm.cmd run test:film` with Microsoft Edge installed for the single-stage browser check.
 
