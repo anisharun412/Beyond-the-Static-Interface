@@ -1,0 +1,37 @@
+import {createInterface} from "node:readline/promises";
+import {readFileSync} from "node:fs";
+import {pathToFileURL} from "node:url";
+import {summarize} from "./score.mjs";
+
+// Two transfer questions. Only totals and the trial identifier leave this process.
+const items={
+  graph:[
+    ["In X -> Y -> Z, which vertex is ready immediately after removing X? ",/^Y$/i],
+    ["If Z -> X is also present from the start, how many vertices can Kahn's algorithm remove? ",/^0$/]
+  ],
+  cooling:[
+    ["With the same cooling rule, what is the difference from the room at minute 4 in C? ",/^4\.3750*$/],
+    ["In a 30 C room, a part starts at 80 C. What is its temperature after one halving in C? ",/^55(?:\.0+)?$/]
+  ]
+};
+
+export async function assess(trial,ask){
+  summarize({trials:[trial]});
+  if(trial.outcome!=="scene")throw Error("Show a delivered scene before assessment");
+  let correct=0;
+  for(const [prompt,answer] of items[trial.task]){
+    const response=(await ask(prompt)).trim();
+    if(!response)throw Error("Incomplete assessment");
+    if(answer.test(response))correct++;
+  }
+  return {trial:trial.id,correct,total:items[trial.task].length};
+}
+
+if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
+  const trial=JSON.parse(readFileSync(process.argv[2],"utf8").replace(/^\uFEFF/,""));
+  const io=createInterface({input:process.stdin,output:process.stderr});
+  try{
+    console.error("Enter just a letter or number. Leave blank to withdraw without saving a score.");
+    console.log(JSON.stringify(await assess(trial,prompt=>io.question(prompt))));
+  }finally{io.close();}
+}

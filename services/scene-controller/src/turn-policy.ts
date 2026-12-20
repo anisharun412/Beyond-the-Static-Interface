@@ -5,6 +5,16 @@ import {motionBinding} from "./simulation/motion-bindings.ts";
 
 const groqEndpoint="https://api.groq.com/openai/v1/chat/completions";
 
+// Ablations only disable capabilities. Ordinary turns, continuations and
+// unsupported providers keep the default policy and no trial label.
+export function evaluationVariant(input:{evaluation?:unknown;sceneTurn?:boolean;
+  handoff:{revision:number;scope?:unknown;continuation?:unknown;nodes?:unknown[];conversation?:unknown[]}},direct:boolean){
+  const {evaluation,sceneTurn,handoff}=input;
+  if(!direct || !sceneTurn || handoff.revision!==0 || handoff.scope || handoff.continuation ||
+    handoff.nodes?.length || handoff.conversation?.length)return;
+  if(evaluation==="original" || evaluation==="director" || evaluation==="delegated")return evaluation;
+}
+
 // Describe only what this adapter implements. Never infer a provider's
 // authorization, billing or native Agent support from a model name.
 export function providerPolicy(protocol:string|undefined,endpoint:string|undefined,model:string){

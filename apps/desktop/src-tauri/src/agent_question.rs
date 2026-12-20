@@ -179,10 +179,15 @@ impl Question {
         let mut opened = false;
         let result = (|| {
             let pipe = input.as_mut().ok_or(Error::Protocol)?;
+            // Opt in per process. Never inherit arbitrary environment values
+            // into the isolated worker or add study instructions to prompts.
+            let evaluation = std::env::var("DYUI_EVALUATION_VARIANT")
+                .ok()
+                .filter(|v| matches!(v.as_str(), "original" | "director" | "delegated"));
             serde_json::to_writer(
                 &mut *pipe,
                 &json!({"sessionId":self.session_id,"handoff":self.handoff,"utterance":utterance,"evidence":self.evidence,
-                    "effort":effort,"reportProgress":true,"reportMetrics":true,"createNote":self.create_note,"sceneTurn":self.create_note}),
+                    "effort":effort,"evaluation":evaluation,"reportProgress":true,"reportMetrics":true,"createNote":self.create_note,"sceneTurn":self.create_note}),
             )?;
             pipe.write_all(b"\n")?;
             loop {

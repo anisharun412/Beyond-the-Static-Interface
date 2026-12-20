@@ -461,8 +461,12 @@ async fn run_agent(
             }
             let question = host
                 .begin_request(&display, reference.as_ref(), create_note,resume.as_deref())
-                .map_err(|_| {
-                    "The scene changed. Select the reference again or clear it before retrying."
+                .map_err(|_| match host.display_wait() {
+                    Some(host::DisplayWait::Focus) => "Return to DyUI and send your draft again.",
+                    Some(host::DisplayWait::Viewport) => "Restore the window and send your draft again.",
+                    Some(_) => "Wait for the current view to settle and send your draft again.",
+                    None if reference.is_some() => "The scene changed. Select the reference again or clear it before retrying.",
+                    None => "Could not start this question. Reopen this chat and retry your draft.",
                 })?;
             if resume.is_none() && host
                 .message(

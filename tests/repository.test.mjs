@@ -24,6 +24,7 @@ const allowed = {
   "scene-controller": ["core", "protocol", "catalog", "layout", "choreography", "data-plane", "simulation"],
   "agent-runtime": ["protocol", "component-guest", "simulation"],
   actuator: ["protocol"],
+  evaluation: [],
   "component-author": ["catalog", "protocol", "component-guest"],
 };
 

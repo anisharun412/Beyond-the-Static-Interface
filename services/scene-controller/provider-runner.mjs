@@ -7,6 +7,7 @@ import { offlineProvider } from "../../tests/desktop-provider.mjs";
 import { createTurnMeter, TurnBudgetError } from "./turn-meter.mjs";
 import { createDelegator } from "./delegation.mjs";
 import { openingPublisher } from "./opening.mjs";
+import { evaluationVariant } from "./src/turn-policy.ts";
 
 // Native stdin stays open for the lifetime of the admitted turn. Closing it
 // cancels provider I/O and closes the bridge, including both Windows jobs.
@@ -20,9 +21,9 @@ let review;
 let reviews=0;
 let localRejection=false;
 let failure = "startup";
-let meter,reportMetrics;
+let meter,reportMetrics,variant;
 function report(){
-  if(reportMetrics && meter)process.stdout.write(JSON.stringify({kind:"metrics",metrics:meter.report()})+"\n");
+  if(reportMetrics && meter)process.stdout.write(JSON.stringify({kind:"metrics",metrics:{...meter.report(),variant}})+"\n");
 }
 function submitBeat(beat){
   if(pending)throw new Error("Unexpected concurrent beat");
@@ -61,14 +62,16 @@ try {
     review=preview=>reviewPreview({protocol,endpoint,key,prompt:handoff.continuation?.originalPrompt??utterance,
       preview,userSelection:!!handoff.scope,signal:controller.signal,request:meter.review});
   const offline=DYUI_DEBUG_BUILD && process.env.DYUI_OFFLINE_SCENE_SMOKE==="1";
-  const offer=!offline && reportProgress && openingPublisher(inputTurn,meter.policy,opening=>{
+  variant=evaluationVariant(inputTurn,!offline && meter.policy.directScenes);
+  const original=variant==="original";
+  const offer=!offline && !original && reportProgress && openingPublisher(inputTurn,meter.policy,opening=>{
     process.stdout.write(JSON.stringify({kind:"opening",opening})+"\n");
   });
-  const delegate=offline?undefined:createDelegator({meter,offer:offer||undefined,sessionId:inputTurn.sessionId,handoff,utterance,
+  const delegate=offline || original || variant==="director"?undefined:createDelegator({meter,offer:offer||undefined,sessionId:inputTurn.sessionId,handoff,utterance,
     endpoint,model,key,sceneTurn,signal:controller.signal});
   const upstream=offline
     ? offlineProvider(handoff,utterance) : protocol==="openai"
-      ? chatCompletions(endpoint,key,model,meter.generate,sceneTurn && !handoff.continuation ? handoff.revision : undefined,utterance,delegate?.wantsArt)
+      ? chatCompletions(endpoint,key,model,meter.generate,sceneTurn && !original && !handoff.continuation ? handoff.revision : undefined,utterance,delegate?.wantsArt)
       : anthropicMessages(key,endpoint,model,meter.generate);
   // Expose only a local, bounded error class. An upstream body may contain private data.
   function progress(phase) {
