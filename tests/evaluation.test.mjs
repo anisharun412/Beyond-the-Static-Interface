@@ -14,6 +14,10 @@ test("distinguish deterministic rate laws from the general model and check each 
     assert.equal(likelyModel(q+" Text only."),false);
   }
   assert.deepEqual(readPair("battery",["Delivered 8 Wh","Remaining 40 Wh"]),[40,8]);
+  assert.deepEqual(readPair("battery",["Remaining energy 24 Wh","Delivered energy 24 Wh","Charge remaining 0.5","Elapsed time 3 h"]),[24,24]);
+  const heights=values=>values.map(h=>[["art-cell_0",75,140-h,48,h,0]]);
+  assert.equal(motionScore("battery",heights([120,100,80,60])).dischargeProfile,true);
+  assert.equal(motionScore("battery",heights([120,81,42,3])).dischargeProfile,false);
   assert.equal(likelyModel("How does an optical filter work?"),false);
   assert.deepEqual(readPair("rotary",["Remaining angle 120°","Angle 60 deg"]),[60,120]);
   assert.deepEqual(readPair("optics",["Absorbed 70 mW","Transmitted 10 mW"]),[10,70]);

@@ -34,6 +34,7 @@ const trial=z.strictObject({
   rollingContacts:count.optional(),routedMarkers:count.optional(),
   rotatingMarks:count.optional(),artLayers:count.optional(),angleMatched:z.boolean().optional(),
   connectedPorts:count.max(4).optional(),powerMatched:z.boolean().optional(),alignedAxle:z.boolean().optional(),
+  litSubject:z.boolean().optional(),dischargeProfile:z.boolean().optional(),
   drawingRejections:count.optional(),
   integrated:z.literal(true).optional(),historyMatched:z.boolean().nullable().optional(),
   cameraChanged:z.boolean().optional(),
@@ -113,6 +114,7 @@ export function readPair(task,labels,indices=[]){
   const values=[];
   for(const [index,label] of labels.entries()){
     if(!label)continue;
+    if(task==="battery" && /^charge remaining\b/i.test(label) && !/Wh\s*$/.test(label))continue;
     const i=patterns[1].test(label)?1:patterns[0].test(label)?0:-1;
     if(i<0)continue;
     if(task==="cooling" && i===0 && /\b(room|ambient|environment)\b/i.test(label))continue;
@@ -132,12 +134,16 @@ export function motionScore(task,frames,exposed){
   const profiles=new Set();
   const selectable=new Set();
   const contained=new Set();
-  let moving=0,matched=0,rotatingMarks=0,angleMatched=false;
+  let moving=0,matched=0,rotatingMarks=0,angleMatched=false,dischargeProfile=false;
   for(const [id,...start] of frames[0]){
     const boxes=frames.map(f=>f.find(mark=>mark[0]===id)?.slice(1));
     if(boxes.some(b=>!b))continue;
     if(!boxes.some(box=>box.some((n,k)=>Math.abs(n-start[k])>.01)))continue;
     moving++;
+    if(task==="battery" && boxes.length===ref.length && start[3]>1 &&
+      boxes.every(([,y,w,h],i)=>Math.abs(y+h-start[1]-start[3])<.05 &&
+        Math.abs(w-start[2])<.05 && Math.abs(h-start[3]*ref[i]/ref[0])<.05))
+      dischargeProfile=true;
     if(start.length===5 && boxes.some(b=>Math.abs(b[4]-start[4])>.1)){
       rotatingMarks++;
       if(task==="rotary" && boxes.length===ref.length &&
@@ -171,6 +177,7 @@ export function motionScore(task,frames,exposed){
   const layers=frames[0].map(([id])=>id.match(/^art-(.+)_\d+(?:-|$)/)?.[1])
     .filter(id=>id && !/^(gauge\d+|conduit)$/.test(id));
   return {shapes:frames[0].length,moving,matched,customMotion:moving>0,
+    ...(task==="battery" && {dischargeProfile}),
     ...(frames[0].some(row=>row.length===6) && {artLayers:new Set(layers).size,rotatingMarks,
       ...(task==="rotary" && {angleMatched})}),
     ...(task==="transfer" && moving>0 && {volumeProfiles:profiles.size,containedProfiles:contained.size,
@@ -197,6 +204,7 @@ export function summarize(input){
       t.matched>t.moving || t.moving>t.shapes || t.rotatingMarks>t.moving || t.artLayers>t.shapes ||
       t.angleMatched!==undefined && (t.task!=="rotary" || t.angleMatched && !t.rotatingMarks) ||
       t.alignedAxle!==undefined && t.task!=="rotary" ||
+      t.litSubject!==undefined && t.task!=="cooling" || t.dischargeProfile!==undefined && t.task!=="battery" ||
       (t.connectedPorts!==undefined || t.powerMatched!==undefined) && t.task!=="optics" ||
       t.volumeProfiles!==undefined && (t.task!=="transfer" || !t.customMotion || t.volumeProfiles>t.moving) ||
         t.selectableProfiles!==undefined && (t.volumeProfiles===undefined || t.selectableProfiles>t.volumeProfiles) ||

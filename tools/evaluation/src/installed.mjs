@@ -120,9 +120,17 @@ try{
     await page.locator(".motion-layer[data-phase=settled]").waitFor({state:"attached"});
     trial.cues=await page.locator(".cinematic .cue-list button").count();
     const states=[],samples=[],geometry=[],plots=[],cameras=[],exposed=[],contacts=[],tracers=[],ports=[],axles=[];
+    const thermal=[];
     for(let i=0;i<trial.cues;i++){
-      await btn("Cue "+(i+1)).click();
+      phase="seek "+i;
+      await page.locator(".cinematic .cue-list button").nth(i).click();
+      phase="settle "+i;
+      await page.waitForFunction(index=>{
+        const stages=[...document.querySelectorAll("article .live-stage")];
+        return stages.length && stages.every(el=>el.dataset.cue===String(index) && el.dataset.running==="false");
+      },i);
       await sleep(500);
+      phase="measure "+i;
       const frame=await page.evaluate(({i,inspectFills})=>{
         const tracks=[...document.querySelectorAll("article .live-stage")];
         if(!tracks.length || tracks.some(t=>t.dataset.cue!==String(i) || t.dataset.running!=="false"))return null;
@@ -155,7 +163,7 @@ try{
             !!shape("azimuth_1","path") && !!shape("azimuth_3","line");
         })():false;
         const rail=marksInWorld.find(el=>el.dataset.region.endsWith("-art-rail_0"))?.firstElementChild;
-        const art=read("art-").map(el=>{
+        const art=marksInWorld.filter(el=>!el.querySelector("text")).map(el=>{
           const {x,y,width,height}=el.getBBox();
           const id=el.dataset.region.slice(("cue-"+i+"-").length);
           // Apply the child transform only. The camera is a common
@@ -195,12 +203,15 @@ try{
           const dot=read("sample"+j)[0]?.querySelector("circle");
           return dot?[dot.cx.baseVal.value,dot.cy.baseVal.value]:null;
         }):null;
-        return {state,labels,art,plot,exposed,contacts,tracers,ports,axle,camera:film?read("art-")[0]?.parentElement?.getAttribute("transform"):null};
+        const subject=shape("subject_1","path"),name=shape("subject_name","text");
+        const shade=subject && name?.textContent?.trim() && shape("gauge0_0","rect")?subject.getAttribute("fill"):null;
+        return {state,labels,art,plot,exposed,contacts,tracers,ports,axle,shade,camera:film?read("art-")[0]?.parentElement?.getAttribute("transform"):null};
       },{i,inspectFills:task==="transfer"});
       if(!frame)throw Error();
       states.push(frame.state);
       samples.push(frame.labels.map(labels=>readPair(task,labels)));
       geometry.push(frame.art);
+      thermal.push(frame.shade);
       ports.push(frame.ports);
       axles.push(frame.axle);
       exposed.push(frame.exposed);
@@ -215,6 +226,7 @@ try{
         cameras.push(frame.camera);
       }
     }
+    phase="score";
     trial.correct=task==="graph"?graphScore(states):viewScore(task,samples);
     if(task!=="graph"){
       trial.views=samples[0]?.length??0;
@@ -222,6 +234,7 @@ try{
         Object.assign(trial,{integrated:true,cameraChanged:new Set(cameras).size>1},filmScore(task,samples,plots));
       }
       Object.assign(trial,motionScore(task,geometry,exposed));
+      if(task==="cooling")trial.litSubject=thermal.length===4 && thermal.every(Boolean) && new Set(thermal).size===4;
       if(task==="rotary")trial.alignedAxle=axles.length===4 && axles.every(Boolean);
       if(task==="optics"){
         trial.connectedPorts=ports.length===4?Math.min(...ports.map(p=>p.length)):0;
@@ -237,6 +250,7 @@ try{
       console.log("Readings by cue and view",JSON.stringify(samples));
     }
     if(process.env.DYUI_CAPTURE_SCENE==="1" && trial.cues){
+      phase="capture";
       await page.locator("section.field").screenshot({path:"target/"+trial.id+".png"});
     }
   }
