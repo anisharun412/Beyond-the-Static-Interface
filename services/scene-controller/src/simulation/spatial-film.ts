@@ -26,12 +26,14 @@ const actor=z.strictObject({
   to:box.optional().describe("World rectangle at progress one."),
   parts:z.array(part).min(1).max(8)
 });
+const axis=z.strictObject({
+  pivot:point,angles:z.array(z.number().min(-720).max(720)).min(3).max(6),
+  repeat:z.number().int().min(2).max(8).optional()
+});
+const centers=z.array(z.tuple([coord,coord])).min(3).max(6);
 const rig=z.strictObject({
   actors:z.array(actor.extend({
-    turn:z.strictObject({
-      pivot:point,angles:z.array(z.number().min(-720).max(720)).min(3).max(6),
-      repeat:z.number().int().min(2).max(8).optional()
-    }).optional(),
+    turn:axis.optional(),centers:centers.optional(),
     signal:z.string().regex(/^[a-zA-Z]\w{0,19}$/).optional(),
     poses:z.array(z.number().min(0).max(1)).min(2).max(8).optional()
   })).min(2).max(7),
@@ -40,13 +42,57 @@ const rig=z.strictObject({
   shots:z.array(id).max(8).optional(),paper:color.optional()
 });
 export const measuredRig=rig.omit({contact:true}).extend({
-  actors:z.array(rig.shape.actors.element.omit({poses:true,turn:true})).min(2).max(7)
+  actors:z.array(rig.shape.actors.element.omit({poses:true,turn:true,centers:true})).min(2).max(7)
 });
 const story=z.strictObject({
   title:z.string().trim().min(1).max(70),
   steps:z.array(z.string().trim().min(1).max(200)).min(3).max(6),
   rig:rig.extend({actors:z.array(rig.shape.actors.element.omit({signal:true})).min(2).max(7)})
 });
+// For fixed axes expose only fields that can be combined safely. Keep the
+// director in control of silhouettes, paint order, reaction paths and shots.
+const axisPart=part.omit({morph:true}).extend({
+  path:path.optional(),circle:z.tuple([unit,unit,z.number().positive().max(50)]).optional()
+});
+const axisScene=story.omit({rig:true}).extend({
+  actors:z.array(actor.omit({to:true}).extend({
+    parts:z.array(axisPart).min(1).max(6),turn:axis.optional(),centers:centers.optional()
+  })).min(2).max(6),paper:color.optional(),shots:z.array(id).max(6).optional()
+});
+export const axisGuide="Author a single layered mechanical scene in a 480x240 world. Return title, four brief causal steps and actors in paint order. Each actor has short id, optional label, box [left,top,width,height] and parts. Each part uses hex color and either circle [cx,cy,r] or an absolute path M L H V Q C Z in LOCAL coordinates 0..100. ALL control points must stay inside. No arcs. Stroke omitted means filled. Use 8-12 parts total. Give the rotating actor turn with local pivot [x,y] and angles in clockwise degrees, one absolute angle per cue. For blades use a square box and draw ONE distinctive blade first, set turn.repeat to total blades. For a hinged arm place the pivot at its mounting end. The bearing is automatic. Paint the housing or support separately behind it. For a visible consequence such as moving material use another actor with centers, one WORLD [x,y] center per cue. Hold a point by repeating its center. Use an informative viewpoint, cutaways, depth and surface detail. Shots may name one actor per cue or wide. Do not write code.";
+function compileAxis(input:unknown){
+  const {actors,steps,title,paper,shots}=axisScene.parse(input);
+  if(!actors.some(a=>a.turn && new Set(a.turn.angles).size>1))throw Error("Missing rotation");
+  return {title,steps,rig:{paper,shots,actors:actors.map(a=>({...a,parts:a.parts.map(({circle,path,...ink})=>{
+    if(path && !circle)return {...ink,path};
+    if(!circle || path)throw Error("Choose one outline");
+    const [x,y,r]=circle;
+    if(r>Math.min(x,y,100-x,100-y))throw Error("Circle outside box");
+    const k=.55228475*r;
+    const outline=[[x,y-r],[x+k,y-r,x+r,y-k,x+r,y],[x+r,y+k,x+k,y+r,x,y+r],
+      [x-k,y+r,x-r,y+k,x-r,y],[x-r,y-k,x-k,y-r,x,y-r]];
+    return {...ink,path:outline.map((p,i)=>(i?"C":"M")+p.map(round).join(" ")).join(" ")+" Z"};
+  })}))}};
+}
+
+export function mechanismFeedback(error:unknown){
+  if(error instanceof z.ZodError){
+    const issue=error.issues[0];
+    return "Correct "+issue.path.join(".")+" ("+issue.code+"). Follow the tool schema and keep the other valid layers.";
+  }
+  const reason=error instanceof Error?error.message:"";
+  const hints:Record<string,string>={
+    "Missing rotation":"Give the rotating actor a turn with distinct angles.",
+    "Choose one outline":"Use exactly one path or circle per part.",
+    "Circle outside box":"Use local circle [50,50,r] with radius at most 50.",
+    "Invalid center path":"Give the translating actor one world center per step and no turn.",
+    "Use a rigid, independent rotor and one angle per cue":"Use one angle per step. Omit centers, poses, joints and to on rotating actors.",
+    "Use distinct ids and fewer parts":"Use distinct actor ids and at most 12 parts total.",
+    "Use 0..100 local coordinates":"Keep every local control point within 0..100.",
+    "Missing contact":"Include contact with fixed and moving actor ids and one closed flag per step."
+  };
+  return Object.hasOwn(hints,reason)?hints[reason]:"Simplify the paths and use 3 actors with 2 parts each. Keep all local coordinates within 0..100. Use one pose or angle per step.";
+}
 const guide="Draw ONE physical or conceptual space. Use rig.actors in paint order. Use 3-5 named actors and 8-14 parts total. Place them freely in a 480x240 world with box=[left,top,width,height]. Compose in depth, use vertical space, cutaways, nested parts and negative space. Avoid a row of icons or cards. Each part is an ORIGINAL local path inside its own actor: absolute M L C Q Z, coordinates 0..100, hex color, stroke 0 for fill or 1-4 for a line. Layer materials, silhouettes, shadows, small details. Use distinct short ASCII ids. Give key actors short labels. Animate at least one actor with to=[left,top,width,height] or a part morph (matching commands). Keep stationary references fixed. Optional joints are rods or cables connecting from and to actor ids at local points a and b in 0..100. Use shots, one id per cue, wide then successive moving details then wide. No code.";
 export const rigGuide=guide+" For each moving actor set signal to one exact changing key. Its sampled MINIMUM maps to box and original paths, MAXIMUM to to and morph. When a quantity decreases it starts at to. Never invent readings. Use film.rig, without chain or drawing.";
 export const hanging=(text:string)=>/\b(?:overhead cable|suspended|hoist|winch)\b/i.test(text) &&
@@ -77,8 +123,8 @@ export function spatialParameters(suspended=false){
     z.strictObject({rig:measuredRig}),{target:"draft-7"});
   return parameters;
 }
-export function spatialTool(switching=false){
-  const schema=switching?story.extend({rig:story.shape.rig.required({contact:true})}):story;
+export function spatialTool(switching=false,rotating=false){
+  const schema=switching?story.extend({rig:story.shape.rig.required({contact:true})}):rotating?axisScene:story;
   const {$schema:_,...parameters}=z.toJSONSchema(schema,{target:"draft-7"});
   return {type:"function",function:{name:"direct_mechanism",parameters,
     description:"Explain a working mechanism through a single illustrated, narrated sequence."}};
@@ -138,6 +184,13 @@ function prepare(a:Rig["actors"][number],n:number,run?:ModelRun){
     poses=a.poses;
   }
   const boxes=poses.map(t=>a.box.map((v,j)=>v+((a.to??a.box)[j]-v)*t) as Box);
+  if(a.centers){
+    if(a.centers.length!==n || a.turn || a.poses || active)throw Error("Invalid center path");
+    a.centers.forEach(([x,y],i)=>{
+      const [, ,w,h]=a.box;
+      boxes[i]=[x-w/2,y-h/2,w,h];
+    });
+  }
   return {...a,parts,poses,boxes};
 }
 
@@ -192,7 +245,7 @@ function constrain(plan:Rig,lookup:Map<string,Prepared>){
   if(suspension && contact)throw Error("Ambiguous assembly");
   if(suspension){
     const support=lookup.get(suspension.support),load=lookup.get(suspension.load);
-    if(!support || !load || support===load || support.to || !load.to)throw Error("Invalid suspension");
+    if(!support || !load || support===load || support.to || support.centers || !load.to)throw Error("Invalid suspension");
     const [cx,bottom]=pin(support.box,[50,100]);
     const [,y,w,h]=load.box;
     const gap=Math.max(14,h*.3);
@@ -206,7 +259,7 @@ function constrain(plan:Rig,lookup:Map<string,Prepared>){
   }
   if(contact){
     const fixed=lookup.get(contact.fixed),moving=lookup.get(contact.moving);
-    if(!fixed || !moving || fixed===moving || fixed.to || contact.closed.length!==moving.boxes.length ||
+    if(!fixed || !moving || fixed===moving || fixed.to || fixed.centers || moving.centers || contact.closed.length!==moving.boxes.length ||
       !contact.closed.includes(true) || !contact.closed.includes(false))throw Error("Invalid switching sequence");
     const [x,y,w,h]=moving.box;
     const [u,v]=pin(fixed.box,contact.a),[a,b]=pin(moving.box,contact.b);
@@ -340,7 +393,8 @@ function drawWorld(view:Studio,plan:Rig,run?:ModelRun){
 }
 
 export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;paired:boolean}){
-  const plan=baseline?measuredRig.parse(input):story.parse(input);
+  const direct=input && typeof input==="object" && Object.hasOwn(input,"actors");
+  const plan=baseline?measuredRig.parse(input):story.parse(direct?compileAxis(input):input);
   const scene=baseline?drawing(baseline.source.title,baseline.source.steps):
     "title" in plan?drawing(plan.title,plan.steps):undefined;
   if(!scene)throw Error("Missing cue sequence");

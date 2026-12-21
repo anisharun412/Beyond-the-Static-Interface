@@ -6,7 +6,7 @@ import {cinemaIssue,parseComposition} from "@ls/catalog";
 import {drawingIssue,reviewArtwork} from "./src/drawing-review.ts";
 import {simulate} from "./src/simulation/index.ts";
 import {simulateModel} from "./src/simulation/model.ts";
-import {spatialFilm,switching} from "./src/simulation/spatial-film.ts";
+import {spatialFilm,switching,mechanismFeedback} from "./src/simulation/spatial-film.ts";
 import {compileExplanation} from "./src/explanation-director.ts";
 import {cacheScene} from "./src/simulation/cache.ts";
 import {InvalidSimulation,program as simulationProgram} from "@ls/simulation";
@@ -125,8 +125,8 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter,dele
           const film=spatialFilm(op.content.plan);
           simulation=[film];
           modelSummary=film.steps.join("\n\n");
-        }catch{
-            error="Resubmit a compact rig with 0..100 local path coordinates, distinct ids and matching morph commands. For a turn give pivot and one angle per cue without to, poses, morph or joints on that actor. For sliding actors give to and one pose per step.";
+          }catch(issue){
+            error=mechanismFeedback(issue)+" Resubmit the corrected scene.";
         }
         return op;
       }

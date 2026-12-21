@@ -793,6 +793,36 @@ test("suspension rejects unavailable drivers, malformed travel and invented moti
   assert.deepEqual(rig.actors.at(-1).to.slice(2),load.box.slice(2));
 });
 
+test("an unfamiliar rotor prompt compiles a blade, circular casing and travelling material in one call",async()=>{
+  const utterance=questions.impeller;
+  const scene={title:"Through the rotor",steps:["Enter","Turn","Accelerate","Leave"],actors:[
+    {id:"case",box:[120,20,200,200],parts:[{circle:[50,50,49],color:"#375"}]},
+    {id:"wheel",box:[140,40,160,160],turn:{pivot:[50,50],angles:[0,45,135,225],repeat:5},
+      parts:[{path:"M48 50 Q35 15 62 8 L55 50 Z",color:"#ee9"}]},
+    {id:"parcel",box:[210,110,20,20],centers:[[220,120],[240,80],[300,90],[380,125]],
+      parts:[{circle:[50,50,45],color:"#6cf"}]}]};
+  const {delegate,meter}=init((_,options)=>{
+    const tool=JSON.parse(options.body).tools[0].function;
+    assert.equal(tool.name,"direct_mechanism");
+    assert.ok(tool.parameters.properties.actors.items.properties.turn);
+    return reply(tool.name,scene);
+  },{utterance});
+  const send=chatCompletions(setup.endpoint,setup.key,setup.model,meter.generate,0,utterance,delegate.wantsArt,delegate.director);
+  const response=await send({messages:[{role:"user",content:utterance}],tools:[{name:"mcp__scene__submit_beat"}],max_tokens:4096});
+  const beat=(await response.json()).content[0].input;
+  const saved=await limitBeatRepairs(async b=>b,utterance,undefined,meter,delegate)(beat);
+  const {type,...view}=saved.ops[0].content;
+  assert.equal(type,"spawn_studio");
+  assert.ok(resolveStudio(view));
+  assert.equal(new Set(view.frames.map(f=>f.find(m=>m[1]==="art-parcel_p0")[2])).size,4);
+  assert.equal(meter.report().attempts.length,1);
+  for(const mutate of [a=>a[0].parts[0].circle=[20,80,49],a=>a[2].centers.pop(),a=>a[1].turn.angles.fill(0)]){
+    const copy=structuredClone(scene);
+    mutate(copy.actors);
+    assert.throws(()=>spatialFilm(copy));
+  }
+});
+
 test("off-center rotating artwork and repeated blades share a fixed bearing through every camera sample",()=>{
   const rotor={id:"rotor",box:[140,30,150,150],parts:[
     {path:"M48 50 Q35 15 62 8 L55 50 Z",color:"#ee9"}],
