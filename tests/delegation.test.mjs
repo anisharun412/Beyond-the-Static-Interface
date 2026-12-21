@@ -823,6 +823,32 @@ test("an unfamiliar rotor prompt compiles a blade, circular casing and travellin
   }
 });
 
+test("hinged actors attach without world arithmetic and repeat skips the backing disc",async()=>{
+  const utterance=questions.gate;
+  const scene={title:"Access control",steps:["Closed","Raise","Hold","Lower"],
+    support:{at:[50,15],box:[86,105,36,105],parts:[{rect:[0,0,100,100],color:"#659"}]},
+    arm:{pivot:[5,50],width:250,height:16,angles:[0,-80,-80,0],parts:[panel]}};
+  const {delegate,meter}=init((_,options)=>{
+    const tool=JSON.parse(options.body).tools[0].function;
+    assert.ok(tool.parameters.properties.arm);
+    return reply(tool.name,scene);
+  },{utterance});
+  const send=chatCompletions(setup.endpoint,setup.key,setup.model,meter.generate,0,utterance,delegate.wantsArt,delegate.director);
+  const response=await send({messages:[{role:"user",content:utterance}],tools:[{name:"mcp__scene__submit_beat"}],max_tokens:4096});
+  const beat=(await response.json()).content[0].input;
+  const saved=await limitBeatRepairs(async b=>b,utterance,undefined,meter,delegate)(beat);
+  assert.equal(saved.ops[0].content.type,"spawn_studio");
+  const rotor={id:"drum",box:[120,30,180,180],turn:{pivot:[50,50],repeat:6,angles:[0,55,110,165]},
+    parts:[{circle:[50,50,48],color:"#955"},{path:"M50 50 Q5 15 45 8 L52 50 Z",color:"#afa"}]};
+  const wheel={steps:scene.steps,title:"Rotor",actors:[rotor,{id:"support",box:[20,20,40,40],parts:[panel]}]};
+  const frame=spatialFilm(wheel).frames[0];
+  const copies=frame.filter(m=>m[1].startsWith("art-drum_r"));
+  assert.equal(copies.length,5);
+  assert.ok(copies.every(m=>m[2].includes("Q") && m[3]==="#afa"));
+  rotor.parts.pop();
+  assert.throws(()=>spatialFilm(wheel),/No blade/);
+});
+
 test("fixed supports share the pivot and circular markers leave room for the blades",()=>{
   const plan={title:"Gate",steps:["Closed","Raise","Hold","Lower"],actors:[
     {id:"post",box:[20,40,40,120],mount:{axis:"boom",at:[50,10]},parts:[{rect:[0,0,100,100],color:"#257"}]},

@@ -61,9 +61,31 @@ const axisScene=story.omit({rig:true}).extend({
     mount:z.strictObject({axis:id,at:point}).optional()
   })).min(2).max(6),paper:color.optional(),shots:z.array(id).max(6).optional()
 });
+// The fixed and moving local attachment points describe the same world
+// point. A hinge therefore needs just one world box and the arm dimensions.
+const piece=actor.pick({label:true}).extend({parts:z.array(axisPart).min(1).max(6)});
+const hingeScene=story.omit({rig:true}).extend({
+  support:piece.extend({box,at:point}),
+  arm:piece.extend({width:size,height:size,pivot:point,angles:axis.shape.angles}),
+  surroundings:z.array(piece.extend({box,centers:centers.optional()})).max(3).optional(),
+  paper:color.optional()
+});
+export const hingedQuestion=(s:string)=>/\b(?:hinged?|pivoting arm|swing gate|lever|boom gate|drawbridge|flap)\b/i.test(s);
+export const hingeGuide="Illustrate a hinged mechanism. Give title and four short steps, support, arm and optional surroundings. WORLD 480x240, y down. Give the fixed support box [left,top,width,height] and at [localX,localY]. For the arm give width and height in world units, pivot [localX,localY] and four absolute clockwise angles in degrees. Draw the arm horizontal pointing right. Negative angles raise it. The compiler joins the two pivots, draws a bearing and follows the action. Every piece has parts. Use ONE shape per part in LOCAL 0..100 units: rect [left,top,width,height] or path M L H V Q C Z or circle [cx,cy,r]. Each part needs hex color. Omit stroke for fill. Layer original silhouettes, stripes, joints and highlights. Keep the arm and support solid at the pivot. Place any travelling subject in surroundings with box and four world centers. Keep labels under 16 characters. No ids, code, extra fields or layout instructions.";
+function mountedAxis(input:unknown){
+  const {title,steps,support,arm,surroundings=[],paper}=hingeScene.parse(input);
+  const [x,y]=pin(support.box,support.at);
+  const {pivot,width,height,angles,...body}=arm;
+  const {at,...post}=support;
+  return {title,steps,paper,actors:[
+    ...surroundings.map((a,i)=>({...a,id:"layer"+i})),{...post,id:"support"},
+    {...body,id:"arm",box:[x-width*pivot[0]/100,y-height*pivot[1]/100,width,height],turn:{pivot,angles}}
+  ],shots:steps.map((_,i)=>!i || i===steps.length-1?"wide":i===1?"support":"arm")};
+}
 export const axisGuide="Compose one cinematic cutaway. Use 4 short steps and 3-5 actors in paint order. Actor id is short, box=[left,top,width,height] in a 480x240 WORLD. Each part uses hex color and ONE local shape: rect [left,top,width,height], circle [cx,cy,r] or path M L H V Q C Z. All LOCAL coordinates including control points must fit 0..100. Stroke omitted means fill. Limit to 10 parts total. Use original silhouettes, material bands and highlights. Give the turning actor turn:{pivot:[x,y],angles:[a,b,c,d]} using LOCAL pivot and clockwise degrees per cue. Raising a rightward arm uses negative angles. Mount the stationary support on this pivot using mount:{axis:turningActorId,at:[localX,localY]} on the SUPPORT. For rotating blades use a square box, pivot [50,50], draw ONE blade first and set turn.repeat. Mount the inlet or hub at [50,50] on this same axis. Omit separate pivot dots. To show a consequence use a separate actor with centers (4 WORLD centers, one per cue). Keep water or tracer marks small. Use shots wide, detail actor ids, wide. No code.";
-function compileAxis(input:unknown){
-  const {actors,steps,title,paper,shots}=axisScene.parse(input);
+function compileAxis(input:unknown,repeated:Map<string,number>){
+  const {actors,steps,title,paper,shots}=axisScene.parse(input && typeof input==="object" &&
+    Object.hasOwn(input,"arm")?mountedAxis(input):input);
   if(!actors.some(a=>a.turn && new Set(a.turn.angles).size>1))throw Error("Missing rotation");
   const wheels=actors.filter(a=>a.turn?.repeat);
   const layers=actors.map(({mount,...a})=>{
@@ -82,6 +104,11 @@ function compileAxis(input:unknown){
       const scale=Math.min(1,Math.max(5,Math.min(w,h)*.15)/Math.max(b[2],b[3]));
       b[2]=Math.max(2,b[2]*scale);b[3]=Math.max(2,b[3]*scale);
     }
+    // A concentric disc is invariant under a turn. Preserve it once,
+    // then repeat the blade outline instead of repainting the same disc.
+    const repeatIndex=a.turn?.repeat?a.parts.findIndex(p=>!p.circle ||
+      p.circle[0]!==a.turn!.pivot[0] || p.circle[1]!==a.turn!.pivot[1]):-1;
+    if(a.turn?.repeat && repeatIndex<0)throw Error("No blade");
     const parts=a.parts.map(({circle,path,rect,...ink})=>{
       if([path,rect,circle].filter(Boolean).length!==1)throw Error("Choose one outline");
       if(path)return {...ink,path};
@@ -98,6 +125,7 @@ function compileAxis(input:unknown){
         [x-k,y+r,x-r,y+k,x-r,y],[x-r,y-k,x-k,y-r,x,y-r]];
       return {...ink,path:outline.map((p,i)=>(i?"C":"M")+p.map(round).join(" ")).join(" ")+" Z"};
     });
+    if(repeatIndex>0)repeated.set(a.id,repeatIndex);
     return {...a,parts};
   });
   return {title,steps,rig:{paper,shots,actors:layers}};
@@ -111,6 +139,7 @@ export function mechanismFeedback(error:unknown){
   const reason=error instanceof Error?error.message:"";
   const hints:Record<string,string>={
     "Missing rotation":"Give the rotating actor a turn with distinct angles.",
+    "No blade":"Include a radial path for the blade. A centered disc has no visible rotation.",
     "Choose one outline":"Use exactly one path, rect or circle per part.",
     "Rectangle outside box":"Use local rect [x,y,width,height] with x+width and y+height at most 100.",
     "Invalid mount":"Place mount only on a stationary actor and use the rotating actor id for its axis.",
@@ -153,8 +182,8 @@ export function spatialParameters(suspended=false){
     z.strictObject({rig:measuredRig}),{target:"draft-7"});
   return parameters;
 }
-export function spatialTool(switching=false,rotating=false){
-  const schema=switching?story.extend({rig:story.shape.rig.required({contact:true})}):rotating?axisScene:story;
+export function spatialTool(switching=false,rotating=false,hinged=false){
+  const schema=switching?story.extend({rig:story.shape.rig.required({contact:true})}):hinged?hingeScene:rotating?axisScene:story;
   const {$schema:_,...parameters}=z.toJSONSchema(schema,{target:"draft-7"});
   return {type:"function",function:{name:"direct_mechanism",parameters,
     description:"Explain a working mechanism through a single illustrated, narrated sequence."}};
@@ -319,7 +348,7 @@ function sweptArea(a:Prepared,x:number,y:number,r:number){
   }
   return {left:Math.min(...xs)-pad,right:Math.max(...xs)+pad,top:Math.min(...ys)-pad,bottom:Math.max(...ys)+pad};
 }
-function drawWorld(view:Studio,plan:Rig,run?:ModelRun){
+function drawWorld(view:Studio,plan:Rig,repeated:Map<string,number>,run?:ModelRun){
   const actors=plan.actors.map(a=>prepare(plan.contact?.moving===a.id?
     {...a,poses:plan.contact.closed.map(Number)}:a,view.frames.length,run));
   const lookup=new Map(actors.map(a=>[a.id,a]));
@@ -379,7 +408,7 @@ function drawWorld(view:Studio,plan:Rig,run?:ModelRun){
           return verb+points.join(" ");
         }).join(" ");
         draw.path("art-"+a.id+"_p"+j,d,p.color,p.stroke??0);
-        if(j===0 && a.turn?.repeat){
+        if(j===(repeated.get(a.id)??0) && a.turn?.repeat){
           const [x,y]=at(a,...a.turn.pivot);
           for(let k=1;k<a.turn.repeat;k++){
             const angle=2*Math.PI*k/a.turn.repeat,c=Math.cos(angle),s=Math.sin(angle);
@@ -454,8 +483,9 @@ function drawWorld(view:Studio,plan:Rig,run?:ModelRun){
 }
 
 export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;paired:boolean}){
-  const direct=input && typeof input==="object" && Object.hasOwn(input,"actors");
-  const plan=baseline?measuredRig.parse(input):story.parse(direct?compileAxis(input):input);
+  const direct=input && typeof input==="object" && (Object.hasOwn(input,"actors") || Object.hasOwn(input,"arm"));
+  const repeated=new Map<string,number>();
+  const plan=baseline?measuredRig.parse(input):story.parse(direct?compileAxis(input,repeated):input);
   const scene=baseline?drawing(baseline.source.title,baseline.source.steps):
     "title" in plan?drawing(plan.title,plan.steps):undefined;
   if(!scene)throw Error("Missing cue sequence");
@@ -464,7 +494,7 @@ export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;
     scene.background=design.paper;
   if(baseline)scene.frames.forEach((frame,i)=>frame.push(...structuredClone(
     baseline.source.frames[i].filter(m=>m[1].startsWith("v-")))));
-  const hinges=drawWorld(scene,design,baseline?.run);
+  const hinges=drawWorld(scene,design,repeated,baseline?.run);
   const shots=design.shots??(design.suspension?scene.frames.map((_,i)=>
     !i || i===scene.frames.length-1?"wide":i===1?design.suspension!.load:design.suspension!.support):undefined);
   const composed=composeFilm(scene,baseline?.run,{shots,spatial:true,hinges},baseline?.paired??false);
