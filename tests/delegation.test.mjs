@@ -795,12 +795,13 @@ test("suspension rejects unavailable drivers, malformed travel and invented moti
 
 test("an unfamiliar rotor prompt compiles a blade, circular casing and travelling material in one call",async()=>{
   const utterance=questions.impeller;
-  const scene={title:"Through the rotor",steps:["Enter","Turn","Accelerate","Leave"],actors:[
+  const scene={title:"Through the rotor",steps:["Enter","Turn","Accelerate","Water flows through the outlet."],actors:[
     {id:"case",box:[120,20,200,200],parts:[{circle:[50,50,49],color:"#375"}]},
     {id:"wheel",box:[140,40,160,160],turn:{pivot:[50,50],angles:[0,45,135,225],repeat:5},
       parts:[{path:"M48 50 Q35 15 62 8 L55 50 Z",color:"#ee9"}]},
     {id:"parcel",box:[210,110,20,20],centers:[[220,120],[240,80],[300,90],[380,125]],
-      parts:[{circle:[50,50,45],color:"#6cf"}]}]};
+      parts:[{circle:[50,50,45],color:"#6cf"}]},
+    {id:"outlet",box:[300,100,85,30],parts:[{rect:[20,10,70,80],color:"#478"}]}]};
   const {delegate,meter}=init((_,options)=>{
     const tool=JSON.parse(options.body).tools[0].function;
     assert.equal(tool.name,"direct_mechanism");
@@ -826,6 +827,8 @@ test("an unfamiliar rotor prompt compiles a blade, circular casing and travellin
 test("hinged actors attach without world arithmetic and repeat skips the backing disc",async()=>{
   const utterance=questions.gate;
   const scene={title:"Access control",steps:["Closed","Raise","Hold","Lower"],
+    surroundings:[{role:"surface",box:[0,200,480,40],parts:[panel]},
+      {role:"rider",box:[20,150,48,28],centers:[[30,150],[30,150],[295,145],[400,150]],parts:[panel]}],
     support:{at:[50,15],box:[86,105,36,105],parts:[{rect:[0,0,100,100],color:"#659"}]},
     arm:{pivot:[5,50],width:250,height:16,angles:[0,-80,-80,0],parts:[panel]}};
   const {delegate,meter}=init((_,options)=>{
@@ -903,6 +906,48 @@ test("cue stops follow a turned tip, a mounted inlet and an outlet with visible 
   assert.equal(view.frames[0].filter(m=>m[0]==="path").at(-1)[1],"art-parcel_p0");
   plan.actors[0].stops[1].actor="ghost";
   assert.throws(()=>spatialFilm(plan),/Invalid stops/);
+});
+
+test("narrated arrivals land inside inset paint and never guess between ports",()=>{
+  const plan={title:"Flow",steps:["Start","The particle has not reached the outlet.","The particle passes through the outlet."],actors:[
+    {id:"wheel",box:[100,30,150,150],turn:{pivot:[50,50],angles:[0,40,110]},parts:[panel]},
+    {id:"tracer",box:[0,0,12,12],centers:[[140,120],[200,120],[200,120]],parts:[{circle:[50,50,48],color:"#6cf"}]},
+    {id:"outlet",box:[290,125,75,60],parts:[{rect:[5,10,30,70],color:"#387"}]}]};
+  const view=spatialFilm(plan,undefined,questions.impeller);
+  const coords=(id,i)=>view.frames[i].find(m=>m[1]==="art-"+id+"_p0")[2].match(/[\d.]+/g).map(Number);
+  const end=coords("outlet",2);
+  assert.ok(coords("tracer",1)[0]<end[0]);
+  assert.ok(Math.abs(coords("tracer",2)[0]-(end[0]+end[2])/2)<.02);
+  for(const [caption,error] of [["The particle stops at the rim, then flows to the outlet.",/Multiple arrivals/],
+    ["The particle approaches the outlet.",/Missing arrival/],["The outlet is closed.",/Missing arrival/]]){
+    assert.throws(()=>spatialFilm({...plan,steps:["A","B",caption]},undefined,questions.impeller),error);
+  }
+  plan.actors.push({...plan.actors[2],id:"secondOutlet"});
+  assert.throws(()=>spatialFilm(plan),/Ambiguous arrival/);
+  plan.actors.pop();
+  plan.actors[2].id="hopper";
+  plan.steps[2]="The particle enters the hopper.";
+  assert.deepEqual(spatialFilm(plan).frames[2].find(m=>m[1]==="art-tracer_p0")[2],
+    view.frames[2].find(m=>m[1]==="art-tracer_p0")[2]);
+});
+
+test("flat contact ignores empty space below a curved hull and above the surface",()=>{
+  const surface={role:"surface",box:[100,170,250,45],parts:[{rect:[0,20,100,80],color:"#4cf"}]};
+  const rider={role:"rider",box:[0,0,60,40],centers:[[100,200],[145,175],[300,110],[355,90]],
+    parts:[{path:"M10 25 H90 Q50 95 10 25 Z",color:"#d61"}]};
+  const scene={title:"Passage",steps:["Down","Up","Hold","Return"],surroundings:[rider,surface],
+    support:{at:[50,10],box:[35,110,40,90],parts:[panel]},
+    arm:{width:230,height:14,pivot:[6,50],angles:[0,-70,-70,0],parts:[panel]}};
+  const view=spatialFilm(scene,undefined,questions.drawbridge);
+  for(const frame of view.frames){
+    const points=id=>frame.find(m=>m[1]==="art-"+id+"_p0")[2].match(/[\d.]+/g).map(Number);
+    const [x,y,u,, ,v]=points("rider"),[l,h,r]=points("surface");
+    assert.ok(x>=l && u<=r && Math.abs((y+v)/2-h)<.02);
+  }
+  assert.throws(()=>spatialFilm({...scene,surroundings:[rider]}),/Missing surface pair/);
+  assert.throws(()=>spatialFilm({...scene,surroundings:[]},undefined,questions.drawbridge),/Missing surface pair/);
+  surface.parts=[{path:"M0 10 L100 40 L100 90 L0 90 Z",color:"#427"}];
+  assert.throws(()=>spatialFilm(scene),/No horizontal support/);
 });
 
 test("fixed supports share the pivot and circular markers leave room for the blades",()=>{

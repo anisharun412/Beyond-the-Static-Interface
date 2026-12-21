@@ -122,7 +122,7 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter,dele
         }
         try{
           if(switching(prompt) && !op.content.plan?.rig?.contact)throw Error("Missing contact");
-          const film=spatialFilm(op.content.plan);
+          const film=spatialFilm(op.content.plan,undefined,prompt);
           simulation=[film];
           modelSummary=film.steps.join("\n\n");
           }catch(issue){

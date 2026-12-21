@@ -3,6 +3,7 @@ import {luminance,type Studio} from "@ls/catalog";
 import type {ModelRun} from "@ls/simulation";
 import {drawing,pen,round} from "./art.ts";
 import {composeFilm,type Hinge} from "./film-composition.ts";
+import {groundRider,resolveArrivals,walkPaint} from "./spatial-constraints.ts";
 import {legibleInk} from "./visual-critic.ts";
 
 const id=z.string().regex(/^[a-zA-Z][\w-]{0,17}$/);
@@ -69,20 +70,38 @@ const piece=actor.pick({label:true}).extend({parts:z.array(axisPart).min(1).max(
 const hingeScene=story.omit({rig:true}).extend({
   support:piece.extend({box,at:point}),
   arm:piece.extend({width:size,height:size,pivot:point,angles:axis.shape.angles}),
-  surroundings:z.array(piece.extend({box,centers:centers.optional()})).max(3).optional(),
+  surroundings:z.array(piece.extend({box,centers:centers.optional(),
+    role:z.enum(["surface","rider","scenery"]).optional()})).max(4).optional(),
   paper:color.optional()
 });
 export const hingedQuestion=(s:string)=>/\b(?:hinged?|pivoting arm|swing gate|lever|boom gate|drawbridge|flap)\b/i.test(s);
 export const hingeGuide="Illustrate a hinged mechanism. Give title and four short steps, support, arm and optional surroundings. WORLD 480x240, y down. Give the fixed support box [left,top,width,height] and at [localX,localY]. For the arm give width and height in world units, pivot [localX,localY] and four absolute clockwise angles in degrees. Draw the arm horizontal pointing right. Negative angles raise it. The compiler joins the two pivots, draws a bearing and follows the action. Every piece has parts. Use ONE shape per part in LOCAL 0..100 units: rect [left,top,width,height] or path M L H V Q C Z or circle [cx,cy,r]. Each part needs hex color. Omit stroke for fill. Layer original silhouettes, stripes, joints and highlights. Keep the arm and support solid at the pivot. Place any travelling subject in surroundings with box and four world centers. Keep labels under 16 characters. No ids, code, extra fields or layout instructions.";
-function mountedAxis(input:unknown){
+export const needsSurface=(s:string)=>/\b(?:sailboat|boat|vessel|vehicle|car|truck|train|conveyor belt|roller conveyor)\b/i.test(s) &&
+  /\b(?:admit|passes|through|pass|conveyor|crosses|drawbridge|parking|let|release)\b/i.test(s);
+function mountedAxis(input:unknown,contactRequired:boolean){
   const {title,steps,support,arm,surroundings=[],paper}=hingeScene.parse(input);
   const [x,y]=pin(support.box,support.at);
   const {pivot,width,height,angles,...body}=arm;
   const {at,...post}=support;
   // A background authored after the vehicle would erase it on every
   // frame. Give each travel layer its original identity before sorting.
-  const context=surroundings.map((a,i)=>({...a,id:"layer"+i}));
-  context.sort((a,b)=>Number(!!a.centers)-Number(!!b.centers));
+  const roles=surroundings.map(a=>a.role??(a.centers?undefined:
+    /\b(water|waterline|river|canal|road|roadway|lane|track|belt|conveyor|rail|runway)\b/i.test(a.label??"")?"surface":undefined));
+  const travel=surroundings.filter(a=>a.centers);
+  if(roles.includes("surface") && !roles.includes("rider") && travel.length===1 &&
+      !travel[0].role)roles[surroundings.indexOf(travel[0])]="rider";
+  const grounded=roles.includes("rider");
+  if((contactRequired || grounded || surroundings.some(a=>a.role==="surface")) &&
+    (roles.filter(r=>r==="surface").length!==1 || roles.filter(r=>r==="rider").length!==1))
+    throw Error("Missing surface pair");
+  const context=surroundings.map(({role,...a},i)=>{
+    const name=roles[i];
+    const id=grounded && (name==="surface" || name==="rider")?name:"layer"+i;
+    if((id==="surface" && a.centers) || (id==="rider" && !a.centers))throw Error("Missing surface pair");
+    return {...a,id};
+  });
+  const order=(a:typeof context[number])=>a.centers?2:a.id==="surface"?1:0;
+  context.sort((a,b)=>order(a)-order(b));
   return {title,steps,paper,actors:[
     ...context,{...post,id:"support"},
     {...body,id:"arm",box:[x-width*pivot[0]/100,y-height*pivot[1]/100,width,height],turn:{pivot,angles}}
@@ -111,19 +130,19 @@ function normalizePiece(value:unknown){
   for(const k of ["label","centers","mount","turn","stops"])if(p[k]===null)delete p[k];
   return p;
 }
-function axisInput(input:unknown){
+function axisInput(input:unknown,contactRequired:boolean){
   const plan:Record<string,unknown>={...input as object};
   if(Object.hasOwn(plan,"arm")){
     plan.arm=normalizePiece(plan.arm);
     plan.support=normalizePiece(plan.support);
-    if(Array.isArray(plan.surroundings) && plan.surroundings.length<=3)plan.surroundings=plan.surroundings.map(normalizePiece);
-    return mountedAxis(plan);
+    if(Array.isArray(plan.surroundings) && plan.surroundings.length<=4)plan.surroundings=plan.surroundings.map(normalizePiece);
+    return mountedAxis(plan,contactRequired);
   }
   if(Array.isArray(plan.actors) && plan.actors.length<=6)plan.actors=plan.actors.map(normalizePiece);
   return plan;
 }
-function compileAxis(input:unknown,repeated:Map<string,number>){
-  const {actors,steps,title,paper,shots}=axisScene.parse(axisInput(input));
+function compileAxis(input:unknown,repeated:Map<string,number>,contactRequired:boolean){
+  const {actors,steps,title,paper,shots}=axisScene.parse(axisInput(input,contactRequired));
   if(!actors.some(a=>a.turn && new Set(a.turn.angles).size>1))throw Error("Missing rotation");
   const wheels=actors.filter(a=>a.turn?.repeat);
   for(const a of actors){
@@ -204,7 +223,8 @@ function compileAxis(input:unknown,repeated:Map<string,number>){
   // Paint small travelling markers above the casing, even when the
   // director listed the tracer before its destination.
   const tracer=(a:typeof layers[number])=>!!a.centers && !!actors.find(t=>t.id===a.id)?.parts.every(p=>p.circle);
-  layers.sort((a,b)=>Number(tracer(a))-Number(tracer(b)));
+  const priority=(a:typeof layers[number])=>tracer(a)?2:/^(outlet|nozzle|exit)$/i.test(a.id)?1:0;
+  layers.sort((a,b)=>priority(a)-priority(b));
   return {title,steps,rig:{paper,shots,actors:layers}};
 }
 
@@ -226,6 +246,11 @@ export function mechanismFeedback(error:unknown){
     "Invalid mount":"Place mount only on a stationary actor and use the rotating actor id for its axis.",
     "Circle outside box":"Use local circle [50,50,r] with radius at most 50.",
     "Invalid center path":"Give the translating actor one world center per step and no turn.",
+    "Missing surface pair":"Give one stationary surrounding role surface and one moving surrounding role rider with four centers.",
+    "No horizontal support":"Draw one wide horizontal filled rectangle in the surface and a solid rider on it. Give the rider distinct horizontal positions.",
+    "Ambiguous arrival":"Use one small moving tracer and a separate, filled, stationary actor named outlet. End the tracer at the outlet.",
+    "Multiple arrivals":"Give rim and outlet separate captions and stops. Use just one arrival per step.",
+    "Missing arrival":"Show the final arrival at the requested outlet in its own step with its own marker stop.",
     "Invalid stops":"Use stops OR centers. Give one stop per step on a fixed or rotating actor. Use its exact id.",
     "Use a rigid, independent rotor and one angle per cue":"Use one angle per step. Omit centers, poses, joints and to on rotating actors.",
     "Use distinct ids and fewer parts":"Use distinct actor ids, reserve wide for the camera and keep under 28 parts total.",
@@ -347,35 +372,11 @@ function pin(box:Box,[x,y]:number[]){
 // as the assembly moves and the camera changes. Filled paths close implicitly.
 function cablePort(actor:Prepared,lower:boolean):[number,number]{
   const hits:number[]=[];
-  for(const part of actor.parts){
-    if(part.morph)throw Error("Suspension needs rigid contact surfaces");
-    let x=0,y=0,sx=0,sy=0,started=false;
-    const line=(u:number,v:number)=>{
-      if(x===50 && u===50)hits.push(y,v);
-      else if((x-50)*(u-50)<=0 && u!==x)hits.push(y+(v-y)*(50-x)/(u-x));
-      x=u;y=v;
-    };
-    for(const {verb,values:p} of part.start){
-      if(verb==="M"){
-        if(started && !part.stroke)line(sx,sy);
-        started=true;
-        sx=x=p[0];sy=y=p[1];
-      }else if(verb==="Z")line(sx,sy);
-      else if(verb==="L")line(p[0],p[1]);
-      else {
-        const a=x,b=y;
-        // Bounded subdivision in the 100-unit local drawing space.
-        for(let j=1;j<=64;j++){
-          const t=j/64,s=1-t;
-          const coord=(start:number,k:number)=>verb==="Q"?
-            s*s*start+2*s*t*p[k]+t*t*p[k+2]:
-            s*s*s*start+3*s*s*t*p[k]+3*s*t*t*p[k+2]+t*t*t*p[k+4];
-          line(coord(a,0),coord(b,1));
-        }
-      }
-    }
-    if(!part.stroke)line(sx,sy);
-  }
+  if(actor.parts.some(p=>p.morph))throw Error("Suspension needs rigid contact surfaces");
+  walkPaint(actor,(x,y,u,v)=>{
+    if(x===50 && u===50)hits.push(y,v);
+    else if((x-50)*(u-50)<=0 && u!==x)hits.push(y+(v-y)*(50-x)/(u-x));
+  });
   if(!hits.length)throw Error("Suspension axis misses the artwork");
   return [50,lower?Math.max(...hits):Math.min(...hits)];
 }
@@ -478,13 +479,15 @@ function followArm(view:Studio,a:Prepared,hinge:Hinge,width:number,actors:Prepar
   }
   return false;
 }
-function drawWorld(view:Studio,plan:Rig,repeated:Map<string,number>,run?:ModelRun){
+function drawWorld(view:Studio,plan:Rig,repeated:Map<string,number>,run?:ModelRun,axisPrompt?:string,hinged=false){
   const actors=plan.actors.map(a=>prepare(plan.contact?.moving===a.id?
     {...a,poses:plan.contact.closed.map(Number)}:a,view.frames.length,run));
   const lookup=new Map(actors.map(a=>[a.id,a]));
   if(lookup.size!==actors.length || lookup.has("wide") || actors.reduce((n,a)=>n+a.parts.length,0)>28)
     throw Error("Use distinct ids and fewer parts");
   constrain(plan,lookup);
+  if(hinged && lookup.has("rider"))groundRider(lookup.get("rider")!,lookup.get("surface")!);
+  if(axisPrompt!==undefined && !hinged)resolveArrivals(actors,view.steps,axisPrompt);
   const turns=actors.filter(a=>a.turn);
   const hinges:Hinge[]=[];
   if(turns.length>3)throw Error("Use at most three rotating assemblies");
@@ -617,10 +620,11 @@ function drawWorld(view:Studio,plan:Rig,repeated:Map<string,number>,run?:ModelRu
   return hinges;
 }
 
-export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;paired:boolean}){
+export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;paired:boolean},prompt=""){
   const direct=input && typeof input==="object" && (Object.hasOwn(input,"actors") || Object.hasOwn(input,"arm"));
   const repeated=new Map<string,number>();
-  const plan=baseline?measuredRig.parse(input):story.parse(direct?compileAxis(input,repeated):input);
+  const hinged=!!direct && Object.hasOwn(input as object,"arm");
+  const plan=baseline?measuredRig.parse(input):story.parse(direct?compileAxis(input,repeated,hinged && needsSurface(prompt)):input);
   const scene=baseline?drawing(baseline.source.title,baseline.source.steps):
     "title" in plan?drawing(plan.title,plan.steps):undefined;
   if(!scene)throw Error("Missing cue sequence");
@@ -629,7 +633,7 @@ export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;
     scene.background=design.paper;
   if(baseline)scene.frames.forEach((frame,i)=>frame.push(...structuredClone(
     baseline.source.frames[i].filter(m=>m[1].startsWith("v-")))));
-  const hinges=drawWorld(scene,design,repeated,baseline?.run);
+  const hinges=drawWorld(scene,design,repeated,baseline?.run,direct && !baseline?prompt:undefined,hinged);
   const shots=design.shots??(design.suspension?scene.frames.map((_,i)=>
     !i || i===scene.frames.length-1?"wide":i===1?design.suspension!.load:design.suspension!.support):undefined);
   const compose=()=>composeFilm(scene,baseline?.run,{shots,spatial:true,hinges},baseline?.paired??false);
