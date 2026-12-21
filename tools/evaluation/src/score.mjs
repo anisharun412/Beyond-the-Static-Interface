@@ -53,7 +53,7 @@ const trial=z.strictObject({
   comparablePlots:z.boolean().optional(),
   cameraChanged:z.boolean().optional(),
   customMotion:z.boolean().nullable(),correct:z.boolean().nullable(),
-  cues:count
+  cues:count,playbackVerified:z.literal(true).optional()
 });
 const assessment=z.strictObject({trial:z.string(),correct:count,total:count.positive()});
 const rate=z.number().nonnegative();
@@ -249,6 +249,7 @@ export function summarize(input){
         t.routedMarkers!==undefined && (t.task!=="transfer" || t.routedMarkers>t.moving) ||
       t.moving!==undefined && t.customMotion!==(t.moving>0 || (t.changingPaths??0)>0 || (t.turningAssemblies??0)>0) ||
       t.outcome==="scene" && t.sceneMs===null ||
+      t.playbackVerified && (t.outcome!=="scene" || t.cues<2) ||
       t.outcome!=="scene" && (t.correct!==null || t.customMotion!==null) ||
       t.sceneMs>t.elapsedMs || t.openingMs>t.elapsedMs)throw Error("Inconsistent trial");
     ids.set(t.id,t);
@@ -276,6 +277,9 @@ export function summarize(input){
       rejected:group.filter(t=>t.specialist==="fallback").map(t=>({id:t.id,reason:t.reason??"unknown",
         ...(t.specialistRole?{role:t.specialistRole}:{})})),
       motionChecked:successes.filter(t=>t.customMotion!==null).length,
+      playbackVerified:successes.filter(t=>t.playbackVerified).length,
+      rotatingScenes:successes.filter(t=>t.turningAssemblies>0).length,
+      alignedRotations:successes.filter(t=>t.turningAssemblies>0 && t.bearingAligned).length,
       customMotion:successes.filter(t=>t.customMotion===true).length,
       medianElapsedMs:median(group.map(t=>t.elapsedMs)),
       medianCommitMs:median(successes.flatMap(t=>t.commitMs===null?[]:[t.commitMs])),

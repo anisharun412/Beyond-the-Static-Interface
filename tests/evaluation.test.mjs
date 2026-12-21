@@ -55,6 +55,17 @@ const trial={id:"first",task:"graph",version:"test",model:"fixture",variant:"dir
   outcome:"scene",elapsedMs:1000,openingMs:null,sceneMs:800,commitMs:770,
   input:100,output:30,calls:1,specialist:"none",customMotion:null,correct:true,cues:3};
 
+test("camera-only and uninspected scenes do not earn playback or rotation credit",()=>{
+  const input={...trial,task:"gate",correct:null,customMotion:false,spatialCamera:true};
+  const verified={...input,id:"second",customMotion:true,turningAssemblies:1,bearingAligned:true,playbackVerified:true};
+  const summary=summarize({trials:[input,verified]})[1];
+  assert.equal(summary.scenes,2);
+  assert.equal(summary.playbackVerified,1);
+  assert.equal(summary.rotatingScenes,1);
+  assert.equal(summary.alignedRotations,1);
+  assert.throws(()=>summarize({trials:[{...verified,cues:1}]}));
+});
+
 test("a transfer must conserve volume and keep the two tanks in the right order",()=>{
   const frames=[[10,1],[8,3],[6,5],[4,7]].map(([a,b])=>[
     readPair("transfer",["Tank B "+b+" L","Tank A "+a+" litres"]),

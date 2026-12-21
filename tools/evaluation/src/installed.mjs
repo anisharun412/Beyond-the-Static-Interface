@@ -94,7 +94,17 @@ try{
   await sleep(1100);
   metrics=await page.evaluate(()=>performance.getEntriesByName("dyui:turn").at(-1)?.detail);
   phase="confirm variant";
-  if(metrics?.variant!==variant){trial.outcome="unconfirmed";throw Error();}
+  if(metrics?.variant!==variant){
+    const diagnostic=await page.evaluate(()=>{
+      const notice=document.querySelector("form .agent-answer")?.textContent??"";
+      return ["rate limit","refused access","temporarily unavailable","provider rejected","connect to the provider",
+        "timed out","not ready","isn't ready","unsupported response","could not","cancelled","interrupted",
+        "invalid","tool call","failed","unavailable"].find(label=>notice.toLowerCase().includes(label))??
+        (notice?"other notice":"no notice");
+    });
+    console.error("No verified metrics:",diagnostic);
+    trial.outcome="unconfirmed";throw Error();
+  }
   const specialist=metrics.attempts.find(a=>a.specialist);
   trial.drawingRejections=metrics.rejections.drawing;
   trial.modelRejections=metrics.rejections.model;
@@ -121,7 +131,8 @@ try{
     phase="inspect";
     await page.locator(".motion-layer[data-phase=settled]").waitFor({state:"attached"});
     phase="verified controls";
-    await page.locator(".cinematic:not([inert]) .cue-list button").first().waitFor();
+    if(await page.locator("article .live-stage").count())
+      await page.locator(".cinematic:not([inert]) .cue-list button").first().waitFor();
     trial.cues=await page.locator(".cinematic .cue-list button").count();
     const states=[],samples=[],geometry=[],plots=[],cameras=[],exposed=[],contacts=[],tracers=[],ports=[],axles=[];
     const thermal=[],physical=[];
@@ -310,6 +321,32 @@ try{
         plots.push(pair.map((_,j)=>frame.plot[indices[j]]??null));
         cameras.push(frame.camera);
       }
+    }
+    if(trial.cues>1){
+      phase="replay";
+      const toggle=page.locator(".cinematic:not([inert]) .stage-play");
+      await toggle.click();
+      await page.waitForFunction(()=>document.querySelector('article .live-stage[data-running=true]'));
+      phase="pause";
+      await toggle.click();
+      await page.waitForFunction(()=>!document.querySelector('article .live-stage[data-running=true]'));
+      const sample=()=>page.locator("article .live-stage").first().getAttribute("data-progress");
+      const held=await sample();
+      await sleep(180);
+      if(held===null || held!==await sample())throw Error("Playback drifted");
+      phase="resume";
+      await toggle.click();
+      await page.waitForFunction(p=>{
+        const stage=document.querySelector("article .live-stage[data-running=true]");
+        return stage && stage.dataset.progress!==p;
+      },held);
+      await page.locator(".cinematic:not([inert]) .cue-list button").last().press("Enter");
+      await page.waitForFunction(i=>{
+        const stage=document.querySelector("article .live-stage");
+        return stage?.dataset.cue===String(i) && stage.dataset.running==="false";
+      },trial.cues-1);
+      await sleep(450);
+      trial.playbackVerified=true;
     }
     phase="score";
     const qualitative=["gate","impeller","relay"].includes(task);
