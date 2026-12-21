@@ -1,5 +1,11 @@
 # Living Scene alignment
 
+## Cinematic playback and mechanical motion · 0.15.32–0.15.35
+
+The renderer waits for the native frame acknowledgement before enabling playback. When a current saved view loses verification, it requests a fresh projection with the same revision and bounded retries. A camera move and an independently turning part can share the same fixed bearing. Other actors can follow their own cue positions. The director still owns the artwork and its instructional sequence.
+
+The [evaluation log](visual-evaluation.md) separates initial presentation from recovery. The new installed test checks replay, pause, resume and seeking. A visually plausible hub can still sit apart from the intended inlet, and an aligned bearing cannot establish a valid mechanical explanation. Explicit mounting points help when authored. General collision testing, recognition by users and consistent first-attempt generation remain Step 33 work.
+
 ## Spatial mechanisms · 0.15.28–0.15.31
 
 The director can now author a shared coordinate space, separate actors, layered vector art, contour changes, joints and shot targets. The controller binds those changes to measured values or qualitative cues. Playback and selection use the existing Studio timeline and stable part identifiers. The actors share one journalled scene object. Independent persistence, layout salience and recovery for each actor remain open.

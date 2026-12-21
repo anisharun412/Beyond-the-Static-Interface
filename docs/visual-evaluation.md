@@ -1,5 +1,40 @@
 # Step 33 · How to compare generated explanations
 
+## Playing a newly committed scene
+
+The installed driver distinguishes completion of the display animation from availability of the verified cue controls. It steps through each cue by keyboard. The extended check replays the final cue sequence, pauses to sample the held progress, resumes until progress changes and seeks back to the last cue. A recorded `playbackVerified` means the installed controls passed this sequence. Results before this check have no such field.
+
+For the gate and impeller prompts, each moving hub is compared with its stationary bearing in screen space to a tolerance of 0.25 CSS pixels at each settled cue. The driver counts angle changes separately from path deformation. The camera can move without earning credit for a mechanical rotation. Neither prompt has a numerical correctness score.
+
+### First installed trials · 0.15.32
+
+The [four trial records](trials-0.15.32.json) include one unconfirmed gate attempt and one impeller response that returned text after three drawing rejections and four calls. Neither yielded a verified visual. The lift and encoder each produced a scene on the first request. Their initial presentations took 36.36 and 44.64 seconds respectively. Both allowed immediate inspection of all four cues. Both pairs of readings and histories matched. Both cable attachments touched the painted lift surfaces. The encoder had three labelled components and four connected ports.
+
+The installed x64 build had SHA-256 `4879CCFD3F97F6FA916CEDF61D6E5BE537242B6634204C0E9274CC931D5A92E6` for its installer. All 274 automated tests passed. Edge tests covered delayed and rejected acknowledgements, bounded recovery, manual retry, keyboard cue navigation, cable contact and the bearing of a five-blade wheel.
+
+### Fixed-axis authoring · 0.15.33
+
+Of [three live generations](trials-0.15.33.json), the impeller yielded a five-actor scene in two requests after a drawing rejection. Initial display took 49.15 seconds. The six-blade wheel rotated around its bearing. All four cues, replay, pause, resume and final seek passed. The eye illustration was offset from the actual axis and a large water marker covered part of the wheel. The gate returned text after three drawing rejections. The lift needed four requests. It returned two standard views after an artwork rejection. Playback passed and both sets of readings were correct.
+
+All 275 tests and both Edge suites passed. The installer SHA-256 was `881AD14189C2EFDA2BA70C03837F0E223C8690FE7983424525A640C01C2A6BCB`. A subsequent deterministic gate case showed how a valid raised arm could place the computed camera pivot outside the canvas. The original provider bodies were not retained, so this does not establish which constraint rejected the live gate.
+
+### Camera fit and mounting · 0.15.34
+
+In [four installed attempts](trials-0.15.34.json), all three delivered scenes passed the playback sequence. The impeller took one request and 38.95 seconds to display. Its inlet lined up with the pivot. The rotor had five repeated paths, but inspecting the saved coordinates showed they duplicated a concentric disc. Only one blade was visible. The illustrated outlet was disconnected. This trial failed visual review despite the motion check passing. The gate returned text after three drawing rejections. The lift returned correct paired charts after a geometry rejection. The encoder delivered a custom scene on the first request with correct readings and histories. The installer SHA-256 was `73F60556A2248C7681F822E0B6F33110208D1B6E3B9BF91C9DEBB087F684AC6F`. The 277 tests and both Edge suites passed.
+
+### Shared hinges and blade repetition · 0.15.35
+
+Both [installed trials](trials-0.15.35.json) used DeepSeek V4.1 Flash Free in fresh Auto chats. Both scenes appeared without reopening. Each required three provider calls including two rejected drawing proposals. The numbers below are individual observations.
+
+| Prompt | Time to scene | Rendered observations | Visual review |
+|---|---|---|---|
+| Hinged parking barrier | 50.23 s | Three actors, a fixed bearing, a turning arm, four changing paths and four cues | The arm clears the vehicle. The car silhouette is rudimentary. The arm label remains near the lowered position during the raised cue. |
+| Centrifugal impeller | 50.53 s | Five actors, one fixed bearing, four visible blades, two changing paths and four cues | The smaller water marker leaves the blades visible. The inlet overlaps some of the wheel. At cue three the marker is still near the blades while the caption describes the casing wall. |
+
+Both passed keyboard stepping, replay, pause, resume, final seek and bearing alignment. Neither is a validated physical simulation. The earlier raw records include failed and unconfirmed attempts. Across 0.15.32–0.15.35, 9 of 13 attempts delivered scenes, 3 returned text and 1 was unconfirmed. All nine delivered scenes could be inspected without a restart. The seven scenes on 0.15.33 and later also passed the extended playback check. This is a small, iterative sample on one Windows machine.
+
+The final x64 installer SHA-256 was `5E4D02BFC216588D9A46BA3526AEE6374BB16EBFAC6A5436401B29233024EF62`. Type checking, the production Windows build, all 278 tests and the Edge film and scene suites passed. The installed executable and 21 controller resources matched the build after allowing for the NSIS marker. The native Rust suite was not rerun in this series. SQLite integrity and foreign keys passed. All 228 original session heads and drafts, 680 messages and 280 event hashes were preserved. Thirteen test chats remain in the profile with the last impeller scene active.
+
 ## What changed after Step 32
 
 The 0.14.1 cooling run recovered the computed values but rejected the specialist proposal. In 0.15.0, separate counters distinguished transport, response, truncation, tool, argument, parts, motion, format and validation failures. The installed retry failed while decoding parts. We did not save provider output, so the exact malformed field is unknown.

@@ -1,6 +1,10 @@
 # DyUI · Dynamic UI with Agents
 
-## Spatial mechanisms · Step 33 · 0.15.31
+## Spatial mechanisms · Step 33 · 0.15.35
+
+Try *“How does a centrifugal impeller move water from the eye toward the outlet when the motor starts?”* in a new Auto chat. The director can draw a blade, repeat it around an axis and rotate the assembly while the camera moves. The generated composition varies by request. Use the cue buttons to inspect each stage.
+
+Playback waits for Windows to confirm the displayed scene. A transient rejection triggers a fresh check of the same saved revision. If the message persists, use **Retry saved view** to recover the scene without another model request.
 
 In a new Auto chat with DeepSeek, try *“How does an electromagnetic relay close a normally open circuit and then release it when power is removed?”* Use the timeline to inspect the sequence. The director can stage an illustrated mechanism, reshape parts, join moving objects and choose a different focus for each cue. These qualitative demonstrations are illustrations.
 

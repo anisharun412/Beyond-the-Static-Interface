@@ -101,7 +101,12 @@
 - [x] Add explicit suspension and switching relationships following the first installed lift and relay trials. Check clearance, open and closed contacts, path compatibility, camera motion and interpolation.
 - [x] Derive suspended travel from measured state and the supplied illustrations. Leave encoding and compression layouts open to the director.
 - [x] Intersect central suspension axes with the artwork and measure contact against the rendered support and load in the installed browser.
-- [ ] Diagnose intermittent failure to settle on the first cue after a live commit. Distinguish a failed presentation from a missed automation event. Keep post-restart replay results separate.
+- [x] Gate playback on native settlement and recover rejected current views with bounded retries. Exercise delayed, rejected and persistently rejected frames in Edge.
+- [x] Add independent rigid rotation, local pivots and optional radial repetition. Check projected hub and bearing agreement through camera motion.
+- [x] Fit partial angular sweeps before camera placement. Add explicit mounting points and limit oversized circular flow markers beside a single wheel.
+- [x] Compile a hinge from a shared support point and arm dimensions. Skip concentric backing discs when repeating blades. Verify both in the installed application.
+- [ ] Improve first-call acceptance, make labels follow turning parts without rotating the text, and check marker position against narrated destinations. Both 0.15.35 trials needed two artwork repairs.
+- [ ] Quantify first-cue failures on more installed runs. Preserve unconfirmed turns and distinguish restored scenes from first presentations.
 - [ ] Extend contact review from authored anchors to the painted surface. Check that surrounding artwork does not hide the interaction or imply a second physical link. Compare the narrated action with the moment of contact.
 - [ ] Before Step 34, repeat cold and warm trials on unfamiliar questions. Investigate recurring failure categories, assess recognition with users, test occlusion by arbitrary paths, and extend contact checks to inclined supports and moving surfaces. Sloping links between fixed components cover only part of this work.
 
