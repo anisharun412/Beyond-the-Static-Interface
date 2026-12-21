@@ -7,7 +7,7 @@ import {move,pen,round} from "./art.ts";
 import {sweepBox,type direction} from "./film-design.ts";
 import type {z} from "zod";
 
-export type Hinge={members:string[];pivot:[number,number];angles:number[];radius:number};
+export type Hinge={members:string[];pivot:[number,number];angles:number[];sweep:Box};
 type Direction=z.infer<typeof direction>&{labels?:{text:string;x:number;y:number}[];spatial?:boolean;hinges?:Hinge[]};
 type Box={left:number;right:number;top:number;bottom:number};
 type Dot={x:number;y:number};
@@ -96,7 +96,7 @@ export function composeFilm(source:Studio,run:ModelRun|undefined,plan:Direction,
   const hinges=plan.hinges??[];
   const attached=new Set(hinges.flatMap(h=>h.members));
   const stationary=members.filter(id=>!attached.has(id));
-  const sweeps=hinges.map(({pivot:[x,y],radius:r})=>({left:x-r,right:x+r,top:y-r,bottom:y+r}));
+  const sweeps=hinges.map(h=>h.sweep);
   const world=[...layers.flat().map(bounds),...sweeps].reduce(span);
   const signals=run?.signals??[];
   const count=signals.length;

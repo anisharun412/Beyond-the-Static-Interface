@@ -52,27 +52,55 @@ const story=z.strictObject({
 // For fixed axes expose only fields that can be combined safely. Keep the
 // director in control of silhouettes, paint order, reaction paths and shots.
 const axisPart=part.omit({morph:true}).extend({
-  path:path.optional(),circle:z.tuple([unit,unit,z.number().positive().max(50)]).optional()
+  path:path.optional(),circle:z.tuple([unit,unit,z.number().positive().max(50)]).optional(),
+  rect:z.tuple([unit,unit,unit,unit]).optional()
 });
 const axisScene=story.omit({rig:true}).extend({
   actors:z.array(actor.omit({to:true}).extend({
-    parts:z.array(axisPart).min(1).max(6),turn:axis.optional(),centers:centers.optional()
+    parts:z.array(axisPart).min(1).max(8),turn:axis.optional(),centers:centers.optional(),
+    mount:z.strictObject({axis:id,at:point}).optional()
   })).min(2).max(6),paper:color.optional(),shots:z.array(id).max(6).optional()
 });
-export const axisGuide="Author a single layered mechanical scene in a 480x240 world. Return title, four brief causal steps and actors in paint order. Each actor has short id, optional label, box [left,top,width,height] and parts. Each part uses hex color and either circle [cx,cy,r] or an absolute path M L H V Q C Z in LOCAL coordinates 0..100. ALL control points must stay inside. No arcs. Stroke omitted means filled. Use 8-12 parts total. Give the rotating actor turn with local pivot [x,y] and angles in clockwise degrees, one absolute angle per cue. For blades use a square box and draw ONE distinctive blade first, set turn.repeat to total blades. For a hinged arm place the pivot at its mounting end. The bearing is automatic. Paint the housing or support separately behind it. For a visible consequence such as moving material use another actor with centers, one WORLD [x,y] center per cue. Hold a point by repeating its center. Use an informative viewpoint, cutaways, depth and surface detail. Shots may name one actor per cue or wide. Do not write code.";
+export const axisGuide="Compose one cinematic cutaway. Use 4 short steps and 3-5 actors in paint order. Actor id is short, box=[left,top,width,height] in a 480x240 WORLD. Each part uses hex color and ONE local shape: rect [left,top,width,height], circle [cx,cy,r] or path M L H V Q C Z. All LOCAL coordinates including control points must fit 0..100. Stroke omitted means fill. Limit to 10 parts total. Use original silhouettes, material bands and highlights. Give the turning actor turn:{pivot:[x,y],angles:[a,b,c,d]} using LOCAL pivot and clockwise degrees per cue. Raising a rightward arm uses negative angles. Mount the stationary support on this pivot using mount:{axis:turningActorId,at:[localX,localY]} on the SUPPORT. For rotating blades use a square box, pivot [50,50], draw ONE blade first and set turn.repeat. Mount the inlet or hub at [50,50] on this same axis. Omit separate pivot dots. To show a consequence use a separate actor with centers (4 WORLD centers, one per cue). Keep water or tracer marks small. Use shots wide, detail actor ids, wide. No code.";
 function compileAxis(input:unknown){
   const {actors,steps,title,paper,shots}=axisScene.parse(input);
   if(!actors.some(a=>a.turn && new Set(a.turn.angles).size>1))throw Error("Missing rotation");
-  return {title,steps,rig:{paper,shots,actors:actors.map(a=>({...a,parts:a.parts.map(({circle,path,...ink})=>{
-    if(path && !circle)return {...ink,path};
-    if(!circle || path)throw Error("Choose one outline");
-    const [x,y,r]=circle;
-    if(r>Math.min(x,y,100-x,100-y))throw Error("Circle outside box");
-    const k=.55228475*r;
-    const outline=[[x,y-r],[x+k,y-r,x+r,y-k,x+r,y],[x+r,y+k,x+k,y+r,x,y+r],
-      [x-k,y+r,x-r,y+k,x-r,y],[x-r,y-k,x-k,y-r,x,y-r]];
-    return {...ink,path:outline.map((p,i)=>(i?"C":"M")+p.map(round).join(" ")).join(" ")+" Z"};
-  })}))}};
+  const wheels=actors.filter(a=>a.turn?.repeat);
+  const layers=actors.map(({mount,...a})=>{
+    const {box:b}=a;
+    if(mount){
+      const target=actors.find(t=>t.id===mount.axis);
+      if(!target?.turn || a.turn || a.centers)throw Error("Invalid mount");
+      const [x,y]=pin(target.box,target.turn.pivot);
+      b[0]=x-b[2]*mount.at[0]/100;
+      b[1]=y-b[3]*mount.at[1]/100;
+    }
+    // A travelling circular tracer conveys position only. Preserve the
+    // authored route and aspect ratio but leave the blade tips visible.
+    if(wheels.length===1 && a.centers && a.parts.every(p=>p.circle)){
+      const [, ,w,h]=wheels[0].box;
+      const scale=Math.min(1,Math.max(5,Math.min(w,h)*.15)/Math.max(b[2],b[3]));
+      b[2]=Math.max(2,b[2]*scale);b[3]=Math.max(2,b[3]*scale);
+    }
+    const parts=a.parts.map(({circle,path,rect,...ink})=>{
+      if([path,rect,circle].filter(Boolean).length!==1)throw Error("Choose one outline");
+      if(path)return {...ink,path};
+      if(rect){
+        const [x,y,w,h]=rect;
+        if(!w || !h || x+w>100 || y+h>100)throw Error("Rectangle outside box");
+        return {...ink,path:"M"+x+" "+y+" H"+round(x+w)+" V"+round(y+h)+" H"+x+" Z"};
+      }
+      if(!circle)throw Error("Choose one outline");
+      const [x,y,r]=circle;
+      if(r>Math.min(x,y,100-x,100-y))throw Error("Circle outside box");
+      const k=.55228475*r;
+      const outline=[[x,y-r],[x+k,y-r,x+r,y-k,x+r,y],[x+r,y+k,x+k,y+r,x,y+r],
+        [x-k,y+r,x-r,y+k,x-r,y],[x-r,y-k,x-k,y-r,x,y-r]];
+      return {...ink,path:outline.map((p,i)=>(i?"C":"M")+p.map(round).join(" ")).join(" ")+" Z"};
+    });
+    return {...a,parts};
+  });
+  return {title,steps,rig:{paper,shots,actors:layers}};
 }
 
 export function mechanismFeedback(error:unknown){
@@ -83,7 +111,9 @@ export function mechanismFeedback(error:unknown){
   const reason=error instanceof Error?error.message:"";
   const hints:Record<string,string>={
     "Missing rotation":"Give the rotating actor a turn with distinct angles.",
-    "Choose one outline":"Use exactly one path or circle per part.",
+    "Choose one outline":"Use exactly one path, rect or circle per part.",
+    "Rectangle outside box":"Use local rect [x,y,width,height] with x+width and y+height at most 100.",
+    "Invalid mount":"Place mount only on a stationary actor and use the rotating actor id for its axis.",
     "Circle outside box":"Use local circle [50,50,r] with radius at most 50.",
     "Invalid center path":"Give the translating actor one world center per step and no turn.",
     "Use a rigid, independent rotor and one angle per cue":"Use one angle per step. Omit centers, poses, joints and to on rotating actors.",
@@ -267,6 +297,28 @@ function constrain(plan:Rig,lookup:Map<string,Prepared>){
     moving.boxes=contact.closed.map(closed=>closed?[x+u-a,y+v-b,w,h]:[x,y,w,h]);
   }
 }
+// A gate sweeping through a quarter turn needs much less room than a
+// wheel. Each rotated corner reaches its extrema at the endpoints or a
+// cardinal direction. The rotating box contains the path control hull.
+function sweptArea(a:Prepared,x:number,y:number,r:number){
+  const {angles,repeat}=a.turn!;
+  if(repeat || Math.max(...angles)-Math.min(...angles)>=360)
+    return {left:x-r,right:x+r,top:y-r,bottom:y+r};
+  const [u,v,w,h]=a.boxes[0];
+  const pad=Math.max(...a.parts.map(p=>(p.stroke??0)/2))+.1;
+  const xs=[x-4,x+4],ys=[y-4,y+4];
+  const quarter=Math.PI/2;
+  for(const px of [u,u+w])for(const py of [v,v+h]){
+    const start=Math.atan2(py-y,px-x),distance=Math.hypot(px-x,py-y);
+    const lo=start+Math.min(...angles)*Math.PI/180,hi=start+Math.max(...angles)*Math.PI/180;
+    const consider=(t:number)=>{
+      xs.push(x+distance*Math.cos(t));ys.push(y+distance*Math.sin(t));
+    };
+    consider(lo);consider(hi);
+    for(let i=Math.ceil(lo/quarter);i*quarter<hi;i++)consider(i*quarter);
+  }
+  return {left:Math.min(...xs)-pad,right:Math.max(...xs)+pad,top:Math.min(...ys)-pad,bottom:Math.max(...ys)+pad};
+}
 function drawWorld(view:Studio,plan:Rig,run?:ModelRun){
   const actors=plan.actors.map(a=>prepare(plan.contact?.moving===a.id?
     {...a,poses:plan.contact.closed.map(Number)}:a,view.frames.length,run));
@@ -285,6 +337,15 @@ function drawWorld(view:Studio,plan:Rig,run?:ModelRun){
       throw Error("Use a rigid, independent rotor and one angle per cue");
   }
   const boxes=actors.flatMap(a=>a.boxes);
+  // Fit the turning envelope before choosing Studio coordinates. Otherwise
+  // the midpoint of a long raised arm can put the camera pivot off-canvas.
+  for(const a of turns){
+    const [x,y]=pin(a.box,a.turn!.pivot);
+    const [u,v,w,h]=a.box;
+    const r=Math.hypot(Math.max(x-u,u+w-x),Math.max(y-v,v+h-y));
+    const b=sweptArea(a,x,y,r);
+    boxes.push([b.left,b.top,b.right-b.left,b.bottom-b.top]);
+  }
   const left=Math.min(...boxes.map(b=>b[0])),top=Math.min(...boxes.map(b=>b[1]));
   const w=Math.max(...boxes.map(b=>b[0]+b[2]))-left,h=Math.max(...boxes.map(b=>b[1]+b[3]))-top;
   const fit=Math.min(438/w,190/h);
@@ -300,7 +361,7 @@ function drawWorld(view:Studio,plan:Rig,run?:ModelRun){
     const members=a.parts.map((_,i)=>"art-"+a.id+"_p"+i);
     for(let k=1;k<repeat;k++)members.push("art-"+a.id+"_r"+k);
     members.push("art-"+a.id+"_hub");
-    hinges.push({pivot:[round(x),round(y)],angles,radius,members});
+    hinges.push({pivot:[round(x),round(y)],angles,sweep:sweptArea(a,x,y,radius),members});
   }
   for(const [i,frame] of view.frames.entries()){
     const draw=pen(frame);
@@ -365,7 +426,7 @@ function drawWorld(view:Studio,plan:Rig,run?:ModelRun){
     throw Error("Show a changing mechanism");
   // Keep a name on one side through its complete sweep. Reserve the swept
   // bounds of other labels so intermediate poses cannot exchange places.
-  const placed:Box[]=hinges.map(({pivot:[x,y],radius:r})=>[x-r,y-r,r*2,r*2]);
+  const placed:Box[]=hinges.map(({sweep:s})=>[s.left,s.top,s.right-s.left,s.bottom-s.top]);
   const overlaps=([x,y,w,h]:Box,[u,v,p,q]:Box)=>x<u+p && u<x+w && y<v+q && v<y+h;
   for(const a of actors){
     if(!a.label)continue;

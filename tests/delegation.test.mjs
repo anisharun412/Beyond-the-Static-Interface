@@ -823,6 +823,26 @@ test("an unfamiliar rotor prompt compiles a blade, circular casing and travellin
   }
 });
 
+test("fixed supports share the pivot and circular markers leave room for the blades",()=>{
+  const plan={title:"Gate",steps:["Closed","Raise","Hold","Lower"],actors:[
+    {id:"post",box:[20,40,40,120],mount:{axis:"boom",at:[50,10]},parts:[{rect:[0,0,100,100],color:"#257"}]},
+    {id:"boom",box:[105,98,230,14],turn:{pivot:[5,50],angles:[0,-85,-85,0]},parts:[panel]}]};
+  const film=spatialFilm(plan);
+  const frame=film.frames[0],pin=frame.find(m=>m[1]==="art-pin-0");
+  const post=frame.find(m=>m[1]==="art-post_p0")[2].match(/[\d.]+/g).map(Number);
+  assert.ok(Math.abs((post[0]+post[2])/2-pin[2])<.02);
+  assert.ok(Math.abs(post[1]+(post[5]-post[1])*.1-pin[3])<.02);
+  plan.actors[0].mount.axis="absent";
+  assert.throws(()=>spatialFilm(plan),/Invalid mount/);
+  plan.actors[0]={id:"drop",box:[0,0,120,120],centers:[[200,110],[210,80],[230,55],[260,50]],
+    parts:[{circle:[50,50,48],color:"#6ef"}]};
+  plan.actors[1]={id:"rotor",box:[120,20,180,180],turn:{pivot:[50,50],repeat:5,angles:[0,60,90,135]},
+    parts:[{path:"M50 50 L40 5 L60 5 Z",color:"#ffe"}]};
+  const marks=spatialFilm(plan).frames[0];
+  const drop=marks.find(m=>m[1]==="art-drop_p0")[2].match(/[\d.]+/g).map(Number).filter((_,i)=>i%2===0);
+  assert.ok(Math.max(...drop)-Math.min(...drop)<30);
+});
+
 test("off-center rotating artwork and repeated blades share a fixed bearing through every camera sample",()=>{
   const rotor={id:"rotor",box:[140,30,150,150],parts:[
     {path:"M48 50 Q35 15 62 8 L55 50 Z",color:"#ee9"}],
