@@ -77,6 +77,25 @@ test("narration waits for a local voice and acknowledges completion once", t => 
   assert.equal(calls.length,1);
 });
 
+test("queued speech fails promptly and late words cannot drive the next cue", t=>{
+  const {engine,calls,expire}=speechFixture(t);
+  engine.voices.push({lang:navigator.language,localService:true});
+  const events=[];
+  const say=()=>narrate("Watch closely",()=>events.push("start"),ok=>events.push(ok),1,i=>events.push(i));
+  say();
+  expire();
+  calls[0].onstart();
+  assert.deepEqual(events,[false]);
+  const stop=say(),utterance=calls.at(-1);
+  utterance.onstart();
+  utterance.onstart();
+  utterance.onboundary({name:"word",charIndex:6});
+  stop();
+  utterance.onboundary({name:"word",charIndex:8});
+  utterance.onend();
+  assert.deepEqual(events,[false,"start",6]);
+});
+
 test("remote-only speech fails closed and a cancelled beat cannot advance", t => {
   const {engine,calls,expire}=speechFixture(t);
   const events=[];

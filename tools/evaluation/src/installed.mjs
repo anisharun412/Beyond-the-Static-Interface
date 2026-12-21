@@ -325,8 +325,23 @@ try{
     if(trial.cues>1){
       phase="replay";
       const toggle=page.locator(".cinematic:not([inert]) .stage-play");
+      const checkSpeech=process.env.DYUI_VERIFY_SPEECH==="1";
+      if(checkSpeech){
+        await btn("Voice off").click();
+        await page.evaluate(()=>performance.clearMeasures("dyui.narration.start"));
+      }
       await toggle.click();
       await page.waitForFunction(()=>document.querySelector('article .live-stage[data-running=true]'));
+      if(checkSpeech){
+        phase="speech";
+        await page.waitForFunction(()=>document.querySelector('.cinematic[data-speaking=true],.cinematic [role=status]'));
+        const start=await page.evaluate(()=>performance.getEntriesByName("dyui.narration.start").at(-1)?.duration);
+        if(start!==undefined){
+          await page.waitForFunction(()=>document.querySelector('.cinematic[data-speaking=true]') &&
+            Number(document.querySelector("article .live-stage").dataset.progress)>.02);
+          trial.voiceStartMs=Math.ceil(start);
+        }else trial.voiceStartMs=null;
+      }
       phase="pause";
       await toggle.click();
       await page.waitForFunction(()=>!document.querySelector('article .live-stage[data-running=true]'));
@@ -334,6 +349,10 @@ try{
       const held=await sample();
       await sleep(180);
       if(held===null || held!==await sample())throw Error("Playback drifted");
+      if(checkSpeech && await page.locator('.cinematic [aria-pressed=true]').count()){
+        await page.locator('.cinematic[data-speaking=false]').waitFor();
+        await btn("Voice on").click();
+      }
       phase="resume";
       await toggle.click();
       await page.waitForFunction(p=>{
@@ -349,7 +368,7 @@ try{
       trial.playbackVerified=true;
     }
     phase="score";
-    const qualitative=["gate","impeller","relay"].includes(task);
+    const qualitative=["gate","impeller","relay","drawbridge"].includes(task);
     trial.correct=task==="graph"?graphScore(states):qualitative?null:viewScore(task,samples);
     if(task!=="graph"){
       trial.views=samples[0]?.length??0;

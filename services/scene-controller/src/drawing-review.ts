@@ -1,5 +1,5 @@
 import {prepareStudio,type Mark,type Studio} from "@ls/catalog";
-import {compileCue,sampleCue,sampleDrawing,sampleMotion} from "@ls/choreography";
+import {compileCue,drawingTime,sampleCue,sampleDrawing,sampleMotion} from "@ls/choreography";
 
 type Bounds={x:number;y:number;w:number;h:number};
 type Transform={pivot:number[];point:number[]};
@@ -85,7 +85,8 @@ export function drawingIssue(scene:Studio){
         else for(const id of track.members)groups.set(id,{pivot:track.pivot,point});
       }
       const labels=new Map<string,Bounds>();
-      for(const {mark,opacity,departing} of sampleDrawing(scene.frames[i-1]??[],frame,sampleCue(timing,t,false).art)){
+      const time=drawingTime(frame,i,sampleCue(timing,t,false).art,t);
+      for(const {mark,opacity,departing} of sampleDrawing(scene.frames[i-1]??[],frame,time)){
         const id=mark[1],box=bounds(mark);
         if(!box || opacity<.35 || departing)continue;
         const b=project(box,parts.get(id)??[0,0,0,1,1],groups.get(id),mark[0]==="circle");

@@ -60,14 +60,17 @@ export function StageGroup({children,plan,host,ready=true,onCaption}:{
   const latest=useRef({index,progress,fraction});
   const persist=useRef(host?.persist);
   const finish=useRef(review?.ended);
-  const speechDone=useRef(true);
+  const speech=useRef<{phase:"waiting"|"speaking"|"done";word?:number}>({phase:"done"});
+  const bookmark=useRef({key:"",index:-1,word:0});
   const pause=()=>{set(s=>s.play?{...s,play:false}:s);review?.setPlaying(false);};
   function seek(n:number,p=1){
+    bookmark.current.index=-1;
     pause();
     set(s=>({...s,index:Math.max(0,Math.min(plan.steps.length-1,n)),progress:p,play:false}));
   }
   function toggle(){
     if(play){pause();return;}
+    if(progress===1)bookmark.current.index=-1;
     set(s=>({...s,index:end?0:s.index,progress:s.progress===1?0:s.progress,play:true}));
     review?.setPlaying(true);
   }
@@ -147,20 +150,33 @@ export function StageGroup({children,plan,host,ready=true,onCaption}:{
   },[saveKey,play,stage,plan.total,key,ready,play?null:index,play?null:progress]);
 
   useLayoutEffect(()=>{
-    speechDone.current=!(running && voice && cue?.text);
-    if(speechDone.current)return;
+    if(!running || !voice || !cue?.text){
+      speech.current={phase:"done"};
+      if(!voice)bookmark.current.index=-1;
+      return;
+    }
+    speech.current={phase:"waiting"};
+    const previous=bookmark.current;
+    const offset=previous.key===key && previous.index===index && latest.current.progress>0?previous.word:0;
+    bookmark.current={key,index,word:offset};
     const start=performance.now();
-    const cancel=narrate(cue.text,()=>{
+    const cancel=narrate(cue.text.slice(offset),()=>{
+      speech.current.phase="speaking";
       performance.measure("dyui.narration.start",{start});
       setSpeaking(true);
     },ok=>{
-      speechDone.current=true;
+      speech.current={phase:"done"};
+      bookmark.current.index=-1;
       setSpeaking(false);
       if(!ok){
         setVoice(false);
         set(s=>({...s,error:"Local voice unavailable. Captions remain on."}));
       }
-    },rate);
+    },rate,position=>{
+      const word=offset+position;
+      bookmark.current.word=word;
+      speech.current.word=word/cue.text.length;
+    });
     return ()=>{cancel();setSpeaking(false);};
   },[running,key,index,voice,rate,cue?.text,setVoice]);
 
@@ -173,8 +189,13 @@ export function StageGroup({children,plan,host,ready=true,onCaption}:{
       if(dt>=1000/36){
         previous=now;
         const p=latest.current.progress;
-        if(p<1)set(s=>({...s,progress:Math.min(1,p+Math.min(dt,140)*rate/cue.duration)}));
-        else if(speechDone.current){
+        const {phase,word}=speech.current;
+        // Hold the first frame until local audio starts. Word events gently
+        // pace the clock without jumping on sparse or absent boundaries.
+        if(p<1 && phase!=="waiting"){
+          const pace=word===undefined?1:Math.max(.65,Math.min(1.65,1+3*(word-p)));
+          set(s=>({...s,progress:Math.min(1,p+Math.min(dt,140)*rate*pace/cue.duration)}));
+        }else if(phase==="done"){
           if(last){
             set(s=>({...s,play:false}));
             finish.current?.();

@@ -140,6 +140,39 @@ try{
       return path.isPointInFill(new DOMPoint(pt.x,pt.y+(k ? .1 : -.1)));
     }),i),true);
   }
+  // Deliberately delay the local voice. No motion may leak out while
+  // waiting, and a paused word must resume without restarting the cue.
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  await page.evaluate(()=>{
+    window.utterances=[];
+    Object.defineProperty(window,"speechSynthesis",{value:Object.assign(new EventTarget(),{
+      getVoices:()=>[{localService:true,lang:navigator.language}],
+      speak:u=>window.utterances.push(u),cancel:()=>{}
+    })});
+    window.SpeechSynthesisUtterance=class{constructor(text){this.text=text;}};
+  });
+  await page.getByRole("button",{name:"Voice off"}).click();
+  const toggle=page.locator(".cinematic .stage-play");
+  await toggle.click();
+  await page.waitForFunction(()=>window.utterances.length===1);
+  await page.waitForTimeout(250);
+  const rigStage=page.locator(".live-stage");
+  assert.equal(await rigStage.getAttribute("data-progress"),"0");
+  await page.evaluate(()=>{
+    window.utterances[0].onstart();
+    window.utterances[0].onboundary({name:"word",charIndex:3});
+  });
+  await page.waitForFunction(()=>Number(document.querySelector(".live-stage").dataset.progress)>.025);
+  await toggle.click();
+  const held=await rigStage.getAttribute("data-progress");
+  await toggle.click();
+  await page.waitForFunction(()=>window.utterances.length===2);
+  assert.equal(await page.evaluate(()=>window.utterances[1].text),"rest");
+  await page.evaluate(()=>window.utterances[0].onend());
+  assert.equal(await rigStage.getAttribute("data-progress"),held);
+  await page.evaluate(()=>window.utterances[1].onerror());
+  await page.getByText(/Local voice unavailable/).waitFor();
+  await page.waitForFunction(p=>Number(document.querySelector(".live-stage").dataset.progress)>Number(p),held);
   assert.deepEqual(errors,[]);
   console.log("Camera, keyboard seek, moving hit pause, evidence, cable contact and bearing alignment passed. Route samples:",points.length);
 }finally{await browser.close();}

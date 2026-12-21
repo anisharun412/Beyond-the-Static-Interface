@@ -1,4 +1,4 @@
-import {sampleDrawing,sampleMotion} from "@ls/choreography";
+import {drawingTime,sampleDrawing,sampleMotion} from "@ls/choreography";
 import {luminance,type Mark,type Studio,type Trace} from "@ls/catalog";
 import "./authored.css";
 
@@ -49,7 +49,7 @@ export function StudioView({scene,index,time,progress,interactive,selected,hold}
     const transform="translate("+(cx+x)+" "+(cy+y)+") rotate("+a+") scale("+s+") translate("+(-cx)+" "+(-cy)+")";
     for(const member of track.members)groups.set(member,{transform,alpha});
   }
-  const layers=sampleDrawing(scene.frames[index-1]??[],scene.frames[index],time);
+  const layers=sampleDrawing(scene.frames[index-1]??[],scene.frames[index],drawingTime(scene.frames[index],index,time,progress));
   // Keep moving pointers and plotted curves behind the annotations.
   // Stable ordering preserves the author's draw order within each layer.
   layers.sort((a,b)=>Number(a.mark[0]==="text")-Number(b.mark[0]==="text"));

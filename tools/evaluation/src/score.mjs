@@ -3,6 +3,7 @@ import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 
 export const questions={
+  drawbridge:"How does a single-leaf drawbridge let a sailboat through? Show what stays fixed while the road deck rises, waits for clearance and returns.",
   gate:"How does a hinged parking barrier raise its arm to admit a vehicle, hold it open, then lower it again? Explain what stays fixed and what moves.",
   impeller:"How does a centrifugal impeller move water from the eye toward the outlet when the motor starts? Explain what the blades do and where the water goes.",
   lift:"How does a warehouse lift raise a pallet using an overhead cable? It starts on the floor at 0 m, rises 2 m each second and stops at 6 m. Give the history of height and remaining distance in m at 0, 1, 2 and 3 seconds.",
@@ -53,7 +54,7 @@ const trial=z.strictObject({
   comparablePlots:z.boolean().optional(),
   cameraChanged:z.boolean().optional(),
   customMotion:z.boolean().nullable(),correct:z.boolean().nullable(),
-  cues:count,playbackVerified:z.literal(true).optional()
+  cues:count,playbackVerified:z.literal(true).optional(),voiceStartMs:count.nullable().optional()
 });
 const assessment=z.strictObject({trial:z.string(),correct:count,total:count.positive()});
 const rate=z.number().nonnegative();

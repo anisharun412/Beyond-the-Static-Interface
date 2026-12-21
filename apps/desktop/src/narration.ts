@@ -1,6 +1,7 @@
 // Only on-device voices are eligible for private scene text. WebView2 may
 // populate voices asynchronously after the first call to getVoices().
-export function narrate(text: string, started: () => void, finished: (ok: boolean) => void, rate = 1) {
+export function narrate(text: string, started: () => void, finished: (ok: boolean) => void, rate = 1,
+  boundary?: (index:number)=>void) {
   const engine = window.speechSynthesis;
   if (!engine || !text.trim() || typeof SpeechSynthesisUtterance === "undefined") {
     finished(false);
@@ -29,12 +30,24 @@ export function narrate(text: string, started: () => void, finished: (ok: boolea
       speech.voice = voice;
       speech.lang = voice.lang;
       speech.rate = rate;
-      speech.onstart = () => { if (active) started(); };
+      let speaking=false;
+      speech.onstart = () => {
+        if (!active || speaking) return;
+        speaking=true;
+        clearTimeout(timer);
+        timer=window.setTimeout(() => close(false), Math.max(15000, text.length * 200 / rate));
+        started();
+      };
+      speech.onboundary = event => {
+        if(active && speaking && event.name==="word" && event.charIndex>=0 && event.charIndex<text.length)
+          boundary?.(event.charIndex);
+      };
       speech.onend = () => close(true);
       speech.onerror = () => close(false);
       queued = true;
       clearTimeout(timer);
-      timer = window.setTimeout(() => close(false), Math.max(15000, text.length * 200 / rate));
+      // A queued utterance can stall without ever firing onstart.
+      timer = window.setTimeout(() => close(false), 3000);
       engine.speak(speech);
     } catch { close(false); }
   }
