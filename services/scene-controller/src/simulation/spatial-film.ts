@@ -74,11 +74,29 @@ const hingeScene=story.omit({rig:true}).extend({
     role:z.enum(["surface","rider","scenery"]).optional()})).max(4).optional(),
   paper:color.optional()
 });
+// Contact is a constraint. Asking for a box and a second coordinate
+// per pose creates conflicting definitions of the supporting plane.
+const crossingScene=hingeScene.omit({surroundings:true}).extend({
+  surface:piece.pick({label:true}).extend({y:coord,color,edge:color.optional()}),
+  rider:piece.extend({width:size,height:size,x:z.array(coord).min(3).max(6)})
+});
+export const crossingGuide='Illustrate a hinged mechanism in side elevation. Use a 480x240 world with y down. Give title and four short steps. Four objects: support, arm, surface, rider. Support box is [left,top,width,height] and at is a LOCAL hinge point [x,y]. Arm has width, height, local pivot [x,y], and angles in clockwise degrees, one per step. Draw arm pointing right, negative angles raise it. Compiler joins the pivots. Surface only needs top y, hex color, optional edge color and label. Rider has width, height and x (four WORLD horizontal center positions). Keep it in place until the arm is open, move while open and clear the arm before closing. The compiler aligns it to the surface. Give support, arm and rider short labels and 2-5 original layered parts each. Each part has hex color and ONE shape: rect [left,top,width,height], circle [cx,cy,r] or path M L Q C Z. Local points including controls and shape extents must fit 0..100. Layer silhouettes, trim and highlights. No code or extra fields.';
 export const hingedQuestion=(s:string)=>/\b(?:hinged?|pivoting arm|swing gate|lever|boom gate|drawbridge|flap)\b/i.test(s);
 export const hingeGuide="Illustrate a hinged mechanism. Give title and four short steps, support, arm and optional surroundings. WORLD 480x240, y down. Give the fixed support box [left,top,width,height] and at [localX,localY]. For the arm give width and height in world units, pivot [localX,localY] and four absolute clockwise angles in degrees. Draw the arm horizontal pointing right. Negative angles raise it. The compiler joins the two pivots, draws a bearing and follows the action. Every piece has parts. Use ONE shape per part in LOCAL 0..100 units: rect [left,top,width,height] or path M L H V Q C Z or circle [cx,cy,r]. Each part needs hex color. Omit stroke for fill. Layer original silhouettes, stripes, joints and highlights. Keep the arm and support solid at the pivot. Place any travelling subject in surroundings with box and four world centers. Keep labels under 16 characters. No ids, code, extra fields or layout instructions.";
 export const needsSurface=(s:string)=>/\b(?:sailboat|boat|vessel|vehicle|car|truck|train|conveyor belt|roller conveyor)\b/i.test(s) &&
   /\b(?:admit|passes|through|pass|conveyor|crosses|drawbridge|parking|let|release)\b/i.test(s);
 function mountedAxis(input:unknown,contactRequired:boolean){
+  if(input && typeof input==="object" && (Object.hasOwn(input,"surface") || Object.hasOwn(input,"rider"))){
+    const {surface,rider,...scene}=crossingScene.parse(input);
+    const {x,width,height,...paint}=rider;
+    if(x.length!==scene.steps.length)throw Error("Invalid crossing");
+    const parts=[{rect:[0,0,100,100],color:surface.color}];
+    if(surface.edge)parts.push({rect:[0,0,100,8],color:surface.edge});
+    input={...scene,surroundings:[
+      {role:"surface",label:surface.label,box:[0,surface.y,480,Math.max(12,Math.min(80,240-surface.y))],parts},
+      {role:"rider",...paint,box:[0,0,width,height],centers:x.map(u=>[u,surface.y])}
+    ]};
+  }
   const {title,steps,support,arm,surroundings=[],paper}=hingeScene.parse(input);
   const [x,y]=pin(support.box,support.at);
   const {pivot,width,height,angles,...body}=arm;
@@ -135,13 +153,15 @@ function axisInput(input:unknown,contactRequired:boolean){
   if(Object.hasOwn(plan,"arm")){
     plan.arm=normalizePiece(plan.arm);
     plan.support=normalizePiece(plan.support);
+    if(plan.rider)plan.rider=normalizePiece(plan.rider);
     if(Array.isArray(plan.surroundings) && plan.surroundings.length<=4)plan.surroundings=plan.surroundings.map(normalizePiece);
     return mountedAxis(plan,contactRequired);
   }
   if(Array.isArray(plan.actors) && plan.actors.length<=6)plan.actors=plan.actors.map(normalizePiece);
   return plan;
 }
-function compileAxis(input:unknown,repeated:Map<string,number>,contactRequired:boolean){
+type AxisDetails={repeated:Map<string,number>;markers:Map<string,number>};
+function compileAxis(input:unknown,{repeated,markers}:AxisDetails,contactRequired:boolean){
   const {actors,steps,title,paper,shots}=axisScene.parse(axisInput(input,contactRequired));
   if(!actors.some(a=>a.turn && new Set(a.turn.angles).size>1))throw Error("Missing rotation");
   const wheels=actors.filter(a=>a.turn?.repeat);
@@ -186,6 +206,10 @@ function compileAxis(input:unknown,repeated:Map<string,number>,contactRequired:b
       const scale=Math.min(1,Math.max(5,Math.min(w,h)*.15)/Math.max(b[2],b[3]));
       b[2]=Math.max(2,b[2]*scale);b[3]=Math.max(2,b[3]*scale);
     }
+    const single=a.parts.length===1?a.parts[0]:undefined;
+    if(a.centers && /^(tracer|marker|drop|droplet|particle)$/i.test(a.id) && b[2]===b[3] &&
+        single?.circle && !single.stroke && single.circle[0]===50 && single.circle[1]===50 &&
+        single.circle[2]>=10)markers.set(a.id,single.circle[2]);
     // A concentric disc is invariant under a turn. Preserve it once,
     // then repeat the blade outline instead of repainting the same disc.
     const repeatIndex=a.turn?.repeat?a.parts.findIndex(p=>!p.circle ||
@@ -246,8 +270,9 @@ export function mechanismFeedback(error:unknown){
     "Invalid mount":"Place mount only on a stationary actor and use the rotating actor id for its axis.",
     "Circle outside box":"Use local circle [50,50,r] with radius at most 50.",
     "Invalid center path":"Give the translating actor one world center per step and no turn.",
-    "Missing surface pair":"Give one stationary surrounding role surface and one moving surrounding role rider with four centers.",
-    "No horizontal support":"Draw one wide horizontal filled rectangle in the surface and a solid rider on it. Give the rider distinct horizontal positions.",
+    "Invalid crossing":"Give one rider.x number per step, including unchanged positions.",
+    "Missing surface pair":"Use surface with y and color, and rider with width, height, x and parts.",
+    "No horizontal support":"Use surface.y and surface.color, a solid rider and distinct horizontal positions in rider.x.",
     "Ambiguous arrival":"Use one small moving tracer and a separate, filled, stationary actor named outlet. End the tracer at the outlet.",
     "Multiple arrivals":"Give rim and outlet separate captions and stops. Use just one arrival per step.",
     "Missing arrival":"Show the final arrival at the requested outlet in its own step with its own marker stop.",
@@ -289,8 +314,9 @@ export function spatialParameters(suspended=false){
     z.strictObject({rig:measuredRig}),{target:"draft-7"});
   return parameters;
 }
-export function spatialTool(switching=false,rotating=false,hinged=false){
-  const schema=switching?story.extend({rig:story.shape.rig.required({contact:true})}):hinged?hingeScene:rotating?axisScene:story;
+export function spatialTool(switching=false,rotating=false,hinged=false,crossing=false){
+  const schema=switching?story.extend({rig:story.shape.rig.required({contact:true})}):
+    hinged?(crossing?crossingScene:hingeScene):rotating?axisScene:story;
   const {$schema:_,...parameters}=z.toJSONSchema(schema,{target:"draft-7"});
   return {type:"function",function:{name:"direct_mechanism",parameters,
     description:"Explain a working mechanism through a single illustrated, narrated sequence."}};
@@ -479,14 +505,26 @@ function followArm(view:Studio,a:Prepared,hinge:Hinge,width:number,actors:Prepar
   }
   return false;
 }
-function drawWorld(view:Studio,plan:Rig,repeated:Map<string,number>,run?:ModelRun,axisPrompt?:string,hinged=false){
+function drawWorld(view:Studio,plan:Rig,{repeated,markers}:AxisDetails,run?:ModelRun,axisPrompt?:string,hinged=false){
   const actors=plan.actors.map(a=>prepare(plan.contact?.moving===a.id?
     {...a,poses:plan.contact.closed.map(Number)}:a,view.frames.length,run));
   const lookup=new Map(actors.map(a=>[a.id,a]));
   if(lookup.size!==actors.length || lookup.has("wide") || actors.reduce((n,a)=>n+a.parts.length,0)>28)
     throw Error("Use distinct ids and fewer parts");
   constrain(plan,lookup);
-  if(hinged && lookup.has("rider"))groundRider(lookup.get("rider")!,lookup.get("surface")!);
+  if(hinged && lookup.has("rider")){
+    const floor=groundRider(lookup.get("rider")!,lookup.get("surface")!);
+    const arm=lookup.get("arm")!,post=lookup.get("support")!;
+    const [x,y]=pin(arm.box,arm.turn!.pivot);
+    const sweep=sweptArea(arm,x,y,Math.hypot(arm.box[2],arm.box[3]));
+    // Move the pin and its mount as one. Preserve their local connection
+    // and leave room for the arm's lowest point during the full sweep.
+    const lift=Math.max(0,sweep.bottom-floor+1);
+    for(const a of [arm,post]){
+      a.box[1]-=lift;
+      for(const box of a.boxes)box[1]-=lift;
+    }
+  }
   if(axisPrompt!==undefined && !hinged)resolveArrivals(actors,view.steps,axisPrompt);
   const turns=actors.filter(a=>a.turn);
   const hinges:Hinge[]=[];
@@ -513,6 +551,15 @@ function drawWorld(view:Studio,plan:Rig,repeated:Map<string,number>,run?:ModelRu
   const fit=Math.min(438/w,190/h);
   for(const actor of actors)actor.boxes=actor.boxes.map(([x,y,u,v])=>
     [240+(x-left-w/2)*fit,120+(y-top-h/2)*fit,u*fit,v*fit]);
+  // A tiny tracer can vanish behind the bearing or blend into the
+  // outlet. Keep a single circular position marker visible in fitted
+  // coordinates. Never resize measured actors or multi-part subjects.
+  for(const [id,radius] of markers){
+    for(const b of lookup.get(id)!.boxes){
+      const size=Math.max(b[2],400/radius);
+      b[0]+=(b[2]-size)/2;b[1]+=(b[3]-size)/2;b[2]=b[3]=size;
+    }
+  }
   for(const a of turns){
     const {pivot,angles,repeat=1}=a.turn!;
     const [x,y]=pin(a.boxes[0],pivot);
@@ -540,6 +587,15 @@ function drawWorld(view:Studio,plan:Rig,repeated:Map<string,number>,run?:ModelRu
           for(let l=0;l<coords.length;l+=2)points.push(...at(a,coords[l],coords[l+1]));
           return verb+points.join(" ");
         }).join(" ");
+        const localRadius=markers.get(a.id);
+        if(localRadius){
+          const center=at(a,50,50);
+          const radius=localRadius*a.boxes[i][2]/100;
+          if(radius<16){
+            draw.dot("art-"+a.id+"_edge",...center,round(radius+1.8),"#102137");
+            draw.dot("art-"+a.id+"_rim",...center,round(radius+.8),"#f5fbff");
+          }
+        }
         draw.path("art-"+a.id+"_p"+j,d,p.color,p.stroke??0);
         if(j===(repeated.get(a.id)??0) && a.turn?.repeat){
           const [x,y]=at(a,...a.turn.pivot);
@@ -622,9 +678,9 @@ function drawWorld(view:Studio,plan:Rig,repeated:Map<string,number>,run?:ModelRu
 
 export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;paired:boolean},prompt=""){
   const direct=input && typeof input==="object" && (Object.hasOwn(input,"actors") || Object.hasOwn(input,"arm"));
-  const repeated=new Map<string,number>();
+  const details:AxisDetails={repeated:new Map(),markers:new Map()};
   const hinged=!!direct && Object.hasOwn(input as object,"arm");
-  const plan=baseline?measuredRig.parse(input):story.parse(direct?compileAxis(input,repeated,hinged && needsSurface(prompt)):input);
+  const plan=baseline?measuredRig.parse(input):story.parse(direct?compileAxis(input,details,hinged && needsSurface(prompt)):input);
   const scene=baseline?drawing(baseline.source.title,baseline.source.steps):
     "title" in plan?drawing(plan.title,plan.steps):undefined;
   if(!scene)throw Error("Missing cue sequence");
@@ -633,7 +689,7 @@ export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;
     scene.background=design.paper;
   if(baseline)scene.frames.forEach((frame,i)=>frame.push(...structuredClone(
     baseline.source.frames[i].filter(m=>m[1].startsWith("v-")))));
-  const hinges=drawWorld(scene,design,repeated,baseline?.run,direct && !baseline?prompt:undefined,hinged);
+  const hinges=drawWorld(scene,design,details,baseline?.run,direct && !baseline?prompt:undefined,hinged);
   const shots=design.shots??(design.suspension?scene.frames.map((_,i)=>
     !i || i===scene.frames.length-1?"wide":i===1?design.suspension!.load:design.suspension!.support):undefined);
   const compose=()=>composeFilm(scene,baseline?.run,{shots,spatial:true,hinges},baseline?.paired??false);

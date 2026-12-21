@@ -214,6 +214,7 @@ try{
           const r=tracer.getBoundingClientRect();
           const center=new DOMPoint(r.x+r.width/2,r.y+r.height/2);
           checks.arrived=outlet.some(p=>p.isPointInFill(center.matrixTransform(p.getScreenCTM().inverse())));
+          checks.markerSize=Math.floor(Math.min(r.width,r.height));
         }
         checks.actors=new Set(paths.map(m=>m.dataset.region.replace(/_p\d+$/,""))).size;
         checks.paths=paths.map(m=>m.querySelector("path")?.getAttribute("d"));
@@ -419,7 +420,11 @@ try{
         if(physical[0].turns.length){
           trial.turningAssemblies=physical[0].turns.filter((a,k)=>physical.some(p=>p.turns[k]!==a)).length;
           if(task==="impeller" || task==="blower"){
-            if(physical.at(-1).arrived!==undefined)trial.outletHit=physical.at(-1).arrived;
+            if(physical.at(-1).arrived!==undefined){
+              trial.outletHit=physical.at(-1).arrived;
+              if(physical.every(p=>p.markerSize!==undefined))
+                trial.minimumTracerPx=Math.min(...physical.map(p=>p.markerSize));
+            }
           }
           if(["gate","drawbridge","conveyor"].includes(task)){
             trial.groundedCues=physical.filter(p=>p.grounded).length;

@@ -69,7 +69,9 @@ export function groundRider(rider:Body,surface:Body){
     box[0]=lo-width*left/100;
     box[2]=width;
   }
-  for(const box of rider.boxes)box[1]=y+h*height/100-box[3]*bottom/100;
+  const floor=y+h*height/100;
+  for(const box of rider.boxes)box[1]=floor-box[3]*bottom/100;
+  return floor;
 }
 
 const port=/\b(?:outlet|exit|discharge port|discharge duct|discharge pipe|nozzle)\b/i;

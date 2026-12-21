@@ -57,7 +57,8 @@ const trial=z.strictObject({
   cameraChanged:z.boolean().optional(),
   customMotion:z.boolean().nullable(),correct:z.boolean().nullable(),
   cues:count,playbackVerified:z.literal(true).optional(),voiceStartMs:count.nullable().optional(),
-  uprightMovingLabel:z.boolean().optional(),groundedCues:count.optional(),outletHit:z.boolean().optional()
+  uprightMovingLabel:z.boolean().optional(),groundedCues:count.optional(),outletHit:z.boolean().optional(),
+  minimumTracerPx:count.optional()
 });
 const assessment=z.strictObject({trial:z.string(),correct:count,total:count.positive()});
 const rate=z.number().nonnegative();
@@ -257,6 +258,7 @@ export function summarize(input){
       t.uprightMovingLabel && (!t.turningAssemblies || !["gate","drawbridge","conveyor"].includes(t.task)) ||
       t.groundedCues!==undefined && (t.groundedCues>t.cues || !["gate","drawbridge","conveyor"].includes(t.task)) ||
       t.outletHit!==undefined && (!["impeller","blower"].includes(t.task) || !t.cues) ||
+      t.minimumTracerPx!==undefined && t.outletHit===undefined ||
       t.voiceStartMs!=null && (t.outcome!=="scene" || t.cues<2) ||
       t.outcome!=="scene" && (t.correct!==null || t.customMotion!==null) ||
       t.sceneMs>t.elapsedMs || t.openingMs>t.elapsedMs)throw Error("Inconsistent trial");

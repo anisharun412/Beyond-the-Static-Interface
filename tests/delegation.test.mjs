@@ -827,13 +827,13 @@ test("an unfamiliar rotor prompt compiles a blade, circular casing and travellin
 test("hinged actors attach without world arithmetic and repeat skips the backing disc",async()=>{
   const utterance=questions.gate;
   const scene={title:"Access control",steps:["Closed","Raise","Hold","Lower"],
-    surroundings:[{role:"surface",box:[0,200,480,40],parts:[panel]},
-      {role:"rider",box:[20,150,48,28],centers:[[30,150],[30,150],[295,145],[400,150]],parts:[panel]}],
+    surface:{y:200,color:"#467",edge:"#689"},rider:{width:48,height:28,x:[30,30,295,400],parts:[panel]},
     support:{at:[50,15],box:[86,105,36,105],parts:[{rect:[0,0,100,100],color:"#659"}]},
     arm:{pivot:[5,50],width:250,height:16,angles:[0,-80,-80,0],parts:[panel]}};
   const {delegate,meter}=init((_,options)=>{
     const tool=JSON.parse(options.body).tools[0].function;
     assert.ok(tool.parameters.properties.arm);
+    assert.ok(tool.parameters.required.includes("surface") && tool.parameters.required.includes("rider"));
     return reply(tool.name,scene);
   },{utterance});
   const send=chatCompletions(setup.endpoint,setup.key,setup.model,meter.generate,0,utterance,delegate.wantsArt,delegate.director);
@@ -914,6 +914,14 @@ test("narrated arrivals land inside inset paint and never guess between ports",(
     {id:"tracer",box:[0,0,12,12],centers:[[140,120],[200,120],[200,120]],parts:[{circle:[50,50,48],color:"#6cf"}]},
     {id:"outlet",box:[290,125,75,60],parts:[{rect:[5,10,30,70],color:"#387"}]}]};
   const view=spatialFilm(plan,undefined,questions.impeller);
+  const tiny=structuredClone(plan);
+  tiny.actors[1].box=[0,0,3,3];
+  for(const frame of spatialFilm(tiny).frames){
+    const edge=frame.find(m=>m[1]==="art-tracer_edge");
+    assert.ok(edge[4]>=5.8);
+    const tip=frame.find(m=>m[1]==="art-tracer_p0")[2].match(/[\d.]+/g).map(Number);
+    assert.ok(Math.abs(tip[0]-edge[2])<.02 && edge[3]-tip[1]>=3.99);
+  }
   const coords=(id,i)=>view.frames[i].find(m=>m[1]==="art-"+id+"_p0")[2].match(/[\d.]+/g).map(Number);
   const end=coords("outlet",2);
   assert.ok(coords("tracer",1)[0]<end[0]);
@@ -929,6 +937,26 @@ test("narrated arrivals land inside inset paint and never guess between ports",(
   plan.steps[2]="The particle enters the hopper.";
   assert.deepEqual(spatialFilm(plan).frames[2].find(m=>m[1]==="art-tracer_p0")[2],
     view.frames[2].find(m=>m[1]==="art-tracer_p0")[2]);
+});
+
+test("a compact crossing keeps the moving tip above the belt across an angular extremum",()=>{
+  const scene={title:"Release",steps:["Wait","Release","Open","Reset"],
+    surface:{y:160,color:"#147"},rider:{width:36,height:30,x:[100,100,290,380],parts:[panel]},
+    support:{box:[120,100,20,75],parts:[panel],at:[50,20]},
+    arm:{width:86,height:10,pivot:[0,50],angles:[110,45,-30,110],parts:[panel]}};
+  const film=spatialFilm(scene,undefined,questions.conveyor);
+  for(const track of film.tracks.filter(t=>t.members?.includes("art-arm_p0"))){
+    const frame=film.frames[track.frame];
+    const points=id=>frame.find(m=>m[1]==="art-"+id+"_p0")[2].match(/[\d.]+/g).map(Number);
+    const [,floor]=points("surface"),arm=points("arm"),[x,y]=track.pivot;
+    for(const [,,angle] of track.points){
+      const rad=angle*Math.PI/180;
+      for(let j=0;j<arm.length;j+=2)
+        assert.ok(y+(arm[j]-x)*Math.sin(rad)+(arm[j+1]-y)*Math.cos(rad)<floor);
+    }
+  }
+  scene.rider.x.pop();
+  assert.throws(()=>spatialFilm(scene),/Invalid crossing/);
 });
 
 test("flat contact ignores empty space below a curved hull and above the surface",()=>{
