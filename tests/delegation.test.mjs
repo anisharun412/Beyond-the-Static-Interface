@@ -6,7 +6,7 @@ import {drawingArguments} from "../services/scene-controller/src/simulation/spec
 import {chatCompletions} from "../services/scene-controller/chat-completions.mjs";
 import {limitBeatRepairs} from "../services/scene-controller/windows-turn.mjs";
 import {spatialFilm,suspensionRig} from "../services/scene-controller/src/simulation/spatial-film.ts";
-import {cooling} from "./model-fixtures.mjs";
+import {cooling,chamberFilm} from "./model-fixtures.mjs";
 import {questions} from "../tools/evaluation/src/score.mjs";
 import {connectedFilm} from "../services/scene-controller/src/simulation/connected-film.ts";
 import {polygon,inset,legibleInk,reviewFills} from "../services/scene-controller/src/simulation/visual-critic.ts";
@@ -791,6 +791,53 @@ test("suspension rejects unavailable drivers, malformed travel and invented moti
   const rig=make({scenery:[{box:[0,0,480,240],parts:[panel]}]});
   assert.deepEqual(rig.actors.map(a=>a.id),["back0","support","load"]);
   assert.deepEqual(rig.actors.at(-1).to.slice(2),load.box.slice(2));
+});
+
+test("role references preserve component identity and compact travel across every caption",()=>{
+  const part={type:"rect",x:0,y:0,width:100,height:100,fill:"#bc9"};
+  const plan={title:"Metering",steps:["The [rider] waits.","The [arm] lifts.","The cart passes.","The [arm] returns."],
+    support:{box:[110,135,32,65],at:[50,20],parts:[part]},
+    arm:{width:170,height:12,pivot:[4,50],angles:[0,-85,-85,0],parts:[part]},
+    surface:{y:200,color:"#468"},rider:{width:44,height:36,x:[54,387],label:"Parcel",parts:[part]}};
+  const view=spatialFilm(plan,undefined,questions.conveyor);
+  assert.deepEqual(view.steps,["The package waits.","The stop lifts.","The package passes.","The stop returns."]);
+  assert.ok(view.frames.every(f=>f.some(m=>m[1]==="art-arm_name" && m[4]==="Stop")));
+  const rider=view.frames.map(f=>f.find(m=>m[1]==="art-rider_p0")[2]);
+  assert.equal(rider[0],rider[1]);
+  assert.equal(rider[2],rider[3]);
+  assert.notEqual(rider[1],rider[2]);
+  assert.equal(spatialFilm(plan,undefined,questions.conveyor+" Keep the cart.").steps[2],"The cart passes.");
+  assert.throws(()=>spatialFilm({...plan,arm:{...plan.arm,angles:[0,-20,-85,0]}}));
+  assert.throws(()=>spatialFilm({...plan,steps:["[ghost]","Raise","Wait","Lower"]}),/Conflicting identity/);
+  assert.throws(()=>spatialFilm({...plan,rider:{...plan.rider,parts:[{...part,unknown:1}]}}));
+});
+
+test("the wake follows the rendered mover through the shared mouth over an entire tween",()=>{
+  const view=spatialFilm(chamberFilm,undefined,questions.blower);
+  const numbers=s=>s.match(/[\d.]+/g).map(Number);
+  const [x,y,right,,,bottom]=numbers(view.frames[0].find(m=>m[1]==="art-outlet_p0")[2]);
+  const [, ,cx,cy]=view.frames[0].find(m=>m[1]==="art-pin-0");
+  const radius=cy-numbers(view.frames[0].find(m=>m[1]==="art-casing_p0")[2])[1];
+  for(let i=1;i<4;i++)for(let k=0;k<=48;k++){
+    const layers=sampleDrawing(view.frames[i-1],view.frames[i],k/48);
+    const get=id=>layers.find(m=>m.mark[1]==="art-"+id).mark;
+    const [, ,u,v]=get("tracer_edge");
+    const [a,b]=numbers(get("flow-trail")[2]).slice(-2);
+    assert.ok(Math.hypot(a-u,b-v)<.02);
+    assert.ok(Math.hypot(u-cx,v-cy)<=radius || u>=x && u<=right && v>=y && v<=bottom);
+  }
+});
+
+test("a thin gap, an actual hole and a named tip cannot be silently crossed",()=>{
+  const copy=structuredClone(chamberFilm);
+  copy.actors[2].box[0]=300.1;
+  assert.throws(()=>spatialFilm(copy),/Broken trajectory/);
+  const hole=structuredClone(chamberFilm);
+  hole.actors[0].parts=[{path:"M0 0 H100 V100 H0 Z M52 10 V90 H53 V10 Z",color:"#457"}];
+  assert.throws(()=>spatialFilm(hole),/Broken trajectory/);
+  const tip=structuredClone(chamberFilm);
+  tip.steps[2]="At the blade tip";
+  assert.throws(()=>spatialFilm(tip),/Broken trajectory/);
 });
 
 test("an unfamiliar rotor prompt compiles a blade, circular casing and travelling material in one call",async()=>{

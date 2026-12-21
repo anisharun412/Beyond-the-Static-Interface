@@ -141,8 +141,13 @@ export function composeFilm(source:Studio,run:ModelRun|undefined,plan:Direction,
       chosen=layers[i].filter((m,j)=>JSON.stringify(m)!==JSON.stringify(layers[i-1][j]) || /-(pipe|spin)$/.test(m[1]));
     }
     const focus=chosen.length?mid(chosen.map(bounds).reduce(span)):origin;
-    const zoom=Math.floor(scale*(chosen.length ? .995 : plan.spatial ? .77 : .84)*100)/100;
-    const offset=(delta:number,room:number)=>Math.max(-room,Math.min(room,delta*zoom));
+    const zoom=Math.floor(scale*(chosen.length ? .995 : plan.spatial ? (hinges.length ? .86 : .77) : .84)*100)/100;
+    const offset=(delta:number,room:number)=>{
+      // Keep the complete mechanism in view when a detail is on the
+      // far edge of a narrow cutaway. Leave lead room on both sides.
+      const limit=plan.spatial && hinges.length?Math.min(room,36):room;
+      return Math.max(-limit,Math.min(limit,delta*zoom));
+    };
     return [center.x-origin.x+offset(origin.x-focus.x,(width-w*zoom)/2-5),
       center.y-origin.y+offset(origin.y-focus.y,(height-h*zoom)/2-5),zoom];
   };

@@ -8,7 +8,7 @@ import {composeFilm} from "../services/scene-controller/src/simulation/film-comp
 import {spatialFilm} from "../services/scene-controller/src/simulation/spatial-film.ts";
 import {followRoute} from "../services/scene-controller/src/simulation/physical-links.ts";
 import {move} from "../services/scene-controller/src/simulation/art.ts";
-import {cooling} from "./model-fixtures.mjs";
+import {cooling,chamberFilm} from "./model-fixtures.mjs";
 
 const world=simulateModel({...cooling,art:cooling.art.map(([kind,id,...args])=>[kind,id+"_0",...args])}).views[0];
 for(const frame of world.frames)frame.push(["path","art-guide-pipe","M48 20 L100 20 L100 44 L420 44","#456",10],
@@ -47,6 +47,8 @@ const bundle=await build({
     import {timeline} from "./apps/desktop/src/cinematicTimeline";
     const data=${JSON.stringify(data)};
     const root=createRoot(document.getElementById("root"));
+    window.flowAt=(i,p)=>flushSync(()=>root.render(<StudioView scene={${JSON.stringify(spatialFilm(chamberFilm))}} index={i}
+      time={Math.min(p*2.5,1)} progress={p} interactive hold={()=>{}}/>));
     window.gateAt=p=>flushSync(()=>root.render(<StudioView scene={${JSON.stringify(gate)}} index={1}
       time={Math.min(p*2.5,1)} progress={p} interactive hold={()=>{}}/>));
     const plan=timeline([{id:"film",stage:data,storageKey:"film"}]);
@@ -206,6 +208,21 @@ try{
   assert.ok(samples.every(s=>s.grounded));
   assert.ok(samples[0].y-samples.at(-1).y>40);
   assert.ok(Math.abs(samples[12].travel-(samples[0].travel+samples.at(-1).travel)/2)<.05);
+  const transit=await page.evaluate(()=>{
+    let count=0;
+    for(let i=1;i<=3;i++)for(let j=0;j<=32;j++){
+      window.flowAt(i,j/32);
+      const shape=id=>document.querySelector('[data-region="cue-'+i+'-art-'+id+'"] path');
+      const marker=shape("tracer_p0").getBoundingClientRect();
+      const center=new DOMPoint(marker.x+marker.width/2,marker.y+marker.height/2);
+      const trail=shape("flow-trail");
+      const tip=trail.getPointAtLength(trail.getTotalLength()).matrixTransform(trail.getScreenCTM());
+      if(Math.hypot(center.x-tip.x,center.y-tip.y)<.2 &&
+        ["casing_p0","outlet_p0"].map(shape).some(p=>p.isPointInFill(center.matrixTransform(p.getScreenCTM().inverse()))))count++;
+    }
+    return count;
+  });
+  assert.equal(transit,99);
   assert.deepEqual(errors,[]);
   console.log("Camera, keyboard seek, moving hit pause, evidence, cable contact and bearing alignment passed. Route samples:",points.length);
 }finally{await browser.close();}

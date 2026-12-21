@@ -15,6 +15,16 @@ export const circuit={
     bind('v',175,213);bind('current',205,83);
   `
 };
+
+export const chamberFilm={title:"Fluid path",steps:["At the eye","Blades accelerate the fluid","Near the rim","The particle passes through the outlet."],
+  actors:[
+    {id:"casing",box:[100,20,200,200],parts:[{circle:[50,50,50],color:"#375"}]},
+    {id:"wheel",box:[120,40,160,160],turn:{pivot:[50,50],angles:[0,45,135,225],repeat:5},
+      parts:[{path:"M48 50 Q35 15 62 8 L55 50 Z",color:"#ee9"}]},
+    {id:"outlet",box:[276,100,112,40],parts:[{rect:[0,0,100,100],color:"#478"}]},
+    {id:"tracer",box:[0,0,12,12],centers:[[200,120],[215,72],[220,26],[330,120]],
+      parts:[{type:"circle",cx:50,cy:50,r:45,fill:"#6cf"}]}
+  ]};
 export const cache={
   title:"Direct mapped cache",assumption:"Two initially empty lines. Addresses are block numbers.",
   initial:{refs:[0,1,2,1],lines:[-1,-1],hits:0},

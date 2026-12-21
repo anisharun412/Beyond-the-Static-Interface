@@ -3,7 +3,7 @@ import {luminance,type Studio} from "@ls/catalog";
 import type {ModelRun} from "@ls/simulation";
 import {drawing,pen,round} from "./art.ts";
 import {composeFilm,type Hinge} from "./film-composition.ts";
-import {groundRider,resolveArrivals,walkPaint} from "./spatial-constraints.ts";
+import {constrainFlow,groundRider,resolveArrivals,walkPaint} from "./spatial-constraints.ts";
 import {legibleInk} from "./visual-critic.ts";
 
 const id=z.string().regex(/^[a-zA-Z][\w-]{0,17}$/);
@@ -80,7 +80,7 @@ const crossingScene=hingeScene.omit({surroundings:true}).extend({
   surface:piece.pick({label:true}).extend({y:coord,color,edge:color.optional()}),
   rider:piece.extend({width:size,height:size,x:z.array(coord).min(3).max(6)})
 });
-export const crossingGuide='Illustrate a hinged mechanism in side elevation. Use a 480x240 world with y down. Give title and four short steps. Four objects: support, arm, surface, rider. Support box is [left,top,width,height] and at is a LOCAL hinge point [x,y]. Arm has width, height, local pivot [x,y], and angles in clockwise degrees, one per step. Draw arm pointing right, negative angles raise it. Compiler joins the pivots. Surface only needs top y, hex color, optional edge color and label. Rider has width, height and x (four WORLD horizontal center positions). Keep it in place until the arm is open, move while open and clear the arm before closing. The compiler aligns it to the surface. Give support, arm and rider short labels and 2-5 original layered parts each. Each part has hex color and ONE shape: rect [left,top,width,height], circle [cx,cy,r] or path M L Q C Z. Local points including controls and shape extents must fit 0..100. Layer silhouettes, trim and highlights. No code or extra fields.';
+export const crossingGuide='Illustrate a hinged mechanism in side elevation. Use a 480x240 world with y down. Give title and four short steps. Four objects: support, arm, surface, rider. Support box is [left,top,width,height] and at is a LOCAL hinge point [x,y]. Arm has width, height, local pivot [x,y], and angles in clockwise degrees, one per step. Draw arm pointing right, negative angles raise it. Compiler joins the pivots. Surface only needs top y, hex color, optional edge color and label. Rider has width, height and x (four WORLD horizontal center positions). Keep it in place until the arm is open, move while open and clear the arm before closing. The compiler aligns it to the surface. Give each role a short specific label using the requested nouns. In captions write the literal tokens [arm], [rider], [surface], [support] in place of their names, e.g. The [arm] lifts as the [rider] waits. Keep the same subject throughout. Give support, arm and rider 2-5 original layered parts each. Each part has hex color and ONE shape: rect [left,top,width,height], circle [cx,cy,r] or path M L Q C Z. Local points including controls and shape extents must fit 0..100. Layer silhouettes, trim and highlights. No code or extra fields.';
 export const hingedQuestion=(s:string)=>/\b(?:hinged?|pivoting arm|swing gate|lever|boom gate|drawbridge|flap)\b/i.test(s);
 export const hingeGuide="Illustrate a hinged mechanism. Give title and four short steps, support, arm and optional surroundings. WORLD 480x240, y down. Give the fixed support box [left,top,width,height] and at [localX,localY]. For the arm give width and height in world units, pivot [localX,localY] and four absolute clockwise angles in degrees. Draw the arm horizontal pointing right. Negative angles raise it. The compiler joins the two pivots, draws a bearing and follows the action. Every piece has parts. Use ONE shape per part in LOCAL 0..100 units: rect [left,top,width,height] or path M L H V Q C Z or circle [cx,cy,r]. Each part needs hex color. Omit stroke for fill. Layer original silhouettes, stripes, joints and highlights. Keep the arm and support solid at the pivot. Place any travelling subject in surroundings with box and four world centers. Keep labels under 16 characters. No ids, code, extra fields or layout instructions.";
 export const needsSurface=(s:string)=>/\b(?:sailboat|boat|vessel|vehicle|car|truck|train|conveyor belt|roller conveyor)\b/i.test(s) &&
@@ -132,6 +132,13 @@ function normalizePart(value:unknown){
   if(!value || typeof value!=="object" || Array.isArray(value))return value;
   const p:Record<string,unknown>={...value};
   for(const k of ["rect","circle","path","stroke"])if(p[k]===null)delete p[k];
+  // Some tool clients serialize the tagged shape as explicit fields.
+  // Consume a complete set only. Extra fields still fail strict parsing.
+  const fields=p.type==="rect"?["x","y","width","height"]:p.type==="circle"?["cx","cy","r"]:[];
+  if(fields.length && !Object.hasOwn(p,String(p.type)) && fields.every(k=>typeof p[k]==="number")){
+    p[String(p.type)]=fields.map(k=>p[k]);
+    for(const k of fields)delete p[k];
+  }
   for(const k of ["type","kind","shape"]){
     const tag=p[k];
     if(typeof tag==="string" && ["rect","circle","path"].includes(tag) && Object.hasOwn(p,tag))delete p[k];
@@ -154,6 +161,13 @@ function axisInput(input:unknown,contactRequired:boolean){
     plan.arm=normalizePiece(plan.arm);
     plan.support=normalizePiece(plan.support);
     if(plan.rider)plan.rider=normalizePiece(plan.rider);
+    const rider=plan.rider as {x?:unknown}|undefined;
+    const angles=(plan.arm as {angles?:unknown}|undefined)?.angles;
+    if(Array.isArray(rider?.x) && rider.x.length===2 && Array.isArray(angles) &&
+        angles.length===4 && angles[1]===angles[2] && angles[0]!==angles[1] && angles[0]===angles[3]){
+      const [from,to]=rider.x;
+      rider.x=[from,from,to,to];
+    }
     if(Array.isArray(plan.surroundings) && plan.surroundings.length<=4)plan.surroundings=plan.surroundings.map(normalizePiece);
     return mountedAxis(plan,contactRequired);
   }
@@ -206,10 +220,11 @@ function compileAxis(input:unknown,{repeated,markers}:AxisDetails,contactRequire
       const scale=Math.min(1,Math.max(5,Math.min(w,h)*.15)/Math.max(b[2],b[3]));
       b[2]=Math.max(2,b[2]*scale);b[3]=Math.max(2,b[3]*scale);
     }
-    const single=a.parts.length===1?a.parts[0]:undefined;
     if(a.centers && /^(tracer|marker|drop|droplet|particle)$/i.test(a.id) && b[2]===b[3] &&
-        single?.circle && !single.stroke && single.circle[0]===50 && single.circle[1]===50 &&
-        single.circle[2]>=10)markers.set(a.id,single.circle[2]);
+        a.parts.every(p=>p.circle && p.circle[0]===50 && p.circle[1]===50)){
+      const radius=Math.max(...a.parts.filter(p=>!p.stroke).map(p=>p.circle![2]));
+      if(radius>=10)markers.set(a.id,radius);
+    }
     // A concentric disc is invariant under a turn. Preserve it once,
     // then repeat the blade outline instead of repainting the same disc.
     const repeatIndex=a.turn?.repeat?a.parts.findIndex(p=>!p.circle ||
@@ -270,6 +285,9 @@ export function mechanismFeedback(error:unknown){
     "Invalid mount":"Place mount only on a stationary actor and use the rotating actor id for its axis.",
     "Circle outside box":"Use local circle [50,50,r] with radius at most 50.",
     "Invalid center path":"Give the translating actor one world center per step and no turn.",
+    "Conflicting identity":"Use one short label per role. Refer to [arm], [surface], [rider] or [support] in the steps and keep the requested subject.",
+    "Invalid flow geometry":"Use a solid stationary casing and outlet. Give tracer a square box and one filled circle [50,50,45].",
+    "Broken trajectory":"Overlap the filled outlet with the filled casing. Keep intermediate tracer stops inside the chamber, then near the shared mouth, then inside the outlet.",
     "Invalid crossing":"Give one rider.x number per step, including unchanged positions.",
     "Missing surface pair":"Use surface with y and color, and rider with width, height, x and parts.",
     "No horizontal support":"Use surface.y and surface.color, a solid rider and distinct horizontal positions in rider.x.",
@@ -470,7 +488,7 @@ function followArm(view:Studio,a:Prepared,hinge:Hinge,width:number,actors:Prepar
   const pad=Math.max(...a.parts.map(p=>p.stroke??0))/2+4;
   // If a traveller blocks both flanks, place the caption beyond the
   // free end. The camera can include a short excursion beyond the frame.
-  for(const fraction of [.68,.5,.84,1])for(const side of [-1,1]){
+  for(const fraction of [.68,.5,.84,1,.35,.94])for(const side of [-1,1]){
     const samples=hinge.angles.map((end,i)=>Array.from({length:13},(_,k)=>{
       const start=hinge.angles[Math.max(0,i-1)],t=k/12;
       const angle=(start+(end-start)*t)*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
@@ -505,6 +523,44 @@ function followArm(view:Studio,a:Prepared,hinge:Hinge,width:number,actors:Prepar
   }
   return false;
 }
+// A caption refers to the same role that owns the artwork. Expand
+// references only after the schema has checked the named components.
+function crossingNames(actors:Rig["actors"],steps:string[],prompt:string){
+  const names=new Map<string,string>();
+  const cargo=/\b(?:package|parcel)\b/i.exec(prompt)?.[0].toLowerCase();
+  const soleCargo=cargo && actors.some(a=>a.id==="rider") &&
+    !/\b(?:cart|trolley|carrier|vehicle|truck|car)\b/i.test(prompt) &&
+    !actors.some(a=>a.id!=="rider" && /\b(?:cart|trolley|package|parcel)\b/i.test(a.label??""));
+  const passenger=cargo??/\b(?:sailboat|boat|vehicle|car|truck|train|vessel)\b/i.exec(prompt)?.[0];
+  const defaults:Record<string,string>={
+    arm:/\b(?:drawbridge|deck)\b/i.test(prompt)?"Deck":/\bstop\b/i.test(prompt)?"Stop":"Arm",
+    rider:passenger??"Rider",surface:"Surface",support:"Support"
+  };
+  for(const a of actors){
+    if(!Object.hasOwn(defaults,a.id))continue;
+    if(a.id==="rider" && soleCargo){
+      if(!a.label || /^(?:the )?(?:cart|trolley|package|parcel|rider)$/i.test(a.label))a.label=cargo;
+      if(/\b(?:cart|trolley)\b/i.test(a.label))throw Error("Conflicting identity");
+    }
+    if(a.id==="arm" || a.id==="rider")a.label??=defaults[a.id];
+    if(a.label && /[\[\]]/.test(a.label))throw Error("Conflicting identity");
+    const name=a.label??defaults[a.id];
+    names.set(a.id,name);
+  }
+  const lower=(s:string)=>/^[A-Z][a-z]/.test(s)?s[0].toLowerCase()+s.slice(1):s;
+  for(const [i,step] of steps.entries()){
+    let line=step;
+    if(soleCargo){
+      line=line.replace(/\b(cart|trolley|parcel|package)\b/gi,m=>m[0]===m[0].toUpperCase()?cargo[0].toUpperCase()+cargo.slice(1):cargo);
+    }
+    steps[i]=line.replace(/\[([a-z][\w-]*)\]/gi,(_,role:string,index:number)=>{
+      const name=names.get(role.toLowerCase());
+      if(!name)throw Error("Conflicting identity");
+      return index===0?name[0].toUpperCase()+name.slice(1):lower(name);
+    });
+    if(steps[i].length>240)throw Error("Conflicting identity");
+  }
+}
 function drawWorld(view:Studio,plan:Rig,{repeated,markers}:AxisDetails,run?:ModelRun,axisPrompt?:string,hinged=false){
   const actors=plan.actors.map(a=>prepare(plan.contact?.moving===a.id?
     {...a,poses:plan.contact.closed.map(Number)}:a,view.frames.length,run));
@@ -512,6 +568,7 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers}:AxisDetails,run?:Mode
   if(lookup.size!==actors.length || lookup.has("wide") || actors.reduce((n,a)=>n+a.parts.length,0)>28)
     throw Error("Use distinct ids and fewer parts");
   constrain(plan,lookup);
+  if(hinged)crossingNames(actors,view.steps,axisPrompt??"");
   if(hinged && lookup.has("rider")){
     const floor=groundRider(lookup.get("rider")!,lookup.get("surface")!);
     const arm=lookup.get("arm")!,post=lookup.get("support")!;
@@ -526,6 +583,11 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers}:AxisDetails,run?:Mode
     }
   }
   if(axisPrompt!==undefined && !hinged)resolveArrivals(actors,view.steps,axisPrompt);
+  const route=axisPrompt!==undefined && !hinged?constrainFlow(actors,view.steps,markers):undefined;
+  if(route){
+    lookup.get("outlet")!.label??="Outlet";
+    for(const a of actors)if(a.turn?.repeat)a.label??=a.id;
+  }
   const turns=actors.filter(a=>a.turn);
   const hinges:Hinge[]=[];
   if(turns.length>3)throw Error("Use at most three rotating assemblies");
@@ -579,6 +641,15 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers}:AxisDetails,run?:Mode
       return [round(l+w*x/100),round(t+h*y/100)] as const;
     };
     for(const a of actors){
+      if(route===a){
+        // Matching path verbs keep the wake attached through smoothstep,
+        // including seeks. Hide future segments at the current position.
+        const trace=a.boxes.map((_,j)=>{
+          const [x,y,w,h]=a.boxes[Math.min(j,i)];
+          return (j?"L":"M")+round(x+w/2)+" "+round(y+h/2);
+        }).join(" ");
+        draw.path("art-flow-trail",trace,"#b5f3ff",1.25);
+      }
       const t=a.poses[i];
       for(const [j,p] of a.parts.entries()){
         const d=p.start.map(({verb,values},k)=>{
@@ -588,7 +659,7 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers}:AxisDetails,run?:Mode
           return verb+points.join(" ");
         }).join(" ");
         const localRadius=markers.get(a.id);
-        if(localRadius){
+        if(localRadius && !j){
           const center=at(a,50,50);
           const radius=localRadius*a.boxes[i][2]/100;
           if(radius<16){
@@ -650,11 +721,12 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers}:AxisDetails,run?:Mode
     if(a.label && turns.length===1)followArm(view,a,hinges[i],widthOf(a.label),actors,placed);
   }
   for(const {sweep:s} of hinges)placed.push([s.left,s.top,s.right-s.left,s.bottom-s.top]);
-  for(const a of actors){
+  const byImportance=(a:Prepared)=>a.id==="outlet" || a.id==="rider"?0:a.turn?1:2;
+  for(const a of [...actors].sort((a,b)=>byImportance(a)-byImportance(b))){
     if(!a.label)continue;
     if(hinges.some(h=>h.label?.id==="art-"+a.id+"_name"))continue;
     const width=widthOf(a.label);
-    for(const side of [1,-1,2,-2]){
+    for(const side of a.turn?.repeat?[-2,2,-1,1]:[1,-1,2,-2]){
       const poses=a.boxes.map(([x,y,w,h])=>{
         const u=Math.min(477-width/2,Math.max(3+width/2,x+w/2+(Math.abs(side)===2?Math.sign(side)*(w/2+width/2+5):0)));
         const v=y+h/2+(Math.abs(side)===1?side*(h/2+12):0);
@@ -694,6 +766,12 @@ export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;
     !i || i===scene.frames.length-1?"wide":i===1?design.suspension!.load:design.suspension!.support):undefined);
   const compose=()=>composeFilm(scene,baseline?.run,{shots,spatial:true,hinges},baseline?.paired??false);
   let composed=compose();
+  if(!composed && direct && !baseline){
+    // Prefer the tracked label and the signal over secondary captions.
+    scene.frames=scene.frames.map(f=>f.filter(m=>!m[1].endsWith("_name") ||
+      m[1]==="art-arm_name" || m[1]==="art-rider_name" || m[1]==="art-outlet_name"));
+    composed=compose();
+  }
   if(!composed && hinges.some(h=>h.label)){
     // Only a generated annotation may be omitted under the Studio limit.
     // Refit and run the same checks again on the otherwise intact scene.

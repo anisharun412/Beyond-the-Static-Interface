@@ -214,6 +214,18 @@ try{
           const r=tracer.getBoundingClientRect();
           const center=new DOMPoint(r.x+r.width/2,r.y+r.height/2);
           checks.arrived=outlet.some(p=>p.isPointInFill(center.matrixTransform(p.getScreenCTM().inverse())));
+          const trail=shape("flow-trail","path"),walls=paint("casing").concat(outlet);
+          if(trail){
+            const length=trail.getTotalLength();
+            const screen=t=>trail.getPointAtLength(t*length).matrixTransform(trail.getScreenCTM());
+            const tip=screen(1);
+            checks.attached=Math.hypot(tip.x-center.x,tip.y-center.y)<.5;
+            if(length>0){
+              const fills=walls.map(p=>[p,p.getScreenCTM().inverse()]);
+              checks.inside=Array.from({length:201},(_,j)=>screen(j/200)).every(point=>
+                fills.some(([p,inverse])=>p.isPointInFill(point.matrixTransform(inverse))));
+            }
+          }
           checks.markerSize=Math.floor(Math.min(r.width,r.height));
         }
         checks.actors=new Set(paths.map(m=>m.dataset.region.replace(/_p\d+$/,""))).size;
@@ -422,6 +434,10 @@ try{
           if(task==="impeller" || task==="blower"){
             if(physical.at(-1).arrived!==undefined){
               trial.outletHit=physical.at(-1).arrived;
+              if(physical.at(-1).inside!==undefined){
+                trial.trailContained=physical.at(-1).inside;
+                trial.trailAttached=physical.every(p=>p.attached);
+              }
               if(physical.every(p=>p.markerSize!==undefined))
                 trial.minimumTracerPx=Math.min(...physical.map(p=>p.markerSize));
             }

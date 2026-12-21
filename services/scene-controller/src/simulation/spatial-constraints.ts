@@ -141,3 +141,104 @@ export function resolveArrivals(actors:Body[],steps:string[],prompt:string){
     box[1]+=y-my;
   }
 }
+
+type Point=[number,number];
+type Edge=[number,number,number,number];
+function contours(actor:Body){
+  const [x,y,w,h]=actor.boxes[0];
+  return actor.parts.filter(p=>!p.stroke).map(part=>{
+    const edges:Edge[]=[];
+    walkPaint({parts:[part]},(a,b,c,d)=>edges.push([x+a*w/100,y+b*h/100,x+c*w/100,y+d*h/100]));
+    return edges;
+  });
+}
+
+// Clip the entire straight tween to the union of the painted fills.
+// Project edges onto the travel line. Nonzero winding handles holes
+// within a path without cancelling a separate overlapping layer.
+function covered([x,y]:Point,[u,v]:Point,paint:Edge[][]){
+  let dx=u-x,dy=v-y;
+  if(!dx && !dy)dx=.00001;
+  const scale=dx*dx+dy*dy;
+  const intervals:Point[]=[];
+  for(const edges of paint){
+    const crossings:Point[]=[];
+    for(const [a,b,c,d] of edges){
+      const left=dx*(b-y)-dy*(a-x),right=dx*(d-y)-dy*(c-x);
+      if((left>0)===(right>0))continue;
+      const s=left/(left-right);
+      crossings.push([((a-x+s*(c-a))*dx+(b-y+s*(d-b))*dy)/scale,right>0?1:-1]);
+    }
+    let winding=0,start=0;
+    for(const [t,sign] of crossings.sort((a,b)=>a[0]-b[0])){
+      if(!winding)start=t;
+      winding+=sign;
+      if(!winding)intervals.push([start,t]);
+    }
+  }
+  let reach=0;
+  for(const [a,b] of intervals.sort((a,b)=>a[0]-b[0])){
+    if(a>reach+1e-8)return false;
+    reach=Math.max(reach,b);
+    if(reach>=1-1e-8)return true;
+  }
+  return false;
+}
+
+const between=([x,y]:Point,[u,v]:Point,t:number):Point=>[x+(u-x)*t,y+(v-y)*t];
+const center=([x,y,w,h]:Box):Point=>[x+w/2,y+h/2];
+
+// Only the explicit chamber + discharge + centred position marker
+// contract implies containment. An arbitrary illustration may show
+// external travel. Do not move a labelled blade tip or a bearing.
+export function constrainFlow(actors:Body[],steps:string[],markerIds:Map<string,number>){
+  const chamber=actors.find(a=>a.id==="casing"),exit=actors.find(a=>a.id==="outlet");
+  const marker=actors.find(a=>a.id==="tracer");
+  if(!chamber || !exit || !marker || !arrival(steps.at(-1)!))return;
+  if(!markerIds.has(marker.id) || chamber.turn || chamber.centers || exit.turn || exit.centers)
+    throw Error("Invalid flow geometry");
+  const inside=contours(chamber),port=contours(exit);
+  if(!inside.length || !port.length)throw Error("Invalid flow geometry");
+  const points=marker.boxes.map(center);
+  const end=points.length-1,last=points[end];
+  const origin=center(chamber.boxes[0]);
+  const paths=inside.concat(port);
+  const set=(i:number,p:Point)=>{
+    const b=marker.boxes[i];
+    b[0]=p[0]-b[2]/2;b[1]=p[1]-b[3]/2;
+    points[i]=p;
+  };
+  const movable=(i:number)=>i>0 && !/\b(?:tip|blade end|hub|eye|axis|shaft|inlet)\b/i.test(steps[i]);
+  if(!covered(last,last,port))throw Error("Invalid flow geometry");
+  // Small overshoots from local-to-world conversion may be projected
+  // inward. A disconnected passage or an impossible earlier leg fails.
+  for(let i=0;i<end;i++){
+    const p=points[i];
+    if(movable(i) && !covered(p,p,inside)){
+      for(const f of [.02,.05,.1,.16]){
+        const q=between(p,origin,f);
+        if(covered(q,q,inside)){set(i,q);break;}
+      }
+    }
+    if(i===end-1 && movable(i))continue;
+    if(!covered(points[Math.max(0,i-1)],points[i],paths))throw Error("Broken trajectory");
+  }
+  const valid=(q:Point)=>covered(points[end-2],q,paths) && covered(q,last,paths);
+  if(!valid(points[end-1])){
+    if(!movable(end-1))throw Error("Broken trajectory");
+    // Keep a rim waypoint on the chamber side of a shared mouth.
+    // Search across the port as well as along the radial direction
+    // so a tangential discharge can meet an eccentric casing.
+    const [x,y,w,h]=exit.boxes[0];
+    const candidates:Point[]=[];
+    for(const a of [.5,.1,.9,.25,.75])for(const b of [.5,.1,.9,.25,.75]){
+      const q:Point=[x+a*w,y+b*h];
+      if(covered(q,q,inside) && covered(q,q,port))candidates.push(q);
+    }
+    const distance=([u,v]:Point)=>Math.hypot(points[end-1][0]-u,points[end-1][1]-v);
+    const mouth=candidates.sort((a,b)=>distance(a)-distance(b)).find(valid);
+    if(!mouth)throw Error("Broken trajectory");
+    set(end-1,mouth);
+  }
+  return marker;
+}
