@@ -23,6 +23,8 @@ assert.ok(scene);
 const data=resolveStudio(scene);
 const suspension=resolveStudio(spatialFilm({title:"Moving assembly",steps:["At rest","Rise","Hold","Lower"],
   rig:{suspension:{support:"support",load:"load"},actors:[
+    {id:"wheel",box:[15,70,64,64],turn:{pivot:[50,50],angles:[0,90,90,20],repeat:5},
+      parts:[{path:"M45 50 Q30 15 62 8 L55 50 Z",color:"#fcb"}]},
     {id:"support",box:[90,0,300,50],parts:[{path:"M0 0 H100 V20 Q50 60 0 20 Z",color:"#df9"}]},
     {id:"load",box:[180,174,120,50],to:[180,88,120,50],poses:[0,1,1,.25],
       parts:[{path:"M5 25 H95 V95 H5 Z",color:"#fc6"}]}
@@ -122,6 +124,14 @@ try{
     const rod=page.locator('[data-region="cue-'+i+'-art-joint-0"] line');
     // A vertical SVG line has a zero-width geometry box even with a stroke.
     await rod.waitFor({state:"attached"});
+    const rotor=await page.evaluate(i=>{
+      const read=(id,tag)=>document.querySelector('[data-region="cue-'+i+'-art-'+id+'"] '+tag);
+      const center=el=>new DOMPoint(el.cx.baseVal.value,el.cy.baseVal.value).matrixTransform(el.getScreenCTM());
+      const a=center(read("pin-0","circle")),b=center(read("wheel_hub","circle"));
+      const matrix=read("wheel_r4","path").getScreenCTM();
+      return {gap:Math.hypot(a.x-b.x,a.y-b.y),angle:Math.atan2(matrix.b,matrix.a)*180/Math.PI};
+    },i);
+    assert.ok(rotor.gap<.1 && Math.abs(rotor.angle-[0,90,90,20][i])<.01);
     assert.equal(await rod.evaluate((line,i)=>line.getBoundingClientRect().height>0 &&
       getComputedStyle(line).stroke!=="none" && ["support","load"].every((id,k)=>{
       const path=document.querySelector('[data-region="cue-'+i+'-art-'+id+'_p0"] path');
@@ -131,5 +141,5 @@ try{
     }),i),true);
   }
   assert.deepEqual(errors,[]);
-  console.log("Single-stage camera, keyboard seek, moving hit pause, evidence and narrow clearance passed. Route samples:",points.length);
+  console.log("Camera, keyboard seek, moving hit pause, evidence, cable contact and bearing alignment passed. Route samples:",points.length);
 }finally{await browser.close();}

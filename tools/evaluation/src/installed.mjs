@@ -185,7 +185,22 @@ try{
         const paths=marksInWorld.filter(m=>/-art-[\w-]+_p\d+$/.test(m.dataset.region));
         checks.actors=new Set(paths.map(m=>m.dataset.region.replace(/_p\d+$/,""))).size;
         checks.paths=paths.map(m=>m.querySelector("path")?.getAttribute("d"));
-        checks.camera=paths[0]?.parentElement?.getAttribute("transform");
+        const pins=read("art-pin-");
+        const hubs=marksInWorld.filter(m=>m.dataset.region.endsWith("_hub"));
+        checks.camera=(pins[0]??paths[0])?.parentElement?.getAttribute("transform");
+        checks.copies=marksInWorld.filter(m=>/_r\d+$/.test(m.dataset.region)).length;
+        checks.turns=hubs.map(h=>{
+          const matrix=h.getScreenCTM();
+          return Math.round(Math.atan2(matrix.b,matrix.a)*1800/Math.PI);
+        });
+        const center=g=>{
+          const c=g.querySelector("circle");
+          return new DOMPoint(c.cx.baseVal.value,c.cy.baseVal.value).matrixTransform(c.getScreenCTM());
+        };
+        checks.aligned=pins.length>0 && pins.length===hubs.length && pins.every((pin,k)=>{
+          const a=center(pin),b=center(hubs[k]);
+          return Math.hypot(a.x-b.x,a.y-b.y)<.25;
+        });
         checks.contacts=0;
         checks.surfaceContacts=0;
         const fixed=shape("switch-fixed","circle"),moving=shape("switch-moving","circle");
@@ -297,13 +312,14 @@ try{
       }
     }
     phase="score";
-    trial.correct=task==="graph"?graphScore(states):task==="relay"?null:viewScore(task,samples);
+    const qualitative=["gate","impeller","relay"].includes(task);
+    trial.correct=task==="graph"?graphScore(states):qualitative?null:viewScore(task,samples);
     if(task!=="graph"){
       trial.views=samples[0]?.length??0;
       if(plots.length && plots.length===samples.length){
         Object.assign(trial,{integrated:true,cameraChanged:new Set(cameras).size>1},filmScore(task,samples,plots));
       }
-      if(task!=="relay")Object.assign(trial,motionScore(task,geometry,exposed));
+      if(!qualitative)Object.assign(trial,motionScore(task,geometry,exposed));
       if(physical[0]?.actors){
         trial.spatialActors=Math.min(...physical.map(p=>p.actors));
         trial.jointContacts=Math.min(...physical.map(p=>p.contacts));
@@ -316,7 +332,12 @@ try{
         if(task==="relay" && physical.every(p=>typeof p.closed==="boolean"))
           trial.contactStates=physical.map(p=>p.closed);
         trial.changingPaths=physical[0].paths.filter((d,k)=>physical.some(p=>p.paths[k]!==d)).length;
-        trial.customMotion=trial.changingPaths>0 || trial.moving>0;
+        if(physical[0].turns.length){
+          trial.turningAssemblies=physical[0].turns.filter((a,k)=>physical.some(p=>p.turns[k]!==a)).length;
+          trial.bearingAligned=physical.every(p=>p.aligned);
+          trial.radialCopies=physical[0].copies;
+        }
+        trial.customMotion=trial.changingPaths>0 || (trial.moving??0)>0 || (trial.turningAssemblies??0)>0;
       }
       if(physical.length){
         trial.namedBodies=Math.min(...physical.map(p=>p.names));

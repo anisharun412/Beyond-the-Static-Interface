@@ -3,6 +3,8 @@ import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 
 export const questions={
+  gate:"How does a hinged parking barrier raise its arm to admit a vehicle, hold it open, then lower it again? Explain what stays fixed and what moves.",
+  impeller:"How does a centrifugal impeller move water from the eye toward the outlet when the motor starts? Explain what the blades do and where the water goes.",
   lift:"How does a warehouse lift raise a pallet using an overhead cable? It starts on the floor at 0 m, rises 2 m each second and stops at 6 m. Give the history of height and remaining distance in m at 0, 1, 2 and 3 seconds.",
   relay:"How does an electromagnetic relay close a normally open circuit and then release it when power is removed?",
   encoder:"How does a video encoder process a recording over time? It starts with 96 MB of raw input and an empty output file. Each second it consumes 16 MB of raw input and writes 4 MB of encoded output. Give the history of remaining input and encoded output in MB at 0, 1, 2 and 3 seconds.",
@@ -33,6 +35,7 @@ const trial=z.strictObject({
   recoveredFrom:z.enum(["parts","motion","signal","binding","bounds","layout","static","format"]).optional(),
   shapes:count.optional(),moving:count.optional(),matched:count.optional(),views:count.optional(),
   spatialActors:count.max(7).optional(),changingPaths:count.max(28).optional(),jointContacts:count.max(14).optional(),
+  turningAssemblies:count.max(3).optional(),bearingAligned:z.boolean().optional(),radialCopies:count.max(21).optional(),
   spatialCamera:z.boolean().optional(),
   suspended:z.boolean().optional(),surfaceContacts:count.max(2).optional(),contactStates:z.array(z.boolean()).min(3).max(6).optional(),
   volumeProfiles:z.number().int().min(0).max(2).optional(),
@@ -244,7 +247,7 @@ export function summarize(input){
         t.containedProfiles!==undefined && (t.volumeProfiles===undefined || t.containedProfiles>t.volumeProfiles) ||
         t.rollingContacts!==undefined && (t.task!=="cart" || t.rollingContacts>t.moving) ||
         t.routedMarkers!==undefined && (t.task!=="transfer" || t.routedMarkers>t.moving) ||
-      t.moving!==undefined && t.customMotion!==(t.moving>0 || (t.changingPaths??0)>0) ||
+      t.moving!==undefined && t.customMotion!==(t.moving>0 || (t.changingPaths??0)>0 || (t.turningAssemblies??0)>0) ||
       t.outcome==="scene" && t.sceneMs===null ||
       t.outcome!=="scene" && (t.correct!==null || t.customMotion!==null) ||
       t.sceneMs>t.elapsedMs || t.openingMs>t.elapsedMs)throw Error("Inconsistent trial");

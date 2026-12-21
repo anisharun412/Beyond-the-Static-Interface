@@ -5,6 +5,14 @@ import {summarize} from "./score.mjs";
 
 // Two transfer questions. Only totals and the trial identifier leave this process.
 const items={
+  gate:[
+    ["Which travels farther during opening, A the arm tip or B the pivot? ",/^a$/i],
+    ["If the arm length doubles at the same angular speed, does tip speed A double or B halve? ",/^a$/i]
+  ],
+  impeller:[
+    ["Water enters at A the outer rim or B the central eye? ",/^b$/i],
+    ["What supplies shaft work to the water, A spinning blades or B the stationary casing? ",/^a$/i]
+  ],
   lift:[
     ["At the same speed, how high is the pallet after one and a half seconds, in metres? ",/^3(?:\.0+)?$/],
     ["At double speed, how many seconds to reach six metres? ",/^1\.50*$/]
