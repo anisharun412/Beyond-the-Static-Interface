@@ -7,7 +7,8 @@ import {move,pen,round} from "./art.ts";
 import {sweepBox,type direction} from "./film-design.ts";
 import type {z} from "zod";
 
-export type Hinge={members:string[];pivot:[number,number];angles:number[];sweep:Box};
+export type Hinge={members:string[];pivot:[number,number];angles:number[];sweep:Box;
+  label?:{id:string;sweep:Box;offsets:number[][][]}};
 type Direction=z.infer<typeof direction>&{labels?:{text:string;x:number;y:number}[];spatial?:boolean;hinges?:Hinge[]};
 type Box={left:number;right:number;top:number;bottom:number};
 type Dot={x:number;y:number};
@@ -96,7 +97,7 @@ export function composeFilm(source:Studio,run:ModelRun|undefined,plan:Direction,
   const hinges=plan.hinges??[];
   const attached=new Set(hinges.flatMap(h=>h.members));
   const stationary=members.filter(id=>!attached.has(id));
-  const sweeps=hinges.map(h=>h.sweep);
+  const sweeps=hinges.map(h=>h.label?span(h.sweep,h.label.sweep):h.sweep);
   const world=[...layers.flat().map(bounds),...sweeps].reduce(span);
   const signals=run?.signals??[];
   const count=signals.length;
@@ -160,6 +161,10 @@ export function composeFilm(source:Studio,run:ModelRun|undefined,plan:Direction,
     // must map to the exact same screen point as the stationary bearing.
     for(const hinge of hinges){
       const start=hinge.angles[Math.max(0,i-1)],end=hinge.angles[i];
+      // Translate the caption under the camera, outside the rotating
+      // assembly. It follows the same angle samples and remains upright.
+      const label=hinge.label;
+      if(label)move(view,i,{id:label.id},t=>label.offsets[i][Math.round(t*12)]);
       move(view,i,{members:hinge.members,pivot:hinge.pivot},t=>{
         const [x,y,k]=camera(t);
         const turn=start+(end-start)*t;

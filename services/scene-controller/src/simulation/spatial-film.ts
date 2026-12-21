@@ -12,7 +12,7 @@ const size=z.number().min(2).max(600);
 const box=z.tuple([coord,coord,size,size]);
 const unit=z.number().min(0).max(100);
 const point=z.tuple([unit,unit]);
-const path=z.string().trim().min(1).max(240).regex(/^[MLHVCQZz0-9.,\s]+$/);
+const path=z.string().trim().min(1).max(240).regex(/^[MLHVCQZ0-9.,\s+-]+$/i);
 const part=z.strictObject({
   path,color,stroke:z.number().min(0).max(10).optional(),
   morph:path.optional().describe("End contour with the same command sequence and number of points.")
@@ -58,12 +58,14 @@ const axisPart=part.omit({morph:true}).extend({
 const axisScene=story.omit({rig:true}).extend({
   actors:z.array(actor.omit({to:true}).extend({
     parts:z.array(axisPart).min(1).max(8),turn:axis.optional(),centers:centers.optional(),
+    stops:z.array(z.strictObject({actor:id,at:point})).min(3).max(6).optional()
+      .describe("Instead of centers, one target per caption. Use an actor id and local [x,y] on its surface."),
     mount:z.strictObject({axis:id,at:point}).optional()
   })).min(2).max(6),paper:color.optional(),shots:z.array(id).max(6).optional()
 });
 // The fixed and moving local attachment points describe the same world
 // point. A hinge therefore needs just one world box and the arm dimensions.
-const piece=actor.pick({label:true}).extend({parts:z.array(axisPart).min(1).max(6)});
+const piece=actor.pick({label:true}).extend({parts:z.array(axisPart).min(1).max(8)});
 const hingeScene=story.omit({rig:true}).extend({
   support:piece.extend({box,at:point}),
   arm:piece.extend({width:size,height:size,pivot:point,angles:axis.shape.angles}),
@@ -83,19 +85,76 @@ function mountedAxis(input:unknown){
   ],shots:steps.map((_,i)=>!i || i===steps.length-1?"wide":i===1?"support":"arm")};
 }
 export const axisGuide="Compose one cinematic cutaway. Use 4 short steps and 3-5 actors in paint order. Actor id is short, box=[left,top,width,height] in a 480x240 WORLD. Each part uses hex color and ONE local shape: rect [left,top,width,height], circle [cx,cy,r] or path M L H V Q C Z. All LOCAL coordinates including control points must fit 0..100. Stroke omitted means fill. Limit to 10 parts total. Use original silhouettes, material bands and highlights. Give the turning actor turn:{pivot:[x,y],angles:[a,b,c,d]} using LOCAL pivot and clockwise degrees per cue. Raising a rightward arm uses negative angles. Mount the stationary support on this pivot using mount:{axis:turningActorId,at:[localX,localY]} on the SUPPORT. For rotating blades use a square box, pivot [50,50], draw ONE blade first and set turn.repeat. Mount the inlet or hub at [50,50] on this same axis. Omit separate pivot dots. To show a consequence use a separate actor with centers (4 WORLD centers, one per cue). Keep water or tracer marks small. Use shots wide, detail actor ids, wide. No code.";
+// Canonicalize only redundant shape tags and absent optional paint fields.
+// Never drop unknown instructions, damaged contours or competing shapes.
+function normalizePart(value:unknown){
+  if(!value || typeof value!=="object" || Array.isArray(value))return value;
+  const p:Record<string,unknown>={...value};
+  for(const k of ["rect","circle","path","stroke"])if(p[k]===null)delete p[k];
+  for(const k of ["type","kind","shape"]){
+    const tag=p[k];
+    if(typeof tag==="string" && ["rect","circle","path"].includes(tag) && Object.hasOwn(p,tag))delete p[k];
+  }
+  if(p.color===undefined && typeof p.fill==="string" && !p.stroke){
+    p.color=p.fill;delete p.fill;
+  }
+  return p;
+}
+function normalizePiece(value:unknown){
+  if(!value || typeof value!=="object" || Array.isArray(value))return value;
+  const p:Record<string,unknown>={...value};
+  if(Array.isArray(p.parts) && p.parts.length<=8)p.parts=p.parts.map(normalizePart);
+  for(const k of ["label","centers","mount","turn","stops"])if(p[k]===null)delete p[k];
+  return p;
+}
+function axisInput(input:unknown){
+  const plan:Record<string,unknown>={...input as object};
+  if(Object.hasOwn(plan,"arm")){
+    plan.arm=normalizePiece(plan.arm);
+    plan.support=normalizePiece(plan.support);
+    if(Array.isArray(plan.surroundings) && plan.surroundings.length<=3)plan.surroundings=plan.surroundings.map(normalizePiece);
+    return mountedAxis(plan);
+  }
+  if(Array.isArray(plan.actors) && plan.actors.length<=6)plan.actors=plan.actors.map(normalizePiece);
+  return plan;
+}
 function compileAxis(input:unknown,repeated:Map<string,number>){
-  const {actors,steps,title,paper,shots}=axisScene.parse(input && typeof input==="object" &&
-    Object.hasOwn(input,"arm")?mountedAxis(input):input);
+  const {actors,steps,title,paper,shots}=axisScene.parse(axisInput(input));
   if(!actors.some(a=>a.turn && new Set(a.turn.angles).size>1))throw Error("Missing rotation");
   const wheels=actors.filter(a=>a.turn?.repeat);
-  const layers=actors.map(({mount,...a})=>{
+  for(const a of actors){
+    const {mount}=a;
     const {box:b}=a;
     if(mount){
       const target=actors.find(t=>t.id===mount.axis);
-      if(!target?.turn || a.turn || a.centers)throw Error("Invalid mount");
+      if(!target?.turn || a.turn || a.centers || a.stops)throw Error("Invalid mount");
+      // A solid, centred inlet painted on top of a rotor can blank
+      // the blade tips. Preserve thin rings and full rear housings.
+      if(target.turn.repeat && actors.indexOf(a)>actors.indexOf(target) && a.parts.every(p=>p.circle) &&
+          mount.at[0]===50 && mount.at[1]===50 && a.parts.some(p=>!p.stroke && p.circle![2]>=35)){
+        const scale=Math.min(1,.32*Math.min(target.box[2],target.box[3])/Math.max(b[2],b[3]));
+        b[2]=Math.max(2,b[2]*scale);b[3]=Math.max(2,b[3]*scale);
+      }
       const [x,y]=pin(target.box,target.turn.pivot);
       b[0]=x-b[2]*mount.at[0]/100;
       b[1]=y-b[3]*mount.at[1]/100;
+    }
+  }
+  const layers=actors.map(({mount,stops,...a})=>{
+    const {box:b}=a;
+    if(stops){
+      if(a.centers || a.turn || stops.length!==steps.length)throw Error("Invalid stops");
+      // Resolve after all mounts. A destination on a blade follows its
+      // actual pose at the end of the narrated cue, not the rest pose.
+      a.centers=stops.map(({actor,at},i)=>{
+        const target=actors.find(t=>t.id===actor);
+        if(!target || target.stops || target.centers)throw Error("Invalid stops");
+        const [x,y]=pin(target.box,at);
+        if(!target.turn)return [x,y];
+        const [u,v]=pin(target.box,target.turn.pivot);
+        const theta=target.turn.angles[i]*Math.PI/180,c=Math.cos(theta),s=Math.sin(theta);
+        return [u+(x-u)*c-(y-v)*s,v+(x-u)*s+(y-v)*c];
+      });
     }
     // A travelling circular tracer conveys position only. Preserve the
     // authored route and aspect ratio but leave the blade tips visible.
@@ -109,6 +168,17 @@ function compileAxis(input:unknown,repeated:Map<string,number>){
     const repeatIndex=a.turn?.repeat?a.parts.findIndex(p=>!p.circle ||
       p.circle[0]!==a.turn!.pivot[0] || p.circle[1]!==a.turn!.pivot[1]):-1;
     if(a.turn?.repeat && repeatIndex<0)throw Error("No blade");
+    // A later filled backing disc hides every repeated blade. Move only
+    // concentric, full-size backing paint underneath the moving detail.
+    if(a.turn?.repeat){
+      const blade=a.parts[repeatIndex];
+      const backing=a.parts.filter(p=>p.circle && !p.stroke && p.circle[0]===a.turn!.pivot[0] &&
+        p.circle[1]===a.turn!.pivot[1] && p.circle[2]>=40);
+      if(backing.some(p=>a.parts.indexOf(p)>repeatIndex))
+        a.parts=[...backing,...a.parts.filter(p=>!backing.includes(p))];
+      if(backing.length)blade.color=legibleInk(blade.color,backing.at(-1)!.color);
+      repeated.set(a.id,a.parts.indexOf(blade));
+    }
     const parts=a.parts.map(({circle,path,rect,...ink})=>{
       if([path,rect,circle].filter(Boolean).length!==1)throw Error("Choose one outline");
       if(path)return {...ink,path};
@@ -125,16 +195,23 @@ function compileAxis(input:unknown,repeated:Map<string,number>){
         [x-k,y+r,x-r,y+k,x-r,y],[x-r,y-k,x-k,y-r,x,y-r]];
       return {...ink,path:outline.map((p,i)=>(i?"C":"M")+p.map(round).join(" ")).join(" ")+" Z"};
     });
-    if(repeatIndex>0)repeated.set(a.id,repeatIndex);
     return {...a,parts};
   });
+  // Paint small travelling markers above the casing, even when the
+  // director listed the tracer before its destination.
+  const tracer=(a:typeof layers[number])=>!!a.centers && !!actors.find(t=>t.id===a.id)?.parts.every(p=>p.circle);
+  layers.sort((a,b)=>Number(tracer(a))-Number(tracer(b)));
   return {title,steps,rig:{paper,shots,actors:layers}};
 }
 
 export function mechanismFeedback(error:unknown){
   if(error instanceof z.ZodError){
-    const issue=error.issues[0];
-    return "Correct "+issue.path.join(".")+" ("+issue.code+"). Follow the tool schema and keep the other valid layers.";
+    const details=error.issues.slice(0,3).map(issue=>{
+      const limit=issue.code==="too_big"?" maximum "+String(issue.maximum):
+        issue.code==="too_small"?" minimum "+String(issue.minimum):"";
+      return (issue.path.join(".")||"scene")+" ("+issue.code+limit+")";
+    });
+    return "Correct "+details.join(", ")+". Follow the tool schema and keep the other valid layers.";
   }
   const reason=error instanceof Error?error.message:"";
   const hints:Record<string,string>={
@@ -145,8 +222,9 @@ export function mechanismFeedback(error:unknown){
     "Invalid mount":"Place mount only on a stationary actor and use the rotating actor id for its axis.",
     "Circle outside box":"Use local circle [50,50,r] with radius at most 50.",
     "Invalid center path":"Give the translating actor one world center per step and no turn.",
+    "Invalid stops":"Use stops OR centers. Give one stop per step on a fixed or rotating actor. Use its exact id.",
     "Use a rigid, independent rotor and one angle per cue":"Use one angle per step. Omit centers, poses, joints and to on rotating actors.",
-    "Use distinct ids and fewer parts":"Use distinct actor ids and at most 12 parts total.",
+    "Use distinct ids and fewer parts":"Use distinct actor ids, reserve wide for the camera and keep under 28 parts total.",
     "Use 0..100 local coordinates":"Keep every local control point within 0..100.",
     "Missing contact":"Include contact with fixed and moving actor ids and one closed flag per step."
   };
@@ -198,21 +276,23 @@ export function spatialQuestion(text:string){
 // Only numeric shape coordinates reach the renderer. Preserve compatible
 // paths across frames so interpolation cannot swap one part for another.
 function parsePath(d:string){
-  const tokens=d.toUpperCase().match(/[MLHVCQZ]|\d+(?:\.\d+)?|\.\d+/g)??[];
-  if(tokens[0]!=="M" || tokens.length>100 || /\d*\.\d*\.|\.(?!\d)/.test(d))throw Error("Invalid local contour");
+  const tokens=d.match(/[MLHVCQZ]|[+-]?(?:\d+(?:\.\d+)?|\.\d+)|[^\s,]/gi)??[];
+  if(tokens[0]?.toUpperCase()!=="M" || tokens.length>100 || /\d*\.\d*\.|\.(?!\d)|,\s*(?:,|[a-z]|$)|[a-z]\s*,/i.test(d))throw Error("Invalid local contour");
   const commands:{verb:string;values:number[]}[]=[];
-  let i=0,last="",x=0,y=0;
+  let i=0,last="",x=0,y=0,sx=0,sy=0,relative=false;
   while(i<tokens.length){
-    let verb=tokens[i];
-    if(/^[MLHVCQZ]$/.test(verb))i++;
+    let verb=tokens[i].toUpperCase();
+    if(/^[MLHVCQZ]$/.test(verb))relative=tokens[i++]!==verb;
     else if(last && last!=="Z")verb=last==="M"?"L":last;
     else throw Error("Missing path command");
     const count=verb==="Z"?0:verb==="Q"?4:verb==="C"?6:verb==="H" || verb==="V"?1:2;
-    const values=tokens.slice(i,i+count).map(Number);
+    const values=tokens.slice(i,i+count).map((v,j)=>Number(v)+(relative?(verb==="V" || j%2?y:x):0));
     if(values.length!==count || values.some(v=>!Number.isFinite(v) || v<0 || v>100))throw Error("Use 0..100 local coordinates");
     if(verb==="H")values.push(y);
     if(verb==="V")values.unshift(x);
     if(values.length){x=values.at(-2)!;y=values.at(-1)!;}
+    if(verb==="M"){sx=x;sy=y;}
+    if(verb==="Z"){x=sx;y=sy;}
     commands.push({verb:count===1?"L":verb,values});
     last=verb;
     i+=count;
@@ -348,6 +428,42 @@ function sweptArea(a:Prepared,x:number,y:number,r:number){
   }
   return {left:Math.min(...xs)-pad,right:Math.max(...xs)+pad,top:Math.min(...ys)-pad,bottom:Math.max(...ys)+pad};
 }
+const overlaps=([x,y,w,h]:Box,[u,v,p,q]:Box)=>x<u+p && u<x+w && y<v+q && v<y+h;
+
+// Keep the annotation outside the rotating strip. Project the upright
+// text box onto its normal, then reserve the full sampled trajectory.
+function followArm(view:Studio,a:Prepared,hinge:Hinge,width:number,actors:Prepared[],placed:Box[]){
+  const [x,y,w,h]=a.boxes[0],[cx,cy]=hinge.pivot;
+  if(w<2*h || a.turn?.repeat || Math.max(...hinge.angles)-Math.min(...hinge.angles)>160)return false;
+  const reach=cx-x<w/2?x+w-cx:x-cx;
+  const pad=Math.max(...a.parts.map(p=>p.stroke??0))/2+4;
+  for(const fraction of [.68,.5,.84])for(const side of [-1,1]){
+    const samples=hinge.angles.map((end,i)=>Array.from({length:13},(_,k)=>{
+      const start=hinge.angles[Math.max(0,i-1)],t=k/12;
+      const angle=(start+(end-start)*t)*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
+      const gap=side*(Math.abs(s)*width/2+Math.abs(c)*8+pad)+(side>0?y+h-cy:y-cy);
+      return [cx+reach*fraction*c-gap*s,cy+reach*fraction*s+gap*c];
+    }));
+    const xs=samples.flat().map(p=>p[0]),ys=samples.flat().map(p=>p[1]);
+    const left=Math.min(...xs)-width/2,right=Math.max(...xs)+width/2,top=Math.min(...ys)-8,bottom=Math.max(...ys)+8;
+    const sweep:Box=[left,top,right-left,bottom-top];
+    if(left<1 || right>479 || top<1 || bottom>239 ||
+      placed.some(b=>overlaps(b,sweep)) || actors.some(b=>b!==a && !b.turn && b.boxes.some((box,i)=>{
+        const prev=b.boxes[Math.max(0,i-1)];
+        if(box[2]*box[3]>8*w*h)return false;
+        return samples[i].some(([u,v],k)=>{
+          const t=k/12,f=t*t*(3-2*t);
+          return overlaps([u-width/2,v-8,width,16],box.map((n,j)=>prev[j]+(n-prev[j])*f) as Box);
+        });
+      })))continue;
+    const id="art-"+a.id+"_name",[u,v]=samples[0][0];
+    for(const frame of view.frames)pen(frame).text(id,u,v,a.label!,"#eff8ff",10);
+    hinge.label={id,sweep:{left,top,right,bottom},offsets:samples.map(row=>row.map(([x,y])=>[x-u,y-v]))};
+    placed.push(sweep);
+    return true;
+  }
+  return false;
+}
 function drawWorld(view:Studio,plan:Rig,repeated:Map<string,number>,run?:ModelRun){
   const actors=plan.actors.map(a=>prepare(plan.contact?.moving===a.id?
     {...a,poses:plan.contact.closed.map(Number)}:a,view.frames.length,run));
@@ -455,11 +571,16 @@ function drawWorld(view:Studio,plan:Rig,repeated:Map<string,number>,run?:ModelRu
     throw Error("Show a changing mechanism");
   // Keep a name on one side through its complete sweep. Reserve the swept
   // bounds of other labels so intermediate poses cannot exchange places.
-  const placed:Box[]=hinges.map(({sweep:s})=>[s.left,s.top,s.right-s.left,s.bottom-s.top]);
-  const overlaps=([x,y,w,h]:Box,[u,v,p,q]:Box)=>x<u+p && u<x+w && y<v+q && v<y+h;
+  const placed:Box[]=[];
+  const widthOf=(label:string)=>[...label].reduce((sum,c)=>sum+(c.charCodeAt(0)>127?10:6),4);
+  for(const [i,a] of turns.entries()){
+    if(a.label && turns.length===1)followArm(view,a,hinges[i],widthOf(a.label),actors,placed);
+  }
+  for(const {sweep:s} of hinges)placed.push([s.left,s.top,s.right-s.left,s.bottom-s.top]);
   for(const a of actors){
     if(!a.label)continue;
-    const width=[...a.label].reduce((sum,c)=>sum+(c.charCodeAt(0)>127?10:6),4);
+    if(hinges.some(h=>h.label?.id==="art-"+a.id+"_name"))continue;
+    const width=widthOf(a.label);
     for(const side of [1,-1,2,-2]){
       const poses=a.boxes.map(([x,y,w,h])=>{
         const u=Math.min(477-width/2,Math.max(3+width/2,x+w/2+(Math.abs(side)===2?Math.sign(side)*(w/2+width/2+5):0)));
@@ -497,7 +618,16 @@ export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;
   const hinges=drawWorld(scene,design,repeated,baseline?.run);
   const shots=design.shots??(design.suspension?scene.frames.map((_,i)=>
     !i || i===scene.frames.length-1?"wide":i===1?design.suspension!.load:design.suspension!.support):undefined);
-  const composed=composeFilm(scene,baseline?.run,{shots,spatial:true,hinges},baseline?.paired??false);
+  const compose=()=>composeFilm(scene,baseline?.run,{shots,spatial:true,hinges},baseline?.paired??false);
+  let composed=compose();
+  if(!composed && hinges.some(h=>h.label)){
+    // Only a generated annotation may be omitted under the Studio limit.
+    // Refit and run the same checks again on the otherwise intact scene.
+    const ids=new Set(hinges.map(h=>h.label?.id));
+    for(const h of hinges)delete h.label;
+    scene.frames=scene.frames.map(f=>f.filter(m=>!ids.has(m[1])));
+    composed=compose();
+  }
   if(!composed)throw Error("Simplify the mechanism or separate its labels");
   return composed;
 }

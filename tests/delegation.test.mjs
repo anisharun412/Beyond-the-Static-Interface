@@ -849,6 +849,50 @@ test("hinged actors attach without world arithmetic and repeat skips the backing
   assert.throws(()=>spatialFilm(wheel),/No blade/);
 });
 
+test("a moving arm label follows the arc upright, including between captions",()=>{
+  const input={title:"Access",steps:["Down","Raise","Hold","Lower"],
+    support:{box:[70,120,40,100],at:[50,12],parts:[{type:"rect",rect:[0,0,100,100],fill:"#789",path:null}]},
+    arm:{width:260,height:16,pivot:[6,50],angles:[0,-86,-86,0],label:"Barrier",
+      parts:[{path:"m0 0 h100 v100 h-100 z",color:"#fd9"}]}};
+  const view=spatialFilm(input);
+  const labels=view.tracks.filter(t=>t.id==="art-arm_name");
+  assert.equal(labels.length,4);
+  const points=labels[1].points;
+  assert.ok(points[12][1]<-40 && points[12][0]<-40);
+  assert.ok(Math.abs(points[6][1]-points[12][1]/2)>5);
+  assert.ok(labels.every(t=>t.points.every(p=>p[2]===0 && p[3]===1)));
+  assert.deepEqual(labels[2].points[0],points.at(-1));
+  assert.deepEqual(labels[3].points.at(-1),labels[0].points[0]);
+  for(const part of [{path:"M0 0 l-1 1"},{path:"M0 0 L3 3",rect:[0,0,10,10]},
+      {path:"M0 0 L10 10",onclick:"draw()"}]){
+    input.arm.parts=[{color:"#abc",...part}];
+    assert.throws(()=>spatialFilm(input));
+  }
+});
+
+test("cue stops follow a turned tip, a mounted inlet and an outlet with visible blade paint",()=>{
+  const plan={title:"Through the wheel",steps:["Enter","At blade tip","Outlet"],actors:[
+    {id:"parcel",box:[0,0,12,12],parts:[{circle:[50,50,48],color:"#3ff"}],stops:[
+      {actor:"eye",at:[50,50]},{actor:"wheel",at:[50,0]},{actor:"exit",at:[100,50]}]},
+    {id:"wheel",box:[100,20,200,200],parts:[{path:"M48 50 L50 0 L60 10 Z",color:"#333"},
+      {circle:[50,50,49],color:"#333"}],turn:{angles:[0,90,170],pivot:[50,50],repeat:4}},
+    {id:"eye",box:[80,20,120,120],mount:{axis:"wheel",at:[50,50]},parts:[{circle:[50,50,50],color:"#777"}]},
+    {id:"exit",box:[310,110,70,20],parts:[{rect:[0,0,100,100],color:"#888"}]}
+  ]};
+  const view=spatialFilm(plan);
+  const path=(id,i=0)=>view.frames[i].find(m=>m[1]==="art-"+id)[2].match(/[\d.]+/g).map(Number);
+  const [, ,x,y]=view.frames[0].find(m=>m[1]==="art-pin-0");
+  const near=(a,b)=>assert.ok(Math.abs(a-b)<.03);
+  near(path("parcel_p0")[0],x);
+  near(path("parcel_p0",1)[0],x+y-path("wheel_p1")[3]);
+  near(path("parcel_p0",2)[0],path("exit_p0")[2]);
+  assert.ok(y-path("eye_p0")[1]<(y-path("wheel_p0")[1])*.4);
+  assert.notEqual(view.frames[0].find(m=>m[1]==="art-wheel_r1")[3],"#333");
+  assert.equal(view.frames[0].filter(m=>m[0]==="path").at(-1)[1],"art-parcel_p0");
+  plan.actors[0].stops[1].actor="ghost";
+  assert.throws(()=>spatialFilm(plan),/Invalid stops/);
+});
+
 test("fixed supports share the pivot and circular markers leave room for the blades",()=>{
   const plan={title:"Gate",steps:["Closed","Raise","Hold","Lower"],actors:[
     {id:"post",box:[20,40,40,120],mount:{axis:"boom",at:[50,10]},parts:[{rect:[0,0,100,100],color:"#257"}]},
