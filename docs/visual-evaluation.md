@@ -368,6 +368,41 @@ The 0.15.27 x64 installer SHA-256 was `6C6E73B2CFC52A3B7DB7FA64870CC242B8D183036
 
 SQLite integrity and foreign keys passed. All original 205 session heads and drafts, 617 messages and 253 event hashes remained unchanged across the three upgrades. Eight test chats remain in history. The last buffer trial became active. Earlier saved scenes keep their original geometry and scale.
 
+### First spatial trials · 0.15.28
+
+The [installed DeepSeek runs](trials-0.15.28.json) revealed two important visual defects. A five-actor warehouse lift returned all four pairs of readings and correct histories after one request. Both pins followed the cable endpoints, yet the hook started above a detached pallet and the pallet finished above the hoist. A five-actor electromagnetic relay changed four paths in one request. The contact plates stayed apart when the narration claimed closure. Neither illustration should be used as a verified explanation. The encoder used two requests and returned two standard views after an artwork rejection. Its numerical readings passed.
+
+The 0.15.28 installer SHA-256 was `E7E9B617E3E0431513496FF4F2BB8A010A42D2B72CC56760B8ACEC4E97943DA4`. Two component evaluation tests exceeded their budgets during a concurrent Rust build. All 270 tests passed when run alone with unchanged limits. The intermediate installer was removed to free space after the upgrade. The original trial records and historical scenes remain.
+
+### Suspended loads and switching contacts · 0.15.29
+
+The [five installed trials](trials-0.15.29.json) include one relay, two lifts and two encoders. The relay took two requests and 78.54 seconds to display. Six authored actors and six changing paths shared a camera. The measured tips were separate, separate, together, together and separate across the five cues. This agreed with the narration. Review also found sparse labelling and a sliding armature. A hinged arm would need a rotational constraint. There is no numerical accuracy score for this qualitative trial.
+
+Both lift runs used standard charts after the artwork failed geometry checks. They required three and four requests respectively. All four pairs of readings were correct in both. The first encoder run took two requests and gave correct charts after an invalid visual proposal. The other took four requests and committed a fallback, but the harness stopped while seeking the first cue. Its readings and custom motion remain unscored.
+
+All 271 automated tests and the Edge film check passed. The 0.15.29 installer SHA-256 was `6CBD50AF39C3DBC539B4A2720B1DD62F0C657707FA6C1A4C2A7C4B5EF1BF02BA`.
+
+### Compact suspension artwork · 0.15.30
+
+The [three installed trials](trials-0.15.30.json) used the saved DeepSeek connection in Auto. The lift took two requests, including a successful visual repair, and appeared in 61.95 seconds. All four reading pairs and both histories passed. Four actors shared one space and six paths changed. The cable shortened correctly but its upper pin visibly floated below an inset beam. Pin and line agreement alone missed that gap. This prompted a separate surface check. The relay took three requests and appeared after 94.58 seconds. It opened, closed, held and released. The encoder stopped before the variant could be verified. There is no provider outcome or accuracy claim for that trial.
+
+All 273 automated tests, the Edge film check and seven targeted Windows host tests passed. The 0.15.30 installer SHA-256 was `DBC3CCC4ACEF25C00FB77F72670F815AA4DE0B52A06781B910690F2758B0D714`.
+
+### Cable contact with painted surfaces · 0.15.31
+
+The [installed records](trials-0.15.31.json) preserve the original results before replay. All four attempts used fresh chats and Auto with the saved DeepSeek V4.1 Flash Free connection selected. The first lift returned standard charts after a parts rejection. Seeking the first cue timed out. The first encoder attempt stopped before the provider variant could be verified. The second lift produced spatial artwork after a repair in two requests, with the scene visible after 58.23 seconds. The window had focus, the cue control was enabled and an alert was present when playback failed to settle on cue zero. The cause remains unresolved. The second encoder appeared in 28.72 seconds with one request. It added an input-consumed series that made the old evaluation parser treat two labels as remaining input.
+
+We reopened each successful generation via Recents in the installed app and sought all four cues by keyboard. These are separate observations of the same saved work, with no new model requests. The original trial scores remain unchanged.
+
+| Saved scene | Observed readings in cue order | Rendered evidence |
+|---|---|---|
+| Lift, height and remaining distance in m | (0,6), (2,4), (4,2), (6,0) | Both histories matched. Four actors, seven changing paths, changing camera. Both pins coincided with the cable ends and both ends contacted the painted paths at every cue. The drop decreased and remained positive. |
+| Encoder, raw input and encoded output in MB | (96,0), (80,4), (64,8), (48,12) | Both histories matched on a common scale. Three named bodies, two sloped links and four contacts. The additional input-consumed series was excluded from the pair by label. |
+
+The x64 installer SHA-256 was `7B4C369184B593E0CA9C6032D211F05C7B3C7816816F6F9C618B305EA4D892BF`. Type checking, the release build, 273 tests and the extended Edge film check passed. The latter uses a curved support and inset load at narrow width. The executable matched apart from the NSIS marker and all 21 controller files matched. The seven native tests above ran on 0.15.30. This series did not run the full Windows suite.
+
+SQLite integrity and foreign keys passed. The original 213 session heads and drafts, 641 messages and 261 event hashes remained intact. The four upgrades and trials left 15 more sessions. The last lift replay became active. Earlier scenes retain the geometry with which they were committed. This sample does not establish first-attempt reliability, general visual comprehension or continuous collision freedom.
+
 ### Verification
 
 The local 0.15.2 x64 installer used uncompressed NSIS packaging to shorten local iteration. SHA-256 was `505D337E72F6A33EB7A21AD088274B466F9A7D7836EE3FDAEDAEBCD3F5DC1432`. Before each upgrade we backed up the SQLite profile. After the last upgrade the executable matched apart from the expected NSIS bundle marker and all 21 controller resources matched. The pre-install snapshot retained 123 session heads and drafts, 375 messages and 129 event hashes.

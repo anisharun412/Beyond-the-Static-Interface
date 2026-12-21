@@ -1,6 +1,12 @@
 # DyUI · Dynamic UI with Agents
 
-## Cinematic model composition · Step 33 · 0.15.27
+## Spatial mechanisms · Step 33 · 0.15.31
+
+In a new Auto chat with DeepSeek, try *“How does an electromagnetic relay close a normally open circuit and then release it when power is removed?”* Use the timeline to inspect the sequence. The director can stage an illustrated mechanism, reshape parts, join moving objects and choose a different focus for each cue. These qualitative demonstrations are illustrations.
+
+For a measured example, ask *“How does a warehouse lift raise a pallet using an overhead cable? It starts on the floor at 0 m, rises 2 m each second and stops at 6 m. Give the history of height and remaining distance in m at 0, 1, 2 and 3 seconds.”* The height should progress through 0, 2, 4 and 6 m. The controller evaluates the agent's equations. Check the physical assumptions before relying on the illustration.
+
+## Cinematic model composition
 
 Connected objects can now sit at different heights. A link meets the visible outline at each end, and a moving marker follows the same path. Try *“How does a video encoder process a recording over time? It starts with 96 MB of raw input and an empty output file. Each second it consumes 16 MB of raw input and writes 4 MB of encoded output. Give the history of remaining input and encoded output in MB at 0, 1, 2 and 3 seconds.”* At the last cue, check for 48 MB remaining and 12 MB written. The agent chooses the composition on each run.
 

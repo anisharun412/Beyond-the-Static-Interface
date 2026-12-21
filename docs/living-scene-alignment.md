@@ -1,5 +1,13 @@
 # Living Scene alignment
 
+## Spatial mechanisms · 0.15.28–0.15.31
+
+The director can now author a shared coordinate space, separate actors, layered vector art, contour changes, joints and shot targets. The controller binds those changes to measured values or qualitative cues. Playback and selection use the existing Studio timeline and stable part identifiers. The actors share one journalled scene object. Independent persistence, layout salience and recovery for each actor remain open.
+
+On 0.15.31, reopening the lift and encoder recovered all four sets of readings and the camera sequence. A separate browser check confirmed contact with both painted suspension surfaces at the sampled cues. Initial playback was less reliable. The lift initially timed out on seeking or settling at cue zero, even though the repaired scene replayed after restart.
+
+The first installed trials showed why a valid path and an animated camera are insufficient. The lift crossed its support and the relay stayed open. The revised compiler can enforce clearance and explicit tip contact. [Installed evidence](visual-evaluation.md) separates measured readings, attachment geometry and human inspection. Step 34 remains pending while recognition, occlusion, mechanical fidelity and repeatability are still being assessed.
+
 ## Agent placement and measurement integrity · 0.15.25–0.15.27
 
 The agent can vary placement within an ordered connected scene. The compiler adjusts positions to preserve labels, finds ports on actual outlines and keeps motion and hit regions in one world. The encoder and buffer tests exercised sloping links and named components in the installed app. Geometry checks establish contact at the sampled poses. They cannot establish that a person recognizes an object or understands the mechanism.

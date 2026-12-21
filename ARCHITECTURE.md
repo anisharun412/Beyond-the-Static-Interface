@@ -2,6 +2,23 @@
 
 ## Specialist contract and evaluation · Step 33
 
+### Spatial mechanisms · 0.15.28–0.15.31
+
+The [spatial compiler](services/scene-controller/src/simulation/spatial-film.ts) accepts two to seven actors. Each has its own local drawing, world rectangle, optional destination and an immutable identifier. Fill paths, strokes and matching contour pairs use absolute M, L, Q, C and Z commands in local 0–100 coordinates. The compiler parses the coordinates, checks morph correspondence and projects each part into its actor's box at every cue. Only inert Studio marks and camera samples reach the journal. No WebView API or database migration was needed.
+
+In fresh eligible DeepSeek Auto chats the director can use two contracts.
+
+- A measured film binds movement to a changing signal. The controller projects the minimum and maximum displayed observations onto the two authored poses. This is relative travel within the observed interval. A history stays outside the camera. The usual model validation, same-turn matching and one-specialist limit still apply.
+- A qualitative explanation can supply a progress fraction per cue for each moving actor. For instance, an arm can move first and a second part respond later. There is no invented numerical trace. The broker validates the sequence before submitting one atomic Studio scene.
+
+Joints refer to actor ids and local anchor coordinates. Their endpoints and pins share the actor interpolation and group camera. Authored anchors express design intent. Contact with a real material, rigidity, gear engagement and force balance require further evidence. A joint may telescope. The compiler fits the swept drawing into view, tries label positions with reserved space and can omit labels that do not fit. It tries a side column for evidence beside tall mechanisms. Shots can follow an actor or establish a wide view. The bounds and identity checks cannot certify physical accuracy or catch all occlusions in layered artwork.
+
+Version 0.15.29 adds two optional relationships. A suspension joins the lower center of a stationary support to the upper center of a rigid load. The compiler aligns the axes, reserves a gap and replaces redundant connections to the load. A switching contact joins two authored tips on designated cues and returns the moving actor to its original box on open cues. Springs interpolate between the same local attachment points. These contracts model relative position. They do not calculate tension, angular motion, elasticity or circuit continuity. The prompt router requests them for supported descriptions of cable lifts and normally open switches. Other systems can use the same geometry.
+
+Version 0.15.30 asks the author of a measured suspension for support and load artwork, optional scenery and the height key. The compiler derives the upper stop from the support and load dimensions, then lowers this description into the same actor format. A signal labelled as remaining distance is ineligible. The controller still relies on the agent to name and identify the physical quantity correctly. Encoding and compression alone no longer force an actor layout. They can use a connected transfer, a drawing or a spatial rig.
+
+Version 0.15.31 intersects the vertical suspension axis with each actor's contours to locate the bottom of the support and top of the load. Filled subpaths close implicitly. Curves are approximated by 64 segments per curve. This assumes a rigid and centrally suspended assembly. An axis that misses the artwork causes a rejection. The browser test independently checks each endpoint against the rendered path fill or stroke, allowing 0.1 drawing units for rounding. Authored decorative strokes can still be mistaken for structural edges.
+
 ### Caption recovery · 0.15.27
 
 The compact interface still asks for one caption per cue. On a regular clock specified in the question, the controller can now replace a missing or malformed sequence, including an incorrect number of captions, with the requested times and up to two computed readings per cue. It discards the entire faulty caption sequence to avoid assigning a statement to the wrong moment. This preserves the submitted artwork and equations. The original interpreter and scene checks still govern acceptance. This recovery cannot fix inaccurate but well-formed prose or infer a missing equation.
