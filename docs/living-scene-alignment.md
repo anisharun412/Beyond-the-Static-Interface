@@ -1,5 +1,13 @@
 # Living Scene alignment
 
+## Moving labels and spoken cues · 0.15.36–0.15.37
+
+The director can give a travelling marker a destination on a specific actor per cue. The controller projects the destination through that actor's pose. The playback compiler samples the travel, camera and arm on a shared clock. The player waits for an on-device voice when enabled, holds the active caption and releases playback if the voice fails. Word events support a more precise return after a pause.
+
+The [installed review](visual-evaluation.md) caught an occluded car in a scene that passed bearing and playback tests. The follow-up changed scenery order and made room for a caption beyond the arm tip. An Edge fixture now checks the rendered label against the painted arm at 25 points. During the same test, a travelling object's midpoint must match the middle of the cue after the initial entrance interval has elapsed.
+
+These checks cover particular geometric relationships. They cannot establish that the agent chose the correct contact surface, that a claimed causal relationship is physically valid, or that a viewer understood the explanation. Step 34 remains pending.
+
 ## Cinematic playback and mechanical motion · 0.15.32–0.15.35
 
 The renderer waits for the native frame acknowledgement before enabling playback. When a current saved view loses verification, it requests a fresh projection with the same revision and bounded retries. A camera move and an independently turning part can share the same fixed bearing. Other actors can follow their own cue positions. The director still owns the artwork and its instructional sequence.

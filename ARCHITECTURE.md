@@ -2,6 +2,16 @@
 
 ## Specialist contract and evaluation · Step 33
 
+### Coupled motion and speech · 0.15.36–0.15.37
+
+The fixed-axis compiler accepts absolute or relative local contours and expands them into bounded absolute coordinates. It normalizes redundant shape tags and omitted paint fields before strict validation. It rejects conflicting outlines and out-of-bounds points. A travelling actor can supply world centers or one local `stops` target per caption. The compiler resolves mounts first and rotates each referenced point through the destination actor's cue angle. Unknown references, cycles through other travellers and mixed routes fail validation. These positions are endpoints. They do not specify a fluid trajectory.
+
+The compiler checks paint order on repeated blades, adjusts contrast against a filled backing disc, limits a large solid concentric front mount and paints circular tracers above their destinations. A single elongated arm can carry an upright caption. The compiler checks both sides at three positions along the arm, sampling the angle and nearby moving boxes 13 times per cue. It includes the caption's swept extent when fitting the camera. If no candidate fits, the existing fixed label layout can still run. If the moving annotation prevents compilation, the compiler can remove that annotation and recheck the rest of the scene.
+
+The player and preflight share the same drawing clock. In frames with the fixed-axis pin, path interpolation spans the cue after the initial reveal. With voice enabled, speech startup gates progress. On-device voice discovery has a 1.5 s deadline and a queued utterance has 3 s to start. Word events can adjust the nominal rate between 0.65 and 1.65 times the chosen speed. The next cue waits for motion and speech. The current word offset survives a pause in the mounted player, while a seek clears it. Voice failure releases the clock and preserves captions. No audio or word offsets are added to SQLite.
+
+In 0.15.37 hinged scenes paint stationary scenery before travelling surroundings, retaining original identities and relative order within each set. The support and rotating arm still paint above them. A crowded caption can follow the far end of the arm. The fitted camera includes its extra travel. The installed evaluation checks the text transform relative to the stationary pin at each settled cue, so a camera move alone earns no credit.
+
 ### Verified playback and fixed axes · 0.15.32–0.15.35
 
 The motion layer can finish painting before the native host accepts its settled frame. The host checks the revision, stamp, frame sequence and window generation. A native focus or resize event can invalidate that generation. The cinematic controls now wait for acceptance. On a failed current restore or a negative settlement acknowledgement the renderer requests up to two fresh plans for the same saved revision, after 100 and 350 ms. Navigation, a changed target and visibility changes invalidate pending retries. Historical reads keep their separate verification path. A persistent failure exposes a retry button below the workspace controls. Recovery does not resubmit a turn or write a scene.

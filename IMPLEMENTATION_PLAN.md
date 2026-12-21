@@ -105,7 +105,13 @@
 - [x] Add independent rigid rotation, local pivots and optional radial repetition. Check projected hub and bearing agreement through camera motion.
 - [x] Fit partial angular sweeps before camera placement. Add explicit mounting points and limit oversized circular flow markers beside a single wheel.
 - [x] Compile a hinge from a shared support point and arm dimensions. Skip concentric backing discs when repeating blades. Verify both in the installed application.
-- [ ] Improve first-call acceptance, make labels follow turning parts without rotating the text, and check marker position against narrated destinations. Both 0.15.35 trials needed two artwork repairs.
+- [x] Normalize common fixed-axis paint variants and relative paths, resolve marker stops on rotating and mounted targets, and keep a single arm label upright when it fits.
+- [x] Check blade visibility against concentric paint and make the renderer and preflight share the full cue interval for jointed travel.
+- [x] Gate playback on local speech startup, cancel stale speech and test word-level pause and resume with controlled voice events.
+- [x] Paint hinge scenery behind travellers and test moving text relative to the rendered arm through 25 poses. Check label motion independently of camera zoom in the installed app.
+- [ ] Ground floating or rolling travellers on the painted support, including the drawbridge waterline. Resolve the lift specialist's parts fallback from the 0.15.36 trial.
+- [x] Repeat three installed mechanical prompts on 0.15.36 and 0.15.37. [Trial notes](docs/visual-evaluation.md) distinguish accepted proposals from visual correctness.
+- [ ] Check that captions describe the supplied stops. The last impeller cue in 0.15.37 described two destinations and only reached the rim. Require separate, visible destinations for distinct actions and retain the actor's original geometry.
 - [ ] Quantify first-cue failures on more installed runs. Preserve unconfirmed turns and distinguish restored scenes from first presentations.
 - [ ] Extend contact review from authored anchors to the painted surface. Check that surrounding artwork does not hide the interaction or imply a second physical link. Compare the narrated action with the moment of contact.
 - [ ] Before Step 34, repeat cold and warm trials on unfamiliar questions. Investigate recurring failure categories, assess recognition with users, test occlusion by arbitrary paths, and extend contact checks to inclined supports and moving surfaces. Sloping links between fixed components cover only part of this work.

@@ -1,5 +1,34 @@
 # Step 33 · How to compare generated explanations
 
+## Visibility and tracking · 0.15.37
+
+The [three final installed runs](trials-0.15.37.json) used the same free DeepSeek connection and Auto setting. Each took one request and produced four cues, with no rejected proposals. On the previous build the same three questions took six requests in total. This is one observation per question per version, with changing provider latency and generated content. It does not establish the probability of first-call success.
+
+| Prompt | Time to scene | Observed in the installed app |
+|---|---:|---|
+| Parking gate | 37.62 s | The car remained visible above the road. The arm label moved with the raised arm and stayed upright. The local speech start event arrived in 301 ms. |
+| Impeller | 43.26 s | Six visible blades turned around the bearing. The last caption continued to the outlet while the marker ended near the upper rim. |
+| Drawbridge | 39.11 s | The deck label moved upright. The sailboat passed the raised deck, with a visible gap between the hull and waterline. |
+
+All three passed stepping, replay, pause, resume, final seek and bearing alignment. The two hinge trials also passed the installed label check. This requires a displacement greater than five drawing units between distinct arm angles after removing camera motion. The Edge fixture independently samples the rendered label and painted arm at 25 points, checks upright orientation and verifies travelling geometry at the middle of the cue. No numerical correctness score applies to these qualitative trials. Mechanical realism and the timing of each spoken word remain unverified.
+
+The 0.15.37 x64 installer SHA-256 was `B19A9B1531B7E6F68B75F1D4516EB968902529AEF60A4DB65118F1BB40E138AE`. Type checking, production packaging, 282 repository tests, the Edge film suite and Chromium scene smoke test passed. Vite warned about a large chunk. The native Rust suite and Windows CI were not rerun. The executable and all 21 controller files matched after installation, accounting for the installer marker. Both upgrades retained the active chat before tests. SQLite integrity and foreign keys passed after all seven trials. The original 241 session heads and drafts, 713 messages and 291 event hashes remained intact. Seven trial chats remain in history with the last drawbridge chat active.
+
+## Movement and local speech · 0.15.36
+
+The [four installed trials](trials-0.15.36.json) used Auto with the saved DeepSeek V4.1 Flash Free connection. All four passed the playback check. The hinge and wheel bearings stayed aligned. The timing below measures from sending the question until the scene appeared. It excludes the playback inspection.
+
+| Prompt | Calls | Rejected drawings | Time to scene | Review |
+|---|---:|---:|---:|---|
+| Parking gate | 2 | 1 | 74.55 s | A lane covered the vehicle and the label stayed low. The local voice started in 348 ms on replay. |
+| Impeller | 1 | 0 | 41.45 s | The marker reached the blade tip at cue three. Only one blade was visible. |
+| Drawbridge | 3 | 2 | 52.55 s | The raised deck had an upright label. The boat appeared above the waterline. |
+| Lift | 2 | 1 | 59.81 s | The visual specialist failed at the parts stage. Both standard views gave the correct four height and remaining distance pairs. |
+
+The x64 installer SHA-256 was `F393236462B80684777CBDDC0E5DC673471E3541A1DB93C5FC389B0C59485A04`. All 281 repository tests passed. The first speech browser test used the previous scene's locator. It passed after correcting that selector. The installed app and 21 controller files matched the build. The upgrade preserved the active session, 241 session heads and drafts, 713 messages and 291 event hashes.
+
+For an opt-in local speech check, set `$env:DYUI_VERIFY_SPEECH='1'` before running `node tools/evaluation/src/installed.mjs --live gate delegated` on Windows. The runner can speak part of the first cue and create a chat. It records time to the local speech start event, waits for visible progress while speaking, pauses and turns voice off. An unavailable voice records null. The browser fixture controls word events and cancellation. Neither check assesses pronunciation or human-perceived synchronization.
+
 ## Playing a newly committed scene
 
 The installed driver distinguishes completion of the display animation from availability of the verified cue controls. It steps through each cue by keyboard. The extended check replays the final cue sequence, pauses to sample the held progress, resumes until progress changes and seeks back to the last cue. A recorded `playbackVerified` means the installed controls passed this sequence. Results before this check have no such field.

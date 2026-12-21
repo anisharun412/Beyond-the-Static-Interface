@@ -30,14 +30,24 @@ const suspension=resolveStudio(spatialFilm({title:"Moving assembly",steps:["At r
       parts:[{path:"M5 25 H95 V95 H5 Z",color:"#fc6"}]}
   ]}}));
 assert.ok(suspension);
+const gate=spatialFilm({title:"Access",steps:["Closed","Raise","Hold","Lower"],
+  support:{box:[65,125,30,90],at:[50,10],parts:[{rect:[0,0,100,100],color:"#578"}]},
+  arm:{width:225,height:16,pivot:[5,50],angles:[0,-85,-85,0],label:"Barrier",
+    parts:[{rect:[0,0,100,100],color:"#f85"}]},
+  surroundings:[{box:[250,180,14,14],centers:[[250,180],[375,180],[390,180],[410,180]],
+    parts:[{rect:[0,0,100,100],color:"#fff"}]}]});
 const bundle=await build({
   stdin:{resolveDir:process.cwd(),loader:"tsx",contents:`
     import {createRoot} from "react-dom/client";
     import {LiveStage} from "./apps/desktop/src/LiveStage";
     import {StageGroup} from "./apps/desktop/src/StageGroup";
+    import {StudioView} from "./apps/desktop/src/AuthoredView";
+    import {flushSync} from "react-dom";
     import {timeline} from "./apps/desktop/src/cinematicTimeline";
     const data=${JSON.stringify(data)};
     const root=createRoot(document.getElementById("root"));
+    window.gateAt=p=>flushSync(()=>root.render(<StudioView scene={${JSON.stringify(gate)}} index={1}
+      time={Math.min(p*2.5,1)} progress={p} interactive hold={()=>{}}/>));
     const plan=timeline([{id:"film",stage:data,storageKey:"film"}]);
     root.render(<StageGroup plan={plan}><LiveStage stage={data} interactive/></StageGroup>);
     window.showSuspension=()=>{
@@ -173,6 +183,22 @@ try{
   await page.evaluate(()=>window.utterances[1].onerror());
   await page.getByText(/Local voice unavailable/).waitFor();
   await page.waitForFunction(p=>Number(document.querySelector(".live-stage").dataset.progress)>Number(p),held);
+  const samples=await page.evaluate(()=>Array.from({length:25},(_,i)=>{
+    window.gateAt(i/24);
+    const part=id=>document.querySelector('[data-region="cue-1-art-'+id+'"]');
+    const pin=part("pin-0"),label=part("arm_name");
+    const transform=pin.getScreenCTM().inverse().multiply(label.getScreenCTM());
+    const box=label.getBBox();
+    const center=new DOMPoint(box.x+box.width/2,box.y+box.height/2).matrixTransform(transform);
+    const path=part("arm_p0").querySelector("path");
+    const relative=path.getScreenCTM().inverse().multiply(label.getScreenCTM());
+    const clear=[0,.5,1].every(u=>[0,.5,1].every(v=>!path.isPointInFill(
+      new DOMPoint(box.x+u*box.width,box.y+v*box.height).matrixTransform(relative))));
+    return {x:center.x,y:center.y,angle:transform.b,clear,travel:part("layer0_p0").getBBox().x};
+  }));
+  assert.ok(samples.every(s=>s.clear && Math.abs(s.angle)<.001));
+  assert.ok(samples[0].y-samples.at(-1).y>40);
+  assert.ok(Math.abs(samples[12].travel-(samples[0].travel+samples.at(-1).travel)/2)<.05);
   assert.deepEqual(errors,[]);
   console.log("Camera, keyboard seek, moving hit pause, evidence, cable contact and bearing alignment passed. Route samples:",points.length);
 }finally{await browser.close();}

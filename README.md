@@ -1,6 +1,8 @@
 # DyUI · Dynamic UI with Agents
 
-## Spatial mechanisms · Step 33 · 0.15.35
+## Spatial mechanisms · Step 33 · 0.15.37
+
+Try *“How does a hinged parking barrier admit a car and close again?”* in a fresh Auto chat. When the agent names the arm and there is room, its label travels with the arm and stays upright. Use **Voice off** to enable local narration. Playback waits for the voice to start and keeps the caption visible until both speech and movement finish. If the local voice fails, the scene continues with captions. With a voice that reports word positions, pausing and resuming repeats the last reported word.
 
 Try *“How does a centrifugal impeller move water from the eye toward the outlet when the motor starts?”* in a new Auto chat. The director can draw a blade, repeat it around an axis and rotate the assembly while the camera moves. The generated composition varies by request. Use the cue buttons to inspect each stage.
 
