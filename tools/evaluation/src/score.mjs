@@ -34,7 +34,7 @@ const trial=z.strictObject({
   shapes:count.optional(),moving:count.optional(),matched:count.optional(),views:count.optional(),
   spatialActors:count.max(7).optional(),changingPaths:count.max(28).optional(),jointContacts:count.max(14).optional(),
   spatialCamera:z.boolean().optional(),
-  suspended:z.boolean().optional(),contactStates:z.array(z.boolean()).min(3).max(6).optional(),
+  suspended:z.boolean().optional(),surfaceContacts:count.max(2).optional(),contactStates:z.array(z.boolean()).min(3).max(6).optional(),
   volumeProfiles:z.number().int().min(0).max(2).optional(),
   selectableProfiles:z.number().int().min(0).max(2).optional(),
   containedProfiles:z.number().int().min(0).max(2).optional(),
@@ -233,7 +233,7 @@ export function summarize(input){
       t.litSubject!==undefined && t.task!=="cooling" || t.dischargeProfile!==undefined && t.task!=="battery" ||
       (t.powerMatched!==undefined || t.sameBeamColor!==undefined) && t.task!=="optics" ||
       t.modelIssues && t.modelIssues.length>(t.modelRejections??0) ||
-      t.suspended!==undefined && t.task!=="lift" ||
+      (t.suspended!==undefined || t.surfaceContacts!==undefined) && t.task!=="lift" ||
       t.contactStates && (t.task!=="relay" || t.contactStates.length!==t.cues) ||
       t.comparablePlots!==undefined && (!t.integrated || !["encoder","buffer","battery"].includes(t.task)) ||
       t.slopedLinks!==undefined && t.slopedLinks>Math.max(0,(t.namedBodies??0)-1) ||

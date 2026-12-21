@@ -141,6 +141,44 @@ function pin(box:Box,[x,y]:number[]){
   return [box[0]+x*box[2]/100,box[1]+y*box[3]/100] as const;
 }
 
+// Intersect the suspension axis with the authored paint, including paths
+// inset from their actor rectangle. The anchor stays in local coordinates
+// as the assembly moves and the camera changes. Filled paths close implicitly.
+function cablePort(actor:Prepared,lower:boolean):[number,number]{
+  const hits:number[]=[];
+  for(const part of actor.parts){
+    if(part.morph)throw Error("Suspension needs rigid contact surfaces");
+    let x=0,y=0,sx=0,sy=0,started=false;
+    const line=(u:number,v:number)=>{
+      if(x===50 && u===50)hits.push(y,v);
+      else if((x-50)*(u-50)<=0 && u!==x)hits.push(y+(v-y)*(50-x)/(u-x));
+      x=u;y=v;
+    };
+    for(const {verb,values:p} of part.start){
+      if(verb==="M"){
+        if(started && !part.stroke)line(sx,sy);
+        started=true;
+        sx=x=p[0];sy=y=p[1];
+      }else if(verb==="Z")line(sx,sy);
+      else if(verb==="L")line(p[0],p[1]);
+      else {
+        const a=x,b=y;
+        // Bounded subdivision in the 100-unit local drawing space.
+        for(let j=1;j<=64;j++){
+          const t=j/64,s=1-t;
+          const coord=(start:number,k:number)=>verb==="Q"?
+            s*s*start+2*s*t*p[k]+t*t*p[k+2]:
+            s*s*s*start+3*s*s*t*p[k]+3*s*t*t*p[k+2]+t*t*t*p[k+4];
+          line(coord(a,0),coord(b,1));
+        }
+      }
+    }
+    if(!part.stroke)line(sx,sy);
+  }
+  if(!hits.length)throw Error("Suspension axis misses the artwork");
+  return [50,lower?Math.max(...hits):Math.min(...hits)];
+}
+
 // Resolve attachments in world space before fitting the complete sweep.
 // A moving part inherits a single rigid translation. Marks, contact points
 // and links then interpolate with exactly the same cue clock.
@@ -159,7 +197,7 @@ function constrain(plan:Rig,lookup:Map<string,Prepared>){
     if(Math.abs(start-end)<5)throw Error("No usable vertical travel");
     load.boxes=load.poses.map(t=>[cx-w/2,start+(end-start)*t,w,h]);
     const other=(plan.joints??[]).filter(j=>![j.from,j.to].includes(load.id)).slice(0,6);
-    plan.joints=[{from:support.id,to:load.id,a:[50,100],b:[50,0],color:"#dce9f5"},...other];
+    plan.joints=[{from:support.id,to:load.id,a:cablePort(support,true),b:cablePort(load,false),color:"#dce9f5"},...other];
   }
   if(contact){
     const fixed=lookup.get(contact.fixed),moving=lookup.get(contact.moving);

@@ -829,6 +829,7 @@ test("suspension preserves a positive vertical clearance and real switch tips co
   rig.actors[1].parts[0].path="M0 0 H100 V100 H0 z";
   const plan={title:"Motion",steps:["Start","Engage","Hold","Release"],rig};
   rig.suspension={support:"motor",load:"cargo"};
+  rig.actors[1].parts=[rig.actors[1].parts[0]];
   const film=spatialFilm(plan);
   for(const frame of film.frames){
     const line=frame.find(m=>m[1]==="art-joint-0");
@@ -836,6 +837,19 @@ test("suspension preserves a positive vertical clearance and real switch tips co
     assert.ok(line[5]>line[3]+6);
     assert.equal(+frame.find(m=>m[1]==="art-cargo_p0")[2].split(" ")[1],line[5]);
   }
+  rig.actors[0].parts=[{...panel,path:"M0 0 H100 V20 Q50 60 0 20 Z"}];
+  rig.actors[1].parts=[{...panel,path:"M0 30 H100 V100 H0 Z"}];
+  for(const frame of spatialFilm(plan).frames){
+    const line=frame.find(m=>m[1]==="art-joint-0");
+    const values=id=>frame.find(m=>m[1]==="art-"+id+"_p0")[2].match(/[\d.]+/g).map(Number);
+    const beam=values("motor");
+    assert.ok(Math.abs(line[3]-(beam[5]+beam[7])/2)<.02);
+    assert.equal(line[5],values("cargo")[1]);
+  }
+  rig.actors[0].parts=[{...panel,path:"M0 0 H25 V100 H0 Z"}];
+  assert.throws(()=>spatialFilm(plan),/axis misses/);
+  rig.actors[0].parts=[panel];
+  rig.actors[1].parts=[panel];
   delete rig.suspension;
   rig.joints[0].spring=true;
   rig.joints[0].b=[0,100];

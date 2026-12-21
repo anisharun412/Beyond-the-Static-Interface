@@ -178,11 +178,12 @@ try{
           }
         }
         checks.sloped=sloped;
-        const paths=marksInWorld.filter(m=>/-art-\w+_p\d+$/.test(m.dataset.region));
+        const paths=marksInWorld.filter(m=>/-art-[\w-]+_p\d+$/.test(m.dataset.region));
         checks.actors=new Set(paths.map(m=>m.dataset.region.replace(/_p\d+$/,""))).size;
         checks.paths=paths.map(m=>m.querySelector("path")?.getAttribute("d"));
         checks.camera=paths[0]?.parentElement?.getAttribute("transform");
         checks.contacts=0;
+        checks.surfaceContacts=0;
         const fixed=shape("switch-fixed","circle"),moving=shape("switch-moving","circle");
         if(fixed && moving){
           const tip=el=>new DOMPoint(el.cx.baseVal.value,el.cy.baseVal.value).matrixTransform(el.getScreenCTM());
@@ -200,6 +201,20 @@ try{
             const p=rod.getPointAtLength(k===1?0:rod.getTotalLength()).matrixTransform(rod.getScreenCTM());
             const q=new DOMPoint(pin.cx.baseVal.value,pin.cy.baseVal.value).matrixTransform(pin.getScreenCTM());
             if(Math.hypot(p.x-q.x,p.y-q.y)<.1)checks.contacts++;
+            if(j===0 && paths.some(m=>{
+              const actor=k===1?"support":"load";
+              if(!m.dataset.region.startsWith("cue-"+i+"-art-"+actor+"_p"))return false;
+              const path=m.querySelector("path");
+              if(!path)return false;
+              const pos=p.matrixTransform(path.getScreenCTM().inverse()),style=getComputedStyle(path);
+              // Check the painted path in its own coordinates, ignoring
+              // the pin itself. Allow for rounding at a filled boundary.
+              return [-.1,0,.1].some(dy=>{
+                const pt=new DOMPoint(pos.x,pos.y+dy);
+                return style.fill!=="none" && path.isPointInFill(pt) ||
+                  style.stroke!=="none" && path.isPointInStroke(pt);
+              });
+            }))checks.surfaceContacts++;
           }
         }
         const ring=shape("azimuth_0","circle"),hub=shape("rotor_1","circle");
@@ -290,6 +305,7 @@ try{
         trial.jointContacts=Math.min(...physical.map(p=>p.contacts));
         trial.spatialCamera=new Set(physical.map(p=>p.camera)).size>1;
         if(task==="lift"){
+          trial.surfaceContacts=Math.min(...physical.map(p=>p.surfaceContacts));
           trial.suspended=physical.length===4 && physical.every((p,i)=>p.contacts>=2 &&
             p.drop>0 && (!i || p.drop<physical[i-1].drop));
         }
