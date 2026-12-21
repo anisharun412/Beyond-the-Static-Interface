@@ -7,7 +7,8 @@ import {move,pen,round} from "./art.ts";
 import {sweepBox,type direction} from "./film-design.ts";
 import type {z} from "zod";
 
-type Direction=z.infer<typeof direction>&{labels?:{text:string;x:number;y:number}[];spatial?:boolean};
+export type Hinge={members:string[];pivot:[number,number];angles:number[];radius:number};
+type Direction=z.infer<typeof direction>&{labels?:{text:string;x:number;y:number}[];spatial?:boolean;hinges?:Hinge[]};
 type Box={left:number;right:number;top:number;bottom:number};
 type Dot={x:number;y:number};
 const mid=(b:Box)=>({x:(b.left+b.right)/2,y:(b.top+b.bottom)/2});
@@ -92,7 +93,11 @@ export function composeFilm(source:Studio,run:ModelRun|undefined,plan:Direction,
   if(members.length<2 || layers.some(f=>f.length!==members.length || f.some((m,k)=>m[1]!==members[k])))return;
   const spinning=new Set(source.tracks?.flatMap(t=>"id" in t && t.id.endsWith("-spin")?[t.id]:[]));
   const bounds=(m:Mark)=>spinning.has(m[1])?sweepBox(m):extent(m);
-  const world=layers.flat().map(bounds).reduce(span);
+  const hinges=plan.hinges??[];
+  const attached=new Set(hinges.flatMap(h=>h.members));
+  const stationary=members.filter(id=>!attached.has(id));
+  const sweeps=hinges.map(({pivot:[x,y],radius:r})=>({left:x-r,right:x+r,top:y-r,bottom:y+r}));
+  const world=[...layers.flat().map(bounds),...sweeps].reduce(span);
   const signals=run?.signals??[];
   const count=signals.length;
   const widths=signals.map(s=>{
@@ -142,11 +147,26 @@ export function composeFilm(source:Studio,run:ModelRun|undefined,plan:Direction,
   };
   for(let i=0;i<layers.length;i++){
     const from=pose(Math.max(0,i-1)),to=pose(i);
-    move(view,i,{members,pivot},t=>{
+    const camera=(t:number)=>{
       const u=Math.min(1,t*1.5),a=u*u*u*(10+u*(6*u-15));
       const [x,y,k]=to.map((v,j)=>from[j]+(v-from[j])*a);
+      return [x,y,k];
+    };
+    if(stationary.length)move(view,i,{members:stationary,pivot},t=>{
+      const [x,y,k]=camera(t);
       return [x,y,0,k,1];
     });
+    // Fuse each rigid assembly with the shared camera. Its local pivot
+    // must map to the exact same screen point as the stationary bearing.
+    for(const hinge of hinges){
+      const start=hinge.angles[Math.max(0,i-1)],end=hinge.angles[i];
+      move(view,i,{members:hinge.members,pivot:hinge.pivot},t=>{
+        const [x,y,k]=camera(t);
+        const turn=start+(end-start)*t;
+        const delta=round(k)-1;
+        return [round(x)+delta*(hinge.pivot[0]-pivot[0]),round(y)+delta*(hinge.pivot[1]-pivot[1]),turn,k,1];
+      });
+    }
   }
   if(run)auditModel(view,run);
   if("error" in checkStudio(view) || drawingIssue(view))return;

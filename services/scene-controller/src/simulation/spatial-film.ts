@@ -2,7 +2,7 @@ import {z} from "zod";
 import {luminance,type Studio} from "@ls/catalog";
 import type {ModelRun} from "@ls/simulation";
 import {drawing,pen,round} from "./art.ts";
-import {composeFilm} from "./film-composition.ts";
+import {composeFilm,type Hinge} from "./film-composition.ts";
 import {legibleInk} from "./visual-critic.ts";
 
 const id=z.string().regex(/^[a-zA-Z][\w-]{0,17}$/);
@@ -28,6 +28,10 @@ const actor=z.strictObject({
 });
 const rig=z.strictObject({
   actors:z.array(actor.extend({
+    turn:z.strictObject({
+      pivot:point,angles:z.array(z.number().min(-720).max(720)).min(3).max(6),
+      repeat:z.number().int().min(2).max(8).optional()
+    }).optional(),
     signal:z.string().regex(/^[a-zA-Z]\w{0,19}$/).optional(),
     poses:z.array(z.number().min(0).max(1)).min(2).max(8).optional()
   })).min(2).max(7),
@@ -36,7 +40,7 @@ const rig=z.strictObject({
   shots:z.array(id).max(8).optional(),paper:color.optional()
 });
 export const measuredRig=rig.omit({contact:true}).extend({
-  actors:z.array(rig.shape.actors.element.omit({poses:true})).min(2).max(7)
+  actors:z.array(rig.shape.actors.element.omit({poses:true,turn:true})).min(2).max(7)
 });
 const story=z.strictObject({
   title:z.string().trim().min(1).max(70),
@@ -79,10 +83,11 @@ export function spatialTool(switching=false){
   return {type:"function",function:{name:"direct_mechanism",parameters,
     description:"Explain a working mechanism through a single illustrated, narrated sequence."}};
 }
-export const spatialGuide=guide+" Give 3-5 steps that explain cause and effect in the user's language. For each moving actor supply poses, one progress fraction from 0 to 1 per step. Sequence the action and reaction. Only qualitative explanation, no numeric estimates.";
+export const spatialGuide=guide+" Give 3-5 steps that explain cause and effect in the user's language. For sliding or morphing actors supply poses, one progress fraction from 0 to 1 per step. For a hinge or rotor use turn instead of to, morph, joints or poses on that actor. Set turn.pivot to the local [x,y] axis and turn.angles to one absolute clockwise angle in degrees per step. The entire painted actor turns rigidly. For identical radial blades draw just one blade as the first part and set turn.repeat to the total number. The bearing is automatic. Sequence action and reaction. Use a view that exposes the mechanism, layered sections, contrasting materials and a distinct motion cue to show what changes. Only qualitative explanation, no numeric estimates.";
+export const rotatingQuestion=(s:string)=>/\b(?:hinged?|pivoting arm|swing gate|rotor|impeller|flywheel|turbine|turnstile|windmill|propeller|lever|flap|boom gate|drawbridge|camshaft|ratchet)\b/i.test(s);
 export function spatialQuestion(text:string){
   return /\b(?:how|explain|show|illustrate|animate|demonstrate)\b/i.test(text) &&
-    /\b(?:mechanism|mechanical|pulley|piston|linkage|lever|hinge|actuator|elevator|lift|hydraulic|brake|valve|clutch|relay|switch|solenoid|pump|engine|compressor|gearbox|gripper|crane|conveyor|press|suspension|cutaway|cross.section)\b/i.test(text);
+    (rotatingQuestion(text) || /\b(?:mechanism|mechanical|pulley|piston|linkage|actuator|elevator|lift|hydraulic|brake|valve|clutch|relay|switch|solenoid|pump|engine|compressor|gearbox|gripper|crane|conveyor|press|suspension|cutaway|cross.section)\b/i.test(text));
 }
 
 // Only numeric shape coordinates reach the renderer. Preserve compatible
@@ -216,12 +221,34 @@ function drawWorld(view:Studio,plan:Rig,run?:ModelRun){
   if(lookup.size!==actors.length || lookup.has("wide") || actors.reduce((n,a)=>n+a.parts.length,0)>28)
     throw Error("Use distinct ids and fewer parts");
   constrain(plan,lookup);
+  const turns=actors.filter(a=>a.turn);
+  const hinges:Hinge[]=[];
+  if(turns.length>3)throw Error("Use at most three rotating assemblies");
+  for(const a of turns){
+    const {angles}=a.turn!;
+    if(a.to || plan.actors.find(item=>item.id===a.id)?.poses || a.parts.some(p=>p.morph) || angles.length!==view.frames.length ||
+      plan.joints?.some(j=>j.from===a.id || j.to===a.id) ||
+      [plan.contact?.moving,plan.contact?.fixed,plan.suspension?.load,plan.suspension?.support].includes(a.id))
+      throw Error("Use a rigid, independent rotor and one angle per cue");
+  }
   const boxes=actors.flatMap(a=>a.boxes);
   const left=Math.min(...boxes.map(b=>b[0])),top=Math.min(...boxes.map(b=>b[1]));
   const w=Math.max(...boxes.map(b=>b[0]+b[2]))-left,h=Math.max(...boxes.map(b=>b[1]+b[3]))-top;
   const fit=Math.min(438/w,190/h);
   for(const actor of actors)actor.boxes=actor.boxes.map(([x,y,u,v])=>
     [240+(x-left-w/2)*fit,120+(y-top-h/2)*fit,u*fit,v*fit]);
+  for(const a of turns){
+    const {pivot,angles,repeat=1}=a.turn!;
+    const [x,y]=pin(a.boxes[0],pivot);
+    const [, ,w,h]=a.boxes[0];
+    const radius=Math.max(...a.parts.flatMap(p=>p.start.flatMap(c=>c.values.flatMap((u,i,v)=>
+      i%2?[]:[Math.hypot((u-pivot[0])*w/100,(v[i+1]-pivot[1])*h/100)+(p.stroke??0)/2]))));
+    if(radius<2)throw Error("Empty rotor");
+    const members=a.parts.map((_,i)=>"art-"+a.id+"_p"+i);
+    for(let k=1;k<repeat;k++)members.push("art-"+a.id+"_r"+k);
+    members.push("art-"+a.id+"_hub");
+    hinges.push({pivot:[round(x),round(y)],angles,radius,members});
+  }
   for(const [i,frame] of view.frames.entries()){
     const draw=pen(frame);
     const at=(a:Prepared,x:number,y:number)=>{
@@ -238,7 +265,23 @@ function drawWorld(view:Studio,plan:Rig,run?:ModelRun){
           return verb+points.join(" ");
         }).join(" ");
         draw.path("art-"+a.id+"_p"+j,d,p.color,p.stroke??0);
+        if(j===0 && a.turn?.repeat){
+          const [x,y]=at(a,...a.turn.pivot);
+          for(let k=1;k<a.turn.repeat;k++){
+            const angle=2*Math.PI*k/a.turn.repeat,c=Math.cos(angle),s=Math.sin(angle);
+            const copy=d.replace(/([\d.]+) ([\d.]+)/g,(_,u,v)=>{
+              const dx=Number(u)-x,dy=Number(v)-y;
+              return round(x+c*dx-s*dy)+" "+round(y+s*dx+c*dy);
+            });
+            draw.path("art-"+a.id+"_r"+k,copy,p.color,p.stroke??0);
+          }
+        }
       }
+      if(a.turn)draw.dot("art-"+a.id+"_hub",...at(a,...a.turn.pivot),4,"#ccd9e5");
+    }
+    for(const [j,h] of hinges.entries()){
+      draw.dot("art-bearing-"+j,...h.pivot,2,"#233850");
+      draw.dot("art-pin-"+j,...h.pivot,1,"#ffce78");
     }
     for(const [j,link] of (plan.joints??[]).entries()){
       const a=lookup.get(link.from),b=lookup.get(link.to);
@@ -265,10 +308,11 @@ function drawWorld(view:Studio,plan:Rig,run?:ModelRun){
     }
   }
   const geometry=view.frames.map(f=>JSON.stringify(f.filter(m=>m[0]==="path")));
-  if(geometry.every(s=>s===geometry[0]))throw Error("Show a changing mechanism");
+  if(geometry.every(s=>s===geometry[0]) && !hinges.some(h=>new Set(h.angles).size>1))
+    throw Error("Show a changing mechanism");
   // Keep a name on one side through its complete sweep. Reserve the swept
   // bounds of other labels so intermediate poses cannot exchange places.
-  const placed:Box[]=[];
+  const placed:Box[]=hinges.map(({pivot:[x,y],radius:r})=>[x-r,y-r,r*2,r*2]);
   const overlaps=([x,y,w,h]:Box,[u,v,p,q]:Box)=>x<u+p && u<x+w && y<v+q && v<y+h;
   for(const a of actors){
     if(!a.label)continue;
@@ -292,6 +336,7 @@ function drawWorld(view:Studio,plan:Rig,run?:ModelRun){
       break;
     }
   }
+  return hinges;
 }
 
 export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;paired:boolean}){
@@ -304,10 +349,10 @@ export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;
     scene.background=design.paper;
   if(baseline)scene.frames.forEach((frame,i)=>frame.push(...structuredClone(
     baseline.source.frames[i].filter(m=>m[1].startsWith("v-")))));
-  drawWorld(scene,design,baseline?.run);
+  const hinges=drawWorld(scene,design,baseline?.run);
   const shots=design.shots??(design.suspension?scene.frames.map((_,i)=>
     !i || i===scene.frames.length-1?"wide":i===1?design.suspension!.load:design.suspension!.support):undefined);
-  const composed=composeFilm(scene,baseline?.run,{shots,spatial:true},baseline?.paired??false);
+  const composed=composeFilm(scene,baseline?.run,{shots,spatial:true,hinges},baseline?.paired??false);
   if(!composed)throw Error("Simplify the mechanism or separate its labels");
   return composed;
 }

@@ -793,6 +793,37 @@ test("suspension rejects unavailable drivers, malformed travel and invented moti
   assert.deepEqual(rig.actors.at(-1).to.slice(2),load.box.slice(2));
 });
 
+test("off-center rotating artwork and repeated blades share a fixed bearing through every camera sample",()=>{
+  const rotor={id:"rotor",box:[140,30,150,150],parts:[
+    {path:"M48 50 Q35 15 62 8 L55 50 Z",color:"#ee9"}],
+    turn:{pivot:[50,50],angles:[0,95,270,440],repeat:5}};
+  const arm={id:"arm",box:[320,90,78,18],parts:[panel],turn:{pivot:[7,50],angles:[0,-40,-80,0]}};
+  const plan={title:"Two axes",steps:["At rest","Start","Lift","Return"],
+    rig:{actors:[rotor,arm],shots:["wide","arm","rotor","wide"]}};
+  const film=spatialFilm(plan);
+  assert.ok(resolveStudio(film));
+  for(const [i,marks] of film.frames.entries()){
+    assert.equal(marks.filter(m=>/^art-rotor_r\d/.test(m[1])).length,4);
+    const [camera,...assemblies]=film.tracks.filter(t=>t.frame===i);
+    assert.equal(assemblies.length,2);
+    for(const [n,t] of assemblies.entries()){
+      const [x,y]=t.pivot;
+      assert.deepEqual(marks.find(m=>m[1]==="art-bearing-"+n).slice(2,4),[x,y]);
+      assert.equal(t.points.at(-1)[2],plan.rig.actors[n].turn.angles[i]);
+      for(const [j,[cx,cy,,s]] of camera.points.entries()){
+        const [dx,dy,,scale]=t.points[j];
+        assert.equal(s,scale);
+        assert.ok(Math.hypot(dx-cx-(x-camera.pivot[0])*(s-1),dy-cy-(y-camera.pivot[1])*(s-1))<.01);
+      }
+    }
+  }
+  for(const change of [a=>a.turn.angles.pop(),a=>a.turn.repeat=12,a=>a.to=a.box,a=>a.turn.pivot=[50,-1]]){
+    const copy=structuredClone(plan);
+    change(copy.rig.actors[0]);
+    assert.throws(()=>spatialFilm(copy));
+  }
+});
+
 test("compact suspension art derives cable length from height without a second request",async()=>{
   const utterance=questions.lift;
   const {delegate,meter}=init((_,options)=>{

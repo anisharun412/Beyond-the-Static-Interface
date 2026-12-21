@@ -126,7 +126,7 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter,dele
           simulation=[film];
           modelSummary=film.steps.join("\n\n");
         }catch{
-          error="Resubmit a compact rig with 0..100 local path coordinates, distinct actor ids, matching morph commands and one pose per step for moving actors.";
+            error="Resubmit a compact rig with 0..100 local path coordinates, distinct ids and matching morph commands. For a turn give pivot and one angle per cue without to, poses, morph or joints on that actor. For sliding actors give to and one pose per step.";
         }
         return op;
       }
