@@ -9,7 +9,7 @@ import {wantsDirector} from "./src/explanation-director.ts";
 import {computationGuide,computationTool,likelyModel} from "./src/simulation/model-guide.ts";
 import {likelySystem} from "./src/simulation/index.ts";
 import {simulateModel} from "./src/simulation/model.ts";
-import {spatialQuestion,spatialFilm,spatialParameters,rigGuide,hanging,cableGuide} from "./src/simulation/spatial-film.ts";
+import {spatialQuestion,spatialFilm,spatialParameters,rigGuide,hanging,cableGuide,suspensionRig} from "./src/simulation/spatial-film.ts";
 import {explicitModel,sampleClock} from "./src/simulation/explicit-model.ts";
 import {composeFilm} from "./src/simulation/film-composition.ts";
 import {connectedFilm,chainGuide,assemblyGuide} from "./src/simulation/connected-film.ts";
@@ -83,7 +83,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
     :"Use instruments for the complete thermometer near the right edge, width 24 height 130. In subject give the object a short identifying label, width 90-110, height 65-90, hot color, metallic trim and a distinctive beveled outline of 6-10 local [x,y] vertices in the range 0 to 100. The compiler fits this object to the left of the gauge, lights it from T and reserves layer id subject. In drawing add only independent optional scenery such as rising heat near the top. No extra gauges, charts or indicators.";
   const director=qualitative?{qualitative:true}:wantsArt?{
     spatial:!known && !angular && !rolling && !pumping && (spatialQuestion(utterance) ||
-      /\b(?:cutaway|inside|layers|transform\w*|spatial|cross.section|compress\w*|encod\w*|decod\w*)\b/i.test(utterance)),
+      /\b(?:cutaway|inside|layers|transform\w*|spatial|cross.section)\b/i.test(utterance)),
     assembly:!known && !angular && !rolling && !pumping?assemblyGuide:undefined,
     angular,
     connected,
@@ -148,8 +148,8 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
         brief+=" Use a level inside the battery bound to remaining energy in Wh. Use the load to illustrate consumption. Never normalize a fractional charge to the sampled range.";
       if(role==="visual" && director?.spatial && spatialQuestion(utterance)){
         parameters=spatialParameters(hanging(utterance));
-        brief=rigGuide.replace("film.rig","rig")+" Changing keys: "+signals.map(s=>s.key).join(", ")+". "+
-          (hanging(utterance)?cableGuide:"");
+        brief=(hanging(utterance)?cableGuide.replace("film.suspension","suspension"):rigGuide.replace("film.rig","rig"))+
+          " Changing keys: "+signals.map(s=>s.key).join(", ")+".";
       }
       const deadline=inline===undefined?AbortSignal.any([signal,AbortSignal.timeout(30000)]):signal;
       let raw=inline;
@@ -175,6 +175,11 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       if(!raw || !["string","object"].includes(typeof raw) ||
         Buffer.byteLength(typeof raw==="string"?raw:JSON.stringify(raw))>16384)throw Error("Invalid proposal envelope");
       let proposal=typeof raw!=="string"?raw:role==="visual"?drawingArguments(raw):JSON.parse(raw);
+      if(role==="visual" && director?.spatial && hanging(utterance) && proposal && Object.hasOwn(proposal,"suspension")){
+        reason="parts";
+        const eligible=signals.filter(s=>!/(?:remaining|left|to go)/i.test(s.label));
+        proposal={rig:suspensionRig(proposal,eligible.map(s=>s.key))};
+      }
       if(role==="visual" && director?.assembly && proposal && Object.hasOwn(proposal,"rig")){
         reason="parts";
         const rig=matchProposal(job,{...proposal,...identity});

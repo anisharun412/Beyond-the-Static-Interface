@@ -265,7 +265,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
       const timing=schedule?" Use exactly "+schedule.times.length+" steps, including the initial state. Each step advances "+schedule.dt+
         " "+schedule.unit+". Use short stable signal keys and a distinct key for each derived value. Include only requested signals. Omit elapsed time, ratios and helper variables from signals unless requested. Keep the title under 52 characters and the assumption under 160."+
         (/\b(?:battery|batteries)\b/i.test(utterance)?" Use energy units on energy levels and bind remaining energy to a level inside the battery.":""):"";
-      const brief=joint && director.spatial?(compactScalars?scalarGuide(schedule):computationGuide+timing)+" "+rigGuide+(hanging(utterance)?cableGuide:""):
+      const brief=joint && director.spatial?(compactScalars?scalarGuide(schedule):computationGuide+timing)+" "+(hanging(utterance)?cableGuide:rigGuide):
         compactScalars?scalarGuide(schedule)+director.assembly+
         " Choose film.rig for spatial change, with layered absolute local paths in 0..100. An actor moves from box at signal minimum to to at maximum. Reserve chain for transfers along a path. Use film.drawing for free layers on a 480 by 174 stage. Give each part a hex color. Omit unused fields.":
         "Use simulate_model once. "+computationGuide+law+timing+" "+instruction;

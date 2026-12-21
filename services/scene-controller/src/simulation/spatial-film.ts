@@ -48,10 +48,29 @@ export const rigGuide=guide+" For each moving actor set signal to one exact chan
 export const hanging=(text:string)=>/\b(?:overhead cable|suspended|hoist|winch)\b/i.test(text) &&
   /\b(?:lift|raises?|rise[sn]?|lower\w*|height|pallet|load)\b/i.test(text);
 export const switching=(text:string)=>/\b(?:relay|contacts?)\b/i.test(text) && /\b(?:circuit|switch|closes?|opens?)\b/i.test(text);
-export const cableGuide=" Include rig.suspension with support (stationary hoist actor id) and load (single suspended actor id). The load box is at floor level, to above it, driven by HEIGHT. Combine all cargo and hooks into that one actor. Draw the hoist to its bottom edge and the load to its top edge. The compiler supplies the entire cable and both joints. Do not add another cable, hook or joints.";
+export const cableGuide="Include film.suspension. Draw a stationary support near the top and a single load near the floor in one 480 by 240 space. Each has box [left,top,width,height] and 3-5 layered parts. A part uses hex color and path with local 0..100 coordinates, uppercase M L H V Q C Z. Omit stroke for filled shapes. Include recognizable structural details and shading. Let the support meet its bottom center and the load meet its top center. Use optional scenery behind the moving assembly. Set signal to the exact HEIGHT key. The compiler adds the cable, travel, camera and labels. Do not draw a separate hook or cable.";
+const plate=actor.omit({id:true,to:true}).extend({parts:z.array(part.omit({morph:true})).min(1).max(7)});
+const hangingScene=z.strictObject({
+  support:plate,load:plate,signal:z.string().regex(/^[a-zA-Z]\w{0,19}$/),
+  scenery:z.array(plate).max(2).optional(),paper:color.optional()
+});
+// The author supplies the art and the world. Only one physical quantity
+// drives the whole suspended assembly. Derive the other pose and keep all
+// hardware rigid in load coordinates, including during downward travel.
+export function suspensionRig(input:unknown,keys:string[]){
+  const {suspension}=z.strictObject({suspension:hangingScene}).parse(input);
+  const {support,load,signal,scenery=[],paper}=suspension;
+  if(!keys.includes(signal))throw Error("Unknown height key");
+  const [x,y,w,h]=load.box;
+  const stop=support.box[1]+support.box[3]+Math.max(14,h*.3);
+  if(y-stop<5)throw Error("Insufficient travel");
+  return {actors:[...scenery.map((s,i)=>({...s,id:"back"+i})),{...support,id:"support"},
+    {...load,id:"load",signal,to:[x,stop,w,h]}],suspension:{support:"support",load:"load"},paper};
+}
 export const switchGuide=" Include rig.contact with fixed and moving actor ids, a and b the local [x,y] contact tips on the respective painted surfaces, and closed booleans matching each step. Use one rigid moving armature including its contact plate, box in open position. The compiler slides it to join a and b when closed. Use a spring:true joint between a stationary support and the armature for the return spring. Never draw a separate floating spring.";
 export function spatialParameters(suspended=false){
-  const {$schema:_,...parameters}=z.toJSONSchema(z.strictObject({rig:suspended?measuredRig.required({suspension:true}):measuredRig}),{target:"draft-7"});
+  const {$schema:_,...parameters}=z.toJSONSchema(suspended?z.strictObject({suspension:hangingScene}):
+    z.strictObject({rig:measuredRig}),{target:"draft-7"});
   return parameters;
 }
 export function spatialTool(switching=false){
@@ -248,7 +267,9 @@ export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;
   if(baseline)scene.frames.forEach((frame,i)=>frame.push(...structuredClone(
     baseline.source.frames[i].filter(m=>m[1].startsWith("v-")))));
   drawWorld(scene,design,baseline?.run);
-  const composed=composeFilm(scene,baseline?.run,{shots:design.shots,spatial:true},baseline?.paired??false);
+  const shots=design.shots??(design.suspension?scene.frames.map((_,i)=>
+    !i || i===scene.frames.length-1?"wide":i===1?design.suspension!.load:design.suspension!.support):undefined);
+  const composed=composeFilm(scene,baseline?.run,{shots,spatial:true},baseline?.paired??false);
   if(!composed)throw Error("Simplify the mechanism or separate its labels");
   return composed;
 }

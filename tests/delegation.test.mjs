@@ -5,7 +5,7 @@ import {createDelegator} from "../services/scene-controller/delegation.mjs";
 import {drawingArguments} from "../services/scene-controller/src/simulation/specialist-art.ts";
 import {chatCompletions} from "../services/scene-controller/chat-completions.mjs";
 import {limitBeatRepairs} from "../services/scene-controller/windows-turn.mjs";
-import {spatialFilm} from "../services/scene-controller/src/simulation/spatial-film.ts";
+import {spatialFilm,suspensionRig} from "../services/scene-controller/src/simulation/spatial-film.ts";
 import {cooling} from "./model-fixtures.mjs";
 import {questions} from "../tools/evaluation/src/score.mjs";
 import {connectedFilm} from "../services/scene-controller/src/simulation/connected-film.ts";
@@ -779,6 +779,46 @@ test("spatial rig binds vertical travel to the computed state and stays attached
     assert.equal(get("cargo_p1")[0],"path");
   }
   assert.ok(view.frames[0].find(m=>m[1]==="art-joint-0")[5]>view.frames[3].find(m=>m[1]==="art-joint-0")[5]);
+});
+
+test("suspension rejects unavailable drivers, malformed travel and invented motion",()=>{
+  const support={box:[170,10,110,40],parts:[panel]};
+  const load={box:[150,178,135,48],parts:[panel]};
+  const make=(changes={})=>suspensionRig({suspension:{support,load,signal:"h",...changes}},["h"]);
+  assert.throws(()=>make({signal:"remaining"}),/height key/);
+  assert.throws(()=>make({load:{...load,box:[150,42,135,48]}}),/travel/);
+  assert.throws(()=>make({load:{...load,to:[150,10,135,48]}}));
+  const rig=make({scenery:[{box:[0,0,480,240],parts:[panel]}]});
+  assert.deepEqual(rig.actors.map(a=>a.id),["back0","support","load"]);
+  assert.deepEqual(rig.actors.at(-1).to.slice(2),load.box.slice(2));
+});
+
+test("compact suspension art derives cable length from height without a second request",async()=>{
+  const utterance=questions.lift;
+  const {delegate,meter}=init((_,options)=>{
+    const schema=JSON.parse(options.body).tools[0].function.parameters;
+    assert.ok(schema.properties.film.properties.suspension);
+    return reply("simulate_model",{title:"Hoisting",assumption:"Steady speed",checks:["h+d==6"],
+      quantities:[{key:"h",label:"Height",unit:"m",start:0,next:"h+2*dt"},
+        {key:"d",label:"Remaining",unit:"m",start:6,next:"d-2*dt"}],
+      steps:["Load","Lift","Ascend","Arrive"],film:{suspension:{
+        support:{label:"Motor",box:[180,5,110,40],parts:[panel]},
+        load:{label:"Cargo",box:[150,178,135,48],parts:[panel]},signal:"h"}}});
+  },{utterance});
+  const send=chatCompletions(setup.endpoint,setup.key,setup.model,meter.generate,0,utterance,delegate.wantsArt,delegate.director);
+  const response=await send({messages:[{role:"user",content:utterance}],tools:[{name:"mcp__scene__submit_beat"}],max_tokens:4096});
+  const saved=await limitBeatRepairs(async b=>b,utterance,undefined,meter,delegate)((await response.json()).content[0].input);
+  assert.equal(meter.report().attempts.length,1);
+  const {frames}=saved.ops[0].content;
+  assert.equal(frames.length,4);
+  let previous=Infinity;
+  for(const frame of frames){
+    const cable=frame.find(m=>m[1]==="art-joint-0");
+    assert.equal(cable[2],cable[4]);
+    const length=cable[5]-cable[3];
+    assert.ok(length>0 && length<previous);
+    previous=length;
+  }
 });
 
 test("suspension preserves a positive vertical clearance and real switch tips coincide only when closed",()=>{
