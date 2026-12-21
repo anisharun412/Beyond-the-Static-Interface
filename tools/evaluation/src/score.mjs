@@ -54,7 +54,8 @@ const trial=z.strictObject({
   comparablePlots:z.boolean().optional(),
   cameraChanged:z.boolean().optional(),
   customMotion:z.boolean().nullable(),correct:z.boolean().nullable(),
-  cues:count,playbackVerified:z.literal(true).optional(),voiceStartMs:count.nullable().optional()
+  cues:count,playbackVerified:z.literal(true).optional(),voiceStartMs:count.nullable().optional(),
+  uprightMovingLabel:z.boolean().optional()
 });
 const assessment=z.strictObject({trial:z.string(),correct:count,total:count.positive()});
 const rate=z.number().nonnegative();
@@ -251,6 +252,8 @@ export function summarize(input){
       t.moving!==undefined && t.customMotion!==(t.moving>0 || (t.changingPaths??0)>0 || (t.turningAssemblies??0)>0) ||
       t.outcome==="scene" && t.sceneMs===null ||
       t.playbackVerified && (t.outcome!=="scene" || t.cues<2) ||
+      t.uprightMovingLabel && (!t.turningAssemblies || !["gate","drawbridge"].includes(t.task)) ||
+      t.voiceStartMs!=null && (t.outcome!=="scene" || t.cues<2) ||
       t.outcome!=="scene" && (t.correct!==null || t.customMotion!==null) ||
       t.sceneMs>t.elapsedMs || t.openingMs>t.elapsedMs)throw Error("Inconsistent trial");
     ids.set(t.id,t);

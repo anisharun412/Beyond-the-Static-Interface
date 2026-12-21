@@ -197,6 +197,13 @@ try{
         checks.actors=new Set(paths.map(m=>m.dataset.region.replace(/_p\d+$/,""))).size;
         checks.paths=paths.map(m=>m.querySelector("path")?.getAttribute("d"));
         const pins=read("art-pin-");
+        const armLabel=shape("arm_name","text");
+        if(armLabel && pins.length===1){
+          // Remove the shared camera. A zoom must not earn tracking credit.
+          const matrix=pins[0].getScreenCTM().inverse().multiply(armLabel.getScreenCTM());
+          const anchor=new DOMPoint(armLabel.x.baseVal[0].value,armLabel.y.baseVal[0].value).matrixTransform(matrix);
+          checks.armLabel={x:anchor.x,y:anchor.y,upright:Math.abs(matrix.b)<.001 && matrix.a>0};
+        }
         const hubs=marksInWorld.filter(m=>m.dataset.region.endsWith("_hub"));
         checks.camera=(pins[0]??paths[0])?.parentElement?.getAttribute("transform");
         checks.copies=marksInWorld.filter(m=>/_r\d+$/.test(m.dataset.region)).length;
@@ -390,6 +397,12 @@ try{
         trial.changingPaths=physical[0].paths.filter((d,k)=>physical.some(p=>p.paths[k]!==d)).length;
         if(physical[0].turns.length){
           trial.turningAssemblies=physical[0].turns.filter((a,k)=>physical.some(p=>p.turns[k]!==a)).length;
+          if(task==="gate" || task==="drawbridge"){
+            const first=physical[0].armLabel;
+            trial.uprightMovingLabel=physical.every(p=>p.armLabel?.upright) &&
+              physical.some(p=>p.turns[0]!==physical[0].turns[0] &&
+                Math.hypot(p.armLabel.x-first.x,p.armLabel.y-first.y)>5);
+          }
           trial.bearingAligned=physical.every(p=>p.aligned);
           trial.radialCopies=physical[0].copies;
         }

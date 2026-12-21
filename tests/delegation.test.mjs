@@ -870,6 +870,18 @@ test("a moving arm label follows the arc upright, including between captions",()
   }
 });
 
+test("late background paint stays behind the traveller and a crowded arm can label its tip",()=>{
+  const filled={rect:[0,0,100,100],color:"#467"};
+  const view=spatialFilm({title:"Clearance",steps:["Down","Up","Hold","Return"],
+    support:{box:[30,140,72,96],at:[89,70],parts:[filled]},
+    arm:{width:148,height:9,pivot:[6,50],angles:[0,-78,-78,0],label:"Barrier arm",parts:[filled]},
+    surroundings:[{box:[88,136,64,85],parts:[filled],centers:[[120,175],[120,175],[300,175],[412,175]]},
+      {box:[0,0,480,240],parts:[filled]}]});
+  const ids=view.frames[0].map(m=>m[1]);
+  assert.ok(ids.indexOf("art-layer0_p0")>ids.indexOf("art-layer1_p0"));
+  assert.ok(view.tracks.some(t=>t.id==="art-arm_name" && t.points.at(-1)[1]<-50));
+});
+
 test("cue stops follow a turned tip, a mounted inlet and an outlet with visible blade paint",()=>{
   const plan={title:"Through the wheel",steps:["Enter","At blade tip","Outlet"],actors:[
     {id:"parcel",box:[0,0,12,12],parts:[{circle:[50,50,48],color:"#3ff"}],stops:[

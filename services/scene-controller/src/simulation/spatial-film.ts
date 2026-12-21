@@ -79,8 +79,12 @@ function mountedAxis(input:unknown){
   const [x,y]=pin(support.box,support.at);
   const {pivot,width,height,angles,...body}=arm;
   const {at,...post}=support;
+  // A background authored after the vehicle would erase it on every
+  // frame. Give each travel layer its original identity before sorting.
+  const context=surroundings.map((a,i)=>({...a,id:"layer"+i}));
+  context.sort((a,b)=>Number(!!a.centers)-Number(!!b.centers));
   return {title,steps,paper,actors:[
-    ...surroundings.map((a,i)=>({...a,id:"layer"+i})),{...post,id:"support"},
+    ...context,{...post,id:"support"},
     {...body,id:"arm",box:[x-width*pivot[0]/100,y-height*pivot[1]/100,width,height],turn:{pivot,angles}}
   ],shots:steps.map((_,i)=>!i || i===steps.length-1?"wide":i===1?"support":"arm")};
 }
@@ -437,17 +441,25 @@ function followArm(view:Studio,a:Prepared,hinge:Hinge,width:number,actors:Prepar
   if(w<2*h || a.turn?.repeat || Math.max(...hinge.angles)-Math.min(...hinge.angles)>160)return false;
   const reach=cx-x<w/2?x+w-cx:x-cx;
   const pad=Math.max(...a.parts.map(p=>p.stroke??0))/2+4;
-  for(const fraction of [.68,.5,.84])for(const side of [-1,1]){
+  // If a traveller blocks both flanks, place the caption beyond the
+  // free end. The camera can include a short excursion beyond the frame.
+  for(const fraction of [.68,.5,.84,1])for(const side of [-1,1]){
     const samples=hinge.angles.map((end,i)=>Array.from({length:13},(_,k)=>{
       const start=hinge.angles[Math.max(0,i-1)],t=k/12;
       const angle=(start+(end-start)*t)*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
+      if(fraction===1){
+        const extra=width/2*Math.abs(c)+8*Math.abs(s)+pad;
+        const along=reach+Math.sign(reach)*extra;
+        const normal=side===-1?0:-Math.max(12,h);
+        return [cx+along*c-normal*s,cy+along*s+normal*c];
+      }
       const gap=side*(Math.abs(s)*width/2+Math.abs(c)*8+pad)+(side>0?y+h-cy:y-cy);
       return [cx+reach*fraction*c-gap*s,cy+reach*fraction*s+gap*c];
     }));
     const xs=samples.flat().map(p=>p[0]),ys=samples.flat().map(p=>p[1]);
     const left=Math.min(...xs)-width/2,right=Math.max(...xs)+width/2,top=Math.min(...ys)-8,bottom=Math.max(...ys)+8;
     const sweep:Box=[left,top,right-left,bottom-top];
-    if(left<1 || right>479 || top<1 || bottom>239 ||
+    if(left< -40 || right>520 || top< -40 || bottom>280 ||
       placed.some(b=>overlaps(b,sweep)) || actors.some(b=>b!==a && !b.turn && b.boxes.some((box,i)=>{
         const prev=b.boxes[Math.max(0,i-1)];
         if(box[2]*box[3]>8*w*h)return false;
@@ -456,7 +468,9 @@ function followArm(view:Studio,a:Prepared,hinge:Hinge,width:number,actors:Prepar
           return overlaps([u-width/2,v-8,width,16],box.map((n,j)=>prev[j]+(n-prev[j])*f) as Box);
         });
       })))continue;
-    const id="art-"+a.id+"_name",[u,v]=samples[0][0];
+    const id="art-"+a.id+"_name";
+    const u=Math.min(478-width/2,Math.max(2+width/2,samples[0][0][0]));
+    const v=Math.min(230,Math.max(10,samples[0][0][1]));
     for(const frame of view.frames)pen(frame).text(id,u,v,a.label!,"#eff8ff",10);
     hinge.label={id,sweep:{left,top,right,bottom},offsets:samples.map(row=>row.map(([x,y])=>[x-u,y-v]))};
     placed.push(sweep);
