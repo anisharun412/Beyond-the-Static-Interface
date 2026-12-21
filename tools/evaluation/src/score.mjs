@@ -143,6 +143,7 @@ export function readPair(task,labels,indices=[]){
     if(task==="battery" && /^charge remaining\b/i.test(label) && !/Wh\s*$/.test(label))continue;
     const i=patterns[1].test(label)?1:patterns[0].test(label)?0:-1;
     if(i<0)continue;
+    if(task==="encoder" && i===0 && /\b(?:consumed|processed|read so far)\b/i.test(label))continue;
     if(task==="cooling" && i===0 && /\b(room|ambient|environment)\b/i.test(label))continue;
     const match=label.match(suffix);
     if(!match || values[i]!==undefined)return [];

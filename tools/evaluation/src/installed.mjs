@@ -125,7 +125,9 @@ try{
     const thermal=[],physical=[];
     for(let i=0;i<trial.cues;i++){
       phase="seek "+i;
-      await page.locator(".cinematic .cue-list button").nth(i).click();
+      const cue=page.locator(".cinematic .cue-list button").nth(i);
+      await cue.focus();
+      await cue.press("Enter");
       phase="settle "+i;
       await page.waitForFunction(index=>{
         const stages=[...document.querySelectorAll("article .live-stage")];
@@ -343,8 +345,15 @@ try{
       await page.locator("section.field").screenshot({path:"target/"+trial.id+".png"});
     }
   }
-}catch{
-  console.error("Trial stopped during",phase);
+}catch(error){
+  console.error("Trial stopped during",phase,error?.name);
+  if(page && !page.isClosed())console.error("View status",await page.evaluate(()=>({
+    focused:document.hasFocus(),surface:document.querySelector(".workspace")?.dataset.surface,
+    error:!!document.querySelector('[role="alert"]'),busy:!!document.querySelector('[aria-label="Cancel request"]'),
+    cues:document.querySelectorAll(".cinematic .cue-list button").length,
+    disabled:document.querySelector(".cinematic .cue-list button")?.disabled,
+    metrics:performance.getEntriesByName("dyui:turn").length
+  })).catch(()=>"unavailable"));
   process.exitCode=1;
 }finally{
   if(start!==undefined){

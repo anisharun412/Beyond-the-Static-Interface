@@ -5,6 +5,7 @@ import {executeModel} from "@ls/simulation";
 import {resolveStudio} from "../packages/catalog/src/studio.ts";
 import {simulateModel} from "../services/scene-controller/src/simulation/model.ts";
 import {composeFilm} from "../services/scene-controller/src/simulation/film-composition.ts";
+import {spatialFilm} from "../services/scene-controller/src/simulation/spatial-film.ts";
 import {followRoute} from "../services/scene-controller/src/simulation/physical-links.ts";
 import {move} from "../services/scene-controller/src/simulation/art.ts";
 import {cooling} from "./model-fixtures.mjs";
@@ -20,6 +21,13 @@ for(const [i,frame] of world.frames.entries()){
 const scene=composeFilm(world,executeModel(cooling),{shots:["wide","core","probe","wide"]},true);
 assert.ok(scene);
 const data=resolveStudio(scene);
+const suspension=resolveStudio(spatialFilm({title:"Moving assembly",steps:["At rest","Rise","Hold","Lower"],
+  rig:{suspension:{support:"support",load:"load"},actors:[
+    {id:"support",box:[90,0,300,50],parts:[{path:"M0 0 H100 V20 Q50 60 0 20 Z",color:"#df9"}]},
+    {id:"load",box:[180,174,120,50],to:[180,88,120,50],poses:[0,1,1,.25],
+      parts:[{path:"M5 25 H95 V95 H5 Z",color:"#fc6"}]}
+  ]}}));
+assert.ok(suspension);
 const bundle=await build({
   stdin:{resolveDir:process.cwd(),loader:"tsx",contents:`
     import {createRoot} from "react-dom/client";
@@ -30,6 +38,11 @@ const bundle=await build({
     const root=createRoot(document.getElementById("root"));
     const plan=timeline([{id:"film",stage:data,storageKey:"film"}]);
     root.render(<StageGroup plan={plan}><LiveStage stage={data} interactive/></StageGroup>);
+    window.showSuspension=()=>{
+      const next=${JSON.stringify(suspension)};
+      const rig=timeline([{id:"rig",stage:next,storageKey:"rig"}]);
+      root.render(<StageGroup key="rig" plan={rig}><LiveStage stage={next} interactive/></StageGroup>);
+    };
   `},
   jsx:"automatic",bundle:true,write:false,outdir:"out",define:{"process.env.NODE_ENV":'"production"'}
 });
@@ -100,6 +113,22 @@ try{
         labels.every(l=>l.top>b.bottom || l.bottom<b.top || l.left>b.right || l.right<b.left))};
     });
     assert.deepEqual(boxes,{labels:2,clear:true});
+  }
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.evaluate(()=>window.showSuspension());
+  await page.locator('[data-region="cue-0-art-load_p0"]').waitFor();
+  for(let i=0;i<4;i++){
+    await page.getByRole("button",{name:"Cue "+(i+1),exact:true}).press("Enter");
+    const rod=page.locator('[data-region="cue-'+i+'-art-joint-0"] line');
+    // A vertical SVG line has a zero-width geometry box even with a stroke.
+    await rod.waitFor({state:"attached"});
+    assert.equal(await rod.evaluate((line,i)=>line.getBoundingClientRect().height>0 &&
+      getComputedStyle(line).stroke!=="none" && ["support","load"].every((id,k)=>{
+      const path=document.querySelector('[data-region="cue-'+i+'-art-'+id+'_p0"] path');
+      const pt=line.getPointAtLength(k*line.getTotalLength()).matrixTransform(line.getScreenCTM())
+        .matrixTransform(path.getScreenCTM().inverse());
+      return path.isPointInFill(new DOMPoint(pt.x,pt.y+(k ? .1 : -.1)));
+    }),i),true);
   }
   assert.deepEqual(errors,[]);
   console.log("Single-stage camera, keyboard seek, moving hit pause, evidence and narrow clearance passed. Route samples:",points.length);
