@@ -1,5 +1,11 @@
 # Living Scene alignment
 
+## Physical contact and narrated destinations · 0.15.38–0.15.39
+
+When a visual claims a marker reaches a destination, the viewer should see the marker on the named part at that beat. The controller now resolves a limited set of arrival phrases against fixed actor identities and painted interiors. A single rider can follow a flat surface during motion. The compiler accounts for empty space inside the artwork, keeps the hinge sweep above the supporting plane and preserves camera-independent motion. The agent still authors the moving silhouettes and their cue sequence.
+
+These constraints support inspection and interruption. They do not validate an arbitrary explanation or turn qualitative scenes into measured simulations. The [installed evaluation](visual-evaluation.md) records when a scene required repairs or failed to render. An endpoint passing its test leaves open the question of how the marker got there. Step 34 remains pending.
+
 ## Moving labels and spoken cues · 0.15.36–0.15.37
 
 The director can give a travelling marker a destination on a specific actor per cue. The controller projects the destination through that actor's pose. The playback compiler samples the travel, camera and arm on a shared clock. The player waits for an on-device voice when enabled, holds the active caption and releases playback if the voice fails. Word events support a more precise return after a pause.

@@ -1,6 +1,8 @@
 # DyUI · Dynamic UI with Agents
 
-## Spatial mechanisms · Step 33 · 0.15.37
+## Spatial mechanisms · Step 33 · 0.15.39
+
+In a fresh **Auto** chat, try *“How does a hinged stop release one package on a conveyor belt?”* or *“How does a centrifugal blower rotor move air from its intake through the outlet?”* The director can attach a traveller to a horizontal surface and align a marker with the painted destination described by a cue. Check the [installed evaluation](docs/visual-evaluation.md) for measured results and limitations.
 
 Try *“How does a hinged parking barrier admit a car and close again?”* in a fresh Auto chat. When the agent names the arm and there is room, its label travels with the arm and stays upright. Use **Voice off** to enable local narration. Playback waits for the voice to start and keeps the caption visible until both speech and movement finish. If the local voice fails, the scene continues with captions. With a voice that reports word positions, pausing and resuming repeats the last reported word.
 

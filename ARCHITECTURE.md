@@ -2,6 +2,18 @@
 
 ## Specialist contract and evaluation · Step 33
 
+### Painted contact and arrival checks · 0.15.38–0.15.39
+
+The director still supplies the silhouettes, proportions, motion, camera targets and narration. The fixed-axis compiler applies geometric constraints to the prepared actors before fitting the camera. No new persistence format, network request or executable guest code is required.
+
+- A hinged scene can mark a stationary surrounding as `surface` and one traveller as `rider`. For unambiguous English surface labels, the compiler can infer this pair. It looks for a long, horizontal top edge of a filled contour. It finds the rider's lowest filled point by subdividing curves, removes the vertical gap at every cue and extends the surface horizontally if necessary, up to 2.5 times the original width. A common baseline preserves contact through smooth horizontal interpolation. Unsupported geometry requests a revised drawing. Other surroundings paint behind the contact pair.
+- A fixed-axis travel cue can name an arrival. The controller recognizes a small set of English outlet expressions and explicit claims such as “The particle enters the hopper.” It can resolve the latter against the id or label of a unique stationary actor. A scanline through each filled path provides a painted interior point for the destination and the traveller. The compiler translates the traveller to align those points. It asks for a revised proposal on ambiguous targets, a missing required outlet arrival, or a recognized compound rim and outlet arrival.
+- These are limited checks. They do not infer arbitrary language, solve fluid dynamics, prove unobstructed flow, or model general collision response. The surface constraint assumes one horizontal support. A stroke-only surface, a slope, a moving platform or multiple riders needs a different contact model. The existing measured suspension solver still binds the cable to the computed load position.
+
+The 0.15.39 authoring contract for crossings has four named objects. The director defines the support and arm, supplies a surface height and colors, and draws a rider with a size and horizontal center per cue. The compiler supplies the supporting strip and solves the vertical position from the rider's artwork. The earlier role-based input remains valid. If the arm's swept box would cross the surface, the compiler lifts the assembly and its support together. It preserves the hinge location relative to the post but cannot guarantee the post's foot meets the ground.
+
+Named, centered circular tracers with one filled part can receive a minimum radius of four fitted units. A light and dark outline around small markers separates them from the destination. This is a position cue. Measured data and complex painted actors do not receive this adjustment.
+
 ### Coupled motion and speech · 0.15.36–0.15.37
 
 The fixed-axis compiler accepts absolute or relative local contours and expands them into bounded absolute coordinates. It normalizes redundant shape tags and omitted paint fields before strict validation. It rejects conflicting outlines and out-of-bounds points. A travelling actor can supply world centers or one local `stops` target per caption. The compiler resolves mounts first and rotates each referenced point through the destination actor's cue angle. Unknown references, cycles through other travellers and mixed routes fail validation. These positions are endpoints. They do not specify a fluid trajectory.

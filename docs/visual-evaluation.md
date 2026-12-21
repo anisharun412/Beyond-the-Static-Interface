@@ -1,5 +1,37 @@
 # Step 33 · How to compare generated explanations
 
+## Crossing and outlet reruns · 0.15.39
+
+The [four final installed trials](trials-0.15.39.json) used the same synthetic Auto prompts and saved DeepSeek V4.1 Flash Free model as 0.15.38. All four produced interactive scenes. The conveyor and impeller succeeded in one call each. The other two required one rejected drawing and one further call each. These individual observations do not establish a general success rate.
+
+| Scene | Time to scene | Cues | Installed observation |
+|---|---:|---:|---|
+| Drawbridge | 54.68 s | 4 | Hull contact passed at all four cues. The raised deck lacked a moving label. |
+| Blower | 56.28 s | 5 | The air marker reached the outlet. The smallest measured marker dimension across cues was 17 CSS pixels. |
+| Conveyor | 40.35 s | 4 | The package touched the belt at all four cues. The arm label moved upright. The third caption called the parcel a cart. Only one parcel was depicted. |
+| Impeller | 39.54 s | 4 | The water marker reached the outlet and measured at least 17 CSS pixels. The last caption repeated the description of exiting. |
+
+All four passed keyboard cue stepping, replay, pause, resume, final seek and bearing alignment. The four qualitative examples have no numerical correctness score. The endpoint check does not establish a continuous path through a duct. Captions were inspected in the rendered scenes. Audio timing was not measured in this series. The new blower and conveyor questions exercise two existing mechanism families. Human comprehension and broader visual generalization remain open.
+
+The installed 0.15.39 x64 build matched the executable after accounting for the installer marker and all 21 controller files. Installer SHA-256 was `3B2D5BB1E3E38AEE68096D5D2D68ABD6F67154B2ADB485C6FD5584C41605C9DB`. Type checking, web and Windows release builds, all 285 repository tests, the Edge film suite and Chromium scene smoke test passed. Vite reported a large bundle chunk. The native Rust test suite and Windows CI were not run for these two builds.
+
+Both upgrades retained the active chat before trials. SQLite integrity and foreign keys passed after all eight attempts. The initial 248 session heads and drafts, 734 chat messages and 299 event hashes matched the backup. The eight test chats remain in history, with the last impeller chat active.
+
+## First contact and arrival trials · 0.15.38
+
+The [four installed runs](trials-0.15.38.json) used the saved DeepSeek V4.1 Flash Free connection in fresh Auto chats. The first two prompts repeated known failures. The conveyor and blower were new questions, each using a mechanism family already under test.
+
+| Prompt | Outcome | Observed limitation |
+|---|---|---|
+| Impeller | Two calls, 49.79 s to the scene. The final marker center was inside the painted outlet. | The marker was difficult to distinguish from the outlet. |
+| Drawbridge | Five calls, three rejected drawings and a text response. | No usable scene. The exact rejected fields were not retained. |
+| Conveyor stop | Two calls, 45.99 s to the scene. The package touched the belt at all four cues. | The rotating arm passed into the belt. The upright moving label check failed. |
+| Centrifugal blower | No verified turn metrics. | Neither generation nor the request count could be confirmed. |
+
+The two delivered scenes passed stepping, replay, pause, resume, seek and bearing checks. The installer SHA-256 was `AA04EBF501A86D3B02CCCAAAD44C1F6BFE62047507C48DBAD672868285DD3FA3`. All 284 repository tests and both browser suites passed. The installation retained the active chat, 248 session heads and drafts, 734 messages and 299 event hashes. The executable and 21 controller files matched.
+
+The installed test measures contact independently of the compiler. It samples the lowest filled rider path in screen space and uses SVG fill tests on both sides of the boundary with a tolerance of 0.25 CSS pixels. A grounded cue means at least one such contact. The outlet check projects the first filled tracer path's bounding box center into the outlet's local coordinates. These checks use the compiler's surface and rider names and the requested tracer and outlet identifiers. An absent measurement gives no confirmation. The independent Edge test also samples the curved rider at 25 positions during motion.
+
 ## Visibility and tracking · 0.15.37
 
 The [three final installed runs](trials-0.15.37.json) used the same free DeepSeek connection and Auto setting. Each took one request and produced four cues, with no rejected proposals. On the previous build the same three questions took six requests in total. This is one observation per question per version, with changing provider latency and generated content. It does not establish the probability of first-call success.
