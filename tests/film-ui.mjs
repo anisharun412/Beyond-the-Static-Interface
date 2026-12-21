@@ -34,8 +34,9 @@ const gate=spatialFilm({title:"Access",steps:["Closed","Raise","Hold","Lower"],
   support:{box:[65,125,30,90],at:[50,10],parts:[{rect:[0,0,100,100],color:"#578"}]},
   arm:{width:225,height:16,pivot:[5,50],angles:[0,-85,-85,0],label:"Barrier",
     parts:[{rect:[0,0,100,100],color:"#f85"}]},
-  surroundings:[{box:[250,180,14,14],centers:[[250,180],[375,180],[390,180],[410,180]],
-    parts:[{rect:[0,0,100,100],color:"#fff"}]}]});
+  surroundings:[{role:"rider",box:[250,180,14,14],centers:[[250,180],[375,150],[390,190],[410,180]],
+    parts:[{path:"M0 10 H100 Q50 100 0 10 Z",color:"#fff"}]},
+    {role:"surface",box:[40,193,400,24],parts:[{rect:[0,25,100,75],color:"#63b"}]}]});
 const bundle=await build({
   stdin:{resolveDir:process.cwd(),loader:"tsx",contents:`
     import {createRoot} from "react-dom/client";
@@ -194,9 +195,15 @@ try{
     const relative=path.getScreenCTM().inverse().multiply(label.getScreenCTM());
     const clear=[0,.5,1].every(u=>[0,.5,1].every(v=>!path.isPointInFill(
       new DOMPoint(box.x+u*box.width,box.y+v*box.height).matrixTransform(relative))));
-    return {x:center.x,y:center.y,angle:transform.b,clear,travel:part("layer0_p0").getBBox().x};
+    const rider=part("rider_p0").querySelector("path"),surface=part("surface_p0").querySelector("path");
+    const hull=rider.getBoundingClientRect();
+    const gap=surface.getBoundingClientRect().top-hull.bottom;
+    const atWater=new DOMPoint(hull.x+hull.width/2,hull.bottom+.1).matrixTransform(surface.getScreenCTM().inverse());
+    return {x:center.x,y:center.y,angle:transform.b,clear,travel:rider.getBBox().x,
+      grounded:Math.abs(gap)<.1 && surface.isPointInFill(atWater)};
   }));
   assert.ok(samples.every(s=>s.clear && Math.abs(s.angle)<.001));
+  assert.ok(samples.every(s=>s.grounded));
   assert.ok(samples[0].y-samples.at(-1).y>40);
   assert.ok(Math.abs(samples[12].travel-(samples[0].travel+samples.at(-1).travel)/2)<.05);
   assert.deepEqual(errors,[]);

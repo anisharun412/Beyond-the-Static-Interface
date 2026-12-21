@@ -194,6 +194,27 @@ try{
         }
         checks.sloped=sloped;
         const paths=marksInWorld.filter(m=>/-art-[\w-]+_p\d+$/.test(m.dataset.region));
+        const paint=id=>paths.filter(m=>m.dataset.region.startsWith("cue-"+i+"-art-"+id+"_p"))
+          .map(m=>m.querySelector("path")).filter(p=>p && getComputedStyle(p).fill!=="none");
+        const rider=paint("rider"),support=paint("surface");
+        if(rider.length && support.length){
+          // Inspect actual painted edges in screen space. Test a point
+          // just inside both shapes on opposite sides of the contact.
+          const floor=Math.max(...rider.map(p=>p.getBoundingClientRect().bottom));
+          const inside=(p,x,y)=>p.isPointInFill(new DOMPoint(x,y).matrixTransform(p.getScreenCTM().inverse()));
+          checks.grounded=rider.some(p=>{
+            const r=p.getBoundingClientRect();
+            if(floor-r.bottom>.2)return false;
+            return Array.from({length:101},(_,j)=>r.left+j*r.width/100).some(x=>
+              inside(p,x,floor-.25) && support.some(s=>inside(s,x,floor+.25) && !inside(s,x,floor-.25)));
+          });
+        }
+        const tracer=paint("tracer")[0],outlet=paint("outlet");
+        if(tracer && outlet.length){
+          const r=tracer.getBoundingClientRect();
+          const center=new DOMPoint(r.x+r.width/2,r.y+r.height/2);
+          checks.arrived=outlet.some(p=>p.isPointInFill(center.matrixTransform(p.getScreenCTM().inverse())));
+        }
         checks.actors=new Set(paths.map(m=>m.dataset.region.replace(/_p\d+$/,""))).size;
         checks.paths=paths.map(m=>m.querySelector("path")?.getAttribute("d"));
         const pins=read("art-pin-");
@@ -375,7 +396,7 @@ try{
       trial.playbackVerified=true;
     }
     phase="score";
-    const qualitative=["gate","impeller","relay","drawbridge"].includes(task);
+    const qualitative=["gate","impeller","relay","drawbridge","conveyor","blower"].includes(task);
     trial.correct=task==="graph"?graphScore(states):qualitative?null:viewScore(task,samples);
     if(task!=="graph"){
       trial.views=samples[0]?.length??0;
@@ -397,7 +418,11 @@ try{
         trial.changingPaths=physical[0].paths.filter((d,k)=>physical.some(p=>p.paths[k]!==d)).length;
         if(physical[0].turns.length){
           trial.turningAssemblies=physical[0].turns.filter((a,k)=>physical.some(p=>p.turns[k]!==a)).length;
-          if(task==="gate" || task==="drawbridge"){
+          if(task==="impeller" || task==="blower"){
+            if(physical.at(-1).arrived!==undefined)trial.outletHit=physical.at(-1).arrived;
+          }
+          if(["gate","drawbridge","conveyor"].includes(task)){
+            trial.groundedCues=physical.filter(p=>p.grounded).length;
             const first=physical[0].armLabel;
             trial.uprightMovingLabel=physical.every(p=>p.armLabel?.upright) &&
               physical.some(p=>p.turns[0]!==physical[0].turns[0] &&

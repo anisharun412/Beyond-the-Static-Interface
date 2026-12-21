@@ -3,6 +3,8 @@ import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 
 export const questions={
+  conveyor:"How does a hinged stop release one package on a conveyor belt and hold back the next one? Follow one package as it passes through the opening.",
+  blower:"How does a centrifugal blower rotor move air from its intake through the outlet? Follow one particle as the blower starts up.",
   drawbridge:"How does a single-leaf drawbridge let a sailboat through? Show what stays fixed while the road deck rises, waits for clearance and returns.",
   gate:"How does a hinged parking barrier raise its arm to admit a vehicle, hold it open, then lower it again? Explain what stays fixed and what moves.",
   impeller:"How does a centrifugal impeller move water from the eye toward the outlet when the motor starts? Explain what the blades do and where the water goes.",
@@ -55,7 +57,7 @@ const trial=z.strictObject({
   cameraChanged:z.boolean().optional(),
   customMotion:z.boolean().nullable(),correct:z.boolean().nullable(),
   cues:count,playbackVerified:z.literal(true).optional(),voiceStartMs:count.nullable().optional(),
-  uprightMovingLabel:z.boolean().optional()
+  uprightMovingLabel:z.boolean().optional(),groundedCues:count.optional(),outletHit:z.boolean().optional()
 });
 const assessment=z.strictObject({trial:z.string(),correct:count,total:count.positive()});
 const rate=z.number().nonnegative();
@@ -252,7 +254,9 @@ export function summarize(input){
       t.moving!==undefined && t.customMotion!==(t.moving>0 || (t.changingPaths??0)>0 || (t.turningAssemblies??0)>0) ||
       t.outcome==="scene" && t.sceneMs===null ||
       t.playbackVerified && (t.outcome!=="scene" || t.cues<2) ||
-      t.uprightMovingLabel && (!t.turningAssemblies || !["gate","drawbridge"].includes(t.task)) ||
+      t.uprightMovingLabel && (!t.turningAssemblies || !["gate","drawbridge","conveyor"].includes(t.task)) ||
+      t.groundedCues!==undefined && (t.groundedCues>t.cues || !["gate","drawbridge","conveyor"].includes(t.task)) ||
+      t.outletHit!==undefined && (!["impeller","blower"].includes(t.task) || !t.cues) ||
       t.voiceStartMs!=null && (t.outcome!=="scene" || t.cues<2) ||
       t.outcome!=="scene" && (t.correct!==null || t.customMotion!==null) ||
       t.sceneMs>t.elapsedMs || t.openingMs>t.elapsedMs)throw Error("Inconsistent trial");

@@ -66,6 +66,10 @@ test("camera-only and uninspected scenes do not earn playback or rotation credit
   assert.throws(()=>summarize({trials:[{...verified,cues:1}]}));
   assert.throws(()=>summarize({trials:[{...input,uprightMovingLabel:true}]}));
   assert.doesNotThrow(()=>summarize({trials:[{...verified,task:"drawbridge",uprightMovingLabel:true,voiceStartMs:320}]}));
+  assert.doesNotThrow(()=>summarize({trials:[{...verified,task:"conveyor",groundedCues:3}]}));
+  assert.throws(()=>summarize({trials:[{...verified,groundedCues:4}]}));
+  assert.throws(()=>summarize({trials:[{...verified,outletHit:true}]}));
+  assert.doesNotThrow(()=>summarize({trials:[{...verified,task:"blower",outletHit:false}]}));
 });
 
 test("a transfer must conserve volume and keep the two tanks in the right order",()=>{
