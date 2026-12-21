@@ -107,6 +107,7 @@ export function SceneField({ cinema, onReady, onArrange, target, selection, onSe
   const serial = useRef(0);
   const [blocked, setBlocked] = useState(false);
   const [restoreAttempt, setRestoreAttempt] = useState(0);
+  const recover = useRef<(generation:number)=>void>(()=>{});
   const consumedRelease = useRef<Target["live"]>(undefined);
   const restoreSource=useRef<string|undefined>(undefined);
   const [plan, setPlan] = useState<Plan>();
@@ -115,10 +116,31 @@ export function SceneField({ cinema, onReady, onArrange, target, selection, onSe
 
   useLayoutEffect(() => {
     const query = matchMedia("(prefers-reduced-motion: reduce)");
-    function retarget() {
+    let retry:number|undefined;
+    function retarget(){ present(0); }
+    function present(attempt:number) {
+      clearTimeout(retry);
       onReady();
       stop.current?.();
+      setSettled(0);
       const generation = ++serial.current;
+      // A native focus/size event can invalidate the presentation between
+      // approval and paint. Re-read only this durable head. A new target or
+      // view always cancels the retry, including on navigation to history.
+      recover.current=failed=>{
+        if(failed!==serial.current || generation!==failed || document.hidden)return;
+        const el=layer.current!;
+        el.inert=true;
+        if(attempt>=2 || !target?.restoreDisplay || target.historyPosition!==undefined){
+          el.dataset.phase="blocked";
+          setBlocked(true);
+          return;
+        }
+        el.dataset.phase="verifying";
+        retry=window.setTimeout(()=>{
+          if(generation===serial.current && !document.hidden)present(attempt+1);
+        },attempt===0?100:350);
+      };
       if (!target || document.hidden) {
         layer.current!.dataset.phase = "held";
         layer.current!.inert = true;
@@ -195,6 +217,8 @@ export function SceneField({ cinema, onReady, onArrange, target, selection, onSe
           witnessed.current = undefined;
           onCommit({ plan, revision });
         });
+        // A resize can supersede a pending restore. Only order this read
+        // behind frame reports, never behind the superseded read itself.
         void reported.current.then(async () => {
           if (generation !== serial.current) return;
           const approved = await invoke<Timeline>("scene_restore_plan", { display, revision, delivery, focusId: target.focusId, witness });
@@ -208,7 +232,7 @@ export function SceneField({ cinema, onReady, onArrange, target, selection, onSe
           }
           setPlan({ ...approved, viewport: display, revision, generation });
         }).catch(() => {
-          if (generation === serial.current) setBlocked(true);
+          recover.current(generation);
         });
         return;
       }
@@ -223,6 +247,7 @@ export function SceneField({ cinema, onReady, onArrange, target, selection, onSe
     query.addEventListener("change", retarget);
     document.addEventListener("visibilitychange", retarget);
     return () => {
+      clearTimeout(retry);
       onReady();
       serial.current++;
       window.removeEventListener("focus", retarget);
@@ -246,10 +271,12 @@ export function SceneField({ cinema, onReady, onArrange, target, selection, onSe
       reported.current = accepted.then(ok => {
         if (phase !== "settled" || generation !== serial.current) return;
         if (ok) {
+          witnessed.current=plan;
+          setSettled(generation);
           onReady(target?.historyPosition===undefined ? target?.restoreDisplay : undefined,plan.revision);
           onRestored();
         }
-        else setBlocked(true);
+        else recover.current(generation);
       });
     }
     const cancel = play(el, tracks, plan.reducedMotion, next => {
@@ -260,8 +287,7 @@ export function SceneField({ cinema, onReady, onArrange, target, selection, onSe
       if (phase==="started" && plan.revision!==undefined && target?.historyPosition===undefined)el.inert=false;
       if (phase === "settled") {
         samples.current = samples.current.filter((_,i) => tracks[i].verb !== "contract");
-        if (plan.revision !== undefined) witnessed.current = plan;
-        setSettled(generation);
+        if (plan.revision === undefined) setSettled(generation);
         el.inert = false;
       }
       el.dataset.phase = phase;
@@ -333,7 +359,7 @@ export function SceneField({ cinema, onReady, onArrange, target, selection, onSe
     if (result && (select || !done) && hit.modality !== "text") onSelect(card.id);
   }
   return <>
-    {blocked && <div role="alert">Saved scene could not be verified for this window.
+    {blocked && <div role="alert" className="restore-alert">Saved scene could not be verified for this window.
       <button type="button" onClick={() => setRestoreAttempt(n => n + 1)}>Retry saved view</button>
       {target?.historyPosition === undefined && <button type="button" onClick={onPreview}>Continue with local notes</button>}
     </div>}

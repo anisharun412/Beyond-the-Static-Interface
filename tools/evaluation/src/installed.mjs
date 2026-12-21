@@ -120,6 +120,8 @@ try{
   if(trial.outcome==="scene"){
     phase="inspect";
     await page.locator(".motion-layer[data-phase=settled]").waitFor({state:"attached"});
+    phase="verified controls";
+    await page.locator(".cinematic:not([inert]) .cue-list button").first().waitFor();
     trial.cues=await page.locator(".cinematic .cue-list button").count();
     const states=[],samples=[],geometry=[],plots=[],cameras=[],exposed=[],contacts=[],tracers=[],ports=[],axles=[];
     const thermal=[],physical=[];
@@ -351,6 +353,9 @@ try{
     focused:document.hasFocus(),surface:document.querySelector(".workspace")?.dataset.surface,
     error:!!document.querySelector('[role="alert"]'),busy:!!document.querySelector('[aria-label="Cancel request"]'),
     cues:document.querySelectorAll(".cinematic .cue-list button").length,
+    inert:!!document.querySelector(".cinematic[inert]"),
+    phase:document.querySelector(".motion-layer")?.dataset.phase,
+    blocked:!!document.querySelector(".field [role=alert] button"),
     disabled:document.querySelector(".cinematic .cue-list button")?.disabled,
     metrics:performance.getEntriesByName("dyui:turn").length
   })).catch(()=>"unavailable"));

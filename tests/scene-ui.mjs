@@ -317,6 +317,10 @@ try {
       }
       if (command === "scene_presentation") {
         window.acks.push(args.ack);
+        if (args.ack.phase==="settled" && window.rejectSettlement){
+          window.rejectSettlement--;
+          return false;
+        }
         if (window.holdAcknowledgement && args.ack.phase === "settled") {
           window.holdAcknowledgement = false;
           return new Promise(resolve => { window.acceptFrame = () => resolve(true); });
@@ -660,6 +664,24 @@ try {
   await page.waitForTimeout(350);
   assert.ok(await page.evaluate(()=>window.requests.length<=4 && window.acks.some(a=>a.phase==="settled")));
   assert.equal(await page.locator(".live-stage").getAttribute("data-cue"),"1");
+  // A rejected acknowledgement must replan the saved head without another
+  // provider request. Do not unlock playback while the host is deciding.
+  await page.evaluate(()=>{
+    window.rejectSettlement=1;
+    window.holdAcknowledgement=true;
+    window.dispatchEvent(new Event("focus"));
+  });
+  await page.waitForFunction(()=>!!window.acceptFrame && window.rejectSettlement===0);
+  assert.equal(await page.locator(".cinematic").evaluate(el=>el.inert),true);
+  await page.evaluate(()=>window.acceptFrame());
+  await page.locator(".cinematic:not([inert])").waitFor();
+  assert.equal(await page.locator(".live-stage").getAttribute("data-cue"),"1");
+  await page.evaluate(()=>{window.rejectSettlement=10;window.dispatchEvent(new Event("focus"));});
+  await button("Retry saved view").waitFor();
+  assert.equal(await page.evaluate(()=>window.rejectSettlement),7);
+  await page.evaluate(()=>{window.rejectSettlement=0;});
+  await button("Retry saved view").click();
+  await page.locator(".cinematic:not([inert])").waitFor();
   await page.reload();
   await settled();
   await page.locator('.live-stage[data-running="false"][data-cue="1"]').waitFor();

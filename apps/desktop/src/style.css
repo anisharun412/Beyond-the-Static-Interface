@@ -199,6 +199,14 @@ nav button:disabled { opacity: .5; cursor: default }
 .resume { display: block; margin: 0 auto 8px; padding: 6px 12px; color: var(--accent-1) }
 .notice { text-align: center; font-size: 14px; padding: 6px; color: var(--accent-3) }
 .field { position: absolute; inset: 0; outline: none }
+.restore-alert {
+  position:absolute; inset:64px auto auto 50%; transform:translateX(-50%); z-index:8;
+  width:min(420px,calc(100% - 32px)); display:grid; gap:10px; padding:16px;
+  color:#18213a; background:#f8faff; border:1px solid #b1bce2; border-radius:14px;
+  box-shadow:0 6px 24px #1022452b; text-align:center;
+}
+.restore-alert button {min-height:36px; color:#fff; background:#35488b; border-radius:9px}
+.restore-alert button + button {color:#283861; background:#e3eafa}
 .moving { position: absolute; top: 0; left: 0; transform-origin: 0 0 }
 .node, .ghost { position: absolute; inset: 0; width: 100%; height: 100%; overflow-wrap: anywhere; text-align: left; overflow: auto; scrollbar-width: thin;
 }
