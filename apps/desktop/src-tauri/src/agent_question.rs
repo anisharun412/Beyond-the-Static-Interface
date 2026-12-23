@@ -110,7 +110,10 @@ impl Question {
                 command.env(key, value);
             }
         }
-        if crate::provider_config::offline_fixture() {
+        // Only the host can admit a disposable debug profile. Bind the
+        // private request and the child's clean environment to one decision.
+        let offline_fixture = crate::provider_config::offline_fixture();
+        if offline_fixture {
             command
                 .env("DYUI_OFFLINE_SCENE_SMOKE", "1")
                 .env("DYUI_AGENT_MODEL", "claude-sonnet-4-6");
@@ -128,7 +131,7 @@ impl Question {
                 .env("DYUI_ANTHROPIC_API_KEY", &provider.key);
         }
         // Never inherit SDK stderr for a real provider connection.
-        let diagnostics = crate::provider_config::offline_fixture()
+        let diagnostics = offline_fixture
             && std::env::var("DYUI_TEST_TRACE").as_deref() == Ok("1");
         if diagnostics {
             command.env("NODE_DEBUG", "dyui-turn");
@@ -187,6 +190,7 @@ impl Question {
             serde_json::to_writer(
                 &mut *pipe,
                 &json!({"sessionId":self.session_id,"handoff":self.handoff,"utterance":utterance,"evidence":self.evidence,
+                    "offlineFixture":offline_fixture,
                     "effort":effort,"evaluation":evaluation,"reportProgress":true,"reportMetrics":true,"createNote":self.create_note,"sceneTurn":self.create_note}),
             )?;
             pipe.write_all(b"\n")?;

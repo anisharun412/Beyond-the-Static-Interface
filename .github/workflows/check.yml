@@ -29,3 +29,10 @@ jobs:
       - run: cargo +stable build --locked -p dyui-desktop
       - run: node --test tests/agent-windows.test.mjs
       - run: npm run desktop:build
+      - name: Verify shared provider bundle across Windows build profiles
+        shell: pwsh
+        run: |
+          $release = (Get-FileHash target/release/controller/provider-runner.mjs).Hash
+          foreach ($path in 'target/debug/controller/provider-runner.mjs', 'apps/desktop/src-tauri/gen/controller/provider-runner.mjs') {
+            if ((Get-FileHash $path).Hash -ne $release) { throw "Provider bundle differs at $path" }
+          }

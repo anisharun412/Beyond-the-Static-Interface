@@ -16,6 +16,7 @@ const lines = input[Symbol.asyncIterator]();
 const first = await lines.next();
 if (first.done) process.exit(1);
 const controller = new AbortController();
+let offline=false;
 let pending;
 let review;
 let reviews=0;
@@ -58,10 +59,14 @@ try {
   const protocol=process.env.DYUI_PROVIDER_PROTOCOL, endpoint=process.env.DYUI_PROVIDER_ENDPOINT;
   const model=process.env.DYUI_AGENT_MODEL, key=process.env.DYUI_ANTHROPIC_API_KEY;
   meter=createTurnMeter({protocol,endpoint,model,sceneTurn,signal:controller.signal});
-  if(sceneTurn && meter.policy.previewEligible && !(DYUI_DEBUG_BUILD && process.env.DYUI_OFFLINE_SCENE_SMOKE==="1"))
+  // The native host clears the environment and writes the outer envelope.
+  // Never consult model messages, scene data or the user's prompt for this.
+  const fixtureEnv=process.env.DYUI_OFFLINE_SCENE_SMOKE==="1";
+  offline=inputTurn.offlineFixture===true;
+  if(offline!==fixtureEnv || (offline && (key || endpoint || protocol)))throw Error("Invalid fixture context");
+  if(sceneTurn && meter.policy.previewEligible && !offline)
     review=preview=>reviewPreview({protocol,endpoint,key,prompt:handoff.continuation?.originalPrompt??utterance,
       preview,userSelection:!!handoff.scope,signal:controller.signal,request:meter.review});
-  const offline=DYUI_DEBUG_BUILD && process.env.DYUI_OFFLINE_SCENE_SMOKE==="1";
   variant=evaluationVariant(inputTurn,!offline && meter.policy.directScenes);
   const original=variant==="original";
   const offer=!offline && !original && reportProgress && openingPublisher(inputTurn,meter.policy,opening=>{
@@ -128,7 +133,7 @@ try {
   report();
   process.stdout.write(JSON.stringify(sceneTurn?{kind:"answer",answer}:answer)+"\n");
 } catch (error) {
-  if (DYUI_DEBUG_BUILD && process.env.DYUI_OFFLINE_SCENE_SMOKE === "1") {
+  if (offline) {
     const known = ["Unauthorized provider request", "Agent turn did not complete", "Agent bridge exited without a result",
       "Invalid selection evidence", "Invalid worker frame", "Agent bridge closed", "Provider response too large"];
     console.error(JSON.stringify({ event: "fixture_turn_failed", cause:

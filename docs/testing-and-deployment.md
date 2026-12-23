@@ -1,5 +1,21 @@
 # Testing and deploying the Windows app
 
+## Verify the provider before a live test
+
+The controller files staged under `apps/desktop/src-tauri/gen/controller` must match the resource hashes compiled into the installed Rust host. Version 0.15.44 failed this check locally when a debug build rewrote the staged provider during release packaging. Discard that package. From 0.15.45, both profiles emit identical provider bytes for a given revision. The native host admits offline requests only on debug builds with a disposable profile. It clears inherited variables and transmits its decision on the private pipe. The runner rejects inconsistent flags and refuses fixture requests carrying a key or provider route.
+
+Use one source revision throughout a build. Finish the production web build before starting the preview tests. Run the Windows native tests and release packaging sequentially. The Windows workflow checks that the debug, release and staged provider hashes agree. After installation, check every controller file against the release directory before opening a live chat.
+
+```powershell
+$source = (Resolve-Path 'target/release/controller').Path
+foreach ($file in Get-ChildItem -LiteralPath $source -File -Recurse) {
+  $dest = Join-Path "$env:LOCALAPPDATA\DyUI\controller" $file.FullName.Substring($source.Length + 1)
+  if ((Get-FileHash -LiteralPath $file.FullName).Hash -ne (Get-FileHash -LiteralPath $dest -ErrorAction Stop).Hash) {
+    throw "Installed file mismatch: $($file.Name)"
+  }
+}
+```
+
 ## Step 25 · Request diagnostics
 
 Run `npm.cmd run check` before `npm.cmd run test:scene-ui`. The latter serves the production web build. The [turn tests](../tests/turn-meter.test.mjs) exercise cumulative streaming usage, missing counts, compact retries, cancellation, request limits, private fields, stale specialist results and evaluation traces.

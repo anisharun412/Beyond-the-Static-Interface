@@ -59,6 +59,22 @@ async function packagedQuestion(t, question, onBeat, endpoint, expectedCode = 0,
   return JSON.parse(Buffer.concat(chunks));
 }
 
+test("packaged provider refuses mismatched fixture admission and credentials before starting a worker",async t=>{
+  for(const [offlineFixture,flag,key] of [[true,false,false],[false,true,false],[true,true,true]]){
+    const env={SystemRoot:process.env.SystemRoot,DYUI_AGENT_MODEL:model};
+    if(flag)env.DYUI_OFFLINE_SCENE_SMOKE="1";
+    if(key)env.DYUI_ANTHROPIC_API_KEY="fixture-only";
+    const child=spawn(join(resources,"node.exe"),[join(resources,"provider-runner.mjs"),executable,resources],
+      {env,windowsHide:true,timeout:15000,stdio:["pipe","pipe","ignore"]});
+    t.after(()=>child.kill());
+    const exited=once(child,"close"),chunks=[];
+    child.stdout.on("data",chunk=>chunks.push(chunk));
+    child.stdin.write(JSON.stringify({offlineFixture,handoff,utterance:"Synthetic greeting"})+"\n");
+    assert.equal((await exited)[0],1);
+    assert.deepEqual(JSON.parse(Buffer.concat(chunks)),{kind:"turn_error",code:"startup"});
+  }
+});
+
 test("packaged simulation rejects a supplied count, repairs the inputs and commits only the recomputed pair",async t=>{
   const requests=[],beats=[];
   const server=createServer(async(req,res)=>{
