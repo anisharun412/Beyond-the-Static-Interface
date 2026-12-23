@@ -115,6 +115,7 @@ try{
   trial.drawingRejections=metrics.rejections.drawing;
   trial.modelRejections=metrics.rejections.model;
   if(metrics.modelIssues)trial.modelIssues=metrics.modelIssues;
+  if(metrics.drawingIssues)trial.drawingIssues=metrics.drawingIssues;
   if(specialist)trial.specialistRole=specialist.specialist;
   if(specialist?.recoveredFrom)trial.recoveredFrom=specialist.recoveredFrom;
   if(specialist?.primaryIssue)trial.primaryIssue=specialist.primaryIssue;
@@ -260,6 +261,30 @@ try{
           return Math.hypot(a.x-b.x,a.y-b.y)<.25;
         });
         checks.contacts=0;
+        checks.paintedEnds=0;
+        const rims=[shape("driver_p0","path"),shape("driven_p0","path")];
+        if(rims.every(Boolean)){
+          const belt=shape("belt","path");
+          // Derive centres and radii from actual SVG transforms. Sampling
+          // both wraps rules out a belt that reaches only one pulley.
+          const circles=rims.map(p=>{
+            const box=p.getBBox(),matrix=p.getScreenCTM();
+            const point=new DOMPoint(box.x+box.width/2,box.y+box.height/2).matrixTransform(matrix);
+            return {x:point.x,y:point.y,r:box.width/2*Math.hypot(matrix.a,matrix.b)};
+          });
+          const [a,b]=circles;
+          checks.radii=circles.map(c=>c.r);
+          const distance=Math.hypot(a.x-b.x,a.y-b.y);
+          if(!belt)checks.touch=Math.abs(distance-a.r-b.r)<.8;
+          else{
+            const length=belt.getTotalLength(),matrix=belt.getScreenCTM();
+            const samples=Array.from({length:257},(_,i)=>belt.getPointAtLength(length*i/256).matrixTransform(matrix));
+            checks.wrap=distance>a.r+b.r && circles.every(c=>{
+              const gaps=samples.map(p=>Math.hypot(p.x-c.x,p.y-c.y)-c.r);
+              return Math.min(...gaps)>-.8 && gaps.filter(d=>Math.abs(d)<.8).length>=8;
+            });
+          }
+        }
         checks.surfaceContacts=0;
         const fixed=shape("switch-fixed","circle"),moving=shape("switch-moving","circle");
         if(fixed && moving){
@@ -277,7 +302,16 @@ try{
             if(!pin)continue;
             const p=rod.getPointAtLength(k===1?0:rod.getTotalLength()).matrixTransform(rod.getScreenCTM());
             const q=new DOMPoint(pin.cx.baseVal.value,pin.cy.baseVal.value).matrixTransform(pin.getScreenCTM());
-            if(Math.hypot(p.x-q.x,p.y-q.y)<.1)checks.contacts++;
+            if(Math.hypot(p.x-q.x,p.y-q.y)<.1){
+              checks.contacts++;
+              if(paths.some(m=>{
+                const layer=m.querySelector("path");
+                if(!layer || getComputedStyle(layer).fill==="none")return false;
+                const pos=p.matrixTransform(layer.getScreenCTM().inverse());
+                return [-.1,0,.1].some(dx=>[-.1,0,.1].some(dy=>
+                  layer.isPointInFill(new DOMPoint(pos.x+dx,pos.y+dy))));
+              }))checks.paintedEnds++;
+            }
             if(j===0 && paths.some(m=>{
               const actor=k===1?"support":"load";
               if(!m.dataset.region.startsWith("cue-"+i+"-art-"+actor+"_p"))return false;
@@ -415,7 +449,7 @@ try{
       trial.playbackVerified=true;
     }
     phase="score";
-    const qualitative=["gate","impeller","relay","drawbridge","conveyor","blower"].includes(task);
+    const qualitative=["gate","impeller","relay","drawbridge","conveyor","blower","belt","friction","solenoid","damper"].includes(task);
     trial.correct=task==="graph"?graphScore(states):qualitative?null:viewScore(task,samples);
     if(task!=="graph"){
       trial.views=samples[0]?.length??0;
@@ -426,6 +460,7 @@ try{
       if(physical[0]?.actors){
         trial.spatialActors=Math.min(...physical.map(p=>p.actors));
         trial.jointContacts=Math.min(...physical.map(p=>p.contacts));
+        if(task==="solenoid")trial.paintedEnds=Math.min(...physical.map(p=>p.paintedEnds));
         trial.spatialCamera=new Set(physical.map(p=>p.camera)).size>1;
         if(task==="lift"){
           trial.surfaceContacts=Math.min(...physical.map(p=>p.surfaceContacts));
@@ -437,6 +472,17 @@ try{
         trial.changingPaths=physical[0].paths.filter((d,k)=>physical.some(p=>p.paths[k]!==d)).length;
         if(physical[0].turns.length){
           trial.turningAssemblies=physical[0].turns.filter((a,k)=>physical.some(p=>p.turns[k]!==a)).length;
+          if(["belt","friction"].includes(task) && trial.turningAssemblies===2 && physical.every(p=>p.radii)){
+            trial.driveContact=physical.every(p=>task==="belt"?p.wrap===true:p.touch===true);
+            // SVG angles wrap at a full revolution. Compare modulo 360
+            // using changes from the first pose of each wheel.
+            trial.driveRatio=physical.every(p=>{
+              const [a,b]=p.turns.map((deg,j)=>deg-physical[0].turns[j]);
+              const [r,s]=p.radii;
+              const error=b-(task==="belt"?1:-1)*a*r/s;
+              return Math.abs(error-3600*Math.round(error/3600))<6;
+            });
+          }
           if(task==="impeller" || task==="blower"){
             if(physical.at(-1).arrived!==undefined){
               trial.outletHit=physical.at(-1).arrived;
@@ -448,8 +494,8 @@ try{
                 trial.minimumTracerPx=Math.min(...physical.map(p=>p.markerSize));
             }
           }
-          if(["gate","drawbridge","conveyor"].includes(task)){
-            trial.groundedCues=physical.filter(p=>p.grounded).length;
+          if(["gate","drawbridge","conveyor","damper"].includes(task)){
+            if(task!=="damper")trial.groundedCues=physical.filter(p=>p.grounded).length;
             const first=physical[0].armLabel;
             trial.uprightMovingLabel=physical.every(p=>p.armLabel?.upright) &&
               physical.some(p=>p.turns[0]!==physical[0].turns[0] &&

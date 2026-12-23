@@ -44,6 +44,7 @@ export function createTurnMeter({protocol,endpoint,model,sceneTurn,signal,reques
   const attempts=[];
   const rejections={model:0,drawing:0,host:0};
   const modelIssues=[];
+  const drawingIssues=[];
   function wrap(review=false,specialist){
     return async(url,init)=>{
       signal.throwIfAborted();
@@ -129,6 +130,9 @@ export function createTurnMeter({protocol,endpoint,model,sceneTurn,signal,reques
     beginRequest(){submitted=false;},
     rejected(kind,issue){
       rejections[kind]++;
+      if(kind==="drawing" && drawingIssues.length<3 &&
+        ["schema","contour","identity","contact","trajectory","motion","composition","size","validation"].includes(issue))
+        drawingIssues.push(issue);
       if(kind==="model" && modelIssues.length<3 && ["description","identity","quantity","caption","check","fields","expression","layout","validation"].includes(issue))
         modelIssues.push(issue);
     },
@@ -141,6 +145,7 @@ export function createTurnMeter({protocol,endpoint,model,sceneTurn,signal,reques
         inputTokens:sum("input"),outputTokens:sum("output"),
         retries,
         ...(modelIssues.length && {modelIssues:[...modelIssues]}),
+        ...(drawingIssues.length && {drawingIssues:[...drawingIssues]}),
         rejections:{...rejections},attempts:attempts.map(a=>({...a}))
       };
     }

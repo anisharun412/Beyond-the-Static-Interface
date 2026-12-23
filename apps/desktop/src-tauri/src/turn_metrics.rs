@@ -96,6 +96,20 @@ enum ModelIssue {
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
+enum DrawingIssue {
+    Schema,
+    Contour,
+    Identity,
+    Contact,
+    Trajectory,
+    Motion,
+    Composition,
+    Size,
+    Validation,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
 enum DecodeIssue {
     Box,
     Paint,
@@ -128,6 +142,8 @@ struct Report {
     rejections: Rejections,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     model_issues: Vec<ModelIssue>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    drawing_issues: Vec<DrawingIssue>,
     attempts: Vec<Attempt>,
 }
 
@@ -144,6 +160,7 @@ pub fn checked(value: Value) -> Result<Value> {
     };
     if report.version != 1
         || report.model_issues.len() > usize::from(report.rejections.model.min(3))
+        || report.drawing_issues.len() > usize::from(report.rejections.drawing.min(3))
         || reviews > 3
         || specialists > 1
         || (specialists > 0 && !matches!(report.adapter, Adapter::Chat))
@@ -196,6 +213,13 @@ mod tests {
         assert_eq!(checked(failures.clone()).unwrap(), failures);
         failures["modelIssues"] = json!(["private fixture"]);
         assert!(checked(failures).is_err());
+        let mut drawing = report.clone();
+        drawing["drawingIssues"] = json!(["contact"]);
+        assert!(checked(drawing.clone()).is_err());
+        drawing["rejections"]["drawing"] = json!(1);
+        assert_eq!(checked(drawing.clone()).unwrap(), drawing);
+        drawing["drawingIssues"] = json!(["private fixture"]);
+        assert!(checked(drawing).is_err());
         let mut study = report.clone();
         study["variant"] = json!("director");
         assert_eq!(checked(study.clone()).unwrap(), study);

@@ -6,7 +6,7 @@ import {cinemaIssue,parseComposition} from "@ls/catalog";
 import {drawingIssue,reviewArtwork} from "./src/drawing-review.ts";
 import {simulate} from "./src/simulation/index.ts";
 import {simulateModel} from "./src/simulation/model.ts";
-import {spatialFilm,switching,mechanismFeedback} from "./src/simulation/spatial-film.ts";
+import {spatialFilm,switching,mechanismFeedback,mechanismIssue} from "./src/simulation/spatial-film.ts";
 import {compileExplanation} from "./src/explanation-director.ts";
 import {cacheScene} from "./src/simulation/cache.ts";
 import {InvalidSimulation,program as simulationProgram} from "@ls/simulation";
@@ -89,6 +89,7 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter,dele
     let simulation;
     let lesson;
     let modelSummary;
+    let rejectionCategory;
     let standardLayout=false;
     const first=beat?.ops?.[0];
     const eligible=delegate && beat?.version===1 && beat.baseRev===0 && beat.beatNo===1 &&
@@ -125,8 +126,9 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter,dele
           const film=spatialFilm(op.content.plan,undefined,prompt);
           simulation=[film];
           modelSummary=film.steps.join("\n\n");
-          }catch(issue){
-            error=mechanismFeedback(issue)+" Resubmit the corrected scene.";
+        }catch(issue){
+          rejectionCategory=mechanismIssue(issue);
+          error=mechanismFeedback(issue)+" Resubmit the corrected scene.";
         }
         return op;
       }
@@ -233,7 +235,8 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter,dele
     if(receipt.error){
       const kind=beat.ops?.[0]?.content?.type;
       meter?.rejected(!error?"host":["direct_cache","direct_explanation","simulate_model","simulate_system"].includes(kind)?"model":"drawing",
-        error && kind==="simulate_model"?(hint?sampleIssue:failureCategory(error)):undefined);
+        error && kind==="simulate_model"?(hint?sampleIssue:failureCategory(error)):
+          rejectionCategory??(error?.includes("28 KiB")?"size":undefined));
     }
     if((simulation || lesson) && !receipt.error && receipt.beatNo===beat.beatNo && receipt.revision===beat.baseRev+ops.length){
       const ids=ops.map(op=>receipt.refMap?.[op.alias]);

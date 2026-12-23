@@ -205,7 +205,10 @@ const center=([x,y,w,h]:Box):Point=>[x+w/2,y+h/2];
 // A local mount can sit in the transparent inset of an otherwise
 // valid post. Link it to the nearest filled contour behind the paint.
 export function hingeBracket(post:Body,pivot:Point){
-  const paint=contours(post);
+  return nearestFill(contours(post),pivot,2);
+}
+
+function nearestFill(paint:Edge[][],pivot:Point,tolerance:number){
   if(covered(pivot,pivot,paint))return;
   const [x,y]=pivot;
   let distance=Infinity,nearest:Point|undefined;
@@ -217,7 +220,43 @@ export function hingeBracket(post:Body,pivot:Point){
     const gap=Math.hypot(x-u,y-v);
     if(gap<distance){distance=gap;nearest=[u,v];}
   }
-  if(nearest && distance>2)return nearest;
+  if(nearest && distance>tolerance)return nearest;
+}
+
+// Resolve each rigid link endpoint once in local coordinates. It then
+// follows its host through translation and scaling without changing sides.
+export function jointAnchor(body:Body,anchor:Point):Point{
+  const [x,y,w,h]=body.boxes[0];
+  const target:Point=[x+w*anchor[0]/100,y+h*anchor[1]/100];
+  const point=nearestFill(contours(body),target,.01);
+  if(!point)return anchor;
+  return [(point[0]-x)*100/w,(point[1]-y)*100/h];
+}
+
+// Only the declared fixed support is a continuous load-bearing part.
+// Bridge gaps between distinct filled bands along its central axis,
+// preserving holes in a single contour and ignoring isolated trim.
+export function supportBraces(post:Body){
+  const [x,,w]=post.boxes[0];
+  const mid=x+w/2;
+  const bands:Point[]=[];
+  for(const edges of contours(post)){
+    let top=Infinity,bottom=-Infinity;
+    for(const [a,b,c,d] of edges){
+      if((a<mid)===(c<mid))continue;
+      const v=b+(mid-a)*(d-b)/(c-a);
+      top=Math.min(top,v);bottom=Math.max(bottom,v);
+    }
+    if(bottom>top)bands.push([top,bottom]);
+  }
+  const gaps:{x:number;top:number;bottom:number;width:number}[]=[];
+  let base=-Infinity;
+  for(const [top,bottom] of bands.sort((a,b)=>a[0]-b[0])){
+    if(Number.isFinite(base) && top-base>.5)
+      gaps.push({x:mid,top:base,bottom:top,width:Math.min(12,Math.max(1,w*.42))});
+    base=Math.max(base,bottom);
+  }
+  return gaps;
 }
 
 // Only the explicit chamber + discharge + centred position marker

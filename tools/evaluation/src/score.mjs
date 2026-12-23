@@ -3,6 +3,10 @@ import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 
 export const questions={
+  belt:"How does an open belt drive transfer motion from a small motor pulley to a larger pulley mounted above and to the right? Explain why their speeds differ.",
+  friction:"How do two touching rubber friction wheels turn a smaller driven wheel when the bigger driver turns clockwise? Why does the output turn the other way?",
+  solenoid:"How does a linear solenoid pull a plunger into a coil and let a return spring push it back when power is cut? Explain what the spring connects.",
+  damper:"How does a hinged ventilation damper flap pivot on the fixed duct wall to open and close an air passage?",
   conveyor:"How does a hinged stop release one package on a conveyor belt and hold back the next one? Follow one package as it passes through the opening.",
   blower:"How does a centrifugal blower rotor move air from its intake through the outlet? Follow one particle as the blower starts up.",
   drawbridge:"How does a single-leaf drawbridge let a sailboat through? Show what stays fixed while the road deck rises, waits for clearance and returns.",
@@ -49,6 +53,7 @@ const trial=z.strictObject({
   connectedPorts:count.max(6).optional(),slopedLinks:count.max(3).optional(),powerMatched:z.boolean().optional(),alignedAxle:z.boolean().optional(),
   litSubject:z.boolean().optional(),dischargeProfile:z.boolean().optional(),
   drawingRejections:count.optional(),
+  drawingIssues:z.array(z.enum(["schema","contour","identity","contact","trajectory","motion","composition","size","validation"])).min(1).max(3).optional(),
   modelRejections:count.optional(),namedBodies:count.optional(),
   modelIssues:z.array(z.enum(["description","identity","quantity","caption","check","fields","expression","layout","validation"])).max(3).optional(),
   containedInsets:z.boolean().optional(),sameBeamColor:z.boolean().optional(),
@@ -59,7 +64,8 @@ const trial=z.strictObject({
   cues:count,playbackVerified:z.literal(true).optional(),voiceStartMs:count.nullable().optional(),
   uprightMovingLabel:z.boolean().optional(),groundedCues:count.optional(),outletHit:z.boolean().optional(),
   trailContained:z.boolean().optional(),trailAttached:z.boolean().optional(),
-  minimumTracerPx:count.optional()
+  minimumTracerPx:count.optional(),
+  driveContact:z.boolean().optional(),driveRatio:z.boolean().optional(),paintedEnds:count.optional()
 });
 const assessment=z.strictObject({trial:z.string(),correct:count,total:count.positive()});
 const rate=z.number().nonnegative();
@@ -243,6 +249,10 @@ export function summarize(input){
       t.litSubject!==undefined && t.task!=="cooling" || t.dischargeProfile!==undefined && t.task!=="battery" ||
       (t.powerMatched!==undefined || t.sameBeamColor!==undefined) && t.task!=="optics" ||
       t.modelIssues && t.modelIssues.length>(t.modelRejections??0) ||
+      t.drawingIssues && t.drawingIssues.length>(t.drawingRejections??0) ||
+      (t.driveContact===undefined)!==(t.driveRatio===undefined) ||
+      t.driveContact!==undefined && (!["belt","friction"].includes(t.task) || t.turningAssemblies!==2) ||
+      t.paintedEnds!==undefined && (t.task!=="solenoid" || t.paintedEnds>(t.jointContacts??0)) ||
       (t.suspended!==undefined || t.surfaceContacts!==undefined) && t.task!=="lift" ||
       t.contactStates && (t.task!=="relay" || t.contactStates.length!==t.cues) ||
       t.comparablePlots!==undefined && (!t.integrated || !["encoder","buffer","battery"].includes(t.task)) ||
@@ -256,7 +266,7 @@ export function summarize(input){
       t.moving!==undefined && t.customMotion!==(t.moving>0 || (t.changingPaths??0)>0 || (t.turningAssemblies??0)>0) ||
       t.outcome==="scene" && t.sceneMs===null ||
       t.playbackVerified && (t.outcome!=="scene" || t.cues<2) ||
-      t.uprightMovingLabel && (!t.turningAssemblies || !["gate","drawbridge","conveyor"].includes(t.task)) ||
+      t.uprightMovingLabel && (!t.turningAssemblies || !["gate","drawbridge","conveyor","damper"].includes(t.task)) ||
       t.groundedCues!==undefined && (t.groundedCues>t.cues || !["gate","drawbridge","conveyor"].includes(t.task)) ||
       t.outletHit!==undefined && (!["impeller","blower"].includes(t.task) || !t.cues) ||
       (t.trailContained===undefined)!==(t.trailAttached===undefined) ||

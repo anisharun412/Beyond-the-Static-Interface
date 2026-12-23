@@ -8,7 +8,8 @@ import {composeFilm} from "../services/scene-controller/src/simulation/film-comp
 import {spatialFilm} from "../services/scene-controller/src/simulation/spatial-film.ts";
 import {followRoute} from "../services/scene-controller/src/simulation/physical-links.ts";
 import {move} from "../services/scene-controller/src/simulation/art.ts";
-import {cooling,chamberFilm} from "./model-fixtures.mjs";
+import {cooling,chamberFilm,driveFixture} from "./model-fixtures.mjs";
+import {questions} from "../tools/evaluation/src/score.mjs";
 
 const world=simulateModel({...cooling,art:cooling.art.map(([kind,id,...args])=>[kind,id+"_0",...args])}).views[0];
 for(const frame of world.frames)frame.push(["path","art-guide-pipe","M48 20 L100 20 L100 44 L420 44","#456",10],
@@ -47,6 +48,9 @@ const bundle=await build({
     import {timeline} from "./apps/desktop/src/cinematicTimeline";
     const data=${JSON.stringify(data)};
     const root=createRoot(document.getElementById("root"));
+    const drives=${JSON.stringify(["belt","friction"].map(k=>spatialFilm(driveFixture,undefined,questions[k])))};
+    window.driveAt=(kind,p)=>flushSync(()=>root.render(<StudioView scene={drives[kind]} index={2}
+      time={Math.min(p*2.5,1)} progress={p} interactive hold={()=>{}}/>));
     window.flowAt=(i,p)=>flushSync(()=>root.render(<StudioView scene={${JSON.stringify(spatialFilm(chamberFilm))}} index={i}
       time={Math.min(p*2.5,1)} progress={p} interactive hold={()=>{}}/>));
     window.gateAt=p=>flushSync(()=>root.render(<StudioView scene={${JSON.stringify(gate)}} index={1}
@@ -223,6 +227,32 @@ try{
     return count;
   });
   assert.equal(transit,99);
+  const drives=await page.evaluate(()=>{
+    const measurements=[];
+    for(let kind=0;kind<2;kind++)for(let i=0;i<=24;i++){
+      window.driveAt(kind,i/24);
+      const get=id=>document.querySelector('[data-region="cue-2-art-'+id+'"] path');
+      const [a,b]=["driver_p0","driven_p0"].map(id=>{
+        const path=get(id),box=path.getBBox(),m=path.getScreenCTM();
+        const point=new DOMPoint(box.x+box.width/2,box.y+box.height/2).matrixTransform(m);
+        return {x:point.x,y:point.y,r:box.width/2*Math.hypot(m.a,m.b),angle:Math.atan2(m.b,m.a)};
+      });
+      const belt=get("belt");
+      const distance=Math.hypot(a.x-b.x,a.y-b.y);
+      const contact=kind?!belt && Math.abs(distance-a.r-b.r)<.6:
+        !!belt && [a,b].every(c=>{
+          const gap=Array.from({length:129},(_,k)=>{
+            const p=belt.getPointAtLength(k*belt.getTotalLength()/128).matrixTransform(belt.getScreenCTM());
+            return Math.hypot(p.x-c.x,p.y-c.y)-c.r;
+          });
+          return Math.min(...gap)>-.6 && gap.filter(x=>Math.abs(x)<.6).length>5;
+        });
+      measurements.push({contact,error:Math.abs(a.angle*38-(kind?-1:1)*b.angle*64)});
+    }
+    return measurements;
+  });
+  assert.equal(drives.length,50);
+  assert.ok(drives.every(d=>d.contact && d.error<.02));
   assert.deepEqual(errors,[]);
   console.log("Camera, keyboard seek, moving hit pause, evidence, cable contact and bearing alignment passed. Route samples:",points.length);
 }finally{await browser.close();}

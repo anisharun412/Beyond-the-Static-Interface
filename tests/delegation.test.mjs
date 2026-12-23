@@ -6,7 +6,7 @@ import {drawingArguments} from "../services/scene-controller/src/simulation/spec
 import {chatCompletions} from "../services/scene-controller/chat-completions.mjs";
 import {limitBeatRepairs} from "../services/scene-controller/windows-turn.mjs";
 import {spatialFilm,suspensionRig} from "../services/scene-controller/src/simulation/spatial-film.ts";
-import {cooling,chamberFilm} from "./model-fixtures.mjs";
+import {cooling,chamberFilm,driveFixture} from "./model-fixtures.mjs";
 import {questions} from "../tools/evaluation/src/score.mjs";
 import {connectedFilm} from "../services/scene-controller/src/simulation/connected-film.ts";
 import {polygon,inset,legibleInk,reviewFills} from "../services/scene-controller/src/simulation/visual-critic.ts";
@@ -875,6 +875,93 @@ test("compact flow understands the intake and rim as features at specific cues",
   for(const claim of ["The particle enters the intake.","The particle reaches the rim.","The particle reaches the tank."]){
     assert.throws(()=>spatialFilm({...dischargeFilm,steps:[steps[0],claim,...steps.slice(2)]}),/Wrong discharge cue|Ambiguous arrival/);
   }
+});
+
+const driveFixture={title:"Torque transfer",steps:["Input","Pick up","Transfer","Output"],tilt:-22,
+  angles:[0,40,115,155],driver:{label:"Input",radius:38,rim:"#274868",parts:[{rect:[42,12,16,76],color:"#fe8"}]},
+  driven:{label:"Output",radius:64,rim:"#863648",parts:[{circle:[50,32,12],color:"#ffd"}]}};
+const plungerFixture={title:"Plunger",steps:["Rest","Pull","Hold","Release"],rig:{actors:[
+  {id:"sleeve",box:[44,66,100,118],parts:[{type:"rect",x:15,y:0,width:65,height:100,fill:"#666"}]},
+  {id:"pin",box:[348,86,72,72],to:[202,86,72,72],poses:[0,1,1,0],parts:[{circle:[50,50,33],color:"#cdf"}]}
+],joints:[{from:"sleeve",to:"pin",a:[100,50],b:[0,50],color:"#cef",spring:true}]}};
+
+test("coupled wheels retain surface speed, direction and contact at every motion sample",()=>{
+  for(const task of ["belt","friction"])for(const tilt of [-90,-22,0,45,90]){
+    const view=spatialFilm({...driveFixture,tilt},undefined,questions[task]);
+    assert.ok(resolveStudio(view));
+    for(let i=0;i<4;i++){
+      const tracks=["driver","driven"].map(id=>view.tracks.find(t=>t.frame===i && t.members?.includes("art-"+id+"_hub")));
+      const distance=Math.hypot(...tracks[0].pivot.map((v,j)=>v-tracks[1].pivot[j]));
+      const radii=["driver","driven"].map((id,j)=>{
+        const values=view.frames[i].find(m=>m[1]==="art-"+id+"_p0")[2].match(/[\d.]+/g).map(Number);
+        return tracks[j].pivot[1]-values[1];
+      });
+      for(let k=0;k<=24;k++){
+        const [a,b]=tracks.map(t=>sampleMotion(t.points,k/24)[2]);
+        // Studio rounds each shaft independently to 0.01 degree.
+        assert.ok(Math.abs(a*38-(task==="belt"?1:-1)*b*64)<=.005*(38+64)+1e-8);
+      }
+      if(task==="friction")assert.ok(Math.abs(distance-radii[0]-radii[1])<.04);
+      else assert.ok(view.frames[i].some(m=>m[1]==="art-belt" && m[2].includes("C")));
+    }
+  }
+  assert.throws(()=>spatialFilm(driveFixture,undefined,"A crossed belt with an idler"));
+  assert.throws(()=>spatialFilm({...driveFixture,angles:[0,0,0,0]},undefined,questions.belt),/drive motion/);
+});
+
+test("a first call can bind each new drive and the free-layout solenoid through the provider tool",async()=>{
+  for(const task of ["belt","friction","solenoid"]){
+    const utterance=questions[task];
+    const {delegate,meter}=init((_,options)=>{
+      const tool=JSON.parse(options.body).tools[0].function;
+      assert.equal(tool.name,"direct_mechanism");
+      assert.ok(tool.parameters.properties[task==="solenoid"?"rig":"driver"]);
+      return reply(tool.name,task==="solenoid"?plungerFixture:driveFixture);
+    },{utterance});
+    const send=chatCompletions(setup.endpoint,setup.key,setup.model,meter.generate,0,utterance,delegate.wantsArt,delegate.director);
+    const response=await send({messages:[{role:"user",content:utterance}],tools:[{name:"mcp__scene__submit_beat"}],max_tokens:4096});
+    const beat=(await response.json()).content[0].input;
+    const saved=await limitBeatRepairs(async b=>b,utterance,undefined,meter,delegate)(beat);
+    assert.equal(saved.ops[0].content.type,"spawn_studio");
+    assert.equal(meter.report().attempts.length,1);
+  }
+});
+
+test("spring anchors meet the actual inset paint through a plunger stroke",()=>{
+  const view=spatialFilm(plungerFixture);
+  for(const frame of view.frames){
+    const get=id=>frame.find(m=>m[1]==="art-"+id);
+    const coords=id=>get(id)[2].match(/[\d.]+/g).map(Number);
+    const sleeve=coords("sleeve_p0"),disc=coords("pin_p0");
+    assert.ok(Math.abs(get("joint-0-a")[2]-sleeve[2])<.02);
+    assert.ok(Math.abs(get("joint-0-b")[2]-Math.min(...disc.filter((_,i)=>i%2===0)))<.02);
+  }
+  const simple=structuredClone(plungerFixture);
+  delete simple.rig.actors[1].poses;
+  assert.ok(resolveStudio(spatialFilm(simple)));
+  simple.rig.actors[1].parts[0].path="M0 0 L2 2";
+  assert.throws(()=>spatialFilm(simple),/one outline/);
+});
+
+test("connect separate support bands without closing a cutout inside one path",()=>{
+  const plan={title:"Damper",steps:["Down","Raise","Return"],
+    arm:{width:140,height:10,angles:[0,-60,0],pivot:[0,50],parts:[panel]},
+    support:{at:[50,10],box:[100,90,40,100],parts:[{rect:[0,0,100,20],color:"#787"},{rect:[10,40,80,60],color:"#557"}]}};
+  const film=spatialFilm(plan);
+  assert.ok(film.frames.every(f=>f.some(m=>m[1]==="art-support_web0")));
+  plan.support.parts=[{path:"M0 0 H100 V100 H0 Z M25 25 V75 H75 V25 Z",color:"#eef"}];
+  assert.ok(!spatialFilm(plan).frames[0].some(m=>m[1]==="art-support_web0"));
+});
+
+test("rejected artwork records bounded categories without leaking provider data",async()=>{
+  const {meter}=init(()=>{throw Error("unexpected network")});
+  const apply=limitBeatRepairs(async()=>assert.fail(),questions.belt,undefined,meter);
+  for(const p of [{private:"fixture-secret"},{...driveFixture,angles:[0,0,0,0]}]){
+    await apply({version:1,beatNo:1,baseRev:0,ops:[{type:"create",alias:"lesson",content:{type:"direct_mechanism",plan:p}}]});
+  }
+  meter.rejected("drawing","fixture-secret");
+  assert.deepEqual(meter.report().drawingIssues,["schema","motion"]);
+  assert.ok(!JSON.stringify(meter.report()).includes("fixture-secret"));
 });
 
 test("a fixed bracket connects an inset support to the common shaft",()=>{

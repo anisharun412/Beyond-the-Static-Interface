@@ -55,6 +55,18 @@ const trial={id:"first",task:"graph",version:"test",model:"fixture",variant:"dir
   outcome:"scene",elapsedMs:1000,openingMs:null,sceneMs:800,commitMs:770,
   input:100,output:30,calls:1,specialist:"none",customMotion:null,correct:true,cues:3};
 
+test("drive and spring measurements cannot grant credit to unrelated trials or leak rejection text",()=>{
+  const drive={...trial,task:"belt",correct:null,customMotion:true,turningAssemblies:2,driveContact:true,driveRatio:true};
+  const check=t=>summarize({trials:[t]});
+  assert.doesNotThrow(()=>check({...drive,drawingRejections:1,drawingIssues:["contact"]}));
+  assert.throws(()=>check({...drive,drawingRejections:0,drawingIssues:["schema"]}));
+  assert.throws(()=>check({...drive,drawingRejections:1,drawingIssues:["private fixture"]}));
+  assert.throws(()=>check({...drive,driveRatio:undefined}));
+  assert.throws(()=>check({...drive,task:"graph"}));
+  assert.throws(()=>check({...drive,turningAssemblies:1}));
+  assert.throws(()=>check({...trial,task:"solenoid",jointContacts:1,paintedEnds:2}));
+});
+
 test("camera-only and uninspected scenes do not earn playback or rotation credit",()=>{
   const input={...trial,task:"gate",correct:null,customMotion:false,spatialCamera:true};
   const verified={...input,id:"second",customMotion:true,turningAssemblies:1,bearingAligned:true,playbackVerified:true};

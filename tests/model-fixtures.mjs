@@ -16,6 +16,10 @@ export const circuit={
   `
 };
 
+export const driveFixture={title:"Torque transfer",steps:["Input","Pick up","Transfer","Output"],tilt:-22,
+  angles:[0,40,115,155],driver:{label:"Input",radius:38,rim:"#274868",parts:[{rect:[42,12,16,76],color:"#fe8"}]},
+  driven:{label:"Output",radius:64,rim:"#863648",parts:[{circle:[50,32,12],color:"#ffd"}]}};
+
 export const chamberFilm={title:"Fluid path",steps:["At the eye","Blades accelerate the fluid","Near the rim","The particle passes through the outlet."],
   actors:[
     {id:"casing",box:[100,20,200,200],parts:[{circle:[50,50,50],color:"#375"}]},
