@@ -126,9 +126,15 @@
 - [x] Validate compression and return between filled spring hosts. Extend conveyor posts to the bed and reconcile simple arm state descriptions with the displayed angle.
 - [x] Remove the debug/release provider bundle mismatch. Require native admission for offline fixtures and check profile parity in Windows CI.
 - [x] Run installed DeepSeek Auto comparisons and keep unconfirmed attempts separate from resubmissions. See the [evaluation notes](docs/visual-evaluation.md).
-- [ ] Split contour diagnostics by failing primitive and constraint, then measure single-call acceptance on the same prompts. On 0.15.45 only one of six first submissions produced a verified single-call scene. Track the damper label and airflow path as separate failures.
+- [x] Split outline diagnostics into rectangle, circle, command path and ambiguous outline failures. Bound local repairs and keep attachment identity through a resize.
+- [x] Sample roller contact and roundness in both directions and check damper airflow throughout opening, passage and closure in Edge.
+- [x] Compare first submissions against the installed 0.15.45 results. Keep all five 0.15.46 trials, including two without verified turn metrics. Check the damper's captions separately from its measured clearance.
+- [x] Repair conflicting descriptions of the hinge, seal and airflow on affected cues. Preserve an accurate description of the free tip meeting the lower wall.
+- [ ] Distinguish a native view transition from a worker failure in the trial metrics. Reproduce a fresh chat immediately after text fallback. Keep unconfirmed submissions visible in the denominator.
+- [ ] Diagnose the gripper's repeated schema and outline rejections without storing generated content. Check the free-layout contract and per-part correction against previously unseen mechanisms before adding more predefined layouts.
+- [ ] Extend contact constraints beyond straight ramps. Measure rolling angle, cap legibility and the relative position of opposing jaws against the same workpiece across the stroke.
 - [ ] Verify that the plunger enters the coil while the spring compresses. Require evidence of the guided axis and clear visual identification of each spring seat.
-- [ ] Verify the full contact path of a guided follower on an inclined face, preserve circular rollers inside non-square actors, and check whether the drawing actually depicts a guide.
+- [x] Derive guided roller contact with a straight incline, retain the circular profile and measure alignment with both guide faces. Curved surfaces and roller spin remain outside this solver.
 - [ ] Extend the critic to off-axis disconnected paint, low-contrast trails and semantic agreement between narrated effects and generated motion. Repeat first submissions on held-out prompts before Step 34.
 - [ ] Handle fixed support occlusion and a second waiting subject. Preserve readable moving labels in crowded layouts where the current placement search fails.
 - [ ] Bind arbitrary caption clauses to actor identity, timing and trajectory. Check motion between destinations against the actual flow channel. Separate semantic, contact, schema and size failures in diagnostics without retaining provider content.

@@ -1,5 +1,53 @@
 # Step 33 · How to compare generated explanations
 
+## Caption repair and live retest · 0.15.47
+
+The Windows x64 build installed over 0.15.46. The executable and 21 controller files matched. All 289 session heads and drafts, 836 messages and 329 event hashes survived the upgrade. The installer SHA-256 is `D5B3A0CA3AC594DDF419910F9D8592D2C3F73BE4F61867345790C9048ED3AEF5`.
+
+The regression test reproduces the two contradictory descriptions below and an incorrect airflow direction. It checks that the accurate closing caption remains intact. The installed retest uses fresh submissions with the same saved model. The [trial records](trials-0.15.47.json) retain each attempt. Times below measure Send to scene, or elapsed time to an unsuccessful outcome.
+
+| Prompt and submission | Calls | Seconds | Observation |
+|---|---:|---:|---|
+| Damper 1 | Unknown | 36.3 | No verified turn metrics. A generic failure appeared. |
+| Gripper | 4 | 101.7 | Text fallback. Two schema rejections followed by an outline rejection. |
+| Solenoid 1 | Unknown | 3.5 | The app asked for the view to settle. The WebView reported a settled frame when inspected after the failure. |
+| Damper 2 | Unknown | 48.9 | The local model process failed to finish. No verified turn metrics. |
+| Solenoid 2 | 4 | 81.6 | Text fallback. One schema rejection and two contact rejections. |
+| Damper 3 | 2 | 78.0 | Four playable cues. The first two captions matched the visible vertical seal and upper hinge. The bearing, upright label and stream clearance passed. |
+| Wedge | 2 | 57.2 | One schema rejection, then four playable cues with the roller round and tangent inside the guide. The caption mentioned a wet surface without supporting evidence. |
+
+Two of seven submissions produced playable scenes. Of the four first submissions only the wedge produced a scene and it required two calls. Two submissions fell back to text and three lacked verified turn metrics. The sample is too small to estimate an overall success rate. Across both builds the tests added twelve chats. After testing, all original records still matched both backups, integrity and foreign key checks passed, and the final wedge chat was active.
+
+The successful damper scene uses a different surface treatment but a similar palette and camera composition. Its captions are consistent with the first two poses. The live evidence cannot distinguish correct model wording from a local repair. The regression test exercises the repair directly.
+
+This build passed TypeScript, 306 repository tests and the Edge playback suite. The native metrics test ran on 0.15.46. The subsequent changes concerned the controller and application version. The full native suite was not repeated.
+
+## Installed comparison · 0.15.46
+
+The Windows x64 installer upgraded 0.15.45 in place. The executable matched the release output after accounting for Tauri's NSIS marker. All 21 controller files matched by hash. The profile retained its active chat, 284 original session heads and drafts, 826 messages and 326 event hashes. SQLite integrity and foreign key checks passed.
+
+Installer SHA-256 `5CFC1FDBB23D559FA0D0E095CAC7D243D47AAE6445781ABC6988BB4D40902B1A`.
+
+### What the checks cover
+
+The [WebView measurements](../tools/evaluation/src/contact-probe.mjs) use the rendered SVG after the camera and component transforms. The wedge check measures the radius against the perpendicular distance to the finite slope, checks roundness and compares both sides of the stem with the guide. The damper check measures the pivot, blade tip and two stream marks against the walls. A successful cycle requires a closed blade at each end and a crossing while open.
+
+The automated Edge fixtures sample 25 times on each of three transitions in each direction. All 150 incline samples and 150 passage samples passed. These samples exercise interpolation on controlled inputs. Installed checks inspect the settled cues of each generated explanation. They cannot establish general collision avoidance or physical accuracy for arbitrary artwork.
+
+### Live results
+
+Each submission uses a fresh chat in Auto with DeepSeek V4.1 Flash Free. Calls include internal retries. Time starts at Send. The gripper question was added after the application was built to check general drawing without a dedicated mechanism. The other four questions repeat earlier trials. These qualitative trials leave the correctness score unset.
+
+| Prompt | Calls | Time to scene | Observation |
+|---|---:|---:|---|
+| Wedge | 1 | 38.0 s | Seven actors. The round roller stayed tangent at all four cues and the stem moved inside the guide. The cap detail was very small. |
+| Damper | 1 | 46.3 s | The clearance cycle, pivot and moving label passed. The first caption said horizontal while the blade was vertical. The next caption placed the hinge on the wrong wall. |
+| Gripper | Unknown | — | No verified turn metrics after 78.9 s. No playable result. |
+| Solenoid | Unknown | — | A notice asked for the view to settle after 3.8 s. Provider delivery was unconfirmed. |
+| Conveyor | 1 | 56.0 s | Four grounded cues, tracked upright label and aligned bearing. A second package was not verified. |
+
+The [five records](trials-0.15.46.json) give three verified single-call scenes. The two unconfirmed submissions count against first-submission success. No drawing rejection was recorded for the three successes. The wedge and damper now use constrained motion, so their improved call counts cannot establish an improvement for free layouts. Both drawings still favor dark backgrounds and warm moving parts.
+
 ## Installed comparison · 0.15.45
 
 The [eight trial records](trials-0.15.45.json) cover six initial submissions and two fresh resubmissions. All six questions eventually produced playable scenes. One initial submission produced a verified scene in one call. The initial solenoid call count remains unknown.

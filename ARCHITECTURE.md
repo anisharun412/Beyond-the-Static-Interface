@@ -2,6 +2,18 @@
 
 ## Specialist contract and evaluation · Step 33
 
+### Contact and proportion · 0.15.46–0.15.47
+
+The 0.15.47 passage compiler checks English captions for specific conflicts with the solved pose, hinge position and direction of airflow before the drawing enters playback. A conflicting cue takes its description from the solved motion. Other cues retain their original wording. A request for a bottom-hinged flap can use the general hinge authoring path. The check covers a limited set of phrases and cannot certify arbitrary prose or narration in other languages.
+
+For qualitative illustrations, a circle's radius is a percentage of its host's shorter dimension. Its center uses the original two local coordinates. The compiler compensates for the host aspect ratio, including at each cue of a resize. For a resizing disk with a joint, it chooses the attachment layer at the initial pose and projects onto that layer again at each cue. A morph remains an explicit shape change. Measured simulations retain their strict path contract.
+
+An absolute path point up to two local units beyond an edge can be fitted to that edge. Rectangles and circles can move up to four local units along either axis to retain their size. The decoder rejects larger excursions, ambiguous outlines and degenerate rectangles. A hatch uses a local rectangle, two to nine strokes, and a signed slant. These strokes share the host transform. They are excluded from structural fills. Repair feedback can identify a part within the compiled actor sequence. Metrics store bounded categories and omit the artwork and diagnostic text.
+
+The incline solver takes a run, rise, direction, radius and progress sequence. It locates the roller center one radius along the normal to the sloped face. The abscissa of the center stays fixed. Travel changes the height and the contact position on the finite segment. Both translations depend linearly on the same progress, so synchronized interpolation keeps the normal distance constant. Bézier approximation, coordinate rounding and pixel sampling introduce small tolerances. The agent chooses proportions, colors, captions, trim and cap artwork. The controller supplies the slope, vertical guide and bed.
+
+For an edge-hinged passage, the compiler locates the bearing at the upper wall and uses a rounded flap with a reach equal to the opening. It holds the flap at the requested opening angle during transit. The two stream marks move through the opening only during that hold. This illustrates timing and clearance without estimating velocity, pressure or turbulence. Other mechanisms can still use free layouts. Neither specialized solver establishes arbitrary collision detection.
+
 ### Checking connections across a cycle · 0.15.44
 
 A taut open belt surrounds the convex hull of the two pulley disks. The label placer looks for an axis that separates each text box from both disks with stroke clearance. Sixteen candidate directions make this conservative. If clearance cannot be proven the placer tries another side or shifts the label. A tight layout can still lose an optional label.

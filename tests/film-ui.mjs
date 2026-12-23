@@ -8,7 +8,8 @@ import {composeFilm} from "../services/scene-controller/src/simulation/film-comp
 import {spatialFilm} from "../services/scene-controller/src/simulation/spatial-film.ts";
 import {followRoute} from "../services/scene-controller/src/simulation/physical-links.ts";
 import {move} from "../services/scene-controller/src/simulation/art.ts";
-import {cooling,chamberFilm,driveFixture,diagonalBelt} from "./model-fixtures.mjs";
+import {cooling,chamberFilm,driveFixture,diagonalBelt,inclineFixture,passageFixture} from "./model-fixtures.mjs";
+import {inspectIncline,inspectPassage} from "../tools/evaluation/src/contact-probe.mjs";
 import {questions} from "../tools/evaluation/src/score.mjs";
 
 const world=simulateModel({...cooling,art:cooling.art.map(([kind,id,...args])=>[kind,id+"_0",...args])}).views[0];
@@ -48,6 +49,20 @@ const bundle=await build({
     import {timeline} from "./apps/desktop/src/cinematicTimeline";
     const data=${JSON.stringify(data)};
     const root=createRoot(document.getElementById("root"));
+    const passages=${JSON.stringify(["left","right"].map(direction=>spatialFilm({...passageFixture,
+      passage:{...passageFixture.passage,direction}},undefined,questions.damper)))};
+    window.samplePassage=(side,i,p)=>{
+      flushSync(()=>root.render(<StudioView scene={passages[side]} index={i} time={Math.min(p*2.5,1)}
+        progress={p} interactive hold={()=>{}}/>));
+      return (${inspectPassage.toString()})(i);
+    };
+    const inclines=${JSON.stringify(["left","right"].map(direction=>spatialFilm({...inclineFixture,
+      incline:{...inclineFixture.incline,direction}},undefined,questions.wedge)))};
+    window.sampleIncline=(side,i,p)=>{
+      flushSync(()=>root.render(<StudioView scene={inclines[side]} index={i} time={Math.min(p*2.5,1)}
+        progress={p} interactive hold={()=>{}}/>));
+      return (${inspectIncline.toString()})(i);
+    };
     const drives=${JSON.stringify(["belt","friction"].map(k=>spatialFilm(driveFixture,undefined,questions[k])))};
     drives.push(${JSON.stringify(spatialFilm(diagonalBelt,undefined,questions.belt))});
     window.driveAt=(kind,p)=>flushSync(()=>root.render(<StudioView scene={drives[kind]} index={2}
@@ -266,6 +281,27 @@ try{
     }).every(Boolean));
   });
   assert.deepEqual(clearLabels,[true,true]);
+  const contacts=await page.evaluate(()=>{
+    const readings=[];
+    for(const side of [0,1])for(let i=1;i<=3;i++)for(let j=0;j<=24;j++)
+      readings.push(window.sampleIncline(side,i,j/24));
+    return readings;
+  });
+  assert.equal(contacts.length,150);
+  assert.ok(contacts.every(c=>c?.round && c.tangent && c.guided));
+  assert.ok(Math.abs(contacts[0].offset-contacts[49].offset)>1);
+  const stream=await page.evaluate(()=>{
+    const readings=[];
+    for(const side of [0,1])for(let i=1;i<=3;i++)for(let j=0;j<=24;j++)
+      readings.push(window.samplePassage(side,i,j/24));
+    return readings;
+  });
+  assert.equal(stream.length,150);
+  assert.ok(stream.every(p=>p?.clear && p.mounted));
+  for(const start of [0,75]){
+    assert.ok(stream[start].closed && stream[start+74].closed && !stream[start+25].closed);
+    assert.equal(stream[start+25].side,-stream[start+49].side);
+  }
   assert.deepEqual(errors,[]);
   console.log("Camera, keyboard seek, moving hit pause, evidence, cable contact and bearing alignment passed. Route samples:",points.length);
 }finally{await browser.close();}

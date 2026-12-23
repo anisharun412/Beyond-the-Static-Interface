@@ -3,6 +3,7 @@ import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 
 export const questions={
+  gripper:"How does a pneumatic parallel gripper close two opposing jaws around a workpiece and release it again? Explain what moves and what stays fixed.",
   belt:"How does an open belt drive transfer motion from a small motor pulley to a larger pulley mounted above and to the right? Explain why their speeds differ.",
   friction:"How do two touching rubber friction wheels turn a smaller driven wheel when the bigger driver turns clockwise? Why does the output turn the other way?",
   solenoid:"How does a linear solenoid pull a plunger into a coil and let a return spring push it back when power is cut? Explain what the spring connects.",
@@ -54,7 +55,7 @@ const trial=z.strictObject({
   connectedPorts:count.max(6).optional(),slopedLinks:count.max(3).optional(),powerMatched:z.boolean().optional(),alignedAxle:z.boolean().optional(),
   litSubject:z.boolean().optional(),dischargeProfile:z.boolean().optional(),
   drawingRejections:count.optional(),
-  drawingIssues:z.array(z.enum(["schema","contour","identity","contact","trajectory","motion","composition","size","validation"])).min(1).max(3).optional(),
+  drawingIssues:z.array(z.enum(["schema","contour","rect","circle","outline","path","identity","contact","trajectory","motion","composition","size","validation"])).min(1).max(3).optional(),
   modelRejections:count.optional(),namedBodies:count.optional(),
   modelIssues:z.array(z.enum(["description","identity","quantity","caption","check","fields","expression","layout","validation"])).max(3).optional(),
   containedInsets:z.boolean().optional(),sameBeamColor:z.boolean().optional(),
@@ -67,7 +68,8 @@ const trial=z.strictObject({
   trailContained:z.boolean().optional(),trailAttached:z.boolean().optional(),
   minimumTracerPx:count.optional(),
   driveContact:z.boolean().optional(),driveRatio:z.boolean().optional(),paintedEnds:count.optional(),
-  beltLabelsClear:z.boolean().optional(),springCycle:z.boolean().optional()
+  beltLabelsClear:z.boolean().optional(),springCycle:z.boolean().optional(),
+  roundRoller:z.boolean().optional(),guidedContact:z.boolean().optional(),passageCycle:z.boolean().optional()
 });
 const assessment=z.strictObject({trial:z.string(),correct:count,total:count.positive()});
 const rate=z.number().nonnegative();
@@ -258,6 +260,9 @@ export function summarize(input){
       t.springCycle!==undefined && (t.task!=="solenoid" || t.paintedEnds===undefined ||
         t.springCycle && (t.paintedEnds!==2 || t.cues<3)) ||
       t.beltLabelsClear!==undefined && (t.task!=="belt" || t.driveContact===undefined) ||
+      (t.guidedContact===undefined)!==(t.roundRoller===undefined) ||
+      t.guidedContact!==undefined && (t.task!=="wedge" || t.guidedContact && !t.roundRoller) ||
+      t.passageCycle!==undefined && (t.task!=="damper" || t.passageCycle && t.cues!==4) ||
       (t.suspended!==undefined || t.surfaceContacts!==undefined) && t.task!=="lift" ||
       t.contactStates && (t.task!=="relay" || t.contactStates.length!==t.cues) ||
       t.comparablePlots!==undefined && (!t.integrated || !["encoder","buffer","battery"].includes(t.task)) ||

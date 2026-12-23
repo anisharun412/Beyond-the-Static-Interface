@@ -1,6 +1,10 @@
 # DyUI · Dynamic UI with Agents
 
-## Spatial mechanisms · Step 33 · 0.15.45
+## Spatial mechanisms · Step 33 · 0.15.47
+
+Ask *“How does a wedge actuator lift a guided follower?”* in **Auto**. Seek through the motion and look at the point where the round roller meets the slope. For a different mechanism try *“How does a hinged ventilation damper flap control air through a duct?”* Watch when the air moves through the opening and when the flap closes.
+
+The agent can draw repeated section lines, grooves or windings as part of a moving object. Small local outline errors can be corrected before asking the model to try again. These are qualitative illustrations. The inclined contact model assumes a straight surface and a constrained follower. It does not predict load, friction or roller spin.
 
 In a fresh **Auto** chat, ask *“How does an open belt drive transfer motion from a small motor pulley to a larger pulley mounted above and to the right?”* Watch the painted index marks as the shafts turn. Compare this with *“How do two touching friction wheels drive each other?”* In the ideal no-slip model the smaller wheel turns faster. External rolling contact reverses the direction. Pause or seek to compare the two wheels at the same point in the explanation.
 

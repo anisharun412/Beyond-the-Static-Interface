@@ -1,5 +1,15 @@
 # Living Scene alignment
 
+## Contact, proportion and narration · 0.15.46–0.15.47
+
+The controller preserves the agent's valid artwork when it can fit small overruns locally. Circular parts keep their proportions inside rectangular hosts. Joints on resizing parts follow the original attachment layer. The agent can draw section hatching, choose the appearance of machined surfaces and set dimensions, travel and direction within supported limits.
+
+The wedge and damper are examples of constraint-assisted drawing. The controller couples the guide, roller and slope in one case and the flap and moving air in the other. These choices narrow the range of compositions for those two requests. The [installed trials](visual-evaluation.md) separate them from a previously unseen gripper question that uses general authoring.
+
+The 0.15.46 damper passed the geometry checks even though two captions contradicted the drawing. The next build checks specific statements about mounting, closure and airflow before replay or narration. This is a narrow correction. Broader agreement between the generated explanation and the displayed motion remains open.
+
+The 0.15.47 retest produced a working damper and wedge. The wedge caption still assumed a wet surface. The gripper and solenoid fell back to text after drawing rejections. Keep Step 34 pending while general composition, first-submission reliability and evidence for narrated claims remain unresolved.
+
 ## Coupled motion, contact and first submissions · 0.15.43–0.15.45
 
 The agent authors outlines, parts, labels, viewpoints and the order of explanation. The controller computes the motion of a second wheel from the first, derives a belt around both and binds a return spring to its hosts. The same scene can be sampled in Edge and inspected during playback. The generic wedge trial used four independent actors without a wedge-specific renderer. These examples demonstrate different spatial arrangements, while the visual language still relies heavily on flat cutaways.

@@ -1,6 +1,7 @@
 // Opt-in Windows trial. No provider credentials, prompts from the local
 // profile, provider bodies or screenshots are written to the study record.
 import {chromium} from "playwright-core";
+import {inspectIncline,inspectPassage} from "./contact-probe.mjs";
 import {createServer} from "node:net";
 import {spawn,execFileSync} from "node:child_process";
 import {setTimeout as sleep} from "node:timers/promises";
@@ -67,13 +68,20 @@ try{
   await focus();
   await input.fill(questions[task]);
   await sleep(1100);
+  await page.waitForFunction(()=>{
+    const frame=document.querySelector(".motion-layer");
+    return document.hasFocus() && (!frame || frame.dataset.phase==="settled");
+  });
   phase="send";
   start=performance.now();
   await btn("Send").click();
   phase="delivery";
-  let idleSince;
+  let idleSince,lastPhase;
   for(;;){
     const state=await page.evaluate(()=>({
+      phase:["Starting the agent","Contacting the provider","Provider responded","Checking illustrated parts",
+        "Corrected hidden parts","Requesting a corrected drawing","Drawing could not be verified"]
+        .find(label=>document.querySelector(".activity-state")?.textContent?.includes(label)),
       opening:!!document.querySelector(".opening"),ready:!!document.querySelector(".opening[data-ready=true][data-held=true]"),
       scene:!!document.querySelector(".workspace[data-surface=scene] article .live-stage, .workspace[data-surface=scene] .moving>.node"),
       waiting:!!document.querySelector('[aria-label="Cancel request"]'),
@@ -81,6 +89,10 @@ try{
       reply:!!document.querySelector("form .agent-answer,.turn.assistant"),
       focus:document.querySelector(".activity-state")?.innerText.includes("Return to DyUI")
     }));
+    if(state.phase && state.phase!==lastPhase){
+      lastPhase=state.phase;
+      console.log("Observed UI",elapsed(),lastPhase);
+    }
     if(state.opening && trial.openingMs===null)trial.openingMs=elapsed();
     if(state.scene && trial.sceneMs===null)trial.sceneMs=elapsed();
     if(state.ready && await btn("Continue to scene").isVisible())await btn("Continue to scene").click();
@@ -104,7 +116,8 @@ try{
       const notice=document.querySelector("form .agent-answer")?.textContent??"";
       return ["rate limit","refused access","temporarily unavailable","provider rejected","connect to the provider",
         "worker stopped","no text or scene","malformed tool data","ran out of output space","conflicting or parallel tool calls",
-        "timed out","not ready","isn't ready","unsupported response","could not","cancelled","interrupted",
+        "timed out","not ready","isn't ready","unsupported response","local model process could not finish",
+        "could not start this question","could not save","could not","cancelled","interrupted",
         "return to dyui","restore the window","view to settle","scene changed","view changed","draft again",
         "stopped before contacting","request or output budget","invalid","tool call","failed","unavailable"]
         .find(label=>notice.toLowerCase().includes(label))??
@@ -401,6 +414,8 @@ try{
       samples.push(frame.labels.map(labels=>readPair(task,labels)));
       geometry.push(frame.art);
       thermal.push(frame.shade);
+      if(task==="wedge")frame.checks.incline=await page.evaluate(inspectIncline,i);
+      if(task==="damper")frame.checks.passage=await page.evaluate(inspectPassage,i);
       physical.push(frame.checks);
       ports.push(frame.ports);
       axles.push(frame.axle);
@@ -462,7 +477,7 @@ try{
       trial.playbackVerified=true;
     }
     phase="score";
-    const qualitative=["gate","impeller","relay","drawbridge","conveyor","blower","belt","friction","solenoid","damper","wedge"].includes(task);
+    const qualitative=["gate","impeller","relay","drawbridge","conveyor","blower","belt","friction","solenoid","damper","wedge","gripper"].includes(task);
     trial.correct=task==="graph"?graphScore(states):qualitative?null:viewScore(task,samples);
     if(task!=="graph"){
       trial.views=samples[0]?.length??0;
@@ -473,6 +488,17 @@ try{
       if(physical[0]?.actors){
         trial.spatialActors=Math.min(...physical.map(p=>p.actors));
         trial.jointContacts=Math.min(...physical.map(p=>p.contacts));
+        if(task==="damper"){
+          const states=physical.map(p=>p.passage);
+          trial.passageCycle=states.length===4 && states.every((s,i)=>s?.clear && s.mounted &&
+            s.closed===(i===0 || i===3)) && states[1].side*states[2].side===-1;
+        }
+        if(task==="wedge"){
+          const offsets=physical.map(p=>p.incline?.offset);
+          trial.roundRoller=physical.every(p=>p.incline?.round===true);
+          trial.guidedContact=trial.roundRoller && Math.max(...offsets)-Math.min(...offsets)>.1 &&
+            physical.every(p=>p.incline?.tangent && p.incline?.guided);
+        }
         if(task==="solenoid"){
           trial.paintedEnds=Math.min(...physical.map(p=>p.paintedEnds));
           const spans=physical.map(p=>p.springSpan);
