@@ -1,5 +1,35 @@
 // Runs in the WebView and in the independent Edge playback test. Measure
 // rendered paths after all actor and camera transforms, without plan data.
+// Measure the rendered solid faces after camera, cue and viewport transforms.
+// Do not use generated labels, expected coordinates or animation metadata.
+export function inspectSlide({i,task}){
+  function rect(id){
+    const el=document.querySelector('[data-region="cue-'+i+'-art-'+id+'_p0"] path');
+    return el && getComputedStyle(el).fill!=="none"?el.getBoundingClientRect():null;
+  }
+  const load=rect("load"),paired=task==="gripper",spring=task==="solenoid";
+  if(!spring && !load)return;
+  const gaps=[];
+  let seated=true;
+  for(const suffix of paired?["A","B"]:["A"]){
+    const h=rect("housing"+suffix),r=rect("rod"+suffix),s=rect("head"+suffix);
+    if(!h || !r || !s)return;
+    const vertical=r.height>r.width,sign=suffix==="A"?1:-1;
+    const bounds=b=>{
+      const lo=vertical?b.top:b.left,hi=vertical?b.bottom:b.right;
+      return sign===1?[lo,hi]:[-hi,-lo];
+    };
+    const mid=b=>vertical?(b.left+b.right)/2:(b.top+b.bottom)/2;
+    const [rear,front]=bounds(h),[start,end]=bounds(r),[back,tip]=bounds(s);
+    const gap=spring?back-front:bounds(load)[0]-tip;
+    seated &&= start>rear && start<front && front<back && Math.abs(end-back)<.35 &&
+      Math.abs(mid(h)-mid(r))<.35 && Math.abs(mid(s)-mid(r))<.35 &&
+      (spring || Math.abs(mid(load)-mid(s))<.35) && gap>=-.35;
+    gaps.push(gap/(front-rear));
+  }
+  return {seated,gaps};
+}
+
 export function inspectIncline(i){
   const get=id=>document.querySelector('[data-region="cue-'+i+'-art-'+id+'"] path');
   const ramp=get("slide_p0"),roller=get("roller_p0"),shaft=get("shaft_p0");

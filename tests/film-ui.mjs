@@ -9,8 +9,8 @@ import {spatialFilm} from "../services/scene-controller/src/simulation/spatial-f
 import {followRoute} from "../services/scene-controller/src/simulation/physical-links.ts";
 import {move} from "../services/scene-controller/src/simulation/art.ts";
 import {cooling,chamberFilm,driveFixture,diagonalBelt,inclineFixture,passageFixture} from "./model-fixtures.mjs";
-import {inspectIncline,inspectPassage} from "../tools/evaluation/src/contact-probe.mjs";
-import {opposedFilm} from "./model-fixtures.mjs";
+import {inspectIncline,inspectPassage,inspectSlide} from "../tools/evaluation/src/contact-probe.mjs";
+import {opposedFilm,slideFixture} from "./model-fixtures.mjs";
 import {questions} from "../tools/evaluation/src/score.mjs";
 
 const world=simulateModel({...cooling,art:cooling.art.map(([kind,id,...args])=>[kind,id+"_0",...args])}).views[0];
@@ -56,6 +56,19 @@ const bundle=await build({
       flushSync(()=>root.render(<StudioView scene={passages[side]} index={i} time={Math.min(p*2.5,1)}
         progress={p} interactive hold={()=>{}}/>));
       return (${inspectPassage.toString()})(i);
+    };
+    const slides=${JSON.stringify(["press","solenoid","gripper"].flatMap(task=>
+      (task==="press"?["vertical"]:["horizontal","vertical"]).map(axis=>({task,
+        scene:spatialFilm(slideFixture(task,axis),undefined,questions[task])}))))};
+    window.sampleSlides=()=>{
+      const samples=[];
+      for(const {scene,task} of slides)for(let i=1;i<=3;i++)for(let j=0;j<=24;j++){
+        const p=j/24;
+        flushSync(()=>root.render(<StudioView scene={scene} index={i} time={Math.min(p*2.5,1)}
+          progress={p} interactive hold={()=>{}}/>));
+        samples.push({task,i,j,...(${inspectSlide.toString()})({i,task})});
+      }
+      return samples;
     };
     const jaws=${JSON.stringify(spatialFilm(opposedFilm,undefined,questions.gripper))};
     window.sampleJaws=(i,p)=>{
@@ -291,6 +304,13 @@ try{
     }).every(Boolean));
   });
   assert.deepEqual(clearLabels,[true,true]);
+  const driveSamples=await page.evaluate(()=>window.sampleSlides());
+  assert.equal(driveSamples.length,375);
+  for(const s of driveSamples){
+    assert.ok(s.seated,JSON.stringify(s));
+    if(s.i===2)assert.ok(s.gaps.every(g=>Math.abs(g-(s.task==="solenoid"?18/76:0))<.003));
+    if(s.i===1 && s.j===0 || s.i===3 && s.j===24)assert.ok(s.gaps.every(g=>g>.5));
+  }
   const jaws=await page.evaluate(()=>{
     const samples=[];
     for(let i=1;i<=3;i++)for(let j=0;j<=24;j++)samples.push(window.sampleJaws(i,j/24));

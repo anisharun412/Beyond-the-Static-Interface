@@ -1,3 +1,13 @@
+export function slideFixture(task,axis="horizontal",finish="section"){
+  const spring=task==="solenoid",press=task==="press";
+  return {title:"Drive",steps:["Rest","Actuate","Hold","Release"],drive:{
+    ...(!press && {axis}),finish,travel:40,rodWidth:16,rod:"#536594",paper:"#fff8eb",
+    housing:{label:"Body",color:"#316483",details:[{circle:[50,50,15],color:"#fa4"}]},
+    slider:{label:"Slider",color:"#78315f",details:[{rect:[10,20,30,14],color:"#eee"}]},
+    ...(!spring && {load:{label:"Stock",color:"#806363",details:[{rect:[0,0,100,10],color:"#fa5"}]}})
+  }};
+}
+
 export const opposedFilm={title:"Parallel drive",steps:["Open","The jaws are apart.","Hold","The jaws are gripping."],
   rig:{actors:[
     {id:"stripe",follow:"west",box:[126,91,7,54],parts:[{rect:[0,0,100,100],color:"#aaa"}]},

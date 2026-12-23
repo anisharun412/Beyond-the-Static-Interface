@@ -9,6 +9,8 @@ import {composeFilm,type Hinge} from "./film-composition.ts";
 import {anchorLayer,constrainFlow,groundRider,hingeBracket,jointAnchor,resolveArrivals,supportBraces,walkPaint} from "./spatial-constraints.ts";
 import {legibleInk} from "./visual-critic.ts";
 import {relate,opposedQuestion,checkOpposition} from "./relationships.ts";
+import {linearMode,linearLayout,linearSchema,springReturn} from "./linear-drive.ts";
+export {springReturn} from "./linear-drive.ts";
 
 const id=z.string().regex(/^[a-zA-Z][\w-]{0,17}$/);
 const color=z.string().regex(/^#(?:[\da-fA-F]{3}|[\da-fA-F]{6})$/);
@@ -345,9 +347,6 @@ function inclinedLayout(input:unknown,prompt:string){
   return {title,steps,rig:{paper,shots:["wide","slide","roller","wide"],
     actors:[a.rail,a.slide,{...a.trim,parts:markings},a.shaft,{...a.cap,parts:crown},a.guide,a.roller]}};
 }
-export const springReturn=(text:string)=>/\bsolenoid\b/i.test(text) &&
-  /\b(?:return spring|spring return|spring push(?:es)? .*back)\b/i.test(text) &&
-  !/\b(?:extension spring|tension spring|relay|rotary|torsion|without|no spring)\b/i.test(text);
 const returnStory=illustratedStory.extend({rig:illustratedRig.omit({suspension:true,contact:true}).extend({
   actors:z.array(illustratedRig.shape.actors.element.omit({centers:true,turn:true}).extend({
     parts:illustratedParts
@@ -371,7 +370,13 @@ function freeLayout(input:unknown,details:AxisDetails){
     });
   }
   return {...plan,rig:{...plan.rig,actors:plan.rig.actors.map((a,i)=>({
-    ...a,parts:outlineLayers(a,i),
+    ...a,parts:outlineLayers(a,i).map((part,j)=>{
+      // Confine decorative marks to the interior. Only the structural
+      // outline defines the bearing face, even for a full-width decal.
+      if(!details.linear || !j || a.id.startsWith("rod"))return part;
+      const commands=parsePath(part.path,true);
+      return {...part,path:commands.map(c=>c.verb+c.values.map(n=>round(4+.92*n)).join(" ")).join(" ")};
+    }),
     poses:a.poses??(a.to && !a.turn && !a.centers && !plan.rig.contact && !plan.rig.suspension?
       plan.steps.map((_,i)=>i/(plan.steps.length-1)):undefined)
   }))}};
@@ -433,6 +438,7 @@ function axisInput(input:unknown,contactRequired:boolean,details:AxisDetails){
   return plan;
 }
 type AxisDetails={
+  linear?:boolean;
   repeated:Map<string,number>;markers:Map<string,number>;discharge:boolean;drive?:Coupling;belt?:string;
   resizing:Map<string,z.infer<typeof axisPart>>;
 };
@@ -549,6 +555,7 @@ export function mechanismFeedback(error:unknown){
     "Missing contact face":"Include a solid filled face on each docked actor. Keep linework as separate parts.",
     "Cyclic attachment":"Choose a root actor with no parent. Never follow or dock back to a child.",
     "Invalid contact gaps":"Give dock.gaps one nonnegative number per step. Zero means touching.",
+    "Invalid drive load":"Specify a fixed load for a press or paired drive. Omit load for a return spring.",
     "Invalid attachment":"Use only one motion per actor. Give a docked actor box, parts and dock. No to, poses, centers, turn or morph. Use a rigid parent id.",
     "Insufficient slide travel":"Use four different stages of lift with progress fractions, e.g. [0,0.35,1,0].",
     "Invalid return spring":"Use a spring:true joint from a fixed seat to the moving flange. Move the flange towards the seat then back with poses [0,1,1,0]. Leave space between the pins. Do not cross them.",
@@ -615,7 +622,9 @@ export function spatialParameters(suspended=false){
   return parameters;
 }
 export function spatialTool(prompt:string){
-  const schema=passageQuestion(prompt)?passageScene:inclinedQuestion(prompt)?inclinedScene:
+  const mode=linearMode(prompt);
+  const schema=mode?story.omit({rig:true}).extend({steps:story.shape.steps.length(4),drive:linearSchema(mode,oneOutline)}):
+    passageQuestion(prompt)?passageScene:inclinedQuestion(prompt)?inclinedScene:
     switching(prompt)?illustratedStory.extend({rig:illustratedRig.required({contact:true})}):
     hingedQuestion(prompt)?(needsSurface(prompt)?crossingTool:hingeScene):driveKind(prompt)?driveScene:
     dischargeQuestion(prompt)?discharge:rotatingQuestion(prompt)?axisScene:springReturn(prompt)?returnStory:freeTool;
@@ -924,7 +933,7 @@ function crossingNames(actors:Rig["actors"],steps:string[],prompt:string){
     if(steps[i].length>240)throw Error("Conflicting identity");
   }
 }
-function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,resizing}:AxisDetails,run?:ModelRun,axisPrompt?:string,hinged=false,returning=false,freePrompt=""){
+function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,resizing,linear}:AxisDetails,run?:ModelRun,axisPrompt?:string,hinged=false,returning=false,freePrompt=""){
   const actors=plan.actors.map((a,i)=>prepare(plan.contact?.moving===a.id?
     {...a,poses:plan.contact.closed.map(Number)}:a,view.frames.length,run,i));
   const lookup=new Map(actors.map(a=>[a.id,a]));
@@ -1099,7 +1108,8 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
       };
       const u=at(a,...port(a,"a")),v=at(b,...port(b,"b"));
       const tag="art-joint-"+j;
-      const ink=legibleInk(link.color,view.background);
+      const ink=linear && link.spring?
+        legibleInk(link.color,lookup.get("rodA")!.parts[0].color):legibleInk(link.color,view.background);
       if(link.spring){
         const dx=v[0]-u[0],dy=v[1]-u[1],length=Math.hypot(dx,dy);
         if(length<4)throw Error("Collapsed spring");
@@ -1158,7 +1168,7 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
           return overlaps([x-width/2,y-7,width,14],b.boxes[i]);
         })))continue;
       placed.push(sweep);
-      poses.forEach(([x,y],i)=>pen(view.frames[i]).text("art-"+a.id+"_name",x,y,a.label!,"#eff8ff",10));
+      poses.forEach(([x,y],i)=>pen(view.frames[i]).text("art-"+a.id+"_name",x,y,a.label!,legibleInk("#eff8ff",view.background),10));
       break;
     }
   }
@@ -1166,12 +1176,18 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
 }
 
 export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;paired:boolean},prompt=""){
+  const mode=!baseline && linearMode(prompt);
+  const linear=!!(mode && input && typeof input==="object" && Object.hasOwn(input,"drive"));
+  if(mode && linear){
+    const proposed=story.omit({rig:true}).extend({steps:story.shape.steps.length(4),drive:z.unknown()}).parse(input);
+    input={title:proposed.title,...linearLayout(proposed.drive,mode,proposed.steps,normalizePart)};
+  }
   if(!baseline && passageQuestion(prompt) && input && typeof input==="object" && Object.hasOwn(input,"passage"))
     input=passageLayout(input);
   if(!baseline && inclinedQuestion(prompt) && input && typeof input==="object" && Object.hasOwn(input,"incline"))
     input=inclinedLayout(input,prompt);
   const direct=input && typeof input==="object" && (Object.hasOwn(input,"driver") || Object.hasOwn(input,"actors") || Object.hasOwn(input,"casing") || Object.hasOwn(input,"arm"));
-  const details:AxisDetails={repeated:new Map(),markers:new Map(),resizing:new Map(),
+  const details:AxisDetails={linear,repeated:new Map(),markers:new Map(),resizing:new Map(),
     discharge:!!direct && Object.hasOwn(input as object,"casing"),
     drive:direct && Object.hasOwn(input as object,"driver")?driveKind(prompt):undefined};
   const hinged=!!direct && Object.hasOwn(input as object,"arm");
@@ -1180,12 +1196,14 @@ export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;
     "title" in plan?drawing(plan.title,plan.steps):undefined;
   if(!scene)throw Error("Missing cue sequence");
   const design="rig" in plan?plan.rig:plan;
-  if(design.paper && luminance(design.paper.length===4?design.paper.replace(/[^#]/g,c=>c+c):design.paper)<.09)
+  if(design.paper && (!baseline || luminance(design.paper.length===4?design.paper.replace(/[^#]/g,c=>c+c):design.paper)<.09))
     scene.background=design.paper;
   if(baseline)scene.frames.forEach((frame,i)=>frame.push(...structuredClone(
     baseline.source.frames[i].filter(m=>m[1].startsWith("v-")))));
   const hinges=drawWorld(scene,design,details,baseline?.run,direct && !baseline?prompt:undefined,hinged,
     !direct && !baseline && springReturn(prompt),!direct && !baseline?prompt:"");
+  if(!baseline)for(const frame of scene.frames)for(const mark of frame)
+    if(mark[0]==="text")mark[5]=legibleInk(mark[5],scene.background);
   const shots=design.shots??(design.suspension?scene.frames.map((_,i)=>
     !i || i===scene.frames.length-1?"wide":i===1?design.suspension!.load:design.suspension!.support):undefined);
   const compose=()=>composeFilm(scene,baseline?.run,{shots,spatial:true,hinges},baseline?.paired??false);

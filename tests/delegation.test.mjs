@@ -8,7 +8,8 @@ import {limitBeatRepairs} from "../services/scene-controller/windows-turn.mjs";
 import {spatialFilm,suspensionRig,mechanismIssue,mechanismFeedback} from "../services/scene-controller/src/simulation/spatial-film.ts";
 import {cooling,chamberFilm,driveFixture,inclineFixture,passageFixture} from "./model-fixtures.mjs";
 import {questions} from "../tools/evaluation/src/score.mjs";
-import {opposedFilm} from "./model-fixtures.mjs";
+import {opposedFilm,slideFixture} from "./model-fixtures.mjs";
+import {linearMode} from "../services/scene-controller/src/simulation/linear-drive.ts";
 import {connectedFilm} from "../services/scene-controller/src/simulation/connected-film.ts";
 import {polygon,inset,legibleInk,reviewFills} from "../services/scene-controller/src/simulation/visual-critic.ts";
 import {scalarProgram,scalarTask} from "../services/scene-controller/src/simulation/sampled-program.ts";
@@ -1053,26 +1054,57 @@ test("the passage holds its edge hinge open until the travelling stream is clear
   }
 });
 
+test("linear assemblies ground movement and retain authored surface treatments",()=>{
+  for(const task of ["gripper","solenoid","press"]){
+    for(const travel of [16,60])for(const finish of ["linework","solid","section"]){
+      const input=slideFixture(task,travel===16?"vertical":"horizontal",finish);
+      input.drive.travel=travel;
+      for(const part of [input.drive.housing,input.drive.slider,input.drive.load].filter(Boolean))
+        part.details.push({path:"M0 50 H100",stroke:2,color:"#333"},{rect:[4,5,10,10],color:"#f00"});
+      input.steps=["Rest","The pinion turns at full pressure.",task==="solenoid"?"The spring is extended.":
+        task==="press"?"The platen rises.":"The jaws move apart.","Release"];
+      const view=spatialFilm(input,undefined,questions[task]);
+      assert.ok(resolveStudio(view));
+      assert.equal(view.background,"#fff8eb");
+      assert.equal(view.steps[0],"Rest");
+      assert.notEqual(view.steps[1],input.steps[1]);
+      assert.notEqual(view.steps[2],input.steps[2]);
+      assert.equal(view.steps[3],"Release");
+      assert.ok(view.frames.every(f=>f.some(m=>m[1]==="art-rodA_p0") &&
+        f.some(m=>m[0]==="text" && m[5]==="#081321")));
+    }
+  }
+  assert.equal(linearMode(questions.gripper+" Use a rack and pinion."),undefined);
+  assert.equal(linearMode("Explain a rotary solenoid with return spring"),undefined);
+  const invalid=slideFixture("press");
+  invalid.drive.axis="horizontal";
+  assert.throws(()=>spatialFilm(invalid,undefined,questions.press),/Invalid drive load/);
+  const free=structuredClone(opposedFilm);
+  free.rig.paper="#fff";
+  assert.equal(spatialFilm(free).background,"#fff");
+});
+
 test("a first call can bind each drive, passage, guided incline and solenoid through the provider tool",async()=>{
-  for(const task of ["belt","friction","solenoid","wedge","damper","gripper"]){
-    const utterance=questions[task];
+  for(const task of ["belt","friction","solenoid","wedge","damper","gripper","press","general"]){
+    const utterance=task==="general"?"Explain a mechanical linkage with a moving block.":questions[task];
     const {delegate,meter}=init((_,options)=>{
       const tool=JSON.parse(options.body).tools[0].function;
       assert.equal(tool.name,"direct_mechanism");
-      if(task==="gripper"){
+      if(task==="general"){
         const actor=tool.parameters.properties.rig.properties.actors.items.properties;
         assert.ok(actor.dock && actor.follow);
         assert.equal(actor.parts.items.anyOf.length,4);
         assert.ok(actor.parts.items.anyOf.every(shape=>shape.required.includes("color") && shape.required.length===2));
         return reply(tool.name,opposedFilm);
       }
-      assert.ok(tool.parameters.properties[task==="damper"?"passage":task==="wedge"?"incline":task==="solenoid"?"rig":"driver"]);
-      if(task==="solenoid"){
-        const schema=tool.parameters.properties.rig;
-        assert.ok(schema.required.includes("joints"));
-        assert.equal(schema.properties.joints.items.properties.spring.const,true);
+      if(["gripper","solenoid","press"].includes(task)){
+        const schema=tool.parameters.properties.drive;
+        assert.ok(schema.required.includes("housing") && schema.required.includes("slider"));
+        assert.equal(schema.required.includes("load"),task!=="solenoid");
+        return reply(tool.name,slideFixture(task));
       }
-      return reply(tool.name,task==="damper"?passageFixture:task==="wedge"?inclineFixture:task==="solenoid"?plungerFixture:driveFixture);
+      assert.ok(tool.parameters.properties[task==="damper"?"passage":task==="wedge"?"incline":"driver"]);
+      return reply(tool.name,task==="damper"?passageFixture:task==="wedge"?inclineFixture:driveFixture);
     },{utterance});
     const send=chatCompletions(setup.endpoint,setup.key,setup.model,meter.generate,0,utterance,delegate.wantsArt,delegate.director);
     const response=await send({messages:[{role:"user",content:utterance}],tools:[{name:"mcp__scene__submit_beat"}],max_tokens:4096});
