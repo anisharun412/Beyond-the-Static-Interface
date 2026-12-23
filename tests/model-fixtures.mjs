@@ -1,3 +1,13 @@
+export const opposedFilm={title:"Parallel drive",steps:["Open","The jaws are apart.","Hold","The jaws are gripping."],
+  rig:{actors:[
+    {id:"stripe",follow:"west",box:[126,91,7,54],parts:[{rect:[0,0,100,100],color:"#aaa"}]},
+    {id:"west",box:[114,80,40,80],dock:{target:"piece",side:"left",gaps:[50,0,0,50]},
+      parts:[{kind:"rect",x:0,y:0,w:90,h:100,fill:"#aac"}]},
+    {id:"east",box:[330,80,40,80],dock:{target:"piece",side:"right",gaps:[50,0,0,50]},
+      parts:[{shape:"path",d:"M10 0 H100 V100 H10 Z",fill:"#de7"}]},
+    {id:"piece",box:[190,80,100,80],parts:[{rect:[10,10,80,80],color:"#5ce"}]}
+  ],shots:["wide","piece","east","wide"]}};
+
 export const passageFixture={title:"Air control",steps:["Block","Open","Pass","Close"],
   passage:{direction:"right",wall:"#446682",blade:"#CE8765",flow:"#87def5",thickness:16,
     openAngle:15,bladeLabel:"Flap"},

@@ -8,6 +8,7 @@ import {drawing,pen,round} from "./art.ts";
 import {composeFilm,type Hinge} from "./film-composition.ts";
 import {anchorLayer,constrainFlow,groundRider,hingeBracket,jointAnchor,resolveArrivals,supportBraces,walkPaint} from "./spatial-constraints.ts";
 import {legibleInk} from "./visual-critic.ts";
+import {relate,opposedQuestion,checkOpposition} from "./relationships.ts";
 
 const id=z.string().regex(/^[a-zA-Z][\w-]{0,17}$/);
 const color=z.string().regex(/^#(?:[\da-fA-F]{3}|[\da-fA-F]{6})$/);
@@ -37,6 +38,10 @@ const axis=z.strictObject({
 const centers=z.array(z.tuple([coord,coord])).min(3).max(6);
 const rig=z.strictObject({
   actors:z.array(actor.extend({
+    follow:id.optional().describe("Inherit the translation of this actor, keeping the initial offset."),
+    dock:z.strictObject({target:id,side:z.enum(["left","right","top","bottom"]),
+      gaps:z.array(z.number().min(0).max(400)).min(3).max(6)
+    }).optional().describe("Align filled faces on this side of the target. One world gap per cue, zero touches. Overrides initial x,y."),
     turn:axis.optional(),centers:centers.optional(),
     signal:z.string().regex(/^[a-zA-Z]\w{0,19}$/).optional(),
     poses:z.array(z.number().min(0).max(1)).min(2).max(8).optional()
@@ -46,7 +51,7 @@ const rig=z.strictObject({
   shots:z.array(id).max(8).optional(),paper:color.optional()
 });
 export const measuredRig=rig.omit({contact:true}).extend({
-  actors:z.array(rig.shape.actors.element.omit({poses:true,turn:true,centers:true})).min(2).max(7)
+  actors:z.array(rig.shape.actors.element.omit({poses:true,turn:true,centers:true,follow:true,dock:true})).min(2).max(7)
 });
 const story=z.strictObject({
   title:z.string().trim().min(1).max(70),
@@ -87,12 +92,12 @@ const crossingScene=hingeScene.omit({surroundings:true}).extend({
 // Make the choice of outline explicit in the provider contract. Keep the
 // local decoder tolerant of equivalent tagged shapes from other clients.
 const paint=axisPart.pick({color:true,stroke:true});
-const oneOutline=z.union([
+const simpleShapes=[
   paint.extend({rect:axisPart.shape.rect.unwrap()}),
   paint.extend({circle:axisPart.shape.circle.unwrap()}),
-  paint.extend({hatch:axisPart.shape.hatch.unwrap()}),
-  paint.extend({path:axisPart.shape.path.unwrap()})
-]);
+  paint.extend({hatch:axisPart.shape.hatch.unwrap()})
+] as const;
+const oneOutline=z.union([...simpleShapes,paint.extend({path})]);
 const illustratedParts=z.array(oneOutline).min(1).max(8);
 const crossingTool=crossingScene.extend({
   steps:story.shape.steps.length(4),
@@ -152,18 +157,32 @@ function normalizePart(value:unknown){
   if(!value || typeof value!=="object" || Array.isArray(value))return value;
   const p:Record<string,unknown>={...value};
   for(const k of ["rect","circle","path","hatch","stroke"])if(p[k]===null)delete p[k];
+  const tag=p.type??p.kind??p.shape;
+  // Accept an unambiguous SVG line style while keeping fills independent.
+  // A filled and stroked outline needs two layers, so leave that case invalid.
+  if(typeof p.stroke==="string" && typeof p.strokeWidth==="number" && p.strokeWidth>0 &&
+    p.color===undefined && (p.fill===undefined || p.fill==="none")){
+    p.color=p.stroke;p.stroke=p.strokeWidth;delete p.strokeWidth;delete p.fill;
+  }
+  if((tag==="path" || tag===undefined) && typeof p.d==="string" && p.path===undefined){
+    p.path=p.d;delete p.d;
+  }
+  if(tag==="rect" && p.width===undefined && p.height===undefined &&
+    typeof p.w==="number" && typeof p.h==="number"){
+    p.width=p.w;p.height=p.h;delete p.w;delete p.h;
+  }
   // Some tool clients serialize the tagged shape as explicit fields.
   // Consume a complete set only. Extra fields still fail strict parsing.
-  const fields=p.type==="rect"?["x","y","width","height"]:p.type==="circle"?["cx","cy","r"]:[];
-  if(fields.length && !Object.hasOwn(p,String(p.type)) && fields.every(k=>typeof p[k]==="number")){
-    p[String(p.type)]=fields.map(k=>p[k]);
+  const fields=tag==="rect"?["x","y","width","height"]:tag==="circle"?["cx","cy","r"]:[];
+  if(fields.length && !Object.hasOwn(p,String(tag)) && fields.every(k=>typeof p[k]==="number")){
+    p[String(tag)]=fields.map(k=>p[k]);
     for(const k of fields)delete p[k];
   }
   for(const k of ["type","kind","shape"]){
     const tag=p[k];
     if(typeof tag==="string" && ["rect","circle","path","hatch"].includes(tag) && Object.hasOwn(p,tag))delete p[k];
   }
-  if(p.color===undefined && typeof p.fill==="string" && !p.stroke){
+  if(typeof p.fill==="string" && !p.stroke && (p.color===undefined || p.color===p.fill)){
     p.color=p.fill;delete p.fill;
   }
   return p;
@@ -172,7 +191,7 @@ function normalizePiece(value:unknown){
   if(!value || typeof value!=="object" || Array.isArray(value))return value;
   const p:Record<string,unknown>={...value};
   if(Array.isArray(p.parts) && p.parts.length<=8)p.parts=p.parts.map(normalizePart);
-  for(const k of ["label","centers","mount","turn","stops"])if(p[k]===null)delete p[k];
+  for(const k of ["label","centers","mount","turn","stops","to","poses","follow","dock"])if(p[k]===null)delete p[k];
   return p;
 }
 // The director authors every outline. Express the common axis and
@@ -275,6 +294,13 @@ const illustratedRig=story.shape.rig.extend({
   })).min(2).max(7)
 });
 const illustratedStory=story.extend({rig:illustratedRig});
+// Require an actual outline in the provider schema. Decode equivalent
+// spellings separately so strict tagged clients and older rigs still work.
+const freeTool=illustratedStory.extend({rig:illustratedRig.extend({
+  actors:z.array(illustratedRig.shape.actors.element.extend({
+    parts:z.array(z.union([...simpleShapes,paint.extend({path,morph:part.shape.morph})])).min(1).max(8)
+  })).min(2).max(7)
+})});
 const detail=z.array(oneOutline).min(1).max(4);
 const passageScene=story.omit({rig:true}).extend({
   steps:story.shape.steps.length(4),passage,paper:color.optional(),
@@ -300,8 +326,19 @@ export const inclinedScene=story.omit({rig:true}).extend({
   steps:story.shape.steps.length(4),incline,paper:color.optional(),
   trim:detail.optional(),cap:detail.optional()
 });
-function inclinedLayout(input:unknown){
+function inclinedLayout(input:unknown,prompt:string){
   const {incline:p,title,steps,paper,trim,cap}=inclinedScene.parse(input);
+  for(const [i,line] of steps.entries()){
+    const delta=p.progress[i]-p.progress[i-1];
+    const wrongLift=delta>0 && /\b(?:follower|roller|shaft) (?:falls|descends|drops|moves down)\b/i.test(line) ||
+      delta<0 && /\b(?:follower|roller|shaft) (?:rises|ascends|lifts|moves up)\b/i.test(line);
+    const direction=delta>0?p.direction:p.direction==="left"?"right":"left";
+    const movement=/\b(?:ramp|wedge|slide) (?:slides|moves|travels|shifts) (?:to the )?(left|right)\b/i.exec(line);
+    if(wrongLift || (delta && movement && movement[1].toLowerCase()!==direction))
+      steps[i]="As the slide moves "+direction+", the slope under the roller "+(delta>0?"rises":"falls")+". The guide keeps the follower on its vertical axis.";
+    else if(!/\b(?:wet|lubrica\w*|oil\w*)\b/i.test(prompt))
+      steps[i]=line.replace(/\b(?:wet|lubricated|oiled) (?=contact|surface|ramp|incline|roller)/gi,"");
+  }
   const a=inclineMotion(p);
   const markings=trim??[{rect:[0,35,100,30],color:legibleInk(p.accent,p.slide)}];
   const crown=[{rect:[0,0,100,100],color:p.frame},...(cap??[{rect:[6,10,88,20],color:legibleInk(p.accent,p.frame)}])];
@@ -317,12 +354,16 @@ const returnStory=illustratedStory.extend({rig:illustratedRig.omit({suspension:t
   })).min(2).max(7),
   joints:z.array(joint.extend({spring:z.literal(true)})).length(1)
 })});
-export const returnGuide="Show a cutaway of the compression spring return cycle. Use rig.actors in paint order. Give each actor an id, short label, box [left,top,width,height] in 480x240 world space and 2-5 layered parts. Use local 0..100 rect, circle or M L Q C Z path and hex color. Show sectioned windings and a metallic plunger with an integral flange. Only the plunger translates. Give it a same-size to box and poses [0,1,1,0] matching four captions: rest, pull in and compress, hold, power off and return. Keep an exposed gap between the fixed housing face and moving flange even at full stroke. Use one rig.joints item with spring:true, from the housing id to the plunger id. Use local a and b on the facing painted edges, e.g. [100,50] and [0,50] if the housing is on the left. The compiler draws the spring. Never create a spring actor. Explain both endpoints. Choose your own orientation, palette and camera shots.";
+export const returnGuide='Design a cutaway showing a fixed wound coil, a moving flange and a shaft entering the bore. Four steps: rest, pull in, hold, power off and return. Use rig.actors in paint order, each with id, box [left,top,width,height] in 480x240 world and 1-4 layered parts using local 0..100 coordinates. Give the flange dock:{"target":"coil","side":"right","gaps":[84,24,24,84]} using the actual housing id. Draw a thin shaft behind it with follow equal to the flange id, extending through the spring into the bore. No to, poses or separate spring actor. Include one rig.joints item {"from":"coil","to":"flange","spring":true,"a":[100,50],"b":[0,50],"color":"#dce9f5"} with actual ids. The facing edges of filled parts determine spring seats. Explain both seats. Choose original proportions, colors, shot sequence and winding artwork.';
 function freeLayout(input:unknown,details:AxisDetails){
   if(!input || typeof input!=="object" || !("rig" in input))return input;
   const layout={...input.rig as Record<string,unknown>};
+  for(const key of ["joints","contact","suspension","shots","paper"])if(layout[key]===null)delete layout[key];
   if(Array.isArray(layout.actors) && layout.actors.length<=7)layout.actors=layout.actors.map(normalizePiece);
   const plan=illustratedStory.parse({...input,rig:layout});
+  if(plan.rig.actors.some(a=>a.dock || a.follow) &&
+    (plan.rig.suspension || plan.rig.contact || plan.rig.actors.some(a=>(a.follow || a.dock) && a.poses)))
+    throw Error("Invalid attachment");
   for(const a of plan.rig.actors){
     if(!a.to || a.box[2]*a.to[3]===a.box[3]*a.to[2])continue;
     a.parts.forEach((p,j)=>{
@@ -487,7 +528,7 @@ export function mechanismIssue(error:unknown){
   if(/contour|outline|rectangle|circle|coordinates|path command/i.test(message))return "contour";
   if(/identity|distinct ids|unknown actor/i.test(message))return "identity";
   if(/arrival|trajectory|flow geometry|discharge cue|stops/i.test(message))return "trajectory";
-  if(/joint|support|contact|mount|spring|surface|connected/i.test(message))return "contact";
+  if(/joint|support|contact|mount|spring|surface|connected|attachment/i.test(message))return "contact";
   if(/rotation|rotor|motion|changing|progress|angle|turn|drive/i.test(message))return "motion";
   if(/label|simplify|composition/i.test(message))return "composition";
   return "validation";
@@ -504,6 +545,11 @@ export function mechanismFeedback(error:unknown){
   }
   const reason=error instanceof Error?error.message:"";
   const hints:Record<string,string>={
+    "Missing opposed contact":"Use two actors docked on opposite sides of one solid target. Match gaps to each step, start open, touch together at zero and reopen for release.",
+    "Missing contact face":"Include a solid filled face on each docked actor. Keep linework as separate parts.",
+    "Cyclic attachment":"Choose a root actor with no parent. Never follow or dock back to a child.",
+    "Invalid contact gaps":"Give dock.gaps one nonnegative number per step. Zero means touching.",
+    "Invalid attachment":"Use only one motion per actor. Give a docked actor box, parts and dock. No to, poses, centers, turn or morph. Use a rigid parent id.",
     "Insufficient slide travel":"Use four different stages of lift with progress fractions, e.g. [0,0.35,1,0].",
     "Invalid return spring":"Use a spring:true joint from a fixed seat to the moving flange. Move the flange towards the seat then back with poses [0,1,1,0]. Leave space between the pins. Do not cross them.",
     "Invalid drive motion":"Use four distinct driver angles starting at zero with absolute values no larger than 180 degrees.",
@@ -572,12 +618,12 @@ export function spatialTool(prompt:string){
   const schema=passageQuestion(prompt)?passageScene:inclinedQuestion(prompt)?inclinedScene:
     switching(prompt)?illustratedStory.extend({rig:illustratedRig.required({contact:true})}):
     hingedQuestion(prompt)?(needsSurface(prompt)?crossingTool:hingeScene):driveKind(prompt)?driveScene:
-    dischargeQuestion(prompt)?discharge:rotatingQuestion(prompt)?axisScene:springReturn(prompt)?returnStory:illustratedStory;
+    dischargeQuestion(prompt)?discharge:rotatingQuestion(prompt)?axisScene:springReturn(prompt)?returnStory:freeTool;
   const {$schema:_,...parameters}=z.toJSONSchema(schema,{target:"draft-7"});
   return {type:"function",function:{name:"direct_mechanism",parameters,
     description:"Explain a working mechanism through a single illustrated, narrated sequence."}};
 }
-export const spatialGuide=guide+" You can also use rect [x,y,width,height] or circle [cx,cy,r] instead of a path. Use one outline per part. A simple to motion defaults to uniform progress between steps. Define poses explicitly for holds, reversals or morphing. Give 3-5 steps that explain cause and effect in the user's language. For nonuniform motion supply poses, one progress fraction from 0 to 1 per step. For a hinge or rotor use turn instead of to, morph, joints or poses on that actor. Set turn.pivot to the local [x,y] axis and turn.angles to one absolute clockwise angle in degrees per step. The entire painted actor turns rigidly. For identical radial blades draw just one blade as the first part and set turn.repeat to the total number. The bearing is automatic. Sequence action and reaction. Use a view that exposes the mechanism, layered sections, contrasting materials and a distinct motion cue to show what changes. Only qualitative explanation, no numeric estimates.";
+export const spatialGuide='Design one original working illustration. Give a title, four short causal steps and rig.actors in paint order. Choose 3-6 actors. Each needs id, box [left,top,width,height] in a 480x240 world and parts. Each part needs hex color and exactly one local 0..100 shape: rect [x,y,width,height], circle [cx,cy,r], hatch or path M L Q C Z. Limit to 14 parts total. Use distinctive silhouettes, section detail, contrasting materials, depth and negative space. Give important bodies short labels. Choose a composition and camera rig.shots that reveal how it works, one actor id or wide per step. Only animate changing actors. Choose ONE motion: to box with poses [0,1,1,0] for a return, centers for a free path, turn with pivot and angles, follow for a rigid child (parent id), or dock for contact. Example dock: {"target":"piece","side":"left","gaps":[40,0,0,40]}. Dock aligns solid faces automatically and only takes width and height from box. Omit all other motion fields on docked actors. Describe what is visible at each step in the user’s language. No code or numeric estimates.';
 export const rotatingQuestion=(s:string)=>/\b(?:hinged?|pivoting arm|swing gate|rotor|impeller|flywheel|turbine|turnstile|windmill|propeller|lever|flap|boom gate|drawbridge|camshaft|ratchet)\b/i.test(s);
 export function spatialQuestion(text:string){
   return /\b(?:how|explain|show|illustrate|animate|demonstrate)\b/i.test(text) &&
@@ -656,7 +702,8 @@ function checkReturnSpring(links:z.infer<typeof joint>[],lookup:Map<string,Prepa
   const fail=()=>{throw Error("Invalid return spring");};
   if(links.length!==1 || !link.spring)return fail();
   const hosts=[lookup.get(link.from)!,lookup.get(link.to)!];
-  if(hosts.filter(a=>a.to).length!==1 || hosts.some(a=>a.centers || a.turn || a.parts.some(p=>p.morph) ||
+  if(hosts.some((host,i)=>host.dock && host.dock.target!==hosts[1-i].id))return fail();
+  if(hosts.filter(a=>a.to || a.dock).length!==1 || hosts.some(a=>a.centers || a.turn || a.follow || a.parts.some(p=>p.morph) ||
     !a.parts.some(p=>!p.stroke) || a.to && (a.box[2]!==a.to[2] || a.box[3]!==a.to[3])))return fail();
   const offsets=hosts[0].boxes.map((box,i)=>{
     const [x,y]=pin(box,link.a),[u,v]=pin(hosts[1].boxes[i],link.b);
@@ -877,7 +924,7 @@ function crossingNames(actors:Rig["actors"],steps:string[],prompt:string){
     if(steps[i].length>240)throw Error("Conflicting identity");
   }
 }
-function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,resizing}:AxisDetails,run?:ModelRun,axisPrompt?:string,hinged=false,returning=false){
+function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,resizing}:AxisDetails,run?:ModelRun,axisPrompt?:string,hinged=false,returning=false,freePrompt=""){
   const actors=plan.actors.map((a,i)=>prepare(plan.contact?.moving===a.id?
     {...a,poses:plan.contact.closed.map(Number)}:a,view.frames.length,run,i));
   const lookup=new Map(actors.map(a=>[a.id,a]));
@@ -893,6 +940,8 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
   if(lookup.size!==actors.length || lookup.has("wide") || actors.reduce((n,a)=>n+a.parts.length,0)>28)
     throw Error("Use distinct ids and fewer parts");
   constrain(plan,lookup);
+  relate(lookup,plan.joints??[],view.steps);
+  if(opposedQuestion(freePrompt))checkOpposition(lookup,view.steps,/\breleas\w*|reopen\w*/i.test(freePrompt));
   if(hinged)crossingNames(actors,view.steps,axisPrompt??"");
   if(hinged && lookup.has("rider")){
     const floor=groundRider(lookup.get("rider")!,lookup.get("surface")!);
@@ -1120,7 +1169,7 @@ export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;
   if(!baseline && passageQuestion(prompt) && input && typeof input==="object" && Object.hasOwn(input,"passage"))
     input=passageLayout(input);
   if(!baseline && inclinedQuestion(prompt) && input && typeof input==="object" && Object.hasOwn(input,"incline"))
-    input=inclinedLayout(input);
+    input=inclinedLayout(input,prompt);
   const direct=input && typeof input==="object" && (Object.hasOwn(input,"driver") || Object.hasOwn(input,"actors") || Object.hasOwn(input,"casing") || Object.hasOwn(input,"arm"));
   const details:AxisDetails={repeated:new Map(),markers:new Map(),resizing:new Map(),
     discharge:!!direct && Object.hasOwn(input as object,"casing"),
@@ -1136,7 +1185,7 @@ export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;
   if(baseline)scene.frames.forEach((frame,i)=>frame.push(...structuredClone(
     baseline.source.frames[i].filter(m=>m[1].startsWith("v-")))));
   const hinges=drawWorld(scene,design,details,baseline?.run,direct && !baseline?prompt:undefined,hinged,
-    !direct && !baseline && springReturn(prompt));
+    !direct && !baseline && springReturn(prompt),!direct && !baseline?prompt:"");
   const shots=design.shots??(design.suspension?scene.frames.map((_,i)=>
     !i || i===scene.frames.length-1?"wide":i===1?design.suspension!.load:design.suspension!.support):undefined);
   const compose=()=>composeFilm(scene,baseline?.run,{shots,spatial:true,hinges},baseline?.paired??false);

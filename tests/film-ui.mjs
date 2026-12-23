@@ -10,6 +10,7 @@ import {followRoute} from "../services/scene-controller/src/simulation/physical-
 import {move} from "../services/scene-controller/src/simulation/art.ts";
 import {cooling,chamberFilm,driveFixture,diagonalBelt,inclineFixture,passageFixture} from "./model-fixtures.mjs";
 import {inspectIncline,inspectPassage} from "../tools/evaluation/src/contact-probe.mjs";
+import {opposedFilm} from "./model-fixtures.mjs";
 import {questions} from "../tools/evaluation/src/score.mjs";
 
 const world=simulateModel({...cooling,art:cooling.art.map(([kind,id,...args])=>[kind,id+"_0",...args])}).views[0];
@@ -55,6 +56,15 @@ const bundle=await build({
       flushSync(()=>root.render(<StudioView scene={passages[side]} index={i} time={Math.min(p*2.5,1)}
         progress={p} interactive hold={()=>{}}/>));
       return (${inspectPassage.toString()})(i);
+    };
+    const jaws=${JSON.stringify(spatialFilm(opposedFilm,undefined,questions.gripper))};
+    window.sampleJaws=(i,p)=>{
+      flushSync(()=>root.render(<StudioView scene={jaws} index={i} time={Math.min(p*2.5,1)}
+        progress={p} interactive hold={()=>{}}/>));
+      const rect=id=>document.querySelector('[data-region="cue-'+i+'-art-'+id+'_p0"] path').getBoundingClientRect();
+      const [left,right,work,child]=["west","east","piece","stripe"].map(rect);
+      const scale=work.width/80;
+      return [(work.left-left.right)/scale,(right.left-work.right)/scale,(child.left-left.left)/scale];
     };
     const inclines=${JSON.stringify(["left","right"].map(direction=>spatialFilm({...inclineFixture,
       incline:{...inclineFixture.incline,direction}},undefined,questions.wedge)))};
@@ -281,6 +291,16 @@ try{
     }).every(Boolean));
   });
   assert.deepEqual(clearLabels,[true,true]);
+  const jaws=await page.evaluate(()=>{
+    const samples=[];
+    for(let i=1;i<=3;i++)for(let j=0;j<=24;j++)samples.push(window.sampleJaws(i,j/24));
+    return samples;
+  });
+  assert.equal(jaws.length,75);
+  for(const [a,b,d] of jaws)
+    assert.ok(a>=-.05 && Math.abs(a-b)<.05 && Math.abs(d-12)<.05,JSON.stringify({left:a,right:b,offset:d}));
+  assert.ok(jaws.slice(24,51).every(([a])=>Math.abs(a)<.05));
+  assert.ok(jaws[0][0]>49 && jaws.at(-1)[0]>49);
   const contacts=await page.evaluate(()=>{
     const readings=[];
     for(const side of [0,1])for(let i=1;i<=3;i++)for(let j=0;j<=24;j++)

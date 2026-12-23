@@ -8,6 +8,7 @@ import {limitBeatRepairs} from "../services/scene-controller/windows-turn.mjs";
 import {spatialFilm,suspensionRig,mechanismIssue,mechanismFeedback} from "../services/scene-controller/src/simulation/spatial-film.ts";
 import {cooling,chamberFilm,driveFixture,inclineFixture,passageFixture} from "./model-fixtures.mjs";
 import {questions} from "../tools/evaluation/src/score.mjs";
+import {opposedFilm} from "./model-fixtures.mjs";
 import {connectedFilm} from "../services/scene-controller/src/simulation/connected-film.ts";
 import {polygon,inset,legibleInk,reviewFills} from "../services/scene-controller/src/simulation/visual-critic.ts";
 import {scalarProgram,scalarTask} from "../services/scene-controller/src/simulation/sampled-program.ts";
@@ -977,6 +978,46 @@ test("the mounted passage repairs contradictory cues without rewriting the valid
   assert.throws(()=>spatialFilm(passageFixture,undefined,"Explain a bottom-hinged damper in an air duct."));
 });
 
+test("opposing docked faces close on paint, follow the driven actor and correct inverted captions",()=>{
+  const film=spatialFilm(opposedFilm,undefined,questions.gripper);
+  assert.match(film.steps[1],/meet/);
+  assert.match(film.steps[3],/apart/);
+  assert.equal(film.steps[2],"Hold");
+  for(const change of [
+    a=>a[0].follow="stripe", a=>a[1].dock.target="stripe", a=>a[1].dock.gaps=[44,0,44],
+    a=>a[1].dock.gaps=[44,1,1,44], a=>a[1].dock.side="right", a=>a[0].follow="missing",
+    a=>a[2].to=a[2].box,a=>a[2].parts[0].stroke=2,a=>a[3].parts[0].path="M0 0 L3 3",
+    a=>a[1].parts[0].onclick="alert", a=>a[1].parts[0].color="#abc"
+  ]){
+    const plan=structuredClone(opposedFilm);
+    change(plan.rig.actors);
+    assert.throws(()=>spatialFilm(plan,undefined,questions.gripper));
+  }
+});
+
+test("a freeform return assembly derives its spring seats from the same motion as the shaft",()=>{
+  const scene=structuredClone(plungerFixture);
+  const pin=scene.rig.actors[1];
+  delete pin.to;delete pin.poses;
+  pin.dock={target:"sleeve",side:"right",gaps:[85,15,15,85]};
+  const view=spatialFilm(scene,undefined,questions.solenoid);
+  const spans=view.frames.map(f=>f.find(m=>m[1]==="art-joint-0-b")[2]-f.find(m=>m[1]==="art-joint-0-a")[2]);
+  assert.ok(spans[0]>spans[1] && spans[1]===spans[2] && spans[0]===spans[3]);
+  pin.dock.gaps=[10,50,50,10];
+  assert.throws(()=>spatialFilm(scene,undefined,questions.solenoid),/Invalid return spring/);
+});
+
+test("incline captions agree with solved travel and do not infer lubrication",()=>{
+  const film=structuredClone(inclineFixture);
+  film.steps=["At the wet contact line.","The roller falls.","The slope rises.","The roller rises."];
+  film.incline.progress=[0,.5,1,0];
+  const {steps}=spatialFilm(film,undefined,questions.wedge);
+  assert.equal(steps[0],"At the contact line.");
+  assert.match(steps[1],/roller rises/);
+  assert.match(steps[3],/roller falls/);
+  assert.equal(spatialFilm(film,undefined,questions.wedge+" Assume a wet surface.").steps[0],film.steps[0]);
+});
+
 test("the passage holds its edge hinge open until the travelling stream is clear",()=>{
   for(const direction of ["left","right"])for(const thickness of [9,22])for(const openAngle of [0,26]){
     const scene=spatialFilm({...passageFixture,passage:{...passageFixture.passage,direction,thickness,openAngle}},undefined,questions.damper);
@@ -989,11 +1030,18 @@ test("the passage holds its edge hinge open until the travelling stream is clear
 });
 
 test("a first call can bind each drive, passage, guided incline and solenoid through the provider tool",async()=>{
-  for(const task of ["belt","friction","solenoid","wedge","damper"]){
+  for(const task of ["belt","friction","solenoid","wedge","damper","gripper"]){
     const utterance=questions[task];
     const {delegate,meter}=init((_,options)=>{
       const tool=JSON.parse(options.body).tools[0].function;
       assert.equal(tool.name,"direct_mechanism");
+      if(task==="gripper"){
+        const actor=tool.parameters.properties.rig.properties.actors.items.properties;
+        assert.ok(actor.dock && actor.follow);
+        assert.equal(actor.parts.items.anyOf.length,4);
+        assert.ok(actor.parts.items.anyOf.every(shape=>shape.required.includes("color") && shape.required.length===2));
+        return reply(tool.name,opposedFilm);
+      }
       assert.ok(tool.parameters.properties[task==="damper"?"passage":task==="wedge"?"incline":task==="solenoid"?"rig":"driver"]);
       if(task==="solenoid"){
         const schema=tool.parameters.properties.rig;
