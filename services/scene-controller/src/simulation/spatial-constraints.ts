@@ -236,7 +236,7 @@ export function jointAnchor(body:Body,anchor:Point):Point{
 // Only the declared fixed support is a continuous load-bearing part.
 // Bridge gaps between distinct filled bands along its central axis,
 // preserving holes in a single contour and ignoring isolated trim.
-export function supportBraces(post:Body){
+export function supportBraces(post:Body,bed?:Body){
   const [x,,w]=post.boxes[0];
   const mid=x+w/2;
   const bands:Point[]=[];
@@ -255,6 +255,13 @@ export function supportBraces(post:Body){
     if(Number.isFinite(base) && top-base>.5)
       gaps.push({x:mid,top:base,bottom:top,width:Math.min(12,Math.max(1,w*.42))});
     base=Math.max(base,bottom);
+  }
+  // In a conveyor side elevation the mounting post is behind the rider.
+  // Extend its foot to the fixed frame at the bed. Never bridge open water.
+  if(bed && Number.isFinite(base)){
+    const [left,top,width]=bed.boxes[0];
+    if(mid>=left && mid<=left+width && top>base+.5)
+      gaps.push({x:mid,top:base,bottom:top,width:Math.min(12,Math.max(1,w*.42))});
   }
   return gaps;
 }

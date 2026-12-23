@@ -1,7 +1,7 @@
 // Only the trusted provider runner translates validated scene tools and evidence.
 import {cinemaParameters} from "@ls/catalog";
 import {driveKind} from "./src/simulation/transmission.ts";
-import {driveGuide,spatialParameters,rigGuide,spatialGuide,spatialQuestion,spatialTool,switching,switchGuide,hanging,cableGuide,rotatingQuestion,axisGuide,hingedQuestion,hingeGuide,needsSurface,crossingGuide,dischargeQuestion,dischargeGuide} from "./src/simulation/spatial-film.ts";
+import {driveGuide,spatialParameters,rigGuide,spatialGuide,spatialQuestion,spatialTool,switching,switchGuide,hanging,cableGuide,rotatingQuestion,axisGuide,hingedQuestion,hingeGuide,needsSurface,crossingGuide,dischargeQuestion,dischargeGuide,springReturn,returnGuide} from "./src/simulation/spatial-film.ts";
 import {likelySystem,simulationTool} from "./src/simulation/index.ts";
 import {directorBrief,directorTool,wantsDirector} from "./src/explanation-director.ts";
 import {graphGuide} from "./src/graph-check.ts";
@@ -262,7 +262,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
         (/\b(outlet|nozzle|discharge port)\b/i.test(utterance)?
           ' For discharge use a filled chamber id "casing" around the rotor and an overlapping filled duct id "outlet" extending beyond its rim. Make the overlap generous, e.g. 25% of the duct length. Use a bright id "tracer" with a 12x12 box and ONE filled circle [50,50,45]. Give the rotor and outlet short labels. Sequence: inlet, accelerating inside casing, rim near shared mouth, passing through the outlet. Use stops on stationary parts inside the casing then outlet. Explain why it moves. State each arrival once. Use one name for the travelling particle.':"")+
         ' For a moving marker prefer stops instead of centers. Each stop is {"actor":"id","at":[50,50]} using local coordinates. Match each step to its END position. Choose the actual tip, rim or exit point when described. Use stationary targets for a fixed outlet. Keep the hub small and put the casing behind the blades.':
-        spatialGuide)+
+        springReturn(utterance)?returnGuide:spatialGuide)+
       ' A filled part looks like {"rect":[0,0,100,100],"color":"#426587"}. No type field, nulls or extra keys. Rect x+width and y+height must each be <=100. Use short, single-line captions.'});
     else if(verified){
       const keys=verified.signals.map(s=>s.key+" = "+s.label).join(", ");
@@ -343,7 +343,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
     else if(requireVisual)tools.splice(0,tools.length,cycleTool);
     else if(cache)tools.splice(0,tools.length,cacheTool);
     else if(directing)tools.splice(0,tools.length,directorTool);
-    else if(mechanism)tools.splice(0,tools.length,spatialTool(switching(utterance),rotatingQuestion(utterance),hingedQuestion(utterance),needsSurface(utterance),dischargeQuestion(utterance),driveKind(utterance)));
+    else if(mechanism)tools.splice(0,tools.length,spatialTool(switching(utterance),rotatingQuestion(utterance),hingedQuestion(utterance),needsSurface(utterance),dischargeQuestion(utterance),driveKind(utterance),springReturn(utterance)));
     else if(compute){
       const tool=computationTool();
       if(schedule)Object.assign(tool.function.parameters.properties.steps,{minItems:schedule.times.length,maxItems:schedule.times.length});

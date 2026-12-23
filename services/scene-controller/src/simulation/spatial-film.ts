@@ -1,5 +1,5 @@
 import {z} from "zod";
-import {beltPath,driveKind,transmission,type Coupling} from "./transmission.ts";
+import {beltPath,driveKind,outsideBelt,transmission,type Coupling} from "./transmission.ts";
 import {luminance,type Studio} from "@ls/catalog";
 import type {ModelRun} from "@ls/simulation";
 import {drawing,pen,round} from "./art.ts";
@@ -81,10 +81,20 @@ const crossingScene=hingeScene.omit({surroundings:true}).extend({
   surface:piece.pick({label:true}).extend({y:coord,color,edge:color.optional()}),
   rider:piece.extend({width:size,height:size,x:z.array(coord).min(3).max(6)})
 });
+// Make the choice of outline explicit in the provider contract. Keep the
+// local decoder tolerant of equivalent tagged shapes from other clients.
+const paint=axisPart.pick({color:true,stroke:true});
+const oneOutline=z.union([
+  paint.extend({rect:axisPart.shape.rect.unwrap()}),
+  paint.extend({circle:axisPart.shape.circle.unwrap()}),
+  paint.extend({path:axisPart.shape.path.unwrap()})
+]);
+const illustratedParts=z.array(oneOutline).min(1).max(8);
 const crossingTool=crossingScene.extend({
   steps:story.shape.steps.length(4),
-  arm:hingeScene.shape.arm.extend({angles:axis.shape.angles.length(4)}),
-  rider:crossingScene.shape.rider.extend({x:z.array(coord).length(4)})
+  support:hingeScene.shape.support.extend({parts:illustratedParts}),
+  arm:hingeScene.shape.arm.extend({angles:axis.shape.angles.length(4),parts:illustratedParts}),
+  rider:crossingScene.shape.rider.extend({x:z.array(coord).length(4),parts:illustratedParts})
 });
 export const crossingGuide='Illustrate a hinged mechanism in side elevation. Use a 480x240 world with y down. Give title and four short steps. Four objects: support, arm, surface, rider. Support box is [left,top,width,height] and at is a LOCAL hinge point [x,y]. Arm has width, height, local pivot [x,y], and angles in clockwise degrees, one per step. Draw arm pointing right, negative angles raise it. Compiler joins the pivots. Surface only needs top y, hex color, optional edge color and label. Rider has width, height and x (four WORLD horizontal center positions). Keep it in place until the arm is open, move while open and clear the arm before closing. The compiler aligns it to the surface. Give each role a short specific label using the requested nouns. In captions write the literal tokens [arm], [rider], [surface], [support] in place of their names, e.g. The [arm] lifts as the [rider] waits. Keep the same subject throughout. Describe its actual motion on this surface. For example, a vessel sails through the gap. Give support, arm and rider 2-5 original layered parts each. Each part has hex color and ONE shape: rect [left,top,width,height], circle [cx,cy,r] or path M L Q C Z. Local points including controls and shape extents must fit 0..100. Layer silhouettes, trim and highlights. No code or extra fields.';
 export const hingedQuestion=(s:string)=>/\b(?:hinged?|pivoting arm|swing gate|lever|boom gate|drawbridge|flap)\b/i.test(s);
@@ -228,6 +238,16 @@ const illustratedRig=story.shape.rig.extend({
   })).min(2).max(7)
 });
 const illustratedStory=story.extend({rig:illustratedRig});
+export const springReturn=(text:string)=>/\bsolenoid\b/i.test(text) &&
+  /\b(?:return spring|spring return|spring push(?:es)? .*back)\b/i.test(text) &&
+  !/\b(?:extension spring|tension spring|relay|rotary|torsion|without|no spring)\b/i.test(text);
+const returnStory=illustratedStory.extend({rig:illustratedRig.omit({suspension:true,contact:true}).extend({
+  actors:z.array(illustratedRig.shape.actors.element.omit({centers:true,turn:true}).extend({
+    parts:illustratedParts
+  })).min(2).max(7),
+  joints:z.array(joint.extend({spring:z.literal(true)})).length(1)
+})});
+export const returnGuide="Show a cutaway of the compression spring return cycle. Use rig.actors in paint order. Give each actor an id, short label, box [left,top,width,height] in 480x240 world space and 2-5 layered parts. Use local 0..100 rect, circle or M L Q C Z path and hex color. Show sectioned windings and a metallic plunger with an integral flange. Only the plunger translates. Give it a same-size to box and poses [0,1,1,0] matching four captions: rest, pull in and compress, hold, power off and return. Keep an exposed gap between the fixed housing face and moving flange even at full stroke. Use one rig.joints item with spring:true, from the housing id to the plunger id. Use local a and b on the facing painted edges, e.g. [100,50] and [0,50] if the housing is on the left. The compiler draws the spring. Never create a spring actor. Explain both endpoints. Choose your own orientation, palette and camera shots.";
 function freeLayout(input:unknown){
   if(!input || typeof input!=="object" || !("rig" in input))return input;
   const layout={...input.rig as Record<string,unknown>};
@@ -398,6 +418,7 @@ export function mechanismFeedback(error:unknown){
   }
   const reason=error instanceof Error?error.message:"";
   const hints:Record<string,string>={
+    "Invalid return spring":"Use a spring:true joint from a fixed seat to the moving flange. Move the flange towards the seat then back with poses [0,1,1,0]. Leave space between the pins. Do not cross them.",
     "Invalid drive motion":"Use four distinct driver angles starting at zero with absolute values no larger than 180 degrees.",
     "Missing rotation":"Give the rotating actor a turn with distinct angles.",
     "No blade":"Include a radial path for the blade. A centered disc has no visible rotation.",
@@ -454,9 +475,9 @@ export function spatialParameters(suspended=false){
     z.strictObject({rig:measuredRig}),{target:"draft-7"});
   return parameters;
 }
-export function spatialTool(switching=false,rotating=false,hinged=false,crossing=false,flow=false,drive?:Coupling){
+export function spatialTool(switching=false,rotating=false,hinged=false,crossing=false,flow=false,drive?:Coupling,returning=false){
   const schema=switching?illustratedStory.extend({rig:illustratedRig.required({contact:true})}):
-    hinged?(crossing?crossingTool:hingeScene):drive?driveScene:flow?discharge:rotating?axisScene:illustratedStory;
+    hinged?(crossing?crossingTool:hingeScene):drive?driveScene:flow?discharge:rotating?axisScene:returning?returnStory:illustratedStory;
   const {$schema:_,...parameters}=z.toJSONSchema(schema,{target:"draft-7"});
   return {type:"function",function:{name:"direct_mechanism",parameters,
     description:"Explain a working mechanism through a single illustrated, narrated sequence."}};
@@ -529,6 +550,25 @@ function prepare(a:Rig["actors"][number],n:number,run?:ModelRun){
 }
 
 type Prepared=ReturnType<typeof prepare>;
+function checkReturnSpring(links:z.infer<typeof joint>[],lookup:Map<string,Prepared>){
+  const link=links[0];
+  const fail=()=>{throw Error("Invalid return spring");};
+  if(links.length!==1 || !link.spring)return fail();
+  const hosts=[lookup.get(link.from)!,lookup.get(link.to)!];
+  if(hosts.filter(a=>a.to).length!==1 || hosts.some(a=>a.centers || a.turn || a.parts.some(p=>p.morph) ||
+    !a.parts.some(p=>!p.stroke) || a.to && (a.box[2]!==a.to[2] || a.box[3]!==a.to[3])))return fail();
+  const offsets=hosts[0].boxes.map((box,i)=>{
+    const [x,y]=pin(box,link.a),[u,v]=pin(hosts[1].boxes[i],link.b);
+    return [u-x,v-y];
+  });
+  const [x,y]=offsets[0],rest=Math.hypot(x,y);
+  const [u,v]=offsets.at(-1)!;
+  // Projection onto the initial axis is linear between cues. Preserve
+  // a gap throughout travel, require compression and return to rest.
+  if(rest<5 || Math.hypot(x-u,y-v)>.1 ||
+    offsets.some(([a,b])=>a*x+b*y<4*rest || Math.hypot(a,b)>rest+.1) ||
+    !offsets.some(([a,b])=>Math.hypot(a,b)<rest-1))return fail();
+}
 function pin(box:Box,[x,y]:number[]){
   return [box[0]+x*box[2]/100,box[1]+y*box[3]/100] as const;
 }
@@ -710,8 +750,17 @@ function crossingNames(actors:Rig["actors"],steps:string[],prompt:string){
     names.set(a.id,name);
   }
   const lower=(s:string)=>/^[A-Z][a-z]/.test(s)?s[0].toLowerCase()+s.slice(1):s;
+  const arm=actors.find(a=>a.id==="arm")?.turn;
   for(const [i,step] of steps.entries()){
     let line=step;
+    // Correct explicit pose claims only for a clearly raised or lowered
+    // right-facing arm. Leave motion verbs and other subjects untouched.
+    if(arm && arm.pivot[0]<50 && /\bconveyor\b/i.test(prompt)){
+      const vertical=Math.sin(arm.angles[i]*Math.PI/180);
+      if(Math.abs(vertical)>.5)line=line.replace(
+        /(\[arm\]|\b(?:arm|gate|stop))\s+(is|stays|remains)\s+(?:up|down|raised|lowered)\b(?![- ](?:to|for|by|from)\b)/gi,
+        (_,subject:string,verb:string)=>subject+" "+verb+(vertical<0?" raised":" lowered"));
+    }
     if(soleCargo){
       line=line.replace(/\b(cart|trolley|parcel|package)\b/gi,m=>m[0]===m[0].toUpperCase()?cargo[0].toUpperCase()+cargo.slice(1):cargo);
     }
@@ -727,7 +776,7 @@ function crossingNames(actors:Rig["actors"],steps:string[],prompt:string){
     if(steps[i].length>240)throw Error("Conflicting identity");
   }
 }
-function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt}:AxisDetails,run?:ModelRun,axisPrompt?:string,hinged=false){
+function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt}:AxisDetails,run?:ModelRun,axisPrompt?:string,hinged=false,returning=false){
   const actors=plan.actors.map(a=>prepare(plan.contact?.moving===a.id?
     {...a,poses:plan.contact.closed.map(Number)}:a,view.frames.length,run));
   const lookup=new Map(actors.map(a=>[a.id,a]));
@@ -812,7 +861,8 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt}:
     hinges.push({pivot:[round(x),round(y)],angles,sweep,members});
   }
   const bracket=hinged?hingeBracket(lookup.get("support")!,hinges[0].pivot):undefined;
-  const braces=hinged?supportBraces(lookup.get("support")!):[];
+  const bed=/\bconveyor\b/i.test(axisPrompt??"")?lookup.get("surface"):undefined;
+  const braces=hinged?supportBraces(lookup.get("support")!,bed):[];
   const links=(plan.joints??[]).map(link=>{
     const a=lookup.get(link.from),b=lookup.get(link.to);
     if(!a || !b || a===b)throw Error("Unknown or self joint");
@@ -820,15 +870,16 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt}:
       body.parts.some(p=>p.morph)?p:jointAnchor(body,p);
     return {...link,a:attach(a,link.a),b:attach(b,link.b)};
   });
+  if(returning)checkReturnSpring(links,lookup);
   for(const [i,frame] of view.frames.entries()){
     const draw=pen(frame);
+    braces.forEach(({x,top,bottom,width},j)=>
+      draw.line("art-support_web"+j,x,top,x,bottom,"#849db7",round(width)));
     const at=(a:Prepared,x:number,y:number)=>{
       const [l,t,w,h]=a.boxes[i];
       return [round(l+w*x/100),round(t+h*y/100)] as const;
     };
     for(const a of actors){
-      if(a.id==="support")braces.forEach(({x,top,bottom,width},j)=>
-        draw.line("art-support_web"+j,x,top,x,bottom,"#849db7",round(width)));
       if(a.id==="support" && bracket)
         draw.line("art-support_bracket",...bracket,...hinges[0].pivot,"#94acc4",6);
       if(route===a){
@@ -919,15 +970,20 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt}:
     if(!a.label)continue;
     if(hinges.some(h=>h.label?.id==="art-"+a.id+"_name"))continue;
     const width=widthOf(a.label);
-    for(const side of drive?(a.id==="driver"?[-2,-1,1,2]:[2,1,-1,-2]):a.turn?.repeat?[-2,2,-1,1]:[1,-1,2,-2]){
+    const sides=drive?(a.id==="driver"?[-2,-1,1,2]:[2,1,-1,-2]):a.turn?.repeat?[-2,2,-1,1]:[1,-1,2,-2];
+    // When an outer edge is tight, slide above/below labels away from the other shaft.
+    const options=sides.map(side=>({side,shift:0}));
+    if(belt)for(const side of [-1,1])options.push({side,shift:(a.id==="driver"?-1:1)*width*.4});
+    for(const {side,shift} of options){
       const poses=a.boxes.map(([x,y,w,h])=>{
-        const u=Math.min(477-width/2,Math.max(3+width/2,x+w/2+(Math.abs(side)===2?Math.sign(side)*(w/2+width/2+5):0)));
+        const u=Math.min(477-width/2,Math.max(3+width/2,x+w/2+(Math.abs(side)===2?Math.sign(side)*(w/2+width/2+5):shift)));
         const v=y+h/2+(Math.abs(side)===1?side*(h/2+12):0);
         return [u,v];
       });
       const x=Math.min(...poses.map(p=>p[0])),y=Math.min(...poses.map(p=>p[1]));
       const sweep:Box=[x-width/2,y-7,Math.max(...poses.map(p=>p[0]))-x+width,Math.max(...poses.map(p=>p[1]))-y+14];
       if(sweep[1]<1 || sweep[1]+sweep[3]>239 || placed.some(b=>overlaps(b,sweep)) ||
+        (belt && !outsideBelt(sweep,actors[0].boxes[0],actors[1].boxes[0])) ||
         poses.some(([x,y],i)=>actors.some(b=>{
           const [, ,bw,bh]=b.boxes[i];
           if(b!==a && !b.to && bw*bh>5*a.boxes[i][2]*a.boxes[i][3])return false;
@@ -956,7 +1012,8 @@ export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;
     scene.background=design.paper;
   if(baseline)scene.frames.forEach((frame,i)=>frame.push(...structuredClone(
     baseline.source.frames[i].filter(m=>m[1].startsWith("v-")))));
-  const hinges=drawWorld(scene,design,details,baseline?.run,direct && !baseline?prompt:undefined,hinged);
+  const hinges=drawWorld(scene,design,details,baseline?.run,direct && !baseline?prompt:undefined,hinged,
+    !direct && !baseline && springReturn(prompt));
   const shots=design.shots??(design.suspension?scene.frames.map((_,i)=>
     !i || i===scene.frames.length-1?"wide":i===1?design.suspension!.load:design.suspension!.support):undefined);
   const compose=()=>composeFilm(scene,baseline?.run,{shots,spatial:true,hinges},baseline?.paired??false);

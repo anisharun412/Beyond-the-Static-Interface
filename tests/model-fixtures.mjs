@@ -19,6 +19,9 @@ export const circuit={
 export const driveFixture={title:"Torque transfer",steps:["Input","Pick up","Transfer","Output"],tilt:-22,
   angles:[0,40,115,155],driver:{label:"Input",radius:38,rim:"#274868",parts:[{rect:[42,12,16,76],color:"#fe8"}]},
   driven:{label:"Output",radius:64,rim:"#863648",parts:[{circle:[50,32,12],color:"#ffd"}]}};
+export const diagonalBelt={...driveFixture,tilt:-22,gap:220,
+  driver:{...driveFixture.driver,label:"Motor pulley 25",radius:25},
+  driven:{...driveFixture.driven,label:"Large pulley 75",radius:75}};
 
 export const chamberFilm={title:"Fluid path",steps:["At the eye","Blades accelerate the fluid","Near the rim","The particle passes through the outlet."],
   actors:[

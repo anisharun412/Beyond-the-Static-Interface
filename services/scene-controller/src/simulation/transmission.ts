@@ -29,6 +29,18 @@ export function transmission(kind:Coupling,r:number,s:number,tilt:number,gap:num
   };
 }
 
+// A taut open belt bounds the convex hull of both disks. A separating
+// projection clears both spans and both wraps, including stroke and rounding.
+// Sampling axes conservatively skips marginal placements.
+export function outsideBelt([x,y,w,h]:Box,driver:Box,driven:Box){
+  for(let i=0;i<16;i++){
+    const u=Math.cos(i*Math.PI/8),v=Math.sin(i*Math.PI/8);
+    const near=(x+(u<0?w:0))*u+(y+(v<0?h:0))*v;
+    if([driver,driven].every(([a,b,d])=>near>(a+d/2)*u+(b+d/2)*v+d/2+2))return true;
+  }
+  return false;
+}
+
 // External common tangents, followed by the outer arc of each wheel.
 // Use cubic pieces of at most 90 degrees, supported by the Studio player.
 export function beltPath(driver:Box,driven:Box){

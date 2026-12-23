@@ -877,9 +877,6 @@ test("compact flow understands the intake and rim as features at specific cues",
   }
 });
 
-const driveFixture={title:"Torque transfer",steps:["Input","Pick up","Transfer","Output"],tilt:-22,
-  angles:[0,40,115,155],driver:{label:"Input",radius:38,rim:"#274868",parts:[{rect:[42,12,16,76],color:"#fe8"}]},
-  driven:{label:"Output",radius:64,rim:"#863648",parts:[{circle:[50,32,12],color:"#ffd"}]}};
 const plungerFixture={title:"Plunger",steps:["Rest","Pull","Hold","Release"],rig:{actors:[
   {id:"sleeve",box:[44,66,100,118],parts:[{type:"rect",x:15,y:0,width:65,height:100,fill:"#666"}]},
   {id:"pin",box:[348,86,72,72],to:[202,86,72,72],poses:[0,1,1,0],parts:[{circle:[50,50,33],color:"#cdf"}]}
@@ -916,6 +913,11 @@ test("a first call can bind each new drive and the free-layout solenoid through 
       const tool=JSON.parse(options.body).tools[0].function;
       assert.equal(tool.name,"direct_mechanism");
       assert.ok(tool.parameters.properties[task==="solenoid"?"rig":"driver"]);
+      if(task==="solenoid"){
+        const schema=tool.parameters.properties.rig;
+        assert.ok(schema.required.includes("joints"));
+        assert.equal(schema.properties.joints.items.properties.spring.const,true);
+      }
       return reply(tool.name,task==="solenoid"?plungerFixture:driveFixture);
     },{utterance});
     const send=chatCompletions(setup.endpoint,setup.key,setup.model,meter.generate,0,utterance,delegate.wantsArt,delegate.director);
@@ -924,6 +926,23 @@ test("a first call can bind each new drive and the free-layout solenoid through 
     const saved=await limitBeatRepairs(async b=>b,utterance,undefined,meter,delegate)(beat);
     assert.equal(saved.ops[0].content.type,"spawn_studio");
     assert.equal(meter.report().attempts.length,1);
+  }
+});
+
+test("linear return needs a spring joining stationary and moving paint throughout a complete cycle",()=>{
+  const play=plan=>spatialFilm(plan,undefined,questions.solenoid);
+  assert.ok(resolveStudio(play(plungerFixture)));
+  for(const change of [
+    r=>delete r.joints,
+    r=>r.joints[0].spring=false,
+    r=>r.actors[1].poses=[0,.5,1,1],
+    r=>r.actors[1].to[0]=450,
+    r=>r.actors[1].to[0]=35,
+    r=>r.actors[1].parts[0].stroke=2,
+  ]){
+    const plan=structuredClone(plungerFixture);
+    change(plan.rig);
+    assert.throws(()=>play(plan),/Invalid return spring/);
   }
 });
 
@@ -1027,6 +1046,10 @@ test("hinged actors attach without world arithmetic and repeat skips the backing
   const {delegate,meter}=init((_,options)=>{
     const tool=JSON.parse(options.body).tools[0].function;
     assert.ok(tool.parameters.properties.arm);
+    for(const role of ["support","arm","rider"]){
+      const choices=tool.parameters.properties[role].properties.parts.items.anyOf;
+      assert.deepEqual(choices.map(c=>c.required.filter(k=>k!=="color")),[["rect"],["circle"],["path"]]);
+    }
     assert.ok(tool.parameters.required.includes("surface") && tool.parameters.required.includes("rider"));
     return reply(tool.name,scene);
   },{utterance});
@@ -1156,6 +1179,24 @@ test("an opening gate clears a passing box even when the model lowers the arm to
     }
   }
   assert.equal(spatialFilm(plan,undefined,questions.drawbridge).steps[2],"The sailboat glides across.");
+});
+
+test("a conveyor post reaches the bed behind the rider and caption direction follows the arm",()=>{
+  const plan={title:"Sorting",steps:["Rest","The [arm] is down.","The gate arm stays down and clear.","Return"],
+    surface:{y:195,color:"#147"},rider:{width:42,height:32,x:[30,30,330,430],parts:[panel]},
+    support:{box:[82,100,42,54],parts:[panel],at:[50,20]},
+    arm:{width:160,height:16,pivot:[5,50],angles:[20,-73,-73,20],parts:[panel]}};
+  const scene=spatialFilm(plan,undefined,questions.conveyor);
+  assert.match(scene.steps[1],/is raised/);
+  assert.match(scene.steps[2],/stays raised and clear/);
+  for(const frame of scene.frames){
+    const web=frame.find(m=>m[1]==="art-support_web0");
+    const bed=frame.find(m=>m[1]==="art-surface_p0");
+    assert.ok(Math.abs(web[5]-Number(bed[2].match(/[\d.]+/g)[1]))<.02);
+    assert.ok(frame.indexOf(web)<frame.findIndex(m=>m[1]==="art-rider_p0"));
+  }
+  const bridge=spatialFilm(plan,undefined,questions.drawbridge);
+  assert.ok(!bridge.frames[0].some(m=>m[1]==="art-support_web0"));
 });
 
 test("a compact crossing keeps the moving tip above the belt across an angular extremum",()=>{
