@@ -1,5 +1,18 @@
 # Step 33 · How to compare generated explanations
 
+## Role and trajectory checks · 0.15.40
+
+The [installed trials](trials-0.15.40.json) used fresh Auto chats and DeepSeek V4.1 Flash Free. None produced a scene on the first call. Three produced scenes after repair. All three passed cue stepping, replay, pause, resume, final seek and bearing alignment.
+
+| Scene | Calls | Time to scene | Observation |
+|---|---:|---:|---|
+| Conveyor | 2 | 55.43 s | The third caption and label both named a package. All four cues passed belt contact and the arm label moved upright. The gate appeared to close early. |
+| Drawbridge | 2 | 79.67 s | The raised deck label tracked upright. All four cues passed hull contact. The caption said the sailboat rolls. |
+| Impeller | 5 | No scene | The app returned text after three rejected drawings. The turn lasted 114.56 s. |
+| Blower | 3 | 87.94 s | The marker reached the outlet. The trail passed 201 rendered fill samples and the end tracked the marker at each cue. The path doubled back and the hub obscured much of the rotor. |
+
+These observations informed the next revision. The current diagnostic counts cannot identify the exact cause of each rejected drawing. The installed 0.15.40 executable and 21 controller files matched the local package. Installer SHA-256 was `6DEB5DB7CF4E5CB98C7FE848A22CF9C64AC45DABB1827ACCDBACBC786EA24151`. Type checking, Edge film and Chromium scene checks passed. Three repository checks failed while packaging was running. The standalone rerun passed all 288 tests with the same guest execution limits.
+
 ## Crossing and outlet reruns · 0.15.39
 
 The [four final installed trials](trials-0.15.39.json) used the same synthetic Auto prompts and saved DeepSeek V4.1 Flash Free model as 0.15.38. All four produced interactive scenes. The conveyor and impeller succeeded in one call each. The other two required one rejected drawing and one further call each. These individual observations do not establish a general success rate.

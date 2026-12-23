@@ -2,6 +2,20 @@
 
 ## Specialist contract and evaluation · Step 33
 
+### Shared motion constraints · 0.15.41
+
+An explicit request to follow flow through a centrifugal outlet can use a four-cue contract. The agent supplies the paint for the casing, blade, inlet and duct, blade count and angles, outlet orientation and dimensions, and tracer color. The compiler derives the common centre, relative scale and four positions. This limits layout variation for this class of cutaway. The existing free-layout format remains available to other mechanisms. Both formats go through the same paint, arrival and composition checks when the flow roles are present.
+
+At a crossing, the controller divides each cue interval into angular slices. It bounds rider travel in each slice using the two smoothstep endpoints. It then expands the horizontal range by the maximum arc displacement from the midpoint pose plus padding. Clipping the arm edges to this range gives a conservative clearance estimate. The controller lifts the pivot and its support together by the largest required correction. A rider box can leave excess clearance around an irregular silhouette. This check covers the moving arm and one rider. It does not ensure the stop actually blocks a second rider, or check the fixed post against the rider.
+
+### Component names and flow paths · 0.15.40
+
+The director can reference the four crossing roles as `[arm]`, `[rider]`, `[support]` and `[surface]`. The controller expands these against validated component names before it creates the captions used by playback and narration. It rejects unknown role tokens. A limited English correction applies to a single package when the prompt and other labels give no indication of a separate carrier. The controller also accepts complete tagged rectangle or circle fields and two horizontal endpoints for a four-cue open, hold and close cycle. Extra keys and competing shapes still fail validation.
+
+For a fixed-axis outlet arrival, `constrainFlow` recognizes the contract of a stationary filled `casing`, a stationary filled `outlet` and a centred circular `tracer`. It projects contour crossings onto each straight travel segment, computes nonzero winding intervals per fill and merges their coverage. Each Bézier uses 64 subdivisions. Smoothstep changes the rate of travel along the same line. Both marker and trail share one camera and matching point interpolation. The check covers the centre of the marker, with finite contour precision. It cannot establish wall clearance for a finite body, a valid velocity field or occlusion by an unrelated layer.
+
+The compiler may pull an overshooting intermediate point inward or move a penultimate point to an overlapping mouth. It preserves the start, the painted destination and recognized tip or hub claims. An unresolvable gap returns a repair reason. The visible trail only extends up to the current time. The renderer can seek backwards without maintaining a frame buffer. Camera tracking limits detail offsets to 36 scene units per axis on hinged films.
+
 ### Painted contact and arrival checks · 0.15.38–0.15.39
 
 The director still supplies the silhouettes, proportions, motion, camera targets and narration. The fixed-axis compiler applies geometric constraints to the prepared actors before fitting the camera. No new persistence format, network request or executable guest code is required.

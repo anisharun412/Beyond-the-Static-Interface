@@ -1,5 +1,15 @@
 # Living Scene alignment
 
+## Crossing clearance and discharge geometry · 0.15.41
+
+In the first installed comparison, a grounded package still appeared to pass through a closing gate. The next build accounts for both actors over the same interval. The outlet trials also exposed how easily individually plausible shapes can form a poor composition. The director can now choose the paint and orientation while the controller fits the rotating assembly and derives the marker path. The narrower four-step contract trades some layout variety for fewer opportunities to generate inconsistent coordinates. The [evaluation](visual-evaluation.md) separates completed scenes, retries and human observations.
+
+## Identity and motion between cues · 0.15.40
+
+The same crossing role can drive a label, a spoken name and a moving visual object. An outlet explanation with a filled chamber can show the passage from the inlet to the discharge as a growing trail. The agent still authors the shapes and sequence. The controller checks that the marker can follow each illustrated segment. Seeking uses the same committed geometry as continuous playback.
+
+These checks cover specific role references and a single illustrated flow passage. General reference resolution, arbitrary moving boundaries and independent human recognition remain open. See the [installed trials](visual-evaluation.md) for the evidence behind the Step 34 decision.
+
 ## Physical contact and narrated destinations · 0.15.38–0.15.39
 
 When a visual claims a marker reaches a destination, the viewer should see the marker on the named part at that beat. The controller now resolves a limited set of arrival phrases against fixed actor identities and painted interiors. A single rider can follow a flat surface during motion. The compiler accounts for empty space inside the artwork, keeps the hinge sweep above the supporting plane and preserves camera-independent motion. The agent still authors the moving silhouettes and their cue sequence.

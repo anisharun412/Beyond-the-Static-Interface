@@ -114,7 +114,10 @@
 - [x] Repeat three installed mechanical prompts on 0.15.36 and 0.15.37. [Trial notes](docs/visual-evaluation.md) distinguish accepted proposals from visual correctness.
 - [x] Check explicit English arrival claims for an outlet or named fixed target. Reject recognized compound rim and outlet stops. Check the painted outlet against the installed tracer and improve visibility of small markers.
 - [x] Repeat the impeller, drawbridge, conveyor and blower questions on two installed builds. Keep failed proposals and unconfirmed results in the [evaluation report](docs/visual-evaluation.md).
-- [ ] Preserve a readable arm label on crowded crossings. Check for a change of terminology between actor labels and narration, including the parcel called a cart on 0.15.39.
+- [x] Bind crossing role tokens to actor labels, give the moving arm priority and check the 0.15.39 cart/package regression. Verify the role wording in the installed caption.
+- [x] Validate continuous straight tracer legs against flattened fills for the chamber and outlet contract. Test gaps, holes, fixed tip references, moving trail alignment and four discharge directions.
+- [x] Bound clearance for an early-closing arm across the rider's interpolated travel. Test a deliberately conflicting crossing at 101 poses.
+- [ ] Handle fixed support occlusion and a second waiting subject. Preserve readable moving labels in crowded layouts where the current placement search fails.
 - [ ] Bind arbitrary caption clauses to actor identity, timing and trajectory. Check motion between destinations against the actual flow channel. Separate semantic, contact, schema and size failures in diagnostics without retaining provider content.
 - [ ] Quantify first-cue failures on more installed runs. Preserve unconfirmed turns and distinguish restored scenes from first presentations.
 - [ ] Extend contact review from authored anchors to the painted surface. Check that surrounding artwork does not hide the interaction or imply a second physical link. Compare the narrated action with the moment of contact.

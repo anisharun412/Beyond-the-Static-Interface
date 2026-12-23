@@ -1,6 +1,8 @@
 # DyUI · Dynamic UI with Agents
 
-## Spatial mechanisms · Step 33 · 0.15.39
+## Spatial mechanisms · Step 33 · 0.15.41
+
+For a crossing, follow the same named object from the first caption through the return of the arm. DyUI checks the clearance between the moving arm and the traveller. In supported centrifugal cutaways, a thin blue trail follows the moving particle. Pause or seek to inspect where it passed through the housing. This is a geometric check of the illustrated route. It does not predict fluid behavior.
 
 In a fresh **Auto** chat, try *“How does a hinged stop release one package on a conveyor belt?”* or *“How does a centrifugal blower rotor move air from its intake through the outlet?”* The director can attach a traveller to a horizontal surface and align a marker with the painted destination described by a cue. Check the [installed evaluation](docs/visual-evaluation.md) for measured results and limitations.
 
