@@ -2,6 +2,24 @@
 
 ## Specialist contract and evaluation · Step 33
 
+### Checking connections across a cycle · 0.15.44
+
+A taut open belt surrounds the convex hull of the two pulley disks. The label placer looks for an axis that separates each text box from both disks with stroke clearance. Sixteen candidate directions make this conservative. If clearance cannot be proven the placer tries another side or shifts the label. A tight layout can still lose an optional label.
+
+For a linear solenoid with a compression return spring, the agent draws the stationary and translating parts in a shared coordinate system and specifies two local anchors. The controller constructs the spring, checks for two filled hosts with exactly one translating, checks shortening at an intermediate cue and checks recovery of the starting offset. The projection of the offset onto the original spring axis must stay positive with clearance. Linear interpolation between accepted poses preserves this bound. This cannot prove the seat is the correct physical part or that the spring clears every other object.
+
+Crossings now offer the provider a choice of one rectangle, circle or path per layer. The local decoder still checks shape extents. For a conveyor the post can extend to the bed behind the package. The same rule would obstruct the open water beneath a drawbridge, so that case stays separate. A narrow caption correction compares explicit arm pose words with the vertical component of a right-facing arm. Arbitrary narration still needs review.
+
+### Connected mechanisms and motion transfer · 0.15.43
+
+The free-layout tool accepts the same local rectangles, circles and paths as fixed-axis cutaways. It expands them into checked Studio outlines. An unambiguous translation with an end box can omit progress values. The compiler spaces the poses evenly over the cues. Holds, reversals and morph-only changes need explicit progress values. A separate schema still applies to measured simulations.
+
+For rigid translating joints, the compiler projects a declared anchor in transparent space onto the nearest filled contour and stores the result in local coordinates. The same point follows the body on every frame. Morphing, suspension and switch-contact surfaces retain their own rules. When distinct filled bands leave an empty vertical gap on the centreline of a fixed hinge support, a brace bridges that gap behind the artwork. A single compound path keeps its own cutouts. This check cannot establish connectivity for arbitrary off-axis assemblies.
+
+The two-shaft contract splits responsibilities between the agent and controller. The agent authors the faces, names, rim colors, radii, orientation, captions and driver angles. The controller positions the centres, fits face details within the rims, adds index marks and derives the second rotation. For an ideal open belt, the output angle equals the input angle times the ratio of input radius to output radius. Two wheels in external rolling contact use the negative of this ratio. The belt connects the two external common tangents using cubic arcs. Both rotating groups share a clock and a common camera. Supported examples assume no slip, rigid circular rims and a fixed shaft separation. The connecting belt is an outline. It has no material-point animation or tension model. Crossed belts, idlers, gears and slip require other constraints.
+
+The controller maps a rejected mechanism to one of nine diagnostic categories. The turn meter retains at most three. Rust rejects unknown values or more categories than actual drawing rejections. The trial report stores the categories without raw model output, keys or error strings. A category identifies a failure class. It does not determine whether a later repair was semantically correct.
+
 ### Named features and visible bearings · 0.15.42
 
 For the relative discharge contract, an explicit arrival at the eye or intake in the opening cue addresses the inlet paint. A rotor rim claim in cue three addresses a boundary of the assembly. The compiler derives the point where the declared rotor radius intersects the outlet centreline and verifies the marker radius there before camera fitting. The check uses the assembly's nominal radius. Individual blade silhouettes may stop short of that radius. A mistimed arrival or an unknown target still fails. The free-layout contract retains its existing actor lookup rules.

@@ -105,7 +105,9 @@ try{
       return ["rate limit","refused access","temporarily unavailable","provider rejected","connect to the provider",
         "worker stopped","no text or scene","malformed tool data","ran out of output space","conflicting or parallel tool calls",
         "timed out","not ready","isn't ready","unsupported response","could not","cancelled","interrupted",
-        "invalid","tool call","failed","unavailable"].find(label=>notice.toLowerCase().includes(label))??
+        "return to dyui","restore the window","view to settle","scene changed","view changed","draft again",
+        "stopped before contacting","request or output budget","invalid","tool call","failed","unavailable"]
+        .find(label=>notice.toLowerCase().includes(label))??
         (notice?"other notice":"no notice");
     });
     console.error("No verified metrics:",diagnostic);
@@ -279,6 +281,12 @@ try{
           else{
             const length=belt.getTotalLength(),matrix=belt.getScreenCTM();
             const samples=Array.from({length:257},(_,i)=>belt.getPointAtLength(length*i/256).matrixTransform(matrix));
+            const pad=Number.parseFloat(getComputedStyle(belt).strokeWidth)*Math.hypot(matrix.a,matrix.b)/2;
+            checks.clearLabels=["driver","driven"].every(id=>{
+              const box=shape(id+"_name","text")?.getBoundingClientRect();
+              return box?.width>0 && samples.every(p=>p.x<box.left-pad || p.x>box.right+pad ||
+                p.y<box.top-pad || p.y>box.bottom+pad);
+            });
             checks.wrap=distance>a.r+b.r && circles.every(c=>{
               const gaps=samples.map(p=>Math.hypot(p.x-c.x,p.y-c.y)-c.r);
               return Math.min(...gaps)>-.8 && gaps.filter(d=>Math.abs(d)<.8).length>=8;
@@ -295,6 +303,11 @@ try{
         for(let j=0;j<7;j++){
           const id="joint-"+j,rod=shape(id,"line")??shape(id,"path");
           if(!rod)continue;
+          if(j===0 && rod.localName==="path"){
+            // Use local coordinates to exclude changes in camera scale.
+            const a=rod.getPointAtLength(0),b=rod.getPointAtLength(rod.getTotalLength());
+            checks.springSpan=Math.hypot(a.x-b.x,a.y-b.y);
+          }
           if(j===0 && rod.localName==="line" && Math.abs(rod.x1.baseVal.value-rod.x2.baseVal.value)<.1)
             checks.drop=rod.y2.baseVal.value-rod.y1.baseVal.value;
           for(const k of [1,2]){
@@ -449,7 +462,7 @@ try{
       trial.playbackVerified=true;
     }
     phase="score";
-    const qualitative=["gate","impeller","relay","drawbridge","conveyor","blower","belt","friction","solenoid","damper"].includes(task);
+    const qualitative=["gate","impeller","relay","drawbridge","conveyor","blower","belt","friction","solenoid","damper","wedge"].includes(task);
     trial.correct=task==="graph"?graphScore(states):qualitative?null:viewScore(task,samples);
     if(task!=="graph"){
       trial.views=samples[0]?.length??0;
@@ -460,7 +473,12 @@ try{
       if(physical[0]?.actors){
         trial.spatialActors=Math.min(...physical.map(p=>p.actors));
         trial.jointContacts=Math.min(...physical.map(p=>p.contacts));
-        if(task==="solenoid")trial.paintedEnds=Math.min(...physical.map(p=>p.paintedEnds));
+        if(task==="solenoid"){
+          trial.paintedEnds=Math.min(...physical.map(p=>p.paintedEnds));
+          const spans=physical.map(p=>p.springSpan);
+          trial.springCycle=spans.length>=3 && spans.every(n=>n>0) && trial.paintedEnds===2 &&
+            Math.abs(spans.at(-1)-spans[0])<.2 && Math.min(...spans)<spans[0]-.5;
+        }
         trial.spatialCamera=new Set(physical.map(p=>p.camera)).size>1;
         if(task==="lift"){
           trial.surfaceContacts=Math.min(...physical.map(p=>p.surfaceContacts));
@@ -474,6 +492,7 @@ try{
           trial.turningAssemblies=physical[0].turns.filter((a,k)=>physical.some(p=>p.turns[k]!==a)).length;
           if(["belt","friction"].includes(task) && trial.turningAssemblies===2 && physical.every(p=>p.radii)){
             trial.driveContact=physical.every(p=>task==="belt"?p.wrap===true:p.touch===true);
+            if(task==="belt")trial.beltLabelsClear=physical.every(p=>p.clearLabels===true);
             // SVG angles wrap at a full revolution. Compare modulo 360
             // using changes from the first pose of each wheel.
             trial.driveRatio=physical.every(p=>{

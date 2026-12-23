@@ -1,5 +1,44 @@
 # Step 33 · How to compare generated explanations
 
+## Installed comparison · 0.15.45
+
+The [eight trial records](trials-0.15.45.json) cover six initial submissions and two fresh resubmissions. All six questions eventually produced playable scenes. One initial submission produced a verified scene in one call. The initial solenoid call count remains unknown.
+
+The 0.15.44 installation failed resource verification before a prompt was sent. A concurrent debug build had replaced the staged provider during release packaging. The 0.15.45 installer restored the expected executable and all 21 controller files. Verification found all 276 pre-upgrade sessions, 806 messages and 320 event hashes unchanged before the new live tests.
+
+The first three prompts repeat the questions that exposed issues on 0.15.43. The fourth, a wedge actuator, was introduced after the implementation was built. It uses general scene authoring. All trials use fresh Auto chats with DeepSeek V4.1 Flash Free. Time to scene starts at Send. The script checks settled cues. A successful playback check does not prove contact throughout motion.
+
+| Prompt | Calls | Time to scene | Observation |
+|---|---:|---:|---|
+| Open belt | 2 | 57.41 s | Both labels cleared the belt at all four cues. The belt wrapped both pulleys, with aligned axes and the expected angular ratio. No drawing rejection was recorded. |
+| Solenoid | Unknown | No confirmed scene | A notice appeared without a verified turn record after 2.85 s. The cause and whether the provider was contacted are unknown. |
+| Conveyor | 2 | 68.10 s | One contour rejection. The package stayed grounded for four cues. The third cue showed a connected post, raised arm and matching caption. The second waiting package was absent. |
+| Wedge actuator | 3 | 72.64 s | A schema rejection and a motion rejection preceded five cues with a ram, wedge, follower and deck. The roller looked elliptical at full stroke. A distinct guide was missing and the drawing does not establish continuous contact. |
+| Solenoid resubmission | 3 | 87.87 s | One motion and one contact rejection. The spring visibly joined the fixed seat to the flange. Its span shortened and returned in drawing coordinates. The shaft already extended through the coil in the rest cue, so the drawing is ambiguous about entry into the coil. |
+| Friction wheels | 1 | 23.97 s | The rims touched throughout four inspected cues. Bearing alignment and the signed angular ratio passed. |
+| Damper | 4 | Text only | One contact rejection followed by two outline rejections. The response fell back to text after 80.04 s. |
+| Damper resubmission | 4 | 79.39 s | Two rejections, for contour and validation. The bearing aligned. The moving label check failed. Cue three showed an unlabeled flap and a detached air arrow instead of flow through a passage. |
+
+The label check samples 257 points along the belt at every settled cue and accounts for its stroke width. The spring check compares pin separation in local drawing units to remove camera zoom. It requires two painted endpoints, at least three cues, shortening, and recovery of the original span. Neither check evaluates the quality of narration.
+
+Across the same five questions as 0.15.43, three initial submissions on 0.15.45 produced scenes. Only the friction wheels did so in one confirmed call, compared with three of five on the earlier build. Adding the new wedge prompt gives four scenes in six initial submissions. Resubmissions are excluded from these counts. These results do not establish better first-call reliability. The presence of outline errors in two families warrants more specific diagnostics before relaxing geometry checks.
+
+The Windows installer SHA-256 is `F9913B15562C80A452F5B97E4F7C39BF310B818DE5D341A9E252085DF4203AF9`. The final local checks passed 301 repository tests, TypeScript, Edge film and scene smoke tests, and 54 native tests. Two native opt-in live cases were ignored. The installed Auto trials above exercised the saved connection separately. The first web smoke run failed to reload during the production build and passed against the completed files. The packaged provider admission test passed and hashes agreed across debug, release, staging and installation.
+
+## Installed comparison · 0.15.43
+
+The [five recorded trials](trials-0.15.43.json) used fresh Auto chats on Windows with DeepSeek V4.1 Flash Free. All five produced scenes and passed playback checks. Three used one provider call. The belt, friction, solenoid and damper questions were new to the installed comparison. The conveyor repeated an earlier prompt. Some of the questions also appear in development tests, which limits what we can infer about unfamiliar prompts.
+
+| Prompt | Calls | Time to scene | Observation |
+|---|---:|---:|---|
+| Open belt | 1 | 40.15 s | A small driver below a large output. Both wraps and the angular ratio passed. The top belt span crossed the motor label. |
+| Friction wheels | 1 | 38.19 s | The rims touched, the axes stayed aligned and rotation reversed with the expected radius ratio. |
+| Solenoid | 3 | 58.24 s | Motion and contour rejections preceded the scene. Both ends of the rod touched paint, yet the separate spring graphic had a free end. The narrated stop was missing. |
+| Damper | 1 | 42.66 s | A pivoting assembly, three actors, an aligned bearing and an upright tracked label. |
+| Conveyor | 4 | 75.35 s | Two contour rejections. The package stayed on the belt at four cues. The support hung above the bed and the caption described a visibly raised gate as down. |
+
+The comparison separates successful rendering from physical correctness. The previous version had one single-call scene in four initial submissions on different questions. The sample sizes and different prompt mix preclude a direct rate comparison. The two drive examples use a rigid no-slip model. The belt is a stationary outline with rotating pulleys. No measurements of belt stretch, torque or slip are implied.
+
 ## Installed comparison · 0.15.42
 
 The [six trial records](trials-0.15.42.json) cover four fresh Auto prompts and two separate resubmissions using the saved DeepSeek V4.1 Flash Free connection. Two of the four initial submissions produced a scene. Only the impeller did so in one provider call. Each resubmission produced a scene in one call. These few observations cannot establish an improvement in the general first-attempt success rate.

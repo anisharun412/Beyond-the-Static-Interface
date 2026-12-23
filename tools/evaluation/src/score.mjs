@@ -7,6 +7,7 @@ export const questions={
   friction:"How do two touching rubber friction wheels turn a smaller driven wheel when the bigger driver turns clockwise? Why does the output turn the other way?",
   solenoid:"How does a linear solenoid pull a plunger into a coil and let a return spring push it back when power is cut? Explain what the spring connects.",
   damper:"How does a hinged ventilation damper flap pivot on the fixed duct wall to open and close an air passage?",
+  wedge:"How does a wedge actuator convert horizontal travel into vertical motion of a guided follower? Explain what happens where the inclined face and follower touch.",
   conveyor:"How does a hinged stop release one package on a conveyor belt and hold back the next one? Follow one package as it passes through the opening.",
   blower:"How does a centrifugal blower rotor move air from its intake through the outlet? Follow one particle as the blower starts up.",
   drawbridge:"How does a single-leaf drawbridge let a sailboat through? Show what stays fixed while the road deck rises, waits for clearance and returns.",
@@ -65,7 +66,8 @@ const trial=z.strictObject({
   uprightMovingLabel:z.boolean().optional(),groundedCues:count.optional(),outletHit:z.boolean().optional(),
   trailContained:z.boolean().optional(),trailAttached:z.boolean().optional(),
   minimumTracerPx:count.optional(),
-  driveContact:z.boolean().optional(),driveRatio:z.boolean().optional(),paintedEnds:count.optional()
+  driveContact:z.boolean().optional(),driveRatio:z.boolean().optional(),paintedEnds:count.optional(),
+  beltLabelsClear:z.boolean().optional(),springCycle:z.boolean().optional()
 });
 const assessment=z.strictObject({trial:z.string(),correct:count,total:count.positive()});
 const rate=z.number().nonnegative();
@@ -253,6 +255,9 @@ export function summarize(input){
       (t.driveContact===undefined)!==(t.driveRatio===undefined) ||
       t.driveContact!==undefined && (!["belt","friction"].includes(t.task) || t.turningAssemblies!==2) ||
       t.paintedEnds!==undefined && (t.task!=="solenoid" || t.paintedEnds>(t.jointContacts??0)) ||
+      t.springCycle!==undefined && (t.task!=="solenoid" || t.paintedEnds===undefined ||
+        t.springCycle && (t.paintedEnds!==2 || t.cues<3)) ||
+      t.beltLabelsClear!==undefined && (t.task!=="belt" || t.driveContact===undefined) ||
       (t.suspended!==undefined || t.surfaceContacts!==undefined) && t.task!=="lift" ||
       t.contactStates && (t.task!=="relay" || t.contactStates.length!==t.cues) ||
       t.comparablePlots!==undefined && (!t.integrated || !["encoder","buffer","battery"].includes(t.task)) ||

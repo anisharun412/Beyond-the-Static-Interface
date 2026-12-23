@@ -1,5 +1,11 @@
 # Living Scene alignment
 
+## Coupled motion, contact and first submissions · 0.15.43–0.15.45
+
+The agent authors outlines, parts, labels, viewpoints and the order of explanation. The controller computes the motion of a second wheel from the first, derives a belt around both and binds a return spring to its hosts. The same scene can be sampled in Edge and inspected during playback. The generic wedge trial used four independent actors without a wedge-specific renderer. These examples demonstrate different spatial arrangements, while the visual language still relies heavily on flat cutaways.
+
+The [installed observations](visual-evaluation.md) expose a gap between a connected mechanism and a faithful explanation. The spring cycles but entry into the coil is unclear. The gate releases one package without showing the next. The follower appears oval and lacks a visible guide. Keep Step 34 pending until repeated first submissions, including unfamiliar mechanisms, demonstrate better reliability and the critic can verify these relationships during motion.
+
 ## Named features and first attempts · 0.15.42
 
 The flow contract can bind the eye and rim to features of an assembly. A bracket can bridge an inset support. [Six installed trials](visual-evaluation.md) produced four scenes, including two fresh resubmissions. Only one of the four initial prompts succeeded in one provider call. Step 34 remains pending. Prioritize content-free rejection categories, new engineering prompts outside these two mechanism families, verification of support continuity and alternate arrangements for identical flow roles. Continue to score first submissions separately from repairs and resubmissions.

@@ -119,7 +119,17 @@
 - [x] Bound clearance for an early-closing arm across the rider's interpolated travel. Test a deliberately conflicting crossing at 101 poses.
 - [x] Resolve eye, intake and rotor rim references at their corresponding cues in relative discharge cutaways. Test mistimed references and unknown actors. Connect a separated bearing to the filled post.
 - [x] Record [installed Auto trials](docs/visual-evaluation.md) on 0.15.40, 0.15.41 and 0.15.42, retaining text fallbacks, errors, unconfirmed submissions and fresh retries.
-- [ ] Before Step 34, capture bounded rejection reasons, check disconnected supports and low-contrast trails, and compare first submissions on new mechanism families. Only one of four initial submissions on 0.15.42 produced a scene in a single call.
+- [x] Classify rejected mechanisms without retaining provider text, bound the category count and verify the native report parser.
+- [x] Share checked primitives across free-layout and fixed-axis scenes. Attach rigid links to painted contours and connect separated support bands across the post centreline.
+- [x] Derive coupled angles, visible index marks and belt tangents from the authored radii. Test ten arrangements and compare motion and contact in Edge.
+- [x] Reproduce a label collision from live belt artwork. Keep labels outside the taut belt, and sample actual screen-space label clearance.
+- [x] Validate compression and return between filled spring hosts. Extend conveyor posts to the bed and reconcile simple arm state descriptions with the displayed angle.
+- [x] Remove the debug/release provider bundle mismatch. Require native admission for offline fixtures and check profile parity in Windows CI.
+- [x] Run installed DeepSeek Auto comparisons and keep unconfirmed attempts separate from resubmissions. See the [evaluation notes](docs/visual-evaluation.md).
+- [ ] Split contour diagnostics by failing primitive and constraint, then measure single-call acceptance on the same prompts. On 0.15.45 only one of six first submissions produced a verified single-call scene. Track the damper label and airflow path as separate failures.
+- [ ] Verify that the plunger enters the coil while the spring compresses. Require evidence of the guided axis and clear visual identification of each spring seat.
+- [ ] Verify the full contact path of a guided follower on an inclined face, preserve circular rollers inside non-square actors, and check whether the drawing actually depicts a guide.
+- [ ] Extend the critic to off-axis disconnected paint, low-contrast trails and semantic agreement between narrated effects and generated motion. Repeat first submissions on held-out prompts before Step 34.
 - [ ] Handle fixed support occlusion and a second waiting subject. Preserve readable moving labels in crowded layouts where the current placement search fails.
 - [ ] Bind arbitrary caption clauses to actor identity, timing and trajectory. Check motion between destinations against the actual flow channel. Separate semantic, contact, schema and size failures in diagnostics without retaining provider content.
 - [ ] Quantify first-cue failures on more installed runs. Preserve unconfirmed turns and distinguish restored scenes from first presentations.
