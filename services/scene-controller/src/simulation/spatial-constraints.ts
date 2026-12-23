@@ -111,7 +111,7 @@ function portPoint(actor:Body,box:Box){
 
 // Only repair unambiguous endpoint claims. An intermediate waypoint
 // needs its own cue. Never select an arbitrary port or an arbitrary mover.
-export function resolveArrivals(actors:Body[],steps:string[],prompt:string){
+export function resolveArrivals(actors:Body[],steps:string[],prompt:string,discharge=false){
   const required=/\b(?:impeller|rotor|turbine|fan)\b/i.test(prompt) &&
     /\b(?:to|towards?|through|into)\s+(?:(?:the|an?|its)\s+)?(?:outlet|discharge port|nozzle)\b/i.test(prompt) &&
     !blocked.test(prompt.replace(/\btowards?\b/gi,""));
@@ -128,7 +128,21 @@ export function resolveArrivals(actors:Body[],steps:string[],prompt:string){
     // Avoid turning an unrelated moving body into a marker.
     const claim=/\b(?:tracer|particle|droplet|parcel|marker)\s+(?:reaches|enters|arrives at)\s+(?:the\s+)?([a-z][\w -]*?)[.!]?\s*$/i.exec(line);
     if(!arrivals[i] && (!claim || blocked.test(line)))continue;
-    const targets=arrivals[i]?ports:actors.filter(a=>!moving(a) && !a.turn &&
+    // A rim is a boundary of the rotating assembly, not a second
+    // stationary destination. Only the relative cutaway defines its
+    // radius and cue. Never reinterpret an arbitrary free-layout actor.
+    const destination=claim?.[1].trim().toLowerCase()??"";
+    if(discharge && !arrivals[i] && /^(?:(?:outer|impeller|rotor|wheel) )*rim$/.test(destination)){
+      if(i!==2 || !tracer)throw Error("Wrong discharge cue");
+      const rotor=actors.find(a=>a.id==="rotor")!;
+      const [cx,cy]=center(rotor.boxes[i]),[x,y]=center(tracer.boxes[i]);
+      if(Math.abs(Math.hypot(x-cx,y-cy)-rotor.boxes[i][2]/2)>.01)throw Error("Wrong discharge cue");
+      continue;
+    }
+    const intake=discharge && !arrivals[i] &&
+      /^(?:(?:central|impeller|rotor|air|water) )*(?:inlet|intake|eye)$/.test(destination);
+    if(intake && i!==0)throw Error("Wrong discharge cue");
+    const targets=arrivals[i]?ports:intake?actors.filter(a=>a.id==="inlet"):actors.filter(a=>!moving(a) && !a.turn &&
       [a.label,a.id].some(s=>s?.toLowerCase()===claim![1].toLowerCase()));
     if(!tracer || targets.length!==1)throw Error("Ambiguous arrival");
     if(/\b(?:reach(?:es)?|arrives? at|stops? at|hits?)\b.*\b(?:rim|wall|tip|edge)\b.*\b(?:then|and|before)\b/i.test(line))
@@ -188,6 +202,24 @@ function covered([x,y]:Point,[u,v]:Point,paint:Edge[][]){
 const between=([x,y]:Point,[u,v]:Point,t:number):Point=>[x+(u-x)*t,y+(v-y)*t];
 const center=([x,y,w,h]:Box):Point=>[x+w/2,y+h/2];
 
+// A local mount can sit in the transparent inset of an otherwise
+// valid post. Link it to the nearest filled contour behind the paint.
+export function hingeBracket(post:Body,pivot:Point){
+  const paint=contours(post);
+  if(covered(pivot,pivot,paint))return;
+  const [x,y]=pivot;
+  let distance=Infinity,nearest:Point|undefined;
+  for(const edges of paint)for(const [a,b,c,d] of edges){
+    const dx=c-a,dy=d-b;
+    if(!dx && !dy)continue;
+    const t=Math.max(0,Math.min(1,((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy)));
+    const u=a+t*dx,v=b+t*dy;
+    const gap=Math.hypot(x-u,y-v);
+    if(gap<distance){distance=gap;nearest=[u,v];}
+  }
+  if(nearest && distance>2)return nearest;
+}
+
 // Only the explicit chamber + discharge + centred position marker
 // contract implies containment. An arbitrary illustration may show
 // external travel. Do not move a labelled blade tip or a bearing.
@@ -208,7 +240,8 @@ export function constrainFlow(actors:Body[],steps:string[],markerIds:Map<string,
     b[0]=p[0]-b[2]/2;b[1]=p[1]-b[3]/2;
     points[i]=p;
   };
-  const movable=(i:number)=>i>0 && !/\b(?:tip|blade end|hub|eye|axis|shaft|inlet)\b/i.test(steps[i]);
+  const movable=(i:number)=>i>0 && !/\b(?:tip|blade end|hub|eye|axis|shaft|inlet)\b/i.test(steps[i]) &&
+    !/\b(?:reaches|enters|arrives at)\s+(?:the\s+)?(?:(?:outer|impeller|rotor|wheel) )*rim\b/i.test(steps[i]);
   if(!covered(last,last,port))throw Error("Invalid flow geometry");
   // Small overshoots from local-to-world conversion may be projected
   // inward. A disconnected passage or an impossible earlier leg fails.

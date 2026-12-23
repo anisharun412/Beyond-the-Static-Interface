@@ -862,6 +862,33 @@ const dischargeFilm={title:"Inside the pump",steps:chamberFilm.steps,
   inlet:{label:"Eye",parts:[{circle:[50,50,50],color:"#4cd"}]},
   outlet:{label:"Outlet",side:"right",parts:chamberFilm.actors[2].parts},tracer:"#fc4"};
 
+test("compact flow understands the intake and rim as features at specific cues",()=>{
+  const steps=["The particle enters the eye.","The blades accelerate the particle.",
+    "The particle reaches the outer rim.","The particle passes through the outlet."];
+  const view=spatialFilm({...dischargeFilm,steps,outlet:{...dischargeFilm.outlet,offset:42}},undefined,questions.blower);
+  assert.deepEqual(view.steps,steps);
+  const mark=(i,id)=>view.frames[i].find(m=>m[1]==="art-"+id);
+  const [, ,x,y]=mark(0,"pin-0");
+  const [, ,u,v]=mark(2,"tracer_edge");
+  const top=Number(mark(0,"casing_p0")[2].match(/[\d.]+/g)[1]);
+  assert.ok(Math.abs(Math.hypot(u-x,v-y)/(y-top)-.8)<.001);
+  for(const claim of ["The particle enters the intake.","The particle reaches the rim.","The particle reaches the tank."]){
+    assert.throws(()=>spatialFilm({...dischargeFilm,steps:[steps[0],claim,...steps.slice(2)]}),/Wrong discharge cue|Ambiguous arrival/);
+  }
+});
+
+test("a fixed bracket connects an inset support to the common shaft",()=>{
+  const plan={title:"Hinge",steps:["Down","Raise","Return"],
+    arm:{width:140,height:10,angles:[0,-60,0],pivot:[0,50],parts:[panel]},
+    support:{at:[50,0],box:[100,90,40,100],parts:[{rect:[0,20,100,80],color:"#787"}]}};
+  const frame=spatialFilm(plan).frames[0];
+  const bracket=frame.find(m=>m[1]==="art-support_bracket");
+  assert.deepEqual(bracket.slice(4,6),frame.find(m=>m[1]==="art-pin-0").slice(2,4));
+  assert.ok(bracket[3]>bracket[5]);
+  plan.support.at=[50,30];
+  assert.ok(!spatialFilm(plan).frames[0].some(m=>m[1]==="art-support_bracket"));
+});
+
 test("relative discharge positions keep the rotor visible and advance through every outlet orientation",()=>{
   for(const side of ["top","right","bottom","left"])for(const offset of [-50,0,50]){
     const view=spatialFilm({...dischargeFilm,outlet:{...dischargeFilm.outlet,side,offset}},undefined,questions.impeller);

@@ -3,7 +3,7 @@ import {luminance,type Studio} from "@ls/catalog";
 import type {ModelRun} from "@ls/simulation";
 import {drawing,pen,round} from "./art.ts";
 import {composeFilm,type Hinge} from "./film-composition.ts";
-import {constrainFlow,groundRider,resolveArrivals,walkPaint} from "./spatial-constraints.ts";
+import {constrainFlow,groundRider,hingeBracket,resolveArrivals,walkPaint} from "./spatial-constraints.ts";
 import {legibleInk} from "./visual-critic.ts";
 
 const id=z.string().regex(/^[a-zA-Z][\w-]{0,17}$/);
@@ -192,7 +192,7 @@ function dischargeAxis(plan:Record<string,unknown>){
   const [x,y]=project(distance,offset);
   const [w,h]=vertical?[thickness,length]:[length,thickness];
   const spin=Math.sign(angles[3]-angles[0])*(vertical?1:-1)*sign;
-  const via=project(36,offset*.4+spin*32),mouth=project(81,offset);
+  const via=project(36,offset*.4+spin*32),mouth=project(Math.sqrt(80**2-offset**2),offset);
   return {title,steps,paper,shots:["wide","rotor","tracer","wide"],actors:[
     {...casing,id:"casing",box:[140,20,200,200]},
     {...wheel,id:"rotor",box:[160,40,160,160],turn:{pivot:[50,50],repeat,angles}},
@@ -224,7 +224,7 @@ function axisInput(input:unknown,contactRequired:boolean){
   if(Array.isArray(plan.actors) && plan.actors.length<=6)plan.actors=plan.actors.map(normalizePiece);
   return plan;
 }
-type AxisDetails={repeated:Map<string,number>;markers:Map<string,number>};
+type AxisDetails={repeated:Map<string,number>;markers:Map<string,number>;discharge:boolean};
 function compileAxis(input:unknown,{repeated,markers}:AxisDetails,contactRequired:boolean){
   const {actors,steps,title,paper,shots}=axisScene.parse(axisInput(input,contactRequired));
   if(!actors.some(a=>a.turn && new Set(a.turn.angles).size>1))throw Error("Missing rotation");
@@ -344,6 +344,7 @@ export function mechanismFeedback(error:unknown){
     "Ambiguous arrival":"Use one small moving tracer and a separate, filled, stationary actor named outlet. End the tracer at the outlet.",
     "Multiple arrivals":"Give rim and outlet separate captions and stops. Use just one arrival per step.",
     "Missing arrival":"Show the final arrival at the requested outlet in its own step with its own marker stop.",
+    "Wrong discharge cue":"Show the inlet in step one, acceleration in step two, the rotor rim in step three and the outlet in step four.",
     "Invalid stops":"Use stops OR centers. Give one stop per step on a fixed or rotating actor. Use its exact id.",
     "Use a rigid, independent rotor and one angle per cue":"Use one angle per step. Omit centers, poses, joints and to on rotating actors.",
     "Use distinct ids and fewer parts":"Use distinct actor ids, reserve wide for the camera and keep under 28 parts total.",
@@ -631,6 +632,8 @@ function crossingNames(actors:Rig["actors"],steps:string[],prompt:string){
       if(/\b(?:cart|trolley)\b/i.test(a.label))throw Error("Conflicting identity");
     }
     if(a.id==="arm" || a.id==="rider")a.label??=defaults[a.id];
+    if(a.id==="surface" && /\b(?:sailboat|boat|vessel)\b/i.test(prompt) &&
+        /^(?:quay[- ]?)?(?:road|roadway|deck|highway)$/i.test(a.label??""))a.label="Water";
     if(a.label && /[\[\]]/.test(a.label))throw Error("Conflicting identity");
     const name=a.label??defaults[a.id];
     names.set(a.id,name);
@@ -649,10 +652,11 @@ function crossingNames(actors:Rig["actors"],steps:string[],prompt:string){
     if(/\b(?:sailboat|boat|vessel)\b/i.test(prompt)){
       steps[i]=steps[i].replace(/\b((?:sailboat|boat|vessel)\s+)(?:rolls|drives)(?=\s+(?:across|past|through|under|forward|toward|beneath)\b)/gi,"$1glides");
     }
+    if(soleCargo)steps[i]=steps[i].replace(/\b((?:package|parcel)\s+)rolls(?=\s+(?:across|past|through|under|forward|toward|beneath)\b)/gi,"$1moves");
     if(steps[i].length>240)throw Error("Conflicting identity");
   }
 }
-function drawWorld(view:Studio,plan:Rig,{repeated,markers}:AxisDetails,run?:ModelRun,axisPrompt?:string,hinged=false){
+function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge}:AxisDetails,run?:ModelRun,axisPrompt?:string,hinged=false){
   const actors=plan.actors.map(a=>prepare(plan.contact?.moving===a.id?
     {...a,poses:plan.contact.closed.map(Number)}:a,view.frames.length,run));
   const lookup=new Map(actors.map(a=>[a.id,a]));
@@ -673,7 +677,7 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers}:AxisDetails,run?:Mode
       for(const box of a.boxes)box[1]-=lift;
     }
   }
-  if(axisPrompt!==undefined && !hinged)resolveArrivals(actors,view.steps,axisPrompt);
+  if(axisPrompt!==undefined && !hinged)resolveArrivals(actors,view.steps,axisPrompt,discharge);
   const route=axisPrompt!==undefined && !hinged?constrainFlow(actors,view.steps,markers):undefined;
   if(route){
     lookup.get("outlet")!.label??="Outlet";
@@ -725,6 +729,7 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers}:AxisDetails,run?:Mode
     members.push("art-"+a.id+"_hub");
     hinges.push({pivot:[round(x),round(y)],angles,sweep:sweptArea(a,x,y,radius),members});
   }
+  const bracket=hinged?hingeBracket(lookup.get("support")!,hinges[0].pivot):undefined;
   for(const [i,frame] of view.frames.entries()){
     const draw=pen(frame);
     const at=(a:Prepared,x:number,y:number)=>{
@@ -732,6 +737,8 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers}:AxisDetails,run?:Mode
       return [round(l+w*x/100),round(t+h*y/100)] as const;
     };
     for(const a of actors){
+      if(a.id==="support" && bracket)
+        draw.line("art-support_bracket",...bracket,...hinges[0].pivot,"#94acc4",6);
       if(route===a){
         // Matching path verbs keep the wake attached through smoothstep,
         // including seeks. Hide future segments at the current position.
@@ -841,7 +848,8 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers}:AxisDetails,run?:Mode
 
 export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;paired:boolean},prompt=""){
   const direct=input && typeof input==="object" && (Object.hasOwn(input,"actors") || Object.hasOwn(input,"casing") || Object.hasOwn(input,"arm"));
-  const details:AxisDetails={repeated:new Map(),markers:new Map()};
+  const details:AxisDetails={repeated:new Map(),markers:new Map(),
+    discharge:!!direct && Object.hasOwn(input as object,"casing")};
   const hinged=!!direct && Object.hasOwn(input as object,"arm");
   const plan=baseline?measuredRig.parse(input):story.parse(direct?compileAxis(input,details,hinged && needsSurface(prompt)):input);
   const scene=baseline?drawing(baseline.source.title,baseline.source.steps):

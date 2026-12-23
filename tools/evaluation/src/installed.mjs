@@ -98,6 +98,7 @@ try{
     const diagnostic=await page.evaluate(()=>{
       const notice=document.querySelector("form .agent-answer")?.textContent??"";
       return ["rate limit","refused access","temporarily unavailable","provider rejected","connect to the provider",
+        "worker stopped","no text or scene","malformed tool data","ran out of output space","conflicting or parallel tool calls",
         "timed out","not ready","isn't ready","unsupported response","could not","cancelled","interrupted",
         "invalid","tool call","failed","unavailable"].find(label=>notice.toLowerCase().includes(label))??
         (notice?"other notice":"no notice");
