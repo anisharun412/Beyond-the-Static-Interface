@@ -812,6 +812,22 @@ test("role references preserve component identity and compact travel across ever
   assert.throws(()=>spatialFilm({...plan,rider:{...plan.rider,parts:[{...part,unknown:1}]}}));
 });
 
+test("the discharge tool accepts a single authored cutaway without model world coordinates",async()=>{
+  const utterance=questions.impeller;
+  const {delegate,meter}=init((_,options)=>{
+    const tool=JSON.parse(options.body).tools[0].function;
+    assert.equal(tool.name,"direct_mechanism");
+    assert.ok(tool.parameters.properties.rotor.properties.repeat);
+    return reply(tool.name,dischargeFilm);
+  },{utterance});
+  const send=chatCompletions(setup.endpoint,setup.key,setup.model,meter.generate,0,utterance,delegate.wantsArt,delegate.director);
+  const response=await send({messages:[{role:"user",content:utterance}],tools:[{name:"mcp__scene__submit_beat"}],max_tokens:4096});
+  const beat=(await response.json()).content[0].input;
+  const saved=await limitBeatRepairs(async b=>b,utterance,undefined,meter,delegate)(beat);
+  assert.equal(saved.ops[0].content.type,"spawn_studio");
+  assert.equal(meter.report().attempts.length,1);
+});
+
 test("the wake follows the rendered mover through the shared mouth over an entire tween",()=>{
   const view=spatialFilm(chamberFilm,undefined,questions.blower);
   const numbers=s=>s.match(/[\d.]+/g).map(Number);
@@ -840,8 +856,25 @@ test("a thin gap, an actual hole and a named tip cannot be silently crossed",()=
   assert.throws(()=>spatialFilm(tip),/Broken trajectory/);
 });
 
+const dischargeFilm={title:"Inside the pump",steps:chamberFilm.steps,
+  casing:{label:"Housing",parts:chamberFilm.actors[0].parts},
+  rotor:{label:"Impeller",angles:[0,20,80,180],repeat:5,parts:chamberFilm.actors[1].parts},
+  inlet:{label:"Eye",parts:[{circle:[50,50,50],color:"#4cd"}]},
+  outlet:{label:"Outlet",side:"right",parts:chamberFilm.actors[2].parts},tracer:"#fc4"};
+
+test("relative discharge positions keep the rotor visible and advance through every outlet orientation",()=>{
+  for(const side of ["top","right","bottom","left"])for(const offset of [-50,0,50]){
+    const view=spatialFilm({...dischargeFilm,outlet:{...dischargeFilm.outlet,side,offset}},undefined,questions.impeller);
+    const axis=side==="left" || side==="right"?2:3,sign=side==="left" || side==="top"?-1:1;
+    const positions=view.frames.map(f=>sign*f.find(m=>m[1]==="art-tracer_edge")[axis]);
+    assert.ok(positions.every((x,i)=>!i || x>positions[i-1]));
+    assert.equal(view.frames[0].filter(m=>m[1].startsWith("art-rotor_r")).length,4);
+  }
+  assert.throws(()=>spatialFilm({...dischargeFilm,steps:["Start","Into the outlet","At rim","Through the outlet"]}),/Missing arrival/);
+});
+
 test("an unfamiliar rotor prompt compiles a blade, circular casing and travelling material in one call",async()=>{
-  const utterance=questions.impeller;
+  const utterance="How does a rotor spin and move water?";
   const scene={title:"Through the rotor",steps:["Enter","Turn","Accelerate","Water flows through the outlet."],actors:[
     {id:"case",box:[120,20,200,200],parts:[{circle:[50,50,49],color:"#375"}]},
     {id:"wheel",box:[140,40,160,160],turn:{pivot:[50,50],angles:[0,45,135,225],repeat:5},
@@ -984,6 +1017,31 @@ test("narrated arrivals land inside inset paint and never guess between ports",(
   plan.steps[2]="The particle enters the hopper.";
   assert.deepEqual(spatialFilm(plan).frames[2].find(m=>m[1]==="art-tracer_p0")[2],
     view.frames[2].find(m=>m[1]==="art-tracer_p0")[2]);
+});
+
+test("an opening gate clears a passing box even when the model lowers the arm too early",()=>{
+  const plan={title:"Clearance",steps:["Wait","Raise","The [rider] rolls across.","Return"],
+    surface:{y:205,color:"#147"},rider:{width:58,height:42,x:[45,85,340,450],parts:[panel]},
+    support:{box:[70,60,40,65],parts:[panel],at:[50,20]},
+    arm:{width:182,height:16,pivot:[0,50],angles:[49,33,48,49],parts:[panel]}};
+  const scene=spatialFilm(plan,undefined,questions.conveyor);
+  const [a,b]=scene.frames.slice(1,3);
+  const track=scene.tracks.find(t=>t.frame===2 && t.members?.includes("art-arm_p0"));
+  const [x,y]=track.pivot;
+  for(let i=0;i<=100;i++){
+    const t=i/100;
+    const marks=sampleDrawing(a,b,t);
+    const points=id=>marks.find(m=>m.mark[1]==="art-"+id+"_p0").mark[2].match(/[\d.]+/g).map(Number);
+    const [left,top,right]=points("rider");
+    const angle=sampleMotion(track.points,t)[2]*Math.PI/180;
+    const [l,,r,,,bottom]=points("arm");
+    for(let j=0;j<=40;j++){
+      const px=l+(r-l)*j/40-x,py=bottom-y;
+      const u=x+px*Math.cos(angle)-py*Math.sin(angle);
+      if(u>=left && u<=right)assert.ok(y+px*Math.sin(angle)+py*Math.cos(angle)<top);
+    }
+  }
+  assert.equal(spatialFilm(plan,undefined,questions.drawbridge).steps[2],"The sailboat glides across.");
 });
 
 test("a compact crossing keeps the moving tip above the belt across an angular extremum",()=>{

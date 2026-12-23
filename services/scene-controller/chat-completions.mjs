@@ -1,6 +1,6 @@
 // Only the trusted provider runner translates validated scene tools and evidence.
 import {cinemaParameters} from "@ls/catalog";
-import {spatialParameters,rigGuide,spatialGuide,spatialQuestion,spatialTool,switching,switchGuide,hanging,cableGuide,rotatingQuestion,axisGuide,hingedQuestion,hingeGuide,needsSurface,crossingGuide} from "./src/simulation/spatial-film.ts";
+import {spatialParameters,rigGuide,spatialGuide,spatialQuestion,spatialTool,switching,switchGuide,hanging,cableGuide,rotatingQuestion,axisGuide,hingedQuestion,hingeGuide,needsSurface,crossingGuide,dischargeQuestion,dischargeGuide} from "./src/simulation/spatial-film.ts";
 import {likelySystem,simulationTool} from "./src/simulation/index.ts";
 import {directorBrief,directorTool,wantsDirector} from "./src/explanation-director.ts";
 import {graphGuide} from "./src/graph-check.ts";
@@ -255,7 +255,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
       (switching(utterance)?spatialGuide+switchGuide:hingedQuestion(utterance)?
         (needsSurface(utterance)?crossingGuide:hingeGuide+
           " Label the arm. Keep roles optional and use up to six parts per piece. Place scenery behind moving objects."):
-        rotatingQuestion(utterance)?axisGuide+
+        dischargeQuestion(utterance)?dischargeGuide:rotatingQuestion(utterance)?axisGuide+
         (/\b(?:impeller|blower|fan blades|propeller|windmill)\b/i.test(utterance)?
           ' Use a multi-blade wheel. Include repeat INSIDE turn, e.g. {"pivot":[50,50],"angles":[0,35,115,210],"repeat":5}. Use a concentric small inlet with mount. ':"")+
         (/\b(outlet|nozzle|discharge port)\b/i.test(utterance)?
@@ -342,7 +342,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
     else if(requireVisual)tools.splice(0,tools.length,cycleTool);
     else if(cache)tools.splice(0,tools.length,cacheTool);
     else if(directing)tools.splice(0,tools.length,directorTool);
-    else if(mechanism)tools.splice(0,tools.length,spatialTool(switching(utterance),rotatingQuestion(utterance),hingedQuestion(utterance),needsSurface(utterance)));
+    else if(mechanism)tools.splice(0,tools.length,spatialTool(switching(utterance),rotatingQuestion(utterance),hingedQuestion(utterance),needsSurface(utterance),dischargeQuestion(utterance)));
     else if(compute){
       const tool=computationTool();
       if(schedule)Object.assign(tool.function.parameters.properties.steps,{minItems:schedule.times.length,maxItems:schedule.times.length});

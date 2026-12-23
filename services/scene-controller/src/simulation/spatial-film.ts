@@ -80,7 +80,12 @@ const crossingScene=hingeScene.omit({surroundings:true}).extend({
   surface:piece.pick({label:true}).extend({y:coord,color,edge:color.optional()}),
   rider:piece.extend({width:size,height:size,x:z.array(coord).min(3).max(6)})
 });
-export const crossingGuide='Illustrate a hinged mechanism in side elevation. Use a 480x240 world with y down. Give title and four short steps. Four objects: support, arm, surface, rider. Support box is [left,top,width,height] and at is a LOCAL hinge point [x,y]. Arm has width, height, local pivot [x,y], and angles in clockwise degrees, one per step. Draw arm pointing right, negative angles raise it. Compiler joins the pivots. Surface only needs top y, hex color, optional edge color and label. Rider has width, height and x (four WORLD horizontal center positions). Keep it in place until the arm is open, move while open and clear the arm before closing. The compiler aligns it to the surface. Give each role a short specific label using the requested nouns. In captions write the literal tokens [arm], [rider], [surface], [support] in place of their names, e.g. The [arm] lifts as the [rider] waits. Keep the same subject throughout. Give support, arm and rider 2-5 original layered parts each. Each part has hex color and ONE shape: rect [left,top,width,height], circle [cx,cy,r] or path M L Q C Z. Local points including controls and shape extents must fit 0..100. Layer silhouettes, trim and highlights. No code or extra fields.';
+const crossingTool=crossingScene.extend({
+  steps:story.shape.steps.length(4),
+  arm:hingeScene.shape.arm.extend({angles:axis.shape.angles.length(4)}),
+  rider:crossingScene.shape.rider.extend({x:z.array(coord).length(4)})
+});
+export const crossingGuide='Illustrate a hinged mechanism in side elevation. Use a 480x240 world with y down. Give title and four short steps. Four objects: support, arm, surface, rider. Support box is [left,top,width,height] and at is a LOCAL hinge point [x,y]. Arm has width, height, local pivot [x,y], and angles in clockwise degrees, one per step. Draw arm pointing right, negative angles raise it. Compiler joins the pivots. Surface only needs top y, hex color, optional edge color and label. Rider has width, height and x (four WORLD horizontal center positions). Keep it in place until the arm is open, move while open and clear the arm before closing. The compiler aligns it to the surface. Give each role a short specific label using the requested nouns. In captions write the literal tokens [arm], [rider], [surface], [support] in place of their names, e.g. The [arm] lifts as the [rider] waits. Keep the same subject throughout. Describe its actual motion on this surface. For example, a vessel sails through the gap. Give support, arm and rider 2-5 original layered parts each. Each part has hex color and ONE shape: rect [left,top,width,height], circle [cx,cy,r] or path M L Q C Z. Local points including controls and shape extents must fit 0..100. Layer silhouettes, trim and highlights. No code or extra fields.';
 export const hingedQuestion=(s:string)=>/\b(?:hinged?|pivoting arm|swing gate|lever|boom gate|drawbridge|flap)\b/i.test(s);
 export const hingeGuide="Illustrate a hinged mechanism. Give title and four short steps, support, arm and optional surroundings. WORLD 480x240, y down. Give the fixed support box [left,top,width,height] and at [localX,localY]. For the arm give width and height in world units, pivot [localX,localY] and four absolute clockwise angles in degrees. Draw the arm horizontal pointing right. Negative angles raise it. The compiler joins the two pivots, draws a bearing and follows the action. Every piece has parts. Use ONE shape per part in LOCAL 0..100 units: rect [left,top,width,height] or path M L H V Q C Z or circle [cx,cy,r]. Each part needs hex color. Omit stroke for fill. Layer original silhouettes, stripes, joints and highlights. Keep the arm and support solid at the pivot. Place any travelling subject in surroundings with box and four world centers. Keep labels under 16 characters. No ids, code, extra fields or layout instructions.";
 export const needsSurface=(s:string)=>/\b(?:sailboat|boat|vessel|vehicle|car|truck|train|conveyor belt|roller conveyor)\b/i.test(s) &&
@@ -155,12 +160,57 @@ function normalizePiece(value:unknown){
   for(const k of ["label","centers","mount","turn","stops"])if(p[k]===null)delete p[k];
   return p;
 }
+// The director authors every outline. Express the common axis and
+// discharge in relative terms instead of requiring five mutually
+// consistent world boxes and a separate route from the model.
+const discharge=story.omit({rig:true}).extend({
+  steps:story.shape.steps.length(4),
+  casing:piece,inlet:piece,
+  rotor:piece.extend({angles:axis.shape.angles.length(4),repeat:z.number().int().min(2).max(8)}),
+  outlet:piece.extend({side:z.enum(["left","right","top","bottom"]),
+    offset:z.number().min(-50).max(50).optional(),length:z.number().min(90).max(180).optional(),
+    thickness:z.number().min(30).max(60).optional()}),
+  tracer:color,paper:color.optional()
+});
+export const dischargeQuestion=(s:string)=>/\b(?:rotor|impeller|blower)\b/i.test(s) &&
+  /\b(?:through|to|towards?|into)\s+(?:(?:an?|the|its)\s+)?outlet\b/i.test(s) &&
+  !/\b(?:closed|blocked|multiple|reverse|backflow|without|not)\b/i.test(s);
+export const dischargeGuide="Illustrate a centrifugal flow cutaway. Supply four short causal steps in order: at the inlet, gaining speed between blades, moving outward near the rim, passing through the outlet. Only name the outlet in step four and use the phrase through the outlet once. Use the same noun for the traveller. Each piece has a short label and original parts, each with color and ONE local shape: circle [cx,cy,r], rect [x,y,width,height] or path M L Q C Z. All points and extents within 0..100. Draw a layered casing with solid base circle [50,50,50] and contrasting inner well. For rotor draw ONE large curved filled blade path from near [50,50] to the edge. Include rotor.repeat and four increasing clockwise angles. Inlet is a small concentric disc. Outlet is a duct with filled base rect [0,0,100,100], edge bands and a side of your choice. Offset shifts it across the rim. Tracer is just a bright hex color. Compiler fits the rotor, docks the outlet and routes the particle. No boxes, coordinates outside parts or extra fields.";
+function dischargeAxis(plan:Record<string,unknown>){
+  const {title,steps,casing,inlet,rotor,outlet,tracer,paper}=discharge.parse(plan);
+  if(!/\bthrough (?:the |an? )?outlet\b/i.test(steps.at(-1)!) ||
+      steps.slice(0,-1).some(s=>/\b(?:through|into|reaches|at) (?:the |an? )?outlet\b/i.test(s)))
+    throw Error("Missing arrival");
+  const {side,offset=0,length=134,thickness=42,...duct}=outlet;
+  const {angles,repeat,...wheel}=rotor;
+  const vertical=side==="top" || side==="bottom";
+  const sign=side==="left" || side==="top"?-1:1;
+  // The mouth begins inside the 100-unit chamber and the duct
+  // extends past it even for the shortest permitted length.
+  const project=(r:number,d:number)=>vertical?[240+d,120+r*sign]:[240+r*sign,120+d];
+  const distance=69+length/2;
+  const [x,y]=project(distance,offset);
+  const [w,h]=vertical?[thickness,length]:[length,thickness];
+  const spin=Math.sign(angles[3]-angles[0])*(vertical?1:-1)*sign;
+  const via=project(36,offset*.4+spin*32),mouth=project(81,offset);
+  return {title,steps,paper,shots:["wide","rotor","tracer","wide"],actors:[
+    {...casing,id:"casing",box:[140,20,200,200]},
+    {...wheel,id:"rotor",box:[160,40,160,160],turn:{pivot:[50,50],repeat,angles}},
+    {...inlet,id:"inlet",box:[222,102,36,36]},
+    {...duct,id:"outlet",box:[x-w/2,y-h/2,w,h]},
+    {id:"tracer",box:[0,0,14,14],centers:[[240,120],via,mouth,[x,y]],parts:[{circle:[50,50,45],color:tracer}]}
+  ]};
+}
 function axisInput(input:unknown,contactRequired:boolean){
   const plan:Record<string,unknown>={...input as object};
+  for(const role of ["arm","support","rider","surface","casing","inlet","rotor","outlet"]){
+    if(!Object.hasOwn(plan,role))continue;
+    const piece=normalizePiece(plan[role]) as Record<string,unknown>;
+    if(piece?.id===role)delete piece.id;
+    plan[role]=piece;
+  }
+  if(Object.hasOwn(plan,"casing"))return dischargeAxis(plan);
   if(Object.hasOwn(plan,"arm")){
-    plan.arm=normalizePiece(plan.arm);
-    plan.support=normalizePiece(plan.support);
-    if(plan.rider)plan.rider=normalizePiece(plan.rider);
     const rider=plan.rider as {x?:unknown}|undefined;
     const angles=(plan.arm as {angles?:unknown}|undefined)?.angles;
     if(Array.isArray(rider?.x) && rider.x.length===2 && Array.isArray(angles) &&
@@ -332,9 +382,9 @@ export function spatialParameters(suspended=false){
     z.strictObject({rig:measuredRig}),{target:"draft-7"});
   return parameters;
 }
-export function spatialTool(switching=false,rotating=false,hinged=false,crossing=false){
+export function spatialTool(switching=false,rotating=false,hinged=false,crossing=false,flow=false){
   const schema=switching?story.extend({rig:story.shape.rig.required({contact:true})}):
-    hinged?(crossing?crossingScene:hingeScene):rotating?axisScene:story;
+    hinged?(crossing?crossingTool:hingeScene):flow?discharge:rotating?axisScene:story;
   const {$schema:_,...parameters}=z.toJSONSchema(schema,{target:"draft-7"});
   return {type:"function",function:{name:"direct_mechanism",parameters,
     description:"Explain a working mechanism through a single illustrated, narrated sequence."}};
@@ -523,6 +573,44 @@ function followArm(view:Studio,a:Prepared,hinge:Hinge,width:number,actors:Prepar
   }
   return false;
 }
+// Bound each subinterval, including motion between sample times. A
+// rotating corner cannot move farther than its arc length. Horizontal
+// travel is monotone under smoothstep, so the endpoints bound each slab.
+function crossingLift(arm:Prepared,rider:Prepared,x:number,y:number){
+  const [left,top,w,h]=arm.box;
+  const angles=arm.turn!.angles;
+  const padding=2+Math.max(...arm.parts.map(p=>(p.stroke??0)/2));
+  const radius=Math.hypot(w,h);
+  let lift=0;
+  for(let i=1;i<angles.length;i++){
+    const a=rider.boxes[i-1],b=rider.boxes[i];
+    const angle=angles[i-1]*Math.PI/180,change=(angles[i]-angles[i-1])*Math.PI/180;
+    const n=Math.max(24,Math.ceil(Math.abs(change)*48));
+    const slack=padding+radius*Math.abs(change)/(2*n);
+    const at=(t:number)=>a[0]+(b[0]-a[0])*t*t*(3-2*t);
+    for(let k=0;k<n;k++){
+      const theta=angle+change*(k+.5)/n,c=Math.cos(theta),s=Math.sin(theta);
+      const u=at(k/n),v=at((k+1)/n);
+      const lo=Math.min(u,v)-slack,hi=Math.max(u,v)+b[2]+slack;
+      const rotate=(a:number,b:number)=>[x+a*c-b*s,y+a*s+b*c];
+      const l=left-x,t=top-y;
+      const corners=[rotate(l,t),rotate(l+w,t),rotate(l+w,t+h),rotate(l,t+h)];
+      // Clip the four edges to the rider's horizontal extent. Using the
+      // whole arm's lowest corner would wrongly lift a distant stop.
+      for(const [j,[px,py]] of corners.entries()){
+        const [qx,qy]=corners[(j+1)%4];
+        if(px>=lo && px<=hi)lift=Math.max(lift,py+slack-b[1]);
+        for(const edge of [lo,hi]){
+          if((px<edge)===(qx<edge))continue;
+          const bottom=py+(qy-py)*(edge-px)/(qx-px);
+          lift=Math.max(lift,bottom+slack-b[1]);
+        }
+      }
+    }
+  }
+  return lift;
+}
+
 // A caption refers to the same role that owns the artwork. Expand
 // references only after the schema has checked the named components.
 function crossingNames(actors:Rig["actors"],steps:string[],prompt:string){
@@ -558,6 +646,9 @@ function crossingNames(actors:Rig["actors"],steps:string[],prompt:string){
       if(!name)throw Error("Conflicting identity");
       return index===0?name[0].toUpperCase()+name.slice(1):lower(name);
     });
+    if(/\b(?:sailboat|boat|vessel)\b/i.test(prompt)){
+      steps[i]=steps[i].replace(/\b((?:sailboat|boat|vessel)\s+)(?:rolls|drives)(?=\s+(?:across|past|through|under|forward|toward|beneath)\b)/gi,"$1glides");
+    }
     if(steps[i].length>240)throw Error("Conflicting identity");
   }
 }
@@ -576,7 +667,7 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers}:AxisDetails,run?:Mode
     const sweep=sweptArea(arm,x,y,Math.hypot(arm.box[2],arm.box[3]));
     // Move the pin and its mount as one. Preserve their local connection
     // and leave room for the arm's lowest point during the full sweep.
-    const lift=Math.max(0,sweep.bottom-floor+1);
+    const lift=Math.max(crossingLift(arm,lookup.get("rider")!,x,y),sweep.bottom-floor+1);
     for(const a of [arm,post]){
       a.box[1]-=lift;
       for(const box of a.boxes)box[1]-=lift;
@@ -749,7 +840,7 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers}:AxisDetails,run?:Mode
 }
 
 export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;paired:boolean},prompt=""){
-  const direct=input && typeof input==="object" && (Object.hasOwn(input,"actors") || Object.hasOwn(input,"arm"));
+  const direct=input && typeof input==="object" && (Object.hasOwn(input,"actors") || Object.hasOwn(input,"casing") || Object.hasOwn(input,"arm"));
   const details:AxisDetails={repeated:new Map(),markers:new Map()};
   const hinged=!!direct && Object.hasOwn(input as object,"arm");
   const plan=baseline?measuredRig.parse(input):story.parse(direct?compileAxis(input,details,hinged && needsSurface(prompt)):input);
