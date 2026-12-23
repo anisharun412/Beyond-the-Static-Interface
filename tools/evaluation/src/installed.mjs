@@ -71,7 +71,7 @@ try{
   start=performance.now();
   await btn("Send").click();
   phase="delivery";
-  let busy=false;
+  let idleSince;
   for(;;){
     const state=await page.evaluate(()=>({
       opening:!!document.querySelector(".opening"),ready:!!document.querySelector(".opening[data-ready=true][data-held=true]"),
@@ -85,8 +85,13 @@ try{
     if(state.scene && trial.sceneMs===null)trial.sceneMs=elapsed();
     if(state.ready && await btn("Continue to scene").isVisible())await btn("Continue to scene").click();
     if(state.focus)await focus();
-    busy ||= state.waiting;
-    if(!state.waiting && !state.opening && (state.scene || state.reply || busy && elapsed()>6000))break;
+    // The cancel control can briefly disappear before the final receipt.
+    // Measure continuous idle time instead of total time since submission.
+    if(state.waiting || state.opening)idleSince=undefined;
+    else{
+      idleSince??=elapsed();
+      if(state.scene || state.reply || elapsed()-idleSince>10000)break;
+    }
     if(!state.waiting && state.opening && state.reply && !state.ready)break;
     if(elapsed()>210000){trial.outcome="timeout";throw Error();}
     await sleep(140);

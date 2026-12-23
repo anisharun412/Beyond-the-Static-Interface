@@ -2,6 +2,12 @@
 
 ## Specialist contract and evaluation · Step 33
 
+### Named features and visible bearings · 0.15.42
+
+For the relative discharge contract, an explicit arrival at the eye or intake in the opening cue addresses the inlet paint. A rotor rim claim in cue three addresses a boundary of the assembly. The compiler derives the point where the declared rotor radius intersects the outlet centreline and verifies the marker radius there before camera fitting. The check uses the assembly's nominal radius. Individual blade silhouettes may stop short of that radius. A mistimed arrival or an unknown target still fails. The free-layout contract retains its existing actor lookup rules.
+
+For a hinged post, an attachment point can be inside the actor box while falling in a transparent margin. The controller now draws a short fixed bracket behind the post to connect a separated bearing to the closest filled contour. This visual connection requires a filled support. It does not establish mechanical strength or validate all contacts.
+
 ### Shared motion constraints · 0.15.41
 
 An explicit request to follow flow through a centrifugal outlet can use a four-cue contract. The agent supplies the paint for the casing, blade, inlet and duct, blade count and angles, outlet orientation and dimensions, and tracer color. The compiler derives the common centre, relative scale and four positions. This limits layout variation for this class of cutaway. The existing free-layout format remains available to other mechanisms. Both formats go through the same paint, arrival and composition checks when the flow roles are present.

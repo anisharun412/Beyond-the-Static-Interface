@@ -1,5 +1,9 @@
 # Living Scene alignment
 
+## Named features and first attempts · 0.15.42
+
+The flow contract can bind the eye and rim to features of an assembly. A bracket can bridge an inset support. [Six installed trials](visual-evaluation.md) produced four scenes, including two fresh resubmissions. Only one of the four initial prompts succeeded in one provider call. Step 34 remains pending. Prioritize content-free rejection categories, new engineering prompts outside these two mechanism families, verification of support continuity and alternate arrangements for identical flow roles. Continue to score first submissions separately from repairs and resubmissions.
+
 ## Crossing clearance and discharge geometry · 0.15.41
 
 In the first installed comparison, a grounded package still appeared to pass through a closing gate. The next build accounts for both actors over the same interval. The outlet trials also exposed how easily individually plausible shapes can form a poor composition. The director can now choose the paint and orientation while the controller fits the rotating assembly and derives the marker path. The narrower four-step contract trades some layout variety for fewer opportunities to generate inconsistent coordinates. The [evaluation](visual-evaluation.md) separates completed scenes, retries and human observations.

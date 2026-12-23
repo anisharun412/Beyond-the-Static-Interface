@@ -117,6 +117,9 @@
 - [x] Bind crossing role tokens to actor labels, give the moving arm priority and check the 0.15.39 cart/package regression. Verify the role wording in the installed caption.
 - [x] Validate continuous straight tracer legs against flattened fills for the chamber and outlet contract. Test gaps, holes, fixed tip references, moving trail alignment and four discharge directions.
 - [x] Bound clearance for an early-closing arm across the rider's interpolated travel. Test a deliberately conflicting crossing at 101 poses.
+- [x] Resolve eye, intake and rotor rim references at their corresponding cues in relative discharge cutaways. Test mistimed references and unknown actors. Connect a separated bearing to the filled post.
+- [x] Record [installed Auto trials](docs/visual-evaluation.md) on 0.15.40, 0.15.41 and 0.15.42, retaining text fallbacks, errors, unconfirmed submissions and fresh retries.
+- [ ] Before Step 34, capture bounded rejection reasons, check disconnected supports and low-contrast trails, and compare first submissions on new mechanism families. Only one of four initial submissions on 0.15.42 produced a scene in a single call.
 - [ ] Handle fixed support occlusion and a second waiting subject. Preserve readable moving labels in crowded layouts where the current placement search fails.
 - [ ] Bind arbitrary caption clauses to actor identity, timing and trajectory. Check motion between destinations against the actual flow channel. Separate semantic, contact, schema and size failures in diagnostics without retaining provider content.
 - [ ] Quantify first-cue failures on more installed runs. Preserve unconfirmed turns and distinguish restored scenes from first presentations.

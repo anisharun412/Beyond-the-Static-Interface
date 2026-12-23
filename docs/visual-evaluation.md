@@ -1,5 +1,38 @@
 # Step 33 · How to compare generated explanations
 
+## Installed comparison · 0.15.42
+
+The [six trial records](trials-0.15.42.json) cover four fresh Auto prompts and two separate resubmissions using the saved DeepSeek V4.1 Flash Free connection. Two of the four initial submissions produced a scene. Only the impeller did so in one provider call. Each resubmission produced a scene in one call. These few observations cannot establish an improvement in the general first-attempt success rate.
+
+| Submission | Calls | Time to scene | Installed observation |
+|---|---:|---:|---|
+| Blower | Unknown | No confirmed scene | No verified metrics after 49.99 s. The driver subsequently changed to require continuous inactivity before ending a turn with no visible result. The precise cause remains unknown. |
+| Impeller | 1 | 38.63 s | Four blades, a visible moving marker and a growing trail. The casing and outlet contained the sampled trail. |
+| Conveyor | 3 | No scene | The run recorded one drawing rejection and ended in an error after 116.40 s. There was no commit. |
+| Drawbridge | 2 | 48.01 s | One drawing rejection. The third cue showed a raised road deck and a sailboat on channel water. The caption used the same names. |
+| Blower resubmission | 1 | 40.16 s | Six curved blades. The marker reached the painted outlet. The route stayed within the sampled fills. |
+| Conveyor resubmission | 1 | 43.01 s | The package cleared the arm in the inspected third cue. The caption and label both named the package. The support looked fragmented and there was only one package. |
+
+All four completed scenes passed keyboard cue stepping, replay, pause, resume, final seek and bearing alignment. Both crossings showed upright moving labels and contact in all four settled cues. Both outlets contained the final marker, whose minimum measured dimension was 28 CSS pixels. The rendered trail endpoint matched the marker at each cue. The driver sampled 201 points along each final trail against the SVG fills. The separate Edge fixture sampled the moving marker at 99 times. These checks do not establish continuous fluid physics, contact with each moving blade or comprehension. Both generated flow scenes used a similar composition with a right-hand outlet. The pale impeller trail could use more contrast. The conveyor caption retained mixed capitalization from the labels.
+
+The Windows x64 installer SHA-256 was `983B34E047FA8D757F8EAB5DDBD2AEFF001440CE6AF53F05CFA24C22A5BC8A8B`. The installed executable matched after accounting for the NSIS marker and all 21 controller files matched. TypeScript, all 293 repository tests, Edge film checks, Chromium smoke checks and the Windows release build passed. Vite reported a large chunk. Native Rust tests, CI and local voice timing were not rerun. No provider secrets or conversation bodies are included in the trial records.
+
+All 256 original session heads and drafts, 754 messages and 305 event hashes from before 0.15.40 remained unchanged after all three builds. SQLite integrity and foreign keys passed. The 15 synthetic trials added 15 sessions, 37 messages and 10 events. The final test chat remained active.
+
+## Relative discharge and crossing clearance · 0.15.41
+
+The [five installed trials](trials-0.15.41.json) include the unconfirmed impeller turn and its separate retry. Each of the three successful scenes passed cue navigation, replay, pause, resume, final seek and pivot alignment. A geometry check alone cannot determine whether the explanation is faithful.
+
+| Prompt | Calls | Time to scene | Observation |
+|---|---:|---:|---|
+| Impeller | Unknown | No scene | No verified turn metrics. The app displayed a notice after approximately 3.75 s. |
+| Conveyor | 2 | 53.60 s | One drawing rejection. All four cues passed ground contact and the label stayed upright. There was a gap in the painted bearing support. The caption said the rectangular package rolls. |
+| Blower | 4 | No scene | Three rejected drawings. The app returned text after 100.57 s. The generated explanation reported a problem identifying the outlet and tracer. The exact rejection reason was unavailable. |
+| Drawbridge | 3 | 69.72 s | One drawing rejection. Hull contact passed at all four cues and the deck label tracked upright. The water surface was called a quay-road. |
+| Impeller retry | 1 | 43.50 s | The marker reached the outlet. Minimum marker dimension was 28 CSS pixels. Its trail passed all 201 sampled positions and tracked the marker at each cue. |
+
+Two local reproductions showed that the controller mistook the eye and the rotor rim for additional stationary actors. This demonstrates a failure mode, without identifying which of the three live blower drawings encountered it. Installer SHA-256 was `B55AB0B51F84D872F02E8D2EFCAB59AB8D4F837610F16102CED01B522E365A3C`. The installed executable and all 21 controller files matched. Of 291 repository tests, 289 passed in the initial run. Both failing tests passed on a 14-test guest and model rerun with the original limits. Both browser suites passed.
+
 ## Role and trajectory checks · 0.15.40
 
 The [installed trials](trials-0.15.40.json) used fresh Auto chats and DeepSeek V4.1 Flash Free. None produced a scene on the first call. Three produced scenes after repair. All three passed cue stepping, replay, pause, resume, final seek and bearing alignment.
