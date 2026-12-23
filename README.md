@@ -1,6 +1,8 @@
 # DyUI · Dynamic UI with Agents
 
-## Spatial mechanisms · Step 33 · 0.15.47
+## Spatial mechanisms · Step 33 · 0.15.48
+
+In **Auto**, try *“How does a pneumatic parallel gripper close two opposing jaws around a workpiece and release it again?”* Pause at contact and step back to compare the clearances. The agent can now attach one part to another and specify a gap at each step. These are geometric constraints on original artwork. Generation can still fall back to text if the model proposes an invalid assembly. See the [installed evaluation](docs/visual-evaluation.md) for the results.
 
 Ask *“How does a wedge actuator lift a guided follower?”* in **Auto**. Seek through the motion and look at the point where the round roller meets the slope. For a different mechanism try *“How does a hinged ventilation damper flap control air through a duct?”* Watch when the air moves through the opening and when the flap closes.
 

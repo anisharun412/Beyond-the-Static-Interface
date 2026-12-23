@@ -995,6 +995,30 @@ test("opposing docked faces close on paint, follow the driven actor and correct 
   }
 });
 
+test("a vertical dock and a nested child share a translating parent's reference frame",()=>{
+  const plan=structuredClone(opposedFilm);
+  const [child,top,bottom,work]=plan.rig.actors;
+  top.dock.side="top";bottom.dock.side="bottom";
+  child.box=[234,-50,7,54];
+  child.parts=[{d:"M0 20 L100 80",stroke:"#ffe",strokeWidth:2,fill:"none"}];
+  work.centers=[[240,100],[260,110],[292,122],[240,100]];
+  const view=spatialFilm(plan);
+  const coords=(i,id)=>view.frames[i].find(m=>m[1]==="art-"+id+"_p0")[2].match(/-?[\d.]+/g).map(Number);
+  for(const i of [1,2]){
+    const y=coords(i,"piece")[1];
+    assert.equal(coords(i,"west")[5],y);
+    assert.equal(coords(i,"east")[1],coords(i,"piece")[5]);
+    // Each transformed vertex is rounded to two decimals independently.
+    for(const k of [0,1]){
+      const offset=j=>coords(j,"stripe")[k]-coords(j,"west")[k];
+      assert.ok(Math.abs(offset(i)-offset(0))<=.020001);
+    }
+  }
+  // A freely moving target is valid here. A request for a fixed workpiece
+  // uses the stricter opposed-grip check.
+  assert.throws(()=>spatialFilm(plan,undefined,questions.gripper),/opposed contact/);
+});
+
 test("a freeform return assembly derives its spring seats from the same motion as the shaft",()=>{
   const scene=structuredClone(plungerFixture);
   const pin=scene.rig.actors[1];

@@ -3,6 +3,7 @@ import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 
 export const questions={
+  press:"How does a hydraulic press lower its upper platen onto a sheet of metal, hold it against the fixed lower die, and then retract?",
   gripper:"How does a pneumatic parallel gripper close two opposing jaws around a workpiece and release it again? Explain what moves and what stays fixed.",
   belt:"How does an open belt drive transfer motion from a small motor pulley to a larger pulley mounted above and to the right? Explain why their speeds differ.",
   friction:"How do two touching rubber friction wheels turn a smaller driven wheel when the bigger driver turns clockwise? Why does the output turn the other way?",

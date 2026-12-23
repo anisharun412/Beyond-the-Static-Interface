@@ -1,5 +1,13 @@
 # Living Scene alignment
 
+## Shared motion rules for authored artwork · 0.15.48
+
+The agent can place an independently drawn component against a face of another component, set the gap on each cue, or attach a child to a translating parent. The controller resolves those relationships against filled artwork and hands the existing choreography and playback layers the solved paths. The same mechanism applies horizontally and vertically. The gripper prompt receives guidance about opposing contacts and the solenoid prompt receives guidance about spring seats.
+
+The new [installed trials](visual-evaluation.md) show why the pilot still needs visual review. The gripper reached a hold on both sides but the transmission was unclear. The press produced a moving platen with a disconnected cylinder. A relationship must be declared or independently inferred before the controller can enforce it. Step 34 remains pending.
+
+The second solenoid submission showed attached spring seats and a full return. A floating bore plate and overlap between the spring and shaft still make that assembly difficult to read. The four examples share a dark cutaway style. The evidence supports a broader range of component relationships, with limited variation in art direction.
+
 ## Contact, proportion and narration · 0.15.46–0.15.47
 
 The controller preserves the agent's valid artwork when it can fit small overruns locally. Circular parts keep their proportions inside rectangular hosts. Joints on resizing parts follow the original attachment layer. The agent can draw section hatching, choose the appearance of machined surfaces and set dimensions, travel and direction within supported limits.

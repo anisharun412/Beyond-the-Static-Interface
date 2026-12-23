@@ -2,6 +2,21 @@
 
 ## Specialist contract and evaluation · Step 33
 
+### Relationships in free layouts · 0.15.48
+
+The direct mechanism tool describes each part with one required shape and a color. The controller accepts a small set of equivalent tagged representations, including a path in `d`, an unstroked fill and an explicit line with a positive width. Unknown fields and competing shapes still fail. Measured simulations use their existing numeric bindings.
+
+Two optional actor fields can drive rigid translations in agent-authored illustrations.
+
+| Field | Meaning |
+|---|---|
+| `"follow":"carriage"` | Preserve the child's initial world offset from the carriage's first solved pose. |
+| `"dock":{"target":"block","side":"left","gaps":[36,0,0,36]}` | Place the actor to the left of the block. Close the gap, maintain contact for one transition, then reopen. |
+
+The controller resolves parent dependencies before children while retaining paint order. A dock uses the opposing extrema of the filled outlines, ignoring transparent margins and stroke-only layers. A long edge contributes its midpoint. The same ports locate a spring joining these two actors. Both bodies share the cue interpolation clock, so a constant gap remains constant under translation. Curves use the existing bounded contour sampling. This approximation cannot certify arbitrary curved surfaces or collisions with unrelated objects.
+
+Cycles, missing hosts, incompatible motion drivers and changing attachment shapes fail before commit. The opposed-jaw check requires a stationary target and a shared contact pose. On English prompts, specific conflicting claims about jaw closure and ramp direction are repaired from the pose sequence. The check does not infer force, pressure or friction.
+
 ### Contact and proportion · 0.15.46–0.15.47
 
 The 0.15.47 passage compiler checks English captions for specific conflicts with the solved pose, hinge position and direction of airflow before the drawing enters playback. A conflicting cue takes its description from the solved motion. Other cues retain their original wording. A request for a bottom-hinged flap can use the general hinge authoring path. The check covers a limited set of phrases and cannot certify arbitrary prose or narration in other languages.

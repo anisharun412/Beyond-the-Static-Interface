@@ -1,5 +1,25 @@
 # Step 33 · How to compare generated explanations
 
+## Linked motion · 0.15.48
+
+The Windows installation matched the release executable after Tauri's NSIS marker change. All 21 controller files matched. The upgrade retained the active chat, 296 session heads and drafts, 848 messages and 331 event hashes. SQLite integrity and foreign keys passed. Installer SHA-256 `8A630E121F19DEC18BF06A8F8E0A880B252849A2291E0E31E4E5134F34F01FB0`.
+
+An Edge fixture closes two independently drawn jaws on an inset workpiece and carries a detail on the left jaw. At 75 sampled positions across closing, holding and reopening, the opposing gaps stayed equal within 0.05 world units. The jaws maintained contact through the hold and the dependent offset stayed within 0.05 of 12 units after compensating for the camera. The first test used an incorrect starting offset for the inset artwork. Correcting the fixture left the tolerances unchanged. The existing incline and airflow checks passed as well.
+
+TypeScript and 310 repository tests passed. A component guest hit its time limit during concurrent browser testing. The isolated suite passed with the original 100 ms guest budget. The x64 release compiled successfully. The full Rust test suite was not run for this controller change.
+
+The [installed trials](trials-0.15.48.json) use fresh Auto chats and the same DeepSeek V4.1 Flash Free connection. The gripper is now a development case. The hydraulic press was introduced after the controller changes and uses general authoring. This is a qualitative pilot. The elapsed time runs from Send to the scene or to the unsuccessful outcome. A scene receipt and working playback do not establish contact or caption accuracy.
+
+| Prompt | Calls | Seconds | Observation |
+|---|---:|---:|---|
+| Gripper | 3 | 80.9 | Two contact rejections, then a six-actor scene. The open and held frames show both pads approaching the workpiece. The drive linkage remains visually unclear. |
+| Solenoid 1 | 4 | 92.4 | Three contact rejections and a text fallback. |
+| Hydraulic press | 2 | 63.6 | One validation rejection, then a three-actor scene. At hold the ram is visibly separated from the cylinder. The pressure claim has no measured basis. |
+| Wedge | 1 | 51.2 | Four cues with roundness, guide alignment, travel and tangent contact verified. The inspected third caption describes the incline without assuming lubrication. |
+| Solenoid 2 | 2 | 82.9 | One contact rejection, then five actors. Both spring ends met filled geometry at all four cues. Compression and return passed. The bore plate appears detached and the spring overlaps the shaft visually. |
+
+Three of four initial submissions delivered scenes. Only the wedge needed a single provider call. Four of five total submissions reached playable scenes, including the separate solenoid retry. All attempts together used twelve provider calls. Session history retained the five test chats, leaving the final solenoid active. Original rows matched the backup after the tests. The pilot does not establish a general success rate. Voice playback was off for these checks.
+
 ## Caption repair and live retest · 0.15.47
 
 The Windows x64 build installed over 0.15.46. The executable and 21 controller files matched. All 289 session heads and drafts, 836 messages and 329 event hashes survived the upgrade. The installer SHA-256 is `D5B3A0CA3AC594DDF419910F9D8592D2C3F73BE4F61867345790C9048ED3AEF5`.
