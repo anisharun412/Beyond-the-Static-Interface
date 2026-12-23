@@ -131,7 +131,7 @@ export function createTurnMeter({protocol,endpoint,model,sceneTurn,signal,reques
     rejected(kind,issue){
       rejections[kind]++;
       if(kind==="drawing" && drawingIssues.length<3 &&
-        ["schema","contour","identity","contact","trajectory","motion","composition","size","validation"].includes(issue))
+        ["schema","contour","rect","circle","outline","path","identity","contact","trajectory","motion","composition","size","validation"].includes(issue))
         drawingIssues.push(issue);
       if(kind==="model" && modelIssues.length<3 && ["description","identity","quantity","caption","check","fields","expression","layout","validation"].includes(issue))
         modelIssues.push(issue);

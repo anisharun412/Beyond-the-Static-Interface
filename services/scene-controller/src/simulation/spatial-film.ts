@@ -1,10 +1,12 @@
 import {z} from "zod";
 import {beltPath,driveKind,outsideBelt,transmission,type Coupling} from "./transmission.ts";
+import {incline,inclineMotion,inclinedQuestion} from "./inclined-contact.ts";
+import {passage,passageMotion,passageQuestion} from "./flow-passage.ts";
 import {luminance,type Studio} from "@ls/catalog";
 import type {ModelRun} from "@ls/simulation";
 import {drawing,pen,round} from "./art.ts";
 import {composeFilm,type Hinge} from "./film-composition.ts";
-import {constrainFlow,groundRider,hingeBracket,jointAnchor,resolveArrivals,supportBraces,walkPaint} from "./spatial-constraints.ts";
+import {anchorLayer,constrainFlow,groundRider,hingeBracket,jointAnchor,resolveArrivals,supportBraces,walkPaint} from "./spatial-constraints.ts";
 import {legibleInk} from "./visual-critic.ts";
 
 const id=z.string().regex(/^[a-zA-Z][\w-]{0,17}$/);
@@ -55,6 +57,7 @@ const story=z.strictObject({
 // director in control of silhouettes, paint order, reaction paths and shots.
 const axisPart=part.omit({morph:true}).extend({
   path:path.optional(),circle:z.tuple([unit,unit,z.number().positive().max(50)]).optional(),
+  hatch:z.tuple([unit,unit,unit,unit,z.number().int().min(2).max(9),z.number().min(-50).max(50)]).optional(),
   rect:z.tuple([unit,unit,unit,unit]).optional()
 });
 const axisScene=story.omit({rig:true}).extend({
@@ -87,6 +90,7 @@ const paint=axisPart.pick({color:true,stroke:true});
 const oneOutline=z.union([
   paint.extend({rect:axisPart.shape.rect.unwrap()}),
   paint.extend({circle:axisPart.shape.circle.unwrap()}),
+  paint.extend({hatch:axisPart.shape.hatch.unwrap()}),
   paint.extend({path:axisPart.shape.path.unwrap()})
 ]);
 const illustratedParts=z.array(oneOutline).min(1).max(8);
@@ -147,7 +151,7 @@ export const axisGuide="Compose one cinematic cutaway. Use 4 short steps and 3-5
 function normalizePart(value:unknown){
   if(!value || typeof value!=="object" || Array.isArray(value))return value;
   const p:Record<string,unknown>={...value};
-  for(const k of ["rect","circle","path","stroke"])if(p[k]===null)delete p[k];
+  for(const k of ["rect","circle","path","hatch","stroke"])if(p[k]===null)delete p[k];
   // Some tool clients serialize the tagged shape as explicit fields.
   // Consume a complete set only. Extra fields still fail strict parsing.
   const fields=p.type==="rect"?["x","y","width","height"]:p.type==="circle"?["cx","cy","r"]:[];
@@ -157,7 +161,7 @@ function normalizePart(value:unknown){
   }
   for(const k of ["type","kind","shape"]){
     const tag=p[k];
-    if(typeof tag==="string" && ["rect","circle","path"].includes(tag) && Object.hasOwn(p,tag))delete p[k];
+    if(typeof tag==="string" && ["rect","circle","path","hatch"].includes(tag) && Object.hasOwn(p,tag))delete p[k];
   }
   if(p.color===undefined && typeof p.fill==="string" && !p.stroke){
     p.color=p.fill;delete p.fill;
@@ -212,20 +216,53 @@ function dischargeAxis(plan:Record<string,unknown>){
     {id:"tracer",box:[0,0,14,14],centers:[[240,120],via,mouth,[x,y]],parts:[{circle:[50,50,45],color:tracer}]}
   ]};
 }
-function outlinePart({circle,path,rect,...ink}:z.infer<typeof axisPart> & {morph?:string}){
-  if([path,rect,circle].filter(Boolean).length!==1)throw Error("Choose one outline");
+class ArtworkError extends Error {
+  actorIndex:number;
+  partIndex:number;
+  constructor(issue:unknown,actorIndex:number,partIndex:number){
+    super(issue instanceof Error?issue.message:"Invalid local contour");
+    this.actorIndex=actorIndex;
+    this.partIndex=partIndex;
+  }
+}
+function outlineLayers(a:{box:Box;parts:(z.infer<typeof axisPart> & {morph?:string})[]},index:number){
+  return a.parts.map((p,j)=>{
+    try{return outlinePart(p,a.box);}
+    catch(error){throw new ArtworkError(error,index,j);}
+  });
+}
+function outlinePart({circle,path,rect,hatch,...ink}:z.infer<typeof axisPart> & {morph?:string},box:Box){
+  if([path,rect,circle,hatch].filter(Boolean).length!==1)throw Error("Choose one outline");
   if(path)return {...ink,path};
+  if(hatch){
+    const [x,y,width,height,count,lean]=hatch;
+    if(!width || !height || x+width>104 || y+height>104 || ink.morph)throw Error("Invalid hatch");
+    const left=Math.min(x,100-width),top=Math.min(y,100-height);
+    const dx=width*lean/100;
+    const line=Array.from({length:count},(_,i)=>{
+      const start=left+Math.max(0,-dx)+(width-Math.abs(dx))*i/(count-1);
+      return "M"+round(start)+" "+round(top)+" L"+round(start+dx)+" "+round(top+height);
+    });
+    return {...ink,path:line.join(" "),stroke:ink.stroke || 1.25};
+  }
   if(rect){
     const [x,y,w,h]=rect;
-    if(!w || !h || x+w>100 || y+h>100)throw Error("Rectangle outside box");
-    return {...ink,path:"M"+x+" "+y+" H"+round(x+w)+" V"+round(y+h)+" H"+x+" Z"};
+    // Fit small edge overruns by translation, preserving the authored size.
+    // Large or degenerate outlines still need a new proposal.
+    if(!w || !h || x+w>104 || y+h>104)throw Error("Rectangle outside box");
+    const l=Math.min(x,100-w),t=Math.min(y,100-h);
+    return {...ink,path:"M"+round(l)+" "+round(t)+" H"+round(l+w)+" V"+round(t+h)+" H"+round(l)+" Z"};
   }
   if(!circle)throw Error("Choose one outline");
-  const [x,y,r]=circle;
-  if(r>Math.min(x,y,100-x,100-y))throw Error("Circle outside box");
-  const k=.55228475*r;
-  const outline=[[x,y-r],[x+k,y-r,x+r,y-k,x+r,y],[x+r,y+k,x+k,y+r,x,y+r],
-    [x-k,y+r,x-r,y+k,x-r,y],[x-r,y-k,x-k,y-r,x,y-r]];
+  const [cx,cy,r]=circle;
+  // Radius is a percentage of the shorter side. The path below lives in
+  // local units, so undo the actor's anisotropic scale before fitting it.
+  const [, ,w,h]=box,short=Math.min(w,h),rx=r*short/w,ry=r*short/h;
+  const x=Math.max(rx,Math.min(cx,100-rx)),y=Math.max(ry,Math.min(cy,100-ry));
+  if(Math.abs(x-cx)>4 || Math.abs(y-cy)>4)throw Error("Circle outside box");
+  const u=.55228475*rx,v=.55228475*ry;
+  const outline=[[x,y-ry],[x+u,y-ry,x+rx,y-v,x+rx,y],[x+rx,y+v,x+u,y+ry,x,y+ry],
+    [x-u,y+ry,x-rx,y+v,x-rx,y],[x-rx,y-v,x-u,y-ry,x,y-ry]];
   return {...ink,path:outline.map((p,i)=>(i?"C":"M")+p.map(round).join(" ")).join(" ")+" Z"};
 
 }
@@ -238,6 +275,39 @@ const illustratedRig=story.shape.rig.extend({
   })).min(2).max(7)
 });
 const illustratedStory=story.extend({rig:illustratedRig});
+const detail=z.array(oneOutline).min(1).max(4);
+const passageScene=story.omit({rig:true}).extend({
+  steps:story.shape.steps.length(4),passage,paper:color.optional(),
+  bladeDetails:detail.optional(),wallDetails:detail.optional()
+});
+function passageLayout(input:unknown){
+  const {title,steps,passage:p,paper,bladeDetails=[],wallDetails=[]}=passageScene.parse(input);
+  const {blade,face,stream}=passageMotion(p,paper??"#0a1629");
+  const wall=[{rect:[0,0,100,100],color:p.wall},...wallDetails];
+  // Reserve both rounded ends. Accent geometry stays on the rigid leaf.
+  const edge=blade.pivot[0];
+  const inlays=bladeDetails.map(part=>{
+    const outline=outlinePart(part,[0,0,blade.width-p.thickness,p.thickness]);
+    const commands=parsePath(outline.path,true);
+    return {...outline,path:commands.map(({verb,values})=>verb+values.map((v,i)=>
+      i%2?v:round(edge+v*(100-2*edge)/100)).join(" ")).join(" ")};
+  });
+  return {title,steps,paper,support:{at:[50,100],box:[8,30,464,20],parts:wall},
+    arm:{...blade,parts:[...face,...inlays]},
+    surroundings:[{role:"scenery",box:[8,182,464,20],parts:wall},stream]};
+}
+export const inclinedScene=story.omit({rig:true}).extend({
+  steps:story.shape.steps.length(4),incline,paper:color.optional(),
+  trim:detail.optional(),cap:detail.optional()
+});
+function inclinedLayout(input:unknown){
+  const {incline:p,title,steps,paper,trim,cap}=inclinedScene.parse(input);
+  const a=inclineMotion(p);
+  const markings=trim??[{rect:[0,35,100,30],color:legibleInk(p.accent,p.slide)}];
+  const crown=[{rect:[0,0,100,100],color:p.frame},...(cap??[{rect:[6,10,88,20],color:legibleInk(p.accent,p.frame)}])];
+  return {title,steps,rig:{paper,shots:["wide","slide","roller","wide"],
+    actors:[a.rail,a.slide,{...a.trim,parts:markings},a.shaft,{...a.cap,parts:crown},a.guide,a.roller]}};
+}
 export const springReturn=(text:string)=>/\bsolenoid\b/i.test(text) &&
   /\b(?:return spring|spring return|spring push(?:es)? .*back)\b/i.test(text) &&
   !/\b(?:extension spring|tension spring|relay|rotary|torsion|without|no spring)\b/i.test(text);
@@ -248,13 +318,19 @@ const returnStory=illustratedStory.extend({rig:illustratedRig.omit({suspension:t
   joints:z.array(joint.extend({spring:z.literal(true)})).length(1)
 })});
 export const returnGuide="Show a cutaway of the compression spring return cycle. Use rig.actors in paint order. Give each actor an id, short label, box [left,top,width,height] in 480x240 world space and 2-5 layered parts. Use local 0..100 rect, circle or M L Q C Z path and hex color. Show sectioned windings and a metallic plunger with an integral flange. Only the plunger translates. Give it a same-size to box and poses [0,1,1,0] matching four captions: rest, pull in and compress, hold, power off and return. Keep an exposed gap between the fixed housing face and moving flange even at full stroke. Use one rig.joints item with spring:true, from the housing id to the plunger id. Use local a and b on the facing painted edges, e.g. [100,50] and [0,50] if the housing is on the left. The compiler draws the spring. Never create a spring actor. Explain both endpoints. Choose your own orientation, palette and camera shots.";
-function freeLayout(input:unknown){
+function freeLayout(input:unknown,details:AxisDetails){
   if(!input || typeof input!=="object" || !("rig" in input))return input;
   const layout={...input.rig as Record<string,unknown>};
   if(Array.isArray(layout.actors) && layout.actors.length<=7)layout.actors=layout.actors.map(normalizePiece);
   const plan=illustratedStory.parse({...input,rig:layout});
-  return {...plan,rig:{...plan.rig,actors:plan.rig.actors.map(a=>({
-    ...a,parts:a.parts.map(outlinePart),
+  for(const a of plan.rig.actors){
+    if(!a.to || a.box[2]*a.to[3]===a.box[3]*a.to[2])continue;
+    a.parts.forEach((p,j)=>{
+      if(p.circle && !p.morph)details.resizing.set(a.id+":"+j,p);
+    });
+  }
+  return {...plan,rig:{...plan.rig,actors:plan.rig.actors.map((a,i)=>({
+    ...a,parts:outlineLayers(a,i),
     poses:a.poses??(a.to && !a.turn && !a.centers && !plan.rig.contact && !plan.rig.suspension?
       plan.steps.map((_,i)=>i/(plan.steps.length-1)):undefined)
   }))}};
@@ -315,7 +391,10 @@ function axisInput(input:unknown,contactRequired:boolean,details:AxisDetails){
   if(Array.isArray(plan.actors) && plan.actors.length<=6)plan.actors=plan.actors.map(normalizePiece);
   return plan;
 }
-type AxisDetails={repeated:Map<string,number>;markers:Map<string,number>;discharge:boolean;drive?:Coupling;belt?:string};
+type AxisDetails={
+  repeated:Map<string,number>;markers:Map<string,number>;discharge:boolean;drive?:Coupling;belt?:string;
+  resizing:Map<string,z.infer<typeof axisPart>>;
+};
 function compileAxis(input:unknown,details:AxisDetails,contactRequired:boolean){
   const {repeated,markers}=details;
   const {actors,steps,title,paper,shots}=axisScene.parse(axisInput(input,contactRequired,details));
@@ -339,7 +418,7 @@ function compileAxis(input:unknown,details:AxisDetails,contactRequired:boolean){
       b[1]=y-b[3]*mount.at[1]/100;
     }
   }
-  const layers=actors.map(({mount,stops,...a})=>{
+  const layers=actors.map(({mount,stops,...a},index)=>{
     const {box:b}=a;
     if(stops){
       if(a.centers || a.turn || stops.length!==steps.length)throw Error("Invalid stops");
@@ -383,7 +462,7 @@ function compileAxis(input:unknown,details:AxisDetails,contactRequired:boolean){
       if(backing.length)blade.color=legibleInk(blade.color,backing.at(-1)!.color);
       repeated.set(a.id,a.parts.indexOf(blade));
     }
-    const parts=a.parts.map(outlinePart);
+    const parts=outlineLayers(a,index);
     return {...a,parts};
   });
   // Paint small travelling markers above the casing, even when the
@@ -396,8 +475,15 @@ function compileAxis(input:unknown,details:AxisDetails,contactRequired:boolean){
 
 // Return only a bounded category. No provider strings enter telemetry.
 export function mechanismIssue(error:unknown){
-  if(error instanceof z.ZodError)return "schema";
+  if(error instanceof z.ZodError){
+    const shape=error.issues[0]?.path.find(key=>key==="rect" || key==="circle" || key==="path");
+    return shape??"schema";
+  }
   const message=error instanceof Error?error.message:"";
+  if(message==="Circle outside box")return "circle";
+  if(message==="Rectangle outside box")return "rect";
+  if(message==="Choose one outline" || message==="Invalid hatch")return "outline";
+  if(/local contour|path command|local coordinates|morph commands/i.test(message))return "path";
   if(/contour|outline|rectangle|circle|coordinates|path command/i.test(message))return "contour";
   if(/identity|distinct ids|unknown actor/i.test(message))return "identity";
   if(/arrival|trajectory|flow geometry|discharge cue|stops/i.test(message))return "trajectory";
@@ -418,11 +504,13 @@ export function mechanismFeedback(error:unknown){
   }
   const reason=error instanceof Error?error.message:"";
   const hints:Record<string,string>={
+    "Insufficient slide travel":"Use four different stages of lift with progress fractions, e.g. [0,0.35,1,0].",
     "Invalid return spring":"Use a spring:true joint from a fixed seat to the moving flange. Move the flange towards the seat then back with poses [0,1,1,0]. Leave space between the pins. Do not cross them.",
     "Invalid drive motion":"Use four distinct driver angles starting at zero with absolute values no larger than 180 degrees.",
     "Missing rotation":"Give the rotating actor a turn with distinct angles.",
     "No blade":"Include a radial path for the blade. A centered disc has no visible rotation.",
-    "Choose one outline":"Use exactly one path, rect or circle per part.",
+    "Choose one outline":"Use exactly one path, rect, hatch or circle per part.",
+    "Invalid hatch":"Use hatch [10,10,80,80,6,20] with no morph, or author one path.",
     "Rectangle outside box":"Use local rect [x,y,width,height] with x+width and y+height at most 100.",
     "Invalid mount":"Place mount only on a stationary actor and use the rotating actor id for its axis.",
     "Circle outside box":"Use local circle [50,50,r] with radius at most 50.",
@@ -441,9 +529,14 @@ export function mechanismFeedback(error:unknown){
     "Use a rigid, independent rotor and one angle per cue":"Use one angle per step. Omit centers, poses, joints and to on rotating actors.",
     "Use distinct ids and fewer parts":"Use distinct actor ids, reserve wide for the camera and keep under 28 parts total.",
     "Use 0..100 local coordinates":"Keep every local control point within 0..100.",
+    "Invalid local contour":"Use short absolute M L Q C Z paths. A Q uses four numbers and a C uses six.",
+    "Missing path command":"Start an outline with M and give a new command after Z. Use only M L Q C Z.",
+    "Empty contour":"Use a filled rectangle or a path with at least three points.",
     "Missing contact":"Include contact with fixed and moving actor ids and one closed flag per step."
   };
-  return Object.hasOwn(hints,reason)?hints[reason]:"Simplify the paths and use 3 actors with 2 parts each. Keep all local coordinates within 0..100. Use one pose or angle per step.";
+  const hint=Object.hasOwn(hints,reason)?hints[reason]:"Simplify the paths and use 3 actors with 2 parts each. Keep all local coordinates within 0..100. Use one pose or angle per step.";
+  return error instanceof ArtworkError?
+    "Fix part "+(error.partIndex+1)+" of compiled actor "+(error.actorIndex+1)+". "+hint+" Preserve the other artwork.":hint;
 }
 const guide="Draw ONE physical or conceptual space. Use rig.actors in paint order. Use 3-5 named actors and 8-14 parts total. Place them freely in a 480x240 world with box=[left,top,width,height]. Compose in depth, use vertical space, cutaways, nested parts and negative space. Avoid a row of icons or cards. Each part is an ORIGINAL local path inside its own actor: absolute M L C Q Z, coordinates 0..100, hex color, stroke 0 for fill or 1-4 for a line. Layer materials, silhouettes, shadows, small details. Use distinct short ASCII ids. Give key actors short labels. Animate at least one actor with to=[left,top,width,height] or a part morph (matching commands). Keep stationary references fixed. Optional joints are rods or cables connecting from and to actor ids at local points a and b in 0..100. Use shots, one id per cue, wide then successive moving details then wide. No code.";
 export const rigGuide=guide+" For each moving actor set signal to one exact changing key. Its sampled MINIMUM maps to box and original paths, MAXIMUM to to and morph. When a quantity decreases it starts at to. Never invent readings. Use film.rig, without chain or drawing.";
@@ -475,9 +568,11 @@ export function spatialParameters(suspended=false){
     z.strictObject({rig:measuredRig}),{target:"draft-7"});
   return parameters;
 }
-export function spatialTool(switching=false,rotating=false,hinged=false,crossing=false,flow=false,drive?:Coupling,returning=false){
-  const schema=switching?illustratedStory.extend({rig:illustratedRig.required({contact:true})}):
-    hinged?(crossing?crossingTool:hingeScene):drive?driveScene:flow?discharge:rotating?axisScene:returning?returnStory:illustratedStory;
+export function spatialTool(prompt:string){
+  const schema=passageQuestion(prompt)?passageScene:inclinedQuestion(prompt)?inclinedScene:
+    switching(prompt)?illustratedStory.extend({rig:illustratedRig.required({contact:true})}):
+    hingedQuestion(prompt)?(needsSurface(prompt)?crossingTool:hingeScene):driveKind(prompt)?driveScene:
+    dischargeQuestion(prompt)?discharge:rotatingQuestion(prompt)?axisScene:springReturn(prompt)?returnStory:illustratedStory;
   const {$schema:_,...parameters}=z.toJSONSchema(schema,{target:"draft-7"});
   return {type:"function",function:{name:"direct_mechanism",parameters,
     description:"Explain a working mechanism through a single illustrated, narrated sequence."}};
@@ -486,12 +581,12 @@ export const spatialGuide=guide+" You can also use rect [x,y,width,height] or ci
 export const rotatingQuestion=(s:string)=>/\b(?:hinged?|pivoting arm|swing gate|rotor|impeller|flywheel|turbine|turnstile|windmill|propeller|lever|flap|boom gate|drawbridge|camshaft|ratchet)\b/i.test(s);
 export function spatialQuestion(text:string){
   return /\b(?:how|explain|show|illustrate|animate|demonstrate)\b/i.test(text) &&
-    (!!driveKind(text) || rotatingQuestion(text) || /\b(?:mechanism|mechanical|pulley|piston|linkage|actuator|elevator|lift|hydraulic|brake|valve|clutch|relay|switch|solenoid|pump|engine|compressor|gearbox|gripper|crane|conveyor|press|suspension|cutaway|cross.section)\b/i.test(text));
+    (inclinedQuestion(text) || !!driveKind(text) || rotatingQuestion(text) || /\b(?:mechanism|mechanical|pulley|piston|linkage|actuator|elevator|lift|hydraulic|brake|valve|clutch|relay|switch|solenoid|pump|engine|compressor|gearbox|gripper|crane|conveyor|press|suspension|cutaway|cross.section)\b/i.test(text));
 }
 
 // Only numeric shape coordinates reach the renderer. Preserve compatible
 // paths across frames so interpolation cannot swap one part for another.
-function parsePath(d:string){
+function parsePath(d:string,allowRepair=false){
   const tokens=d.match(/[MLHVCQZ]|[+-]?(?:\d+(?:\.\d+)?|\.\d+)|[^\s,]/gi)??[];
   if(tokens[0]?.toUpperCase()!=="M" || tokens.length>100 || /\d*\.\d*\.|\.(?!\d)|,\s*(?:,|[a-z]|$)|[a-z]\s*,/i.test(d))throw Error("Invalid local contour");
   const commands:{verb:string;values:number[]}[]=[];
@@ -503,7 +598,10 @@ function parsePath(d:string){
     else throw Error("Missing path command");
     const count=verb==="Z"?0:verb==="Q"?4:verb==="C"?6:verb==="H" || verb==="V"?1:2;
     const values=tokens.slice(i,i+count).map((v,j)=>Number(v)+(relative?(verb==="V" || j%2?y:x):0));
-    if(values.length!==count || values.some(v=>!Number.isFinite(v) || v<0 || v>100))throw Error("Use 0..100 local coordinates");
+    const margin=allowRepair && !relative?2:0;
+    if(values.length!==count || values.some(v=>!Number.isFinite(v) || v< -margin || v>100+margin))
+      throw Error("Use 0..100 local coordinates");
+    if(margin)for(let j=0;j<values.length;j++)values[j]=Math.max(0,Math.min(100,values[j]));
     if(verb==="H")values.push(y);
     if(verb==="V")values.unshift(x);
     if(values.length){x=values.at(-2)!;y=values.at(-1)!;}
@@ -519,11 +617,14 @@ function parsePath(d:string){
 
 type Box=z.infer<typeof box>;
 type Rig=z.infer<typeof rig>;
-function prepare(a:Rig["actors"][number],n:number,run?:ModelRun){
-  const parts=a.parts.map(p=>{
-    const start=parsePath(p.path),end=p.morph?parsePath(p.morph):start;
-    if(start.length!==end.length || start.some((c,i)=>end[i].verb!==c.verb))throw Error("Mismatched morph commands");
-    return {...p,start,end};
+function prepare(a:Rig["actors"][number],n:number,run?:ModelRun,index=0){
+  const parts=a.parts.map((p,j)=>{
+    const repair=!run && !p.morph;
+    try{
+      const start=parsePath(p.path,repair),end=p.morph?parsePath(p.morph):start;
+      if(start.length!==end.length || start.some((c,i)=>end[i].verb!==c.verb))throw Error("Mismatched morph commands");
+      return {...p,start,end};
+    }catch(error){throw new ArtworkError(error,index,j);}
   });
   const active=a.to || a.parts.some(p=>p.morph);
   let poses=Array<number>(n).fill(0);
@@ -776,9 +877,9 @@ function crossingNames(actors:Rig["actors"],steps:string[],prompt:string){
     if(steps[i].length>240)throw Error("Conflicting identity");
   }
 }
-function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt}:AxisDetails,run?:ModelRun,axisPrompt?:string,hinged=false,returning=false){
-  const actors=plan.actors.map(a=>prepare(plan.contact?.moving===a.id?
-    {...a,poses:plan.contact.closed.map(Number)}:a,view.frames.length,run));
+function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,resizing}:AxisDetails,run?:ModelRun,axisPrompt?:string,hinged=false,returning=false){
+  const actors=plan.actors.map((a,i)=>prepare(plan.contact?.moving===a.id?
+    {...a,poses:plan.contact.closed.map(Number)}:a,view.frames.length,run,i));
   const lookup=new Map(actors.map(a=>[a.id,a]));
   // Fit authored inlays inside the physical rim. The circular surface
   // remains visible and tangent even for rectangular or offset artwork.
@@ -868,9 +969,16 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt}:
     if(!a || !b || a===b)throw Error("Unknown or self joint");
     const attach=(body:Prepared,p:[number,number])=>run || plan.suspension || plan.contact ||
       body.parts.some(p=>p.morph)?p:jointAnchor(body,p);
-    return {...link,a:attach(a,link.a),b:attach(b,link.b)};
+    const layer=(body:Prepared,p:[number,number])=>resizing.size && !plan.suspension && !plan.contact &&
+      !body.parts.some(p=>p.morph) && body.parts.some((_,k)=>resizing.has(body.id+":"+k))?
+      anchorLayer(body,p):-1;
+    return {...link,a:attach(a,link.a),b:attach(b,link.b),layers:{a:layer(a,link.a),b:layer(b,link.b)}};
   });
   if(returning)checkReturnSpring(links,lookup);
+  const contourAt=(a:Prepared,j:number,i:number)=>{
+    const disk=resizing.get(a.id+":"+j);
+    return disk?parsePath(outlinePart(disk,a.boxes[i]).path):a.parts[j].start;
+  };
   for(const [i,frame] of view.frames.entries()){
     const draw=pen(frame);
     braces.forEach(({x,top,bottom,width},j)=>
@@ -893,8 +1001,9 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt}:
       }
       const t=a.poses[i];
       for(const [j,p] of a.parts.entries()){
-        const d=p.start.map(({verb,values},k)=>{
-          const coords=values.map((v,m)=>v+(p.end[k].values[m]-v)*t);
+        const contour=contourAt(a,j,i);
+        const d=contour.map(({verb,values},k)=>{
+          const coords=p.morph?values.map((v,m)=>v+(p.end[k].values[m]-v)*t):values;
           const points=[];
           for(let l=0;l<coords.length;l+=2)points.push(...at(a,coords[l],coords[l+1]));
           return verb+points.join(" ");
@@ -933,7 +1042,13 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt}:
     for(const [j,link] of links.entries()){
       const a=lookup.get(link.from),b=lookup.get(link.to);
       if(!a || !b || a===b)throw Error("Unknown or self joint");
-      const u=at(a,...link.a),v=at(b,...link.b);
+      const port=(body:Prepared,key:"a"|"b")=>{
+        const k=link.layers[key];
+        if(k<0)return link[key];
+        const parts=[{...body.parts[k],start:contourAt(body,k,i)}];
+        return jointAnchor({id:body.id,boxes:[body.boxes[i]],parts},plan.joints![j][key]);
+      };
+      const u=at(a,...port(a,"a")),v=at(b,...port(b,"b"));
       const tag="art-joint-"+j;
       const ink=legibleInk(link.color,view.background);
       if(link.spring){
@@ -974,6 +1089,10 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt}:
     // When an outer edge is tight, slide above/below labels away from the other shaft.
     const options=sides.map(side=>({side,shift:0}));
     if(belt)for(const side of [-1,1])options.push({side,shift:(a.id==="driver"?-1:1)*width*.4});
+    // Wide moving objects may have a guide directly over their middle.
+    // Search along the top and bottom edges before dropping their label.
+    if(a.centers && a.boxes[0][2]>width)for(const side of [-1,1])for(const sign of [-1,1])
+      options.push({side,shift:sign*(a.boxes[0][2]-width)/2});
     for(const {side,shift} of options){
       const poses=a.boxes.map(([x,y,w,h])=>{
         const u=Math.min(477-width/2,Math.max(3+width/2,x+w/2+(Math.abs(side)===2?Math.sign(side)*(w/2+width/2+5):shift)));
@@ -998,12 +1117,16 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt}:
 }
 
 export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;paired:boolean},prompt=""){
+  if(!baseline && passageQuestion(prompt) && input && typeof input==="object" && Object.hasOwn(input,"passage"))
+    input=passageLayout(input);
+  if(!baseline && inclinedQuestion(prompt) && input && typeof input==="object" && Object.hasOwn(input,"incline"))
+    input=inclinedLayout(input);
   const direct=input && typeof input==="object" && (Object.hasOwn(input,"driver") || Object.hasOwn(input,"actors") || Object.hasOwn(input,"casing") || Object.hasOwn(input,"arm"));
-  const details:AxisDetails={repeated:new Map(),markers:new Map(),
+  const details:AxisDetails={repeated:new Map(),markers:new Map(),resizing:new Map(),
     discharge:!!direct && Object.hasOwn(input as object,"casing"),
     drive:direct && Object.hasOwn(input as object,"driver")?driveKind(prompt):undefined};
   const hinged=!!direct && Object.hasOwn(input as object,"arm");
-  const plan=baseline?measuredRig.parse(input):story.parse(direct?compileAxis(input,details,hinged && needsSurface(prompt)):freeLayout(input));
+  const plan=baseline?measuredRig.parse(input):story.parse(direct?compileAxis(input,details,hinged && needsSurface(prompt)):freeLayout(input,details));
   const scene=baseline?drawing(baseline.source.title,baseline.source.steps):
     "title" in plan?drawing(plan.title,plan.steps):undefined;
   if(!scene)throw Error("Missing cue sequence");

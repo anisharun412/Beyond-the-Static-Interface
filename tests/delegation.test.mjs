@@ -5,8 +5,8 @@ import {createDelegator} from "../services/scene-controller/delegation.mjs";
 import {drawingArguments} from "../services/scene-controller/src/simulation/specialist-art.ts";
 import {chatCompletions} from "../services/scene-controller/chat-completions.mjs";
 import {limitBeatRepairs} from "../services/scene-controller/windows-turn.mjs";
-import {spatialFilm,suspensionRig} from "../services/scene-controller/src/simulation/spatial-film.ts";
-import {cooling,chamberFilm,driveFixture} from "./model-fixtures.mjs";
+import {spatialFilm,suspensionRig,mechanismIssue,mechanismFeedback} from "../services/scene-controller/src/simulation/spatial-film.ts";
+import {cooling,chamberFilm,driveFixture,inclineFixture,passageFixture} from "./model-fixtures.mjs";
 import {questions} from "../tools/evaluation/src/score.mjs";
 import {connectedFilm} from "../services/scene-controller/src/simulation/connected-film.ts";
 import {polygon,inset,legibleInk,reviewFills} from "../services/scene-controller/src/simulation/visual-critic.ts";
@@ -906,19 +906,88 @@ test("coupled wheels retain surface speed, direction and contact at every motion
   assert.throws(()=>spatialFilm({...driveFixture,angles:[0,0,0,0]},undefined,questions.belt),/drive motion/);
 });
 
-test("a first call can bind each new drive and the free-layout solenoid through the provider tool",async()=>{
-  for(const task of ["belt","friction","solenoid"]){
+test("small artwork overruns repair locally without moving other paint or relaxing severe errors",()=>{
+  const fixture=structuredClone(plungerFixture);
+  const body=fixture.rig.actors[1];
+  body.box[3]=144;
+  body.to[3]=48;
+  body.parts.push({rect:[80,35,22,20],color:"#135"},{path:"M-1 20 L40 10 L102 42 Z",color:"#47f"});
+  const before=structuredClone(fixture);
+  const repaired=spatialFilm(fixture);
+  assert.deepEqual(fixture,before);
+  body.parts[1].rect[0]=78;
+  body.parts[2].path="M0 20 L40 10 L100 42 Z";
+  assert.deepEqual(spatialFilm(fixture),repaired);
+  for(const frame of repaired.frames){
+    const d=frame.find(m=>m[1]==="art-pin_p0")[2].match(/[\d.]+/g).map(Number);
+    const span=a=>Math.max(...a)-Math.min(...a);
+    assert.ok(Math.abs(span(d.filter((_,j)=>j%2))-span(d.filter((_,j)=>!(j%2))))<.04);
+    assert.ok(Math.abs(frame.find(m=>m[1]==="art-joint-0-b")[2]-Math.min(...d.filter((_,j)=>!(j%2))))<.04);
+  }
+  for(const [part,code] of [[{rect:[90,0,30,8]},"rect"],[{circle:[2,50,40]},"circle"],
+    [{path:"M0 0 L130 10"},"path"],[{path:"M0 0 H20",rect:[0,0,10,10]},"outline"]]){
+    body.parts[1]={color:"#135",...part};
+    assert.throws(()=>spatialFilm(fixture),err=>mechanismIssue(err)===code && /part 2 of compiled actor 2/.test(mechanismFeedback(err)));
+  }
+});
+
+test("guided rolling contact stays tangent across mirror, pitch, stroke and size extremes",()=>{
+  for(const direction of ["left","right"])for(const run of [125,235])for(const rise of [32,96])for(const radius of [8,19]){
+    const scene=spatialFilm({...inclineFixture,incline:{...inclineFixture.incline,direction,run,rise,radius}},undefined,questions.wedge);
+    assert.ok(resolveStudio(scene));
+    for(let j=1;j<4;j++)for(let step=0;step<=20;step++){
+      const marks=sampleDrawing(scene.frames[j-1],scene.frames[j],step/20);
+      const coords=id=>marks.find(m=>m.mark[1]==="art-"+id+"_p0").mark[2].match(/[\d.]+/g).map(Number);
+      const [x,y,u,v]=coords("slide"),[cx,top,,,,,right,cy]=coords("roller");
+      const dx=u-x,dy=v-y,len=Math.hypot(dx,dy);
+      const t=((cx-x)*dx+(cy-y)*dy)/(len*len);
+      assert.ok(t>0 && t<1 && Math.abs((right-cx)-(cy-top))<.04);
+      assert.ok(Math.abs(Math.abs(dx*(cy-y)-dy*(cx-x))/len-(cy-top))<.06);
+    }
+  }
+  const bad={...inclineFixture,incline:{...inclineFixture.incline,progress:[0,0,0,0]}};
+  assert.throws(()=>spatialFilm(bad,undefined,questions.wedge),/Insufficient slide travel/);
+  assert.throws(()=>spatialFilm(inclineFixture,undefined,"Explain a rotating gear"));
+});
+
+test("section strokes stay on their original host and do not become contact surfaces",()=>{
+  const plan=structuredClone(plungerFixture);
+  const pin=frame=>frame.find(m=>m[1]==="art-joint-0-b");
+  const original=spatialFilm(plan);
+  plan.rig.actors[1].parts.push({hatch:[32,34,36,32,7,-35],color:"#aae"});
+  const decorated=spatialFilm(plan);
+  for(const [i,frame] of decorated.frames.entries()){
+    assert.deepEqual(pin(frame),pin(original.frames[i]));
+    const detail=frame.find(m=>m[1]==="art-pin_p1");
+    assert.equal(detail[2].split("M").length,8);
+    assert.ok(detail[4]>0);
+  }
+});
+
+test("the passage holds its edge hinge open until the travelling stream is clear",()=>{
+  for(const direction of ["left","right"])for(const thickness of [9,22])for(const openAngle of [0,26]){
+    const scene=spatialFilm({...passageFixture,passage:{...passageFixture.passage,direction,thickness,openAngle}},undefined,questions.damper);
+    assert.ok(scene.frames.every(frame=>frame.some(m=>m[1]==="art-arm_name")));
+    const xs=scene.frames.map(frame=>Number(frame.find(m=>m[1]==="art-layer1_p0")[2].match(/[\d.]+/)[0]));
+    assert.ok((direction==="right"?1:-1)*(xs[2]-xs[1])>240);
+    const track=scene.tracks.find(t=>t.frame===2 && t.members?.includes("art-arm_p0"));
+    assert.equal(new Set(track.points.map(p=>p[2])).size,1);
+  }
+});
+
+test("a first call can bind each drive, passage, guided incline and solenoid through the provider tool",async()=>{
+  for(const task of ["belt","friction","solenoid","wedge","damper"]){
     const utterance=questions[task];
     const {delegate,meter}=init((_,options)=>{
       const tool=JSON.parse(options.body).tools[0].function;
       assert.equal(tool.name,"direct_mechanism");
-      assert.ok(tool.parameters.properties[task==="solenoid"?"rig":"driver"]);
+      assert.ok(tool.parameters.properties[task==="damper"?"passage":task==="wedge"?"incline":task==="solenoid"?"rig":"driver"]);
       if(task==="solenoid"){
         const schema=tool.parameters.properties.rig;
         assert.ok(schema.required.includes("joints"));
         assert.equal(schema.properties.joints.items.properties.spring.const,true);
       }
-      return reply(tool.name,task==="solenoid"?plungerFixture:driveFixture);
+      return reply(tool.name,task==="damper"?passageFixture:task==="wedge"?inclineFixture:task==="solenoid"?plungerFixture:driveFixture);
     },{utterance});
     const send=chatCompletions(setup.endpoint,setup.key,setup.model,meter.generate,0,utterance,delegate.wantsArt,delegate.director);
     const response=await send({messages:[{role:"user",content:utterance}],tools:[{name:"mcp__scene__submit_beat"}],max_tokens:4096});
@@ -1048,7 +1117,7 @@ test("hinged actors attach without world arithmetic and repeat skips the backing
     assert.ok(tool.parameters.properties.arm);
     for(const role of ["support","arm","rider"]){
       const choices=tool.parameters.properties[role].properties.parts.items.anyOf;
-      assert.deepEqual(choices.map(c=>c.required.filter(k=>k!=="color")),[["rect"],["circle"],["path"]]);
+      assert.deepEqual(choices.map(c=>c.required.filter(k=>k!=="color")),[["rect"],["circle"],["hatch"],["path"]]);
     }
     assert.ok(tool.parameters.required.includes("surface") && tool.parameters.required.includes("rider"));
     return reply(tool.name,scene);

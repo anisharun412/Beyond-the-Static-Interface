@@ -99,6 +99,10 @@ enum ModelIssue {
 enum DrawingIssue {
     Schema,
     Contour,
+    Rect,
+    Circle,
+    Outline,
+    Path,
     Identity,
     Contact,
     Trajectory,
@@ -218,6 +222,10 @@ mod tests {
         assert!(checked(drawing.clone()).is_err());
         drawing["rejections"]["drawing"] = json!(1);
         assert_eq!(checked(drawing.clone()).unwrap(), drawing);
+        for issue in ["rect", "circle", "path", "outline"] {
+            drawing["drawingIssues"] = json!([issue]);
+            assert_eq!(checked(drawing.clone()).unwrap(), drawing);
+        }
         drawing["drawingIssues"] = json!(["private fixture"]);
         assert!(checked(drawing).is_err());
         let mut study = report.clone();

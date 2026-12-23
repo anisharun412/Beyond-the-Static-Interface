@@ -1,3 +1,16 @@
+export const passageFixture={title:"Air control",steps:["Block","Open","Pass","Close"],
+  passage:{direction:"right",wall:"#446682",blade:"#CE8765",flow:"#87def5",thickness:16,
+    openAngle:15,bladeLabel:"Flap"},
+  bladeDetails:[{circle:[30,50,38],color:"#ffe"},{rect:[52,60,50,14],color:"#bbb"}],
+  wallDetails:[{path:"M0 30 H100",color:"#789",stroke:2}]};
+
+export const inclineFixture={title:"Sliding contact",steps:["Rest","Slide","Lift","Return"],
+  incline:{direction:"right",run:190,rise:72,radius:15,progress:[0,.35,1,0],
+    slide:"#385785",shaft:"#a4c2de",frame:"#678",accent:"#ffd672",
+    slideLabel:"Carriage",followerLabel:"Follower"},
+  trim:[{path:"M0 20 L16 80 H76 L98 15",stroke:2,color:"#fa9"}],
+  cap:[{circle:[18,50,40],color:"#ffa"}]};
+
 export const circuit={
   title:"Capacitor charging",assumption:"Ideal 5 V step, 1 kΩ and 1 mF. Each cue advances one second.",
   initial:{v:0,source:5},next:{v:"source-(source-v)*exp(-0.25)"},

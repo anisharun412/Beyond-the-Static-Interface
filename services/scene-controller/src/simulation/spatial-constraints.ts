@@ -233,6 +233,23 @@ export function jointAnchor(body:Body,anchor:Point):Point{
   return [(point[0]-x)*100/w,(point[1]-y)*100/h];
 }
 
+// Choose a material layer once, before resizing changes which edge is
+// closest. Reprojecting onto all layers on each cue can swap the host.
+export function anchorLayer(body:Body,anchor:Point){
+  const [x,y,w,h]=body.boxes[0];
+  const target:Point=[x+w*anchor[0]/100,y+h*anchor[1]/100];
+  let layer=-1,best=Infinity;
+  for(const [index,part] of body.parts.entries()){
+    if(part.stroke)continue;
+    const paint=contours({...body,parts:[part]});
+    const point=nearestFill(paint,target,0);
+    if(!point && !covered(target,target,paint))continue;
+    const distance=point?Math.hypot(point[0]-target[0],point[1]-target[1]):0;
+    if(distance<best){layer=index;best=distance;}
+  }
+  return layer;
+}
+
 // Only the declared fixed support is a continuous load-bearing part.
 // Bridge gaps between distinct filled bands along its central axis,
 // preserving holes in a single contour and ignoring isolated trim.
