@@ -964,6 +964,19 @@ test("section strokes stay on their original host and do not become contact surf
   }
 });
 
+test("the mounted passage repairs contradictory cues without rewriting the valid seal description",()=>{
+  const steps=["The flap rests horizontal against its stop.",
+    "It pivots about its fixed hinge pin on the lower wall.",
+    "Air moves from right to left over the flap.",
+    "The blade closes against the lower wall."];
+  const scene=spatialFilm({...passageFixture,steps},undefined,questions.damper);
+  assert.match(scene.steps[0],/vertically/);
+  assert.match(scene.steps[1],/upper hinge/);
+  assert.match(scene.steps[2],/left to right/);
+  assert.equal(scene.steps[3],steps[3]);
+  assert.throws(()=>spatialFilm(passageFixture,undefined,"Explain a bottom-hinged damper in an air duct."));
+});
+
 test("the passage holds its edge hinge open until the travelling stream is clear",()=>{
   for(const direction of ["left","right"])for(const thickness of [9,22])for(const openAngle of [0,26]){
     const scene=spatialFilm({...passageFixture,passage:{...passageFixture.passage,direction,thickness,openAngle}},undefined,questions.damper);

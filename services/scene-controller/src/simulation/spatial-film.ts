@@ -1,7 +1,7 @@
 import {z} from "zod";
 import {beltPath,driveKind,outsideBelt,transmission,type Coupling} from "./transmission.ts";
 import {incline,inclineMotion,inclinedQuestion} from "./inclined-contact.ts";
-import {passage,passageMotion,passageQuestion} from "./flow-passage.ts";
+import {passage,passageCaptions,passageMotion,passageQuestion} from "./flow-passage.ts";
 import {luminance,type Studio} from "@ls/catalog";
 import type {ModelRun} from "@ls/simulation";
 import {drawing,pen,round} from "./art.ts";
@@ -292,7 +292,7 @@ function passageLayout(input:unknown){
     return {...outline,path:commands.map(({verb,values})=>verb+values.map((v,i)=>
       i%2?v:round(edge+v*(100-2*edge)/100)).join(" ")).join(" ")};
   });
-  return {title,steps,paper,support:{at:[50,100],box:[8,30,464,20],parts:wall},
+  return {title,steps:passageCaptions(steps,p),paper,support:{at:[50,100],box:[8,30,464,20],parts:wall},
     arm:{...blade,parts:[...face,...inlays]},
     surroundings:[{role:"scenery",box:[8,182,464,20],parts:wall},stream]};
 }

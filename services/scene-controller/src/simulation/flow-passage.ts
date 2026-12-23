@@ -3,14 +3,36 @@ import {legibleInk} from "./visual-critic.ts";
 
 export const passageQuestion=(s:string)=>/\b(?:flap|damper)\b/i.test(s) &&
   /\b(?:duct|ventilation|airflow|air passage|air duct)\b/i.test(s) &&
-  !/\b(?:butterfly|multiple|center|centre|louver|rotary|balanced)\b/i.test(s);
+  !/\b(?:butterfly|multiple|center|centre|louver|rotary|balanced|bottom[- ]hinged|(?:lower|bottom) (?:duct )?wall|floor[- ]mounted)\b/i.test(s);
 const color=z.string().regex(/^#(?:[a-f\d]{3}|[a-f\d]{6})$/i);
 export const passage=z.strictObject({
   wall:color,blade:color,flow:color,direction:z.enum(["left","right"]),
   openAngle:z.number().min(0).max(26),thickness:z.number().min(9).max(22),
   bladeLabel:z.string().trim().min(1).max(16).regex(/^[^\r\n{}]+$/)
 });
-export const passageGuide="Compose a side cutaway of an edge-hinged duct flap. Four steps: blocked, lift, air travels through the opening, close. Choose a dark paper, passage colors wall, blade, flow, flow direction left or right, bladeLabel, thickness 9..22 and openAngle 0..26 degrees below horizontal. Design original bladeDetails and wallDetails as arrays of overlays. Each part has color and a local rect, circle or path in 0..100. The blade and walls are long horizontal strips before rotation. Use distinctive section cuts, stiffeners or rivets. The compiler mounts the blade and times airflow. Do not invent separate supports, arrows, or an extra mechanism.";
+export const passageGuide="Compose a side cutaway of a duct flap hinged to the UPPER wall. Four steps: vertical blade seals the lower wall, free tip swings up downstream, air passes beneath the stationary lifted blade, blade swings down to vertical and seals again. Explain these poses without inventing springs or actuators. Choose a dark paper, passage colors wall, blade, flow, flow direction left or right, bladeLabel, thickness 9..22 and openAngle 0..26 degrees below horizontal. Design original bladeDetails and wallDetails as arrays of overlays. Each part has color and a local rect, circle or path in 0..100. The blade and walls are long horizontal strips before rotation. Use distinctive section cuts, stiffeners or rivets. The compiler mounts the blade and times airflow. Do not invent separate supports, arrows, or an extra mechanism.";
+
+// Keep authored prose unless a concrete claim conflicts with the solved pose.
+// Replace the affected cue as a unit, since a single swapped adjective can
+// leave a contradictory causal explanation in the rest of the sentence.
+export function passageCaptions(steps:string[],p:z.infer<typeof passage>){
+  const side=p.direction,other=side==="left"?"right":"left";
+  const grounded=[
+    "The blade hangs vertically from the upper hinge. Its free end touches the lower wall and blocks the duct.",
+    "The upper hinge stays fixed as the blade swings up to the "+side+". A gap opens under the free end.",
+    "The blade holds steady while air travels from "+other+" to "+side+" through the gap below it.",
+    "The blade swings back down to vertical. Its tip meets the lower wall again and closes the passage."
+  ];
+  return steps.map((line,i)=>{
+    const wrongHinge=/\b(?:hinge(?:d| pin)?|pivot(?:s| pin)?)\s+(?:(?:is|fixed|mounted|attached|located|anchored|on|at|to|along|in|the|a)\s+)*(?:lower|bottom|floor)\b|\b(?:lower|bottom)[- ](?:wall[- ])?(?:hinge|pivot)\b/i;
+    const wrongSeal=/\b(?:flap|blade|damper|it)\s+(?:hangs?|rests?|sits?|lies|is|stays?|returns? to|swings? to)\s+(?:a |fully )?horizontal(?:ly)?\b/i;
+    const wrongFlow=new RegExp("\\b"+side+"(?:-| )to(?:-| )"+other+"\\b","i");
+    const conflict=wrongHinge.test(line) || wrongFlow.test(line) ||
+      ((i===0 || i===3) && wrongSeal.test(line)) ||
+      (i===2 && /\b(?:air|flow|airflow)\b[^.?!]{0,45}\b(?:above|over) the (?:blade|flap)\b/i.test(line));
+    return conflict?grounded[i]!:line;
+  });
+}
 
 // Hold the flap clear while the stream passes. During either swing the
 // stream sits entirely outside the sweep. The wall spacing bounds the
