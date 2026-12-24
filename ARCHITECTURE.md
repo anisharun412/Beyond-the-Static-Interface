@@ -2,6 +2,28 @@
 
 ## Specialist contract and evaluation · Step 33
 
+### Windows admission runtime · 0.15.52
+
+The native host caches an isolated Node runtime for turn admission while the viewport is available. A non-usable viewport, including main window destruction, releases the cache before Tauri exits. This lets the temporary directory and AppContainer profile owners run their destructors. The next handoff stages a fresh verified copy. This change retains the checksums, image locks, ACLs and process isolation. It does not scan for or delete files left by past versions or a forced process termination.
+
+### Spring and stop · 0.15.51
+
+An [attachment rule](services/scene-controller/src/simulation/relationships.ts) connects an independently drawn slider, stop and spring support. The first use is a spring-loaded check valve. The agent chooses the shapes, span through placement, direction of travel and opening distance. The controller requires a spring joint from slider to support, with a separate stationary seat. It solves the support location along the chosen axis. For lift *d* and installed spring span *L*, the spring length is *L − d*. By construction the two translations cancel and the support stays fixed. The control points of the zigzag follow the two surfaces. This works even for a contact face inset from an actor's box.
+
+The check valve sequence is closed, open, held open, closed. The rule requires a four-cue gap sequence with equal positive lift in the middle, and rejects missing or contradictory attachments. It replaces selected contradictory English captions. It cannot certify a watertight seal, a clear flow path through arbitrary artwork or the pressure required to open a valve. Other mechanisms, including hinged valves, retain their own authoring paths.
+
+### Checking sliding drives · 0.15.50
+
+The [linear drive compiler](services/scene-controller/src/simulation/linear-drive.ts) provides a compact tool contract for a downward press, a paired pneumatic gripper and a spring-return solenoid. It expands into the same actor graph used for free-form scenes. A request for a particular linkage, such as a rack and pinion, bypasses this shortcut. The direct mechanism decoder still accepts the original rig contract.
+
+The model chooses colors, finish, surface details, proportions and captions. The host chooses a supported topology from the question and derives the stroke, attachment faces and timing. A paired gripper illustrates one possible two-cylinder design. This sacrifices some layout freedom to keep the full stroke connected. Authored details are inset so that a decorative stripe cannot change the contact position. Dark paper remains available, and qualitative illustrations can now keep light paper. Measured simulations keep their prior background rules.
+
+For a stroke of length T, the gap from the housing to the moving head ranges from 18 to 18 + T world units. The rod extends 14 units into the housing at maximum separation. At minimum separation the insertion depth is 14 + T, less than the housing length of 36 + T. The rod follows the moving head. Linear interpolation under the shared camera preserves the connection. This geometric model provides no pressure or force estimate.
+
+The four cues start at rest, actuate, hold and return. The compiler replaces individual captions containing selected contradictory English movement claims, unsupported pressure values or named transmission parts missing from the drawing. These rules cover a limited vocabulary. They do not verify arbitrary prose or supply an engineering simulation.
+
+The press in 0.15.49 treated the sheet as decoration on the die. Measuring contact with the enclosing shape could miss a visible gap to that decoration. In 0.15.50 the rigid sheet has its own filled face, centered on the die. The platen docks to the sheet. The probe checks both interfaces and the captions describe clamping and release. The model cannot calculate how a material bends.
+
 ### Relationships in free layouts · 0.15.48
 
 The direct mechanism tool describes each part with one required shape and a color. The controller accepts a small set of equivalent tagged representations, including a path in `d`, an unstroked fill and an explicit line with a positive width. Unknown fields and competing shapes still fail. Measured simulations use their existing numeric bindings.

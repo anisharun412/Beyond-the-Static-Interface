@@ -135,7 +135,15 @@
 - [x] Resolve nested translations and opposing contact from painted geometry. Sample contact, reopening and a dependent detail at 75 playback positions in Edge.
 - [x] Check conflicting English jaw and incline descriptions against the solved motion. Remove incidental lubrication claims from incline descriptions when the prompt gives no such condition.
 - [ ] Extend the validation from sampled support points to curved surfaces and check for interference with unrelated objects. Test multiple independently generated layouts per prompt before generalizing from pilot trials.
-- [ ] Verify the complete drive path from actuator to load. Detect a ram that clears the cylinder during extension and a rack with no visible connection to its jaws. Distinguish spring seating, movement conflicts and missing hosts in aggregate diagnostics.
+- [x] Keep the rod inserted throughout a sliding drive cycle. Test horizontal and vertical axes, a fixed press die, a return spring and opposed cylinders. Check the rendered load gap and the rod inside the housing separately.
+- [x] Offer a compact drive contract that derives the shaft and includes one connected pneumatic design. Preserve named transmissions on the general authoring route. Check explicit movement contradictions and unmeasured pressure claims in these cycles.
+- [x] Retain light paper and dark text in qualitative scenes. Allow an authored choice of solid, sectioned or outlined surfaces with independent details.
+- [x] Give the rigid press sheet its own contact face, verify both interfaces and replace unsupported descriptions of bending. Keep authored windings clear of default section lines.
+- [x] Require an anchored spring for spring-loaded check valve explanations. Keep the rear support stationary while the moving seal lifts, holds and returns to its seat. Verify rendered spring endpoints independently of playback success.
+- [x] Detect runtime copies left after normal window shutdown. Release the cached admission runtime during viewport teardown. Repeat all four installed trials and compare new temporary directory counts.
+- [ ] Keep role labels distinct in generated compound assemblies, including a separate sheet and lower die. Evaluate novel layouts on unseen mechanisms with multiple runs per prompt.
+- [ ] Check the passage itself. Verify an inlet and outlet, identify obstructions, and validate how a flow marker passes the open seat and stops at a closed seat.
+- [ ] Verify explicitly named transmissions in free layouts. Detect a rack with no visible connection to its jaws. Distinguish spring seating, movement conflicts and missing hosts in aggregate diagnostics.
 - [ ] Extend contact constraints beyond straight ramps. Measure rolling angle, cap legibility and the relative position of opposing jaws against the same workpiece across the stroke.
 - [ ] Verify that the plunger enters the coil while the spring compresses. Require evidence of the guided axis and clear visual identification of each spring seat.
 - [x] Derive guided roller contact with a straight incline, retain the circular profile and measure alignment with both guide faces. Curved surfaces and roller spin remain outside this solver.

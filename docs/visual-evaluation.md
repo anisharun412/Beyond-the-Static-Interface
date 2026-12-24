@@ -1,5 +1,57 @@
 # Step 33 · How to compare generated explanations
 
+## Installed regression results · 0.15.52
+
+The [four trial records](trials-0.15.52.json) cover the installed x64 release using the saved DeepSeek V4.1 Flash Free model. Each trial launched a new process, opened a fresh chat in Auto, submitted one question, sought to each cue and closed the app. No prompt requested a diagram. The release produced four playable scenes with four cues each. Three took one provider request, compared with one of four on 0.15.49. All five HTTP responses returned 200. This small regression set was used during development and cannot estimate success on unseen prompts.
+
+| Prompt | Calls | Time to scene | Observed result |
+| --- | ---: | ---: | --- |
+| Return solenoid | 1 | 26.5 s | The rod stayed seated and both ends of the spring touched painted parts through compression and return. |
+| Spring check valve | 2 | 58.3 s | The first drawing failed validation. A second response produced an attached spring and moving poppet. The water marker alone does not prove unobstructed flow. |
+| Hydraulic press | 1 | 46.2 s | The platen met the sheet with the die beneath it. The caption described the hold correctly, but the agent labeled the die “Die and sheet” alongside the separate sheet label. |
+| Pneumatic gripper | 1 | 39.8 s | Both rods stayed connected while the jaws approached, held and released the workpiece. |
+
+The press and gripper share a pale background, chamfered housings and similar linework. The solenoid used a dark background with bright windings. The valve used a layered cutaway. The variation in the compact drive scenes is largely surface detail and palette. Their layout is constrained by the selected mechanism. The checks cover geometry and selected English caption conflicts. They do not score full semantic correctness, spoken narration, fluid dynamics or artistic quality. The qualitative trials leave the correctness field null.
+
+The shutdown check found zero new worker directories after each of the four runs. Before this fix, a successful 0.15.51 solenoid run left one. The installer SHA-256 was `23B158B225865BD54602860CDDC46F1EBF25B331EBFAA09CA7570BBD1C9E88DA`. Verification compared the installed executable with the release binary allowing only the NSIS bundle marker, then checked hashes for all 21 controller files. The original 301 session identifiers with revision and draft, 862 messages and 335 event hashes from 0.15.48 were all present after all trials. Integrity and foreign key checks passed. The new trials added chats and changed which chat was active.
+
+### Verification commands
+
+The controller and renderer passed `npm.cmd run typecheck`, `npm.cmd test` (314 tests) and `npm.cmd run test:film` on the 0.15.51 code shared with 0.15.52. Earlier 0.15.49 runs twice hit the QuickJS guest time limit under load. An isolated repeat passed all 311 tests without changing the limit. The final change was in native runtime teardown and the installed test harness.
+
+The 0.15.52 installer used `npm.cmd run desktop:build -- --config ../../target/local3332.json`. The local override selects zlib compression for NSIS and has no other settings. The Windows release suite ran with `cargo +stable test --release --locked -p dyui-desktop --jobs 1 -- --test-threads=1`. It passed 54 tests with zero failures. The suite ignored its two opt-in DeepSeek tests. Live coverage came from the installed app, using `node tools/evaluation/src/installed.mjs --live solenoid delegated` and the same command for checkvalve, press and gripper. Each live run uses the configured account and creates a chat.
+
+## Check valve and separate press sheet · 0.15.51
+
+In [six fresh Auto submissions](trials-0.15.51.json), the saved DeepSeek connection returned four scenes. Each of those four required a single HTTP request. The two local errors are included in the denominator. A 200 status means the request received a successful HTTP response. It says nothing about the quality of the drawing.
+
+| Prompt | Submissions | Requests per submission | Time to scene | Review |
+| --- | ---: | --- | ---: | --- |
+| Spring check valve | 1 | 1 | 53.7 s | Both spring ends touched filled artwork and the spring compressed and returned. The plate and casing still made the water path hard to follow. |
+| Hydraulic press | 1 | 1 | 43.0 s | The platen reached the sheet and held it against the die. The hold caption described clamping. |
+| Pneumatic gripper | 1 | 1 | 50.3 s | Both rods remained seated. The opposing jaws met the workpiece together. |
+| Return solenoid | 3 | 0, 0, 1 | 34.9 s on the third submission | The two startup failures took 6.0 and 5.7 seconds. The third attempt passed both the shaft and spring checks. |
+
+The check valve was unfamiliar to 0.15.49. Its failure informed the attachment contract in 0.15.51, so this repeat is a regression check. Separately, a controlled Edge fixture sampled a spring and inset sliding face 25 times per transition. Across all 75 samples the ends met the slider and backing within 0.35 screen pixels. The slider returned to its seat. These results do not establish correctness for arbitrary free-form drawings.
+
+On Windows, both zero-call failures coincided with less than 0.5 GB free. The next request succeeded after freeing space. On closing that successful run, the harness detected a new temporary runtime directory and returned a failing exit code. The native cause of the two zero-call failures was not captured. The check for new folders runs only after the app closes and does not modify temporary data.
+
+## Sliding drive and first-call evaluation · 0.15.49
+
+| Installed prompt | Calls | Time to scene | Visible result |
+| --- | ---: | ---: | --- |
+| Hydraulic press | 1 | 34.3 s | Rod stayed inside the cylinder. The tool reached the composite load, but the inset sheet looked disconnected. |
+| Pneumatic gripper | 2 | 52.4 s | Both rods stayed seated. Both jaws closed and reopened. |
+| Return solenoid | 2 | 53.6 s | Shaft and spring stayed attached through a compression and return cycle. |
+| Spring check valve | 3 | 91.9 s | Played after contact and outline rejections. The striped spring had a gap to the poppet and no joint. |
+
+All four submissions produced four playable cues. Only the press took one provider call. The three compact drive scenes had no artwork rejections. The press and gripper used pale paper and the solenoid used dark paper. Section lines obscured some authored details. Visual review also caught a caption describing the flat sheet conforming to the die. These failures motivated the separate contact surface, caption check and lighter section treatment in 0.15.50.
+
+
+The new Edge checks sample each of three transitions at 25 positions for five configurations. The 375 samples cover a downward press, horizontal and vertical grippers, and horizontal and vertical solenoids. In every sample the rear of the rod stayed inside the housing and its other end met the carriage. The probe checks both cylinder axes for a paired gripper. It reads rendered solid paths in screen space after camera transforms. Normalizing the gap by housing length removes changes from zoom.
+
+The [installed trials](trials-0.15.49.json) use the saved DeepSeek V4.1 Flash Free connection in fresh Auto chats. The first three prompts reuse failed or incomplete cases from the last version. The check valve is a new prompt on the general authoring path. The installed measurements inspect settled cues. Intermediate contact is tested separately using controlled fixtures in Edge. A valid sliding drive has four cues with an opening, approach, hold and return. Pressure and force are outside the simulation.
+
 ## Linked motion · 0.15.48
 
 The Windows installation matched the release executable after Tauri's NSIS marker change. All 21 controller files matched. The upgrade retained the active chat, 296 session heads and drafts, 848 messages and 331 event hashes. SQLite integrity and foreign keys passed. Installer SHA-256 `8A630E121F19DEC18BF06A8F8E0A880B252849A2291E0E31E4E5134F34F01FB0`.

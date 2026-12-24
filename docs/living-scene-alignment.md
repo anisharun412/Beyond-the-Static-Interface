@@ -1,5 +1,15 @@
 # Living Scene alignment
 
+## Installed delivery and shutdown · 0.15.52
+
+The [installed evaluation](visual-evaluation.md) distinguishes one user submission from one provider request. Three of four scenes used one call. All four completed after a single submission. Normal shutdown left no new admission worker directories across four process launches. Existing folders from older versions can remain. The release keeps the earlier test failures visible in the trial records. Before Step 34, the remaining priorities include role labels, visible flow paths and testing a wider range of compositions on unseen questions.
+
+## Motion and meaning in the same scene · 0.15.49–0.15.51
+
+The agent chooses the visual treatment and explains each cue. The scene controller computes the physical connections before committing the scene. The renderer uses the same actor identities, camera and playback timeline throughout. The live press trial exposed a limit to bounding-box checks. A single actor for the die and sheet passed a contact test despite a visible gap at the sheet. The two are now separate actors. Caption checks also reject selected descriptions of bending when the scene shows rigid contact.
+
+For common sliding drives, geometry is constrained to one supported arrangement per mechanism. The free-form check valve exercise keeps the actor silhouettes and composition in the agent's hands. The controller binds a joint to painted surfaces and derives the rear support position. The [trial report](visual-evaluation.md) separates delivery, provider calls, motion and visual review. These checks do not establish general mechanical understanding or measure learning outcomes. Step 34 remains open.
+
 ## Shared motion rules for authored artwork · 0.15.48
 
 The agent can place an independently drawn component against a face of another component, set the gap on each cue, or attach a child to a translating parent. The controller resolves those relationships against filled artwork and hands the existing choreography and playback layers the solved paths. The same mechanism applies horizontally and vertically. The gripper prompt receives guidance about opposing contacts and the solenoid prompt receives guidance about spring seats.

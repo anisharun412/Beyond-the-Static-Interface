@@ -1,6 +1,8 @@
 # DyUI · Dynamic UI with Agents
 
-## Spatial mechanisms · Step 33 · 0.15.48
+## Spatial mechanisms · Step 33 · 0.15.52
+
+Try *“How does a hydraulic press lower its upper platen onto a sheet of metal, hold it against the fixed lower die, and then retract?”* Seek through the stroke and check the connection from the cylinder to the platen. Supported sliding drives can use light or dark backgrounds, linework, solid color or sectional hatching. The agent authors the surface details. The controller computes the connecting geometry.
 
 In **Auto**, try *“How does a pneumatic parallel gripper close two opposing jaws around a workpiece and release it again?”* Pause at contact and step back to compare the clearances. The agent can now attach one part to another and specify a gap at each step. These are geometric constraints on original artwork. Generation can still fall back to text if the model proposes an invalid assembly. See the [installed evaluation](docs/visual-evaluation.md) for the results.
 
