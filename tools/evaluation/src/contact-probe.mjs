@@ -7,10 +7,12 @@ export function inspectSlide({i,task}){
     const el=document.querySelector('[data-region="cue-'+i+'-art-'+id+'_p0"] path');
     return el && getComputedStyle(el).fill!=="none"?el.getBoundingClientRect():null;
   }
-  const load=rect("load"),paired=task==="gripper",spring=task==="solenoid";
+  const die=rect("load"),load=task==="press"?rect("sheet"):die,paired=task==="gripper",spring=task==="solenoid";
   if(!spring && !load)return;
   const gaps=[];
   let seated=true;
+  if(task==="press")seated=!!die && Math.abs(die.top-load.bottom)<.35 &&
+    load.width>=die.width && Math.abs(load.left+load.right-die.left-die.right)<.7;
   for(const suffix of paired?["A","B"]:["A"]){
     const h=rect("housing"+suffix),r=rect("rod"+suffix),s=rect("head"+suffix);
     if(!h || !r || !s)return;

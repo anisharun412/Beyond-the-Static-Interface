@@ -21,10 +21,10 @@ export function linearGuide(mode:Mode){
   const context=mode==="paired"?
     "Illustrate one possible pneumatic design with two opposed cylinders driving jaws toward the stationary workpiece. The same housing and jaw art appears on both sides. Name the slider Jaw. No rack or gears.":
     mode==="press"?
-    "Vertical hydraulic press. The cylinder above drives the platen down onto the sheet on a fixed die. Depict the sheet as the top band of the load.":
+    "Vertical hydraulic press. The cylinder drives the platen down onto a separate flat sheet on a fixed die. Load is the lower die only. The solver draws the sheet. Explain clamping and release. No deformation, cutting or bending.":
     "The magnetic housing pulls a flange inward on its shaft. The spring between the housing and flange compresses and then returns it. Show windings on the housing. No separate load.";
   return context+" Give a title and exactly four short steps: open at rest, actuate to contact or compression, hold, release to rest. Describe the end of each step. No measured pressure, force or speed. "+
-    "Design each surface with a label, base hex color and up to three original details. The solver supplies the solid faces, axis, sliding rods, seats and timing. Use distinctive sectional details, machining, ports, coils or asymmetric accents. Choose linework, solid or section treatment and a fitting paper color. "+
+    "Give each surface a short label, base hex color and one or two distinctive details. Choose a port, winding or edge detail. Keep contact faces clear. Use linework, solid or section treatment. The solver supplies the faces, sliding rods, seats and timing. "+
     (mode==="return"?"Consider a saturated dark paper with bright windings.":"Prefer warm ivory or pale technical paper with deep ink and a single vivid accent.")+
     " Drive travel and rodWidth are in world units. Use only the fields in the tool. Never supply positions, actor ids or joints.";
 }
@@ -59,7 +59,8 @@ function grounded(steps:string[],mode:Mode){
       (held?/\bspring (?:is |stays )?(?:extended|expands|relaxed)\b/i:/\bspring (?:is |stays )?compressed\b/i):
       mode==="press"?(held?/\b(?:ram|platen) (?:is |stays )?(?:raised|retracts|rises|lifts)\b/i:/\bplaten (?:is |stays )?(?:pressing|clamping|lowered)\b/i):
       (held?/\bjaws (?:move apart|open|retract|release)\b/i:/\bjaws (?:close|grip|clamp)\b/i);
-    return invented.test(s) || mismatch.test(s)?fallback[i]:s;
+    const deformation=mode==="press" && /\b(?:conform\w*|deform\w*|bend\w*|bent|mould\w*|mold\w*|stamp\w*|punch\w*|die pocket|plastic flow|form(?:s|ed|ing)? (?:the|a) sheet)\b/i.test(s);
+    return invented.test(s) || mismatch.test(s) || deformation?fallback[i]:s;
   });
 }
 
@@ -84,19 +85,34 @@ export function linearLayout(input:unknown,mode:Mode,steps:string[],normalize:(p
       {path:"M7 0 H93 L100 7 V93 L93 100 H7 L0 93 V7 Z",color:ink}:
       {rect:[0,0,100,100],color:ink}];
     if(d.finish==="linework")base.push({rect:[4,4,92,92],color:d.paper});
-    if(d.finish==="section")base.push({hatch:[5,6,90,88,8,28],color:legibleInk(d.paper,ink)});
-    return [...base,...(s.details??[]).map(normalize)];
+    const layers=(s.details??[]).map(normalize);
+    // Preserve the authored winding or section instead of superimposing
+    // another set of lines on it. Reserve a narrow edge for default hatching.
+    if(d.finish==="section" && s===d.housing && !layers.some(p=>p && typeof p==="object" && "hatch" in p))
+      base.push({hatch:[3,6,94,14,7,18],color:legibleInk(d.paper,ink)});
+    return [...base,...layers];
   };
   const actors:Record<string,unknown>[]=[],joints:Record<string,unknown>[]=[];
-  if(d.load)actors.push({id:"load",box:box(paired?0:(bodyLength+rest+travel+headLength)/2,loadLength,loadWidth),
-    label:d.load.label,parts:paint(d.load)});
+  if(d.load){
+    const center=paired?0:(bodyLength+rest+travel+headLength)/2;
+    const sheet=paired?0:6;
+    actors.push({id:"load",box:box(center+sheet/2,loadLength-sheet,loadWidth),
+      label:d.load.label,parts:paint(d.load)});
+    if(sheet){
+      const die=legibleInk(d.load.color,d.paper);
+      const stock=legibleInk("#d56125",die);
+      actors.push({id:"sheet",box:box(center-(loadLength-sheet)/2,sheet,loadWidth+22),
+        label:"Sheet",parts:[{rect:[0,0,100,100],color:stock},
+          {rect:[0,34,100,32],color:legibleInk("#bd5523",stock)}]});
+    }
+  }
   for(const sign of paired?[-1,1]:[-1]){
     const suffix=sign>0?"B":"A",housing="housing"+suffix,head="head"+suffix;
     const near=paired?loadLength/2:pull?0:(loadLength-bodyLength-rest-travel-headLength)/2;
     const headRest=near+(pull?0:travel)+headLength/2;
     const face=headRest+headLength/2+rest+(pull?travel:0);
     const side=vertical?(sign<0?"top":"bottom"):(sign<0?"left":"right");
-    const target=pull?housing:"load";
+    const target=pull?housing:paired?"load":"sheet";
     const gaps=pull?[rest+travel,rest,rest,rest+travel]:[travel,0,0,travel];
     const dock={target,side:pull?(vertical?"bottom":"right"):side,gaps};
     const rodCenter=sign*(headRest+headLength/2+span/2);

@@ -1054,6 +1054,19 @@ test("the passage holds its edge hinge open until the travelling stream is clear
   }
 });
 
+test("sheet stays independent of the fixed die and cannot claim invisible deformation",()=>{
+  const input=slideFixture("press");
+  input.steps[2]="The sheet conforms to the die pocket.";
+  input.drive.housing.details.push({hatch:[20,12,60,72,6,28],color:"#a83"});
+  const scene=spatialFilm(input,undefined,questions.press);
+  assert.match(scene.steps[2],/holds the sheet against the fixed die/);
+  for(const frame of scene.frames){
+    const coords=id=>frame.find(m=>m[1]==="art-"+id+"_p0")[2].match(/[\d.]+/g).map(Number);
+    assert.equal(coords("load")[1],coords("sheet")[5]);
+    assert.equal(frame.filter(m=>m[1].startsWith("art-housingA_p")).length,3);
+  }
+});
+
 test("linear assemblies ground movement and retain authored surface treatments",()=>{
   for(const task of ["gripper","solenoid","press"]){
     for(const travel of [16,60])for(const finish of ["linework","solid","section"]){

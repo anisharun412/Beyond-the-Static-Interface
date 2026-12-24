@@ -3,6 +3,7 @@ import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 
 export const questions={
+  checkvalve:"How does a spring-loaded check valve let water flow in one direction and stop it from flowing back?",
   press:"How does a hydraulic press lower its upper platen onto a sheet of metal, hold it against the fixed lower die, and then retract?",
   gripper:"How does a pneumatic parallel gripper close two opposing jaws around a workpiece and release it again? Explain what moves and what stays fixed.",
   belt:"How does an open belt drive transfer motion from a small motor pulley to a larger pulley mounted above and to the right? Explain why their speeds differ.",
@@ -70,7 +71,8 @@ const trial=z.strictObject({
   minimumTracerPx:count.optional(),
   driveContact:z.boolean().optional(),driveRatio:z.boolean().optional(),paintedEnds:count.optional(),
   beltLabelsClear:z.boolean().optional(),springCycle:z.boolean().optional(),
-  roundRoller:z.boolean().optional(),guidedContact:z.boolean().optional(),passageCycle:z.boolean().optional()
+  roundRoller:z.boolean().optional(),guidedContact:z.boolean().optional(),passageCycle:z.boolean().optional(),
+  driveSeated:z.boolean().optional(),travelVerified:z.boolean().optional()
 });
 const assessment=z.strictObject({trial:z.string(),correct:count,total:count.positive()});
 const rate=z.number().nonnegative();
@@ -262,6 +264,9 @@ export function summarize(input){
         t.springCycle && (t.paintedEnds!==2 || t.cues<3)) ||
       t.beltLabelsClear!==undefined && (t.task!=="belt" || t.driveContact===undefined) ||
       (t.guidedContact===undefined)!==(t.roundRoller===undefined) ||
+      (t.driveSeated===undefined)!==(t.travelVerified===undefined) ||
+      t.driveSeated!==undefined && (!["press","gripper","solenoid"].includes(t.task) ||
+        t.driveSeated && t.cues!==4 || t.travelVerified && !t.driveSeated) ||
       t.guidedContact!==undefined && (t.task!=="wedge" || t.guidedContact && !t.roundRoller) ||
       t.passageCycle!==undefined && (t.task!=="damper" || t.passageCycle && t.cues!==4) ||
       (t.suspended!==undefined || t.surfaceContacts!==undefined) && t.task!=="lift" ||

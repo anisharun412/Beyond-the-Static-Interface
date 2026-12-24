@@ -1,7 +1,7 @@
 // Opt-in Windows trial. No provider credentials, prompts from the local
 // profile, provider bodies or screenshots are written to the study record.
 import {chromium} from "playwright-core";
-import {inspectIncline,inspectPassage} from "./contact-probe.mjs";
+import {inspectIncline,inspectPassage,inspectSlide} from "./contact-probe.mjs";
 import {createServer} from "node:net";
 import {spawn,execFileSync} from "node:child_process";
 import {setTimeout as sleep} from "node:timers/promises";
@@ -416,6 +416,7 @@ try{
       thermal.push(frame.shade);
       if(task==="wedge")frame.checks.incline=await page.evaluate(inspectIncline,i);
       if(task==="damper")frame.checks.passage=await page.evaluate(inspectPassage,i);
+      if(["gripper","solenoid","press"].includes(task))frame.checks.slide=await page.evaluate(inspectSlide,{i,task});
       physical.push(frame.checks);
       ports.push(frame.ports);
       axles.push(frame.axle);
@@ -477,7 +478,7 @@ try{
       trial.playbackVerified=true;
     }
     phase="score";
-    const qualitative=["gate","impeller","relay","drawbridge","conveyor","blower","belt","friction","solenoid","damper","wedge","gripper","press"].includes(task);
+    const qualitative=["gate","impeller","relay","drawbridge","conveyor","blower","belt","friction","solenoid","damper","wedge","gripper","press","checkvalve"].includes(task);
     trial.correct=task==="graph"?graphScore(states):qualitative?null:viewScore(task,samples);
     if(task!=="graph"){
       trial.views=samples[0]?.length??0;
@@ -487,6 +488,15 @@ try{
       if(!qualitative)Object.assign(trial,motionScore(task,geometry,exposed));
       if(physical[0]?.actors){
         trial.spatialActors=Math.min(...physical.map(p=>p.actors));
+        if(["gripper","solenoid","press"].includes(task)){
+          const slides=physical.map(p=>p.slide);
+          trial.driveSeated=slides.length===4 && slides.every(s=>s?.seated);
+          trial.travelVerified=trial.driveSeated && slides[0].gaps.every((open,j)=>{
+            const [start,close,hold,end]=slides.map(s=>s.gaps[j]);
+            return open>.1 && open-close>.1 && Math.abs(close-hold)<.003 && Math.abs(start-end)<.003 &&
+              (task==="solenoid"?close>.05:Math.abs(close)<.003);
+          });
+        }
         trial.jointContacts=Math.min(...physical.map(p=>p.contacts));
         if(task==="damper"){
           const states=physical.map(p=>p.passage);
