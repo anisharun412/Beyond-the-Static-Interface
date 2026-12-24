@@ -1366,6 +1366,13 @@ impl SceneHost {
 
     pub fn viewport(&mut self, usable: bool) {
         self.usable_view = usable;
+        // Tauri may exit without dropping managed state. Release the idle
+        // admission runtime while the window teardown callback still runs.
+        // A restored viewport stages a new one on its next handoff.
+        #[cfg(windows)]
+        if !usable {
+            self.agent = None;
+        }
         if !usable || self.foreground.is_some() || self.presentations.current.is_some() {
             self.presentations.current = None;
             self.close_turn();

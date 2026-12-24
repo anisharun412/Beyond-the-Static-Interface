@@ -7,7 +7,8 @@ import {spawn,execFileSync} from "node:child_process";
 import {setTimeout as sleep} from "node:timers/promises";
 import {randomUUID} from "node:crypto";
 import {join} from "node:path";
-import {mkdirSync,writeFileSync} from "node:fs";
+import {mkdirSync,readdirSync,writeFileSync} from "node:fs";
+import {tmpdir} from "node:os";
 import {questions,variants,graphScore,readPair,viewScore,motionScore,filmScore} from "./score.mjs";
 
 const [flag,task,variant]=process.argv.slice(2);
@@ -28,6 +29,10 @@ for(const key of Object.keys(env))if(key.startsWith("DYUI_"))delete env[key];
 env.DYUI_EVALUATION_VARIANT=variant;
 env.WEBVIEW2_USER_DATA_FOLDER=join(base,"dev.dyui.desktop","test-profiles","step33","WebView");
 env.WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-address=127.0.0.1 --remote-debugging-port="+port;
+// Compare directory names in memory only. Never remove a worker's files
+// from the test harness or include a user's path in the trial record.
+const staged=()=>readdirSync(tmpdir()).filter(n=>/^dyui-agent-[a-zA-Z0-9]{6}$/.test(n));
+const existing=new Set(staged());
 const child=spawn(join(base,"DyUI","dyui-desktop.exe"),[],{env,stdio:"ignore"});
 let browser,page,start,phase="launch",metrics;
 const trial={id:randomUUID(),version,task,variant,model:"",outcome:"interrupted",elapsedMs:0,
@@ -616,5 +621,10 @@ try{
     ps("$p=Get-Process -Id "+child.pid+" -ErrorAction SilentlyContinue;if($p){$null=$p.CloseMainWindow()}");
     for(let i=0;i<120 && child.exitCode===null;i++)await sleep(150);
     if(child.exitCode===null){child.unref();process.exitCode=1;}
+  }
+  if(child.exitCode!==null){
+    const remaining=staged().filter(n=>!existing.has(n)).length;
+    console.log("New temporary worker folders after exit",remaining);
+    if(remaining)process.exitCode=1;
   }
 }
