@@ -138,6 +138,7 @@ try{
   if(specialist?.simplified)trial.simplified=true;
   if(specialist?.fitted)trial.fitted=true;
   Object.assign(trial,{input:metrics.inputTokens,output:metrics.outputTokens,calls:metrics.attempts.length,
+    httpStatuses:metrics.attempts.map(a=>a.status),
     commitMs:metrics.firstCommitMs,specialist:specialist?.outcome??"none"});
   if(specialist)console.log("Specialist",specialist.specialist,specialist.outcome,specialist.reason??"");
   if(metrics.firstCommitMs===null){

@@ -55,6 +55,19 @@ const trial={id:"first",task:"graph",version:"test",model:"fixture",variant:"dir
   outcome:"scene",elapsedMs:1000,openingMs:null,sceneMs:800,commitMs:770,
   input:100,output:30,calls:1,specialist:"none",customMotion:null,correct:true,cues:3};
 
+test("separate one-call scenes from recovered and unmetered outcomes",()=>{
+  const group=summarize({trials:[{...trial,httpStatuses:[200]}]}).find(g=>g.trials);
+  assert.equal(group.singleCallScenes,1);
+  assert.equal(group.callsKnown,1);
+  for(const row of [{...trial,calls:2,httpStatuses:[429,200]},{...trial,calls:null}]){
+    const result=summarize({trials:[row]}).find(g=>g.trials);
+    assert.equal(result.singleCallScenes,0);
+    assert.equal(result.callsKnown,row.calls===null?0:1);
+  }
+  for(const httpStatuses of [[200,200],[777],["private"]])
+    assert.throws(()=>summarize({trials:[{...trial,httpStatuses}]}));
+});
+
 test("drive and spring measurements cannot grant credit to unrelated trials or leak rejection text",()=>{
   const drive={...trial,task:"belt",correct:null,customMotion:true,turningAssemblies:2,driveContact:true,driveRatio:true};
   const check=t=>summarize({trials:[t]});
