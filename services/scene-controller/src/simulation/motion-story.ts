@@ -83,6 +83,22 @@ export function travelGuides(view:Studio,actors:Actor[],extent:(m:Mark)=>Bounds)
 // The middle cue holds the slider fixed for the whole transit. Hiding
 // the route on closure avoids playing the fluid backwards.
 type Solid=Parameters<typeof face>[0];
+export function fallingStream(view:Studio,source:Solid,gate:Solid){
+  const port=face(source,"bottom"),[l,t,w,h]=source.boxes[0];
+  const x=l+w*port[0]/100,y=t+h*port[1]/100;
+  const length=Math.min(68,232-y);
+  if(length<14 || gate.boxes.slice(1,3).some(([u,,width])=>u<x+4 && u+width>x-4))
+    throw Error("Invalid outlet contact");
+  const ink=legibleInk("#db8535",view.background);
+  for(const [i,frame] of view.frames.entries())for(let j=0;j<4;j++){
+    const id="art-drop"+j+"-flow";
+    pen(frame).dot(id,x+(j%2?1:-1)*1.4,y+2,2,ink);
+    move(view,i,{id},time=>{
+      const f=Math.max(0,time-j/5);
+      return [0,length*f*f,0,1,i===2 && f>0?1:0];
+    });
+  }
+}
 export function openStream(view:Studio,seat:Solid,slider:Solid,support:Solid,
   extent:(m:Mark)=>Bounds){
   const dock=slider.dock!;

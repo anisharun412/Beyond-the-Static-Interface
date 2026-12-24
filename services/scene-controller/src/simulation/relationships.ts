@@ -12,6 +12,33 @@ type Body=Parameters<typeof walkPaint>[0] & {
 type Joint={from:string;to:string;a:Point;b:Point;spring?:boolean};
 const opposite={left:"right",right:"left",top:"bottom",bottom:"top"} as const;
 
+export const slidingOutlet=(text:string)=>/\b(?:slid(?:e|ing)|guillotine)\s+(?:gate|shutter)\b/i.test(text) &&
+  /\b(?:grain|sand|powder|pellets|bulk material|hopper|silo)\b/i.test(text) &&
+  !/\b(?:lever|hinged?|rotary|screw|rack|gear|linkage|freeform)\b/i.test(text);
+
+export const outletGuide="Draw an original section of the outlet in a 480x240 world. Four steps: closed, slide clear, steady discharge, close. In rig.actors draw a fixed actor id bin with a flat narrow bottom mouth and a filled actor id gate with flat top. The gate box supplies its dimensions; the controller seats it under the mouth, slides it in rig.openSide and draws a falling stream only while clear. No separate particles. Attach the handle or slider detail using pinTo with target gate, at and self in local percent. Leave space below and keep the slide lane clear. Explain which parts move together. No speed or flow numbers.";
+
+// A shutter translates tangentially across the filled support face. Other
+// components can attach to it through the same dependency graph as any slider.
+export function slideOutlet(bodies:Map<string,Body>,side:"left"|"right",steps:string[]){
+  const source=bodies.get("bin"),gate=bodies.get("gate");
+  if(!source || !gate || steps.length!==4 || [source,gate].some(a=>a.pinTo || a.dock ||
+    a.follow || a.to || a.centers || a.turn || a.parts.some(p=>"morph" in p && p.morph)))throw Error("Invalid outlet contact");
+  const a=face(source,"bottom"),b=face(gate,"top");
+  const [x,y,w,h]=source.box,[,,u,v]=gate.box;
+  const mouth=x+w*a[0]/100;
+  const sign=side==="right"?1:-1;
+  const shut=mouth-u*b[0]/100,open=mouth+(sign>0?12:-12-u);
+  const top=y+h*a[1]/100-v*b[1]/100;
+  gate.boxes=[shut,open,open,shut].map(l=>[l,top,u,v]);
+  const errors=[/\b(?:already open|grain flows|flowing freely)\b/i,
+    sign>0?/\b(?:slides?|moves?|pulls?) (?:to the )?left\b/i:/\b(?:slides?|moves?|pulls?) (?:to the )?right\b/i,
+    /\b(?:closed|blocked|stops? flowing)\b/i,/\b(?:still open|flows freely|continues flowing)\b/i];
+  const captions=["The gate covers the outlet.","The gate slides "+side+" and uncovers the outlet.",
+    "The slide holds still while material falls through the opening.","The slide covers the opening and stops the flow."];
+  steps.forEach((s,i)=>{if(errors[i].test(s))steps[i]=captions[i];});
+}
+
 // A support point on the outermost filled face. Prefer the middle of a
 // continuous edge. Averaging disconnected edges could put the pin in air.
 export function face(body:Body,side:Side):Point{
@@ -112,7 +139,10 @@ export function seatSpring(actors:StopActor[],links:Joint[],steps:string[]){
   const open=/\b(?:is |stays |remains )(?:lifted|open|unseated)\b|\bwater flows? through\b/i;
   const captions=["The spring holds the valve against its seat.","Forward pressure lifts the valve against the spring.",
     "The gap stays open while forward pressure holds the spring compressed.","The spring reseats the valve and blocks reverse flow."];
-  steps.forEach((s,i)=>{if((gaps[i]?closed:open).test(s))steps[i]=captions[i];});
+  steps.forEach((s,i)=>{
+    const unseen=/\b(?:outlet|exits?|downstream pipe|discharge port)\b/i;
+    if((gaps[i]?closed:open).test(s) || unseen.test(s))steps[i]=captions[i];
+  });
 }
 
 export const opposedQuestion=(text:string)=>/\b(?:gripper|clamp|vise|vice|chuck)\b/i.test(text) &&

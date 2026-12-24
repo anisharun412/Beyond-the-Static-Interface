@@ -10,7 +10,7 @@ import {followRoute} from "../services/scene-controller/src/simulation/physical-
 import {move} from "../services/scene-controller/src/simulation/art.ts";
 import {cooling,chamberFilm,driveFixture,diagonalBelt,inclineFixture,passageFixture} from "./model-fixtures.mjs";
 import {inspectIncline,inspectPassage,inspectSlide} from "../tools/evaluation/src/contact-probe.mjs";
-import {opposedFilm,slideFixture,seatedValve} from "./model-fixtures.mjs";
+import {opposedFilm,slideFixture,seatedValve,shutter} from "./model-fixtures.mjs";
 import {questions} from "../tools/evaluation/src/score.mjs";
 
 const world=simulateModel({...cooling,art:cooling.art.map(([kind,id,...args])=>[kind,id+"_0",...args])}).views[0];
@@ -64,6 +64,25 @@ const bundle=await build({
         return {task,scene:spatialFilm(input,undefined,questions[task])};
       })))};
     const valve=${JSON.stringify(spatialFilm(seatedValve,undefined,questions.checkvalve))};
+    const gateScene=${JSON.stringify(spatialFilm(shutter,undefined,questions.slidegate))};
+    window.sampleShutter=()=>{
+      const samples=[];
+      for(let i=1;i<=3;i++)for(let j=0;j<=24;j++){
+        const p=j/24;
+        flushSync(()=>root.render(<StudioView scene={gateScene} index={i} time={Math.min(p*2.5,1)}
+          progress={p} interactive hold={()=>{}}/>));
+        const part=id=>document.querySelector('[data-region="cue-'+i+'-art-'+id+'"]');
+        const bounds=id=>part(id+"_p0").querySelector("path").getBoundingClientRect();
+        const bin=bounds("bin"),gate=bounds("gate"),handle=bounds("handle");
+        const particle=part("drop0-flow"),drop=particle.querySelector("circle").getBoundingClientRect();
+        samples.push({i,j,falling:Number(getComputedStyle(particle).opacity)>.5,
+          clear:drop.right<gate.left,seat:Math.abs(bin.bottom-gate.top),
+          depth:(drop.bottom-bin.bottom)/bin.width,
+          pin:Math.abs((handle.top+handle.bottom-gate.top-gate.bottom)/2),
+          attached:Math.abs(handle.left-gate.right)});
+      }
+      return samples;
+    };
     window.sampleValve=()=>{
       const samples=[];
       for(let i=1;i<=3;i++)for(let j=0;j<=24;j++){
@@ -332,6 +351,17 @@ try{
   });
   assert.deepEqual(clearLabels,[true,true]);
   const valveSamples=await page.evaluate(()=>window.sampleValve());
+  const grain=await page.evaluate(()=>window.sampleShutter());
+  assert.equal(grain.length,75);
+  let depth=0;
+  for(const s of grain){
+    assert.ok(s.seat<.35 && s.pin<.35 && s.attached<.35,JSON.stringify(s));
+    assert.equal(s.falling,s.i===2 && s.j>1);
+    if(s.falling){
+      assert.ok(s.clear && s.depth>depth,JSON.stringify(s));
+      depth=s.depth;
+    }
+  }
   assert.equal(valveSamples.length,75);
   for(const s of valveSamples){
     assert.equal(s.visible,s.i===2);

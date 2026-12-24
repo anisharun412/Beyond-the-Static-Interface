@@ -8,7 +8,7 @@ import {limitBeatRepairs} from "../services/scene-controller/windows-turn.mjs";
 import {spatialFilm,suspensionRig,mechanismIssue,mechanismFeedback} from "../services/scene-controller/src/simulation/spatial-film.ts";
 import {cooling,chamberFilm,driveFixture,inclineFixture,passageFixture} from "./model-fixtures.mjs";
 import {questions} from "../tools/evaluation/src/score.mjs";
-import {opposedFilm,slideFixture,seatedValve} from "./model-fixtures.mjs";
+import {opposedFilm,slideFixture,seatedValve,shutter} from "./model-fixtures.mjs";
 import {linearMode} from "../services/scene-controller/src/simulation/linear-drive.ts";
 import {connectedFilm} from "../services/scene-controller/src/simulation/connected-film.ts";
 import {polygon,inset,legibleInk,reviewFills} from "../services/scene-controller/src/simulation/visual-critic.ts";
@@ -1188,12 +1188,38 @@ test("seat a free slider at its stop and compress its spring against a stationar
   }
 });
 
+test("only release the stream while the shutter is clear and preserve the attached handle",()=>{
+  for(const side of ["left","right"]){
+    const input=structuredClone(shutter);
+    input.rig.openSide=side;
+    const view=spatialFilm(input,undefined,questions.slidegate);
+    if(side==="right")assert.match(view.steps[1],/right/);
+    const x=id=>view.frames.map(f=>parseFloat(f.find(m=>m[1]==="art-"+id+"_p0")[2].slice(1)));
+    const gate=x("gate"),handle=x("handle");
+    assert.equal(gate[0],gate[3]);
+    assert.equal(gate[1],gate[2]);
+    assert.ok((gate[1]-gate[0])*(side==="left"?-1:1)>30);
+    assert.ok(Math.abs(handle[1]-handle[0]-gate[1]+gate[0])<.03);
+    const pulse=view.tracks.filter(t=>t.id==="art-drop0-flow");
+    assert.equal(pulse.length,4);
+    for(const track of pulse)assert.equal(track.points.at(-1)[4],track.frame===2?1:0);
+  }
+  const valve=structuredClone(seatedValve);
+  valve.steps[2]="Water exits through the outlet.";
+  assert.doesNotMatch(spatialFilm(valve,undefined,questions.checkvalve).steps[2],/outlet/);
+});
+
 test("a first call can bind each drive, passage, guided incline and solenoid through the provider tool",async()=>{
-  for(const task of ["belt","friction","solenoid","wedge","damper","gripper","press","general","checkvalve"]){
+  for(const task of ["belt","friction","solenoid","wedge","damper","gripper","press","general","checkvalve","slidegate"]){
     const utterance=task==="general"?"Explain a mechanical linkage with a moving block.":questions[task];
     const {delegate,meter}=init((_,options)=>{
       const tool=JSON.parse(options.body).tools[0].function;
       assert.equal(tool.name,"direct_mechanism");
+      if(task==="slidegate"){
+        assert.ok(tool.parameters.properties.rig.required.includes("openSide"));
+        assert.match(options.body,/actor id bin/);
+        return reply(tool.name,shutter);
+      }
       if(task==="checkvalve"){
         assert.ok(tool.parameters.properties.rig.required.includes("joints"));
         assert.match(options.body,/poppet/);

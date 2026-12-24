@@ -81,6 +81,14 @@ export const cache={
   `
 };
 
+export const shutter={title:"Metering gate",steps:["Closed","Slides left","Open","Shut"],rig:{
+  openSide:"right",actors:[
+    {id:"bin",box:[80,32,160,92],label:"Inlet",parts:[{path:"M0 0 H100 L65 100 H35 Z",color:"#a75"}]},
+    {id:"gate",box:[85,100,84,14],label:"Gate",parts:[{rect:[0,0,100,100],color:"#00f"}]},
+    {id:"handle",box:[10,12,20,24],pinTo:{target:"gate",self:[0,50],at:[100,50]},
+      parts:[{rect:[0,0,100,100],color:"#a3f"}]}
+  ]}};
+
 export const seatedValve={title:"One way flow",steps:["Seated","Moving","Flow","Return"],rig:{
   actors:[
     {id:"seat",box:[40,60,32,100],label:"Seat",parts:[{rect:[0,0,100,100],color:"#718da8"}]},
