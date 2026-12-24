@@ -1164,6 +1164,24 @@ test("the stream bends inside the open gap, clears the plug and is absent on clo
   }
 });
 
+test("reserve the valve flow route before fitting labels on a crowded cutaway",()=>{
+  const p=structuredClone(seatedValve);
+  p.rig.actors[0].label="Fixed valve seat";
+  p.rig.actors[1].label="Moving poppet";
+  p.rig.actors[2].label="Rear support";
+  p.rig.actors.push({id:"body",label:"Cutaway body",box:[0,0,340,220],
+    parts:[{rect:[0,0,100,100],stroke:1,color:"#344455"}]});
+  const view=spatialFilm(p,undefined,questions.checkvalve);
+  const frame=view.frames[2];
+  assert.ok(frame.some(m=>m[1]==="art-water-flow"));
+  const dot=frame.find(m=>m[1]==="art-pulse-flow");
+  const track=view.tracks.find(t=>t.frame===2 && t.id==="art-pulse-flow");
+  const names=frame.filter(m=>m[0]==="text");
+  assert.ok(names.length>=2);
+  for(const [x,y] of track.points)for(const name of names)
+    assert.ok(Math.abs(x+dot[2]-name[2])>name[4].length*3+4 || Math.abs(y+dot[3]-name[3])>10);
+});
+
 test("seat a free slider at its stop and compress its spring against a stationary backing",()=>{
   const play=p=>spatialFilm(p,undefined,questions.checkvalve);
   for(const [side,axis,sign] of [["right",2,1],["left",2,-1],["top",3,-1],["bottom",3,1]]){

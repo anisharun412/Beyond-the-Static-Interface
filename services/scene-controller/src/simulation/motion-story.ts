@@ -100,7 +100,7 @@ export function fallingStream(view:Studio,source:Solid,gate:Solid){
   }
 }
 export function openStream(view:Studio,seat:Solid,slider:Solid,support:Solid,
-  extent:(m:Mark)=>Bounds){
+  reserved:[number,number,number,number][]){
   const dock=slider.dock!;
   const axis=dock.side==="left" || dock.side==="right"?0:1,cross=1-axis;
   const sign=dock.side==="left" || dock.side==="top"?-1:1;
@@ -118,18 +118,18 @@ export function openStream(view:Studio,seat:Solid,slider:Solid,support:Solid,
   const gap=sign*(head[axis]-slider.boxes[0][axis]),bend=gap/2;
   const last=Math.min(far(head)+5,near(support.boxes[2])-6);
   const inlet=near(base)-10;
-  if(gap<14 || last<gap+5 || inlet>=-5)return;
+  if(gap<10 || last<gap+5 || inlet>=-5)return;
   for(const side of [-1,1]){
     const bypass=head[cross]+(side===1?head[cross+2]:0)-origin[cross]+side*10;
     const points=[point(inlet,0),point(bend,0),point(bend,bypass),point(last,bypass)];
     const corners=[...points,point(last-6,bypass-4),point(last-6,bypass+4)];
     if(corners.some(([x,y])=>x<4 || x>476 || y<4 || y>236))continue;
-    const labels=view.frames[2].filter(m=>m[0]==="text").map(extent);
-    if(labels.some(b=>points.slice(1).some(([x,y],i)=>{
+    // Reserve just the three stroke corridors. A single bounding box
+    // would also consume the space between the bends and hide labels.
+    points.slice(1).forEach(([x,y],i)=>{
       const [u,v]=points[i];
-      return Math.min(x,u)<b.right+5 && Math.max(x,u)>b.left-5 &&
-        Math.min(y,v)<b.bottom+5 && Math.max(y,v)>b.top-5;
-    })))continue;
+      reserved.push([Math.min(x,u)-6,Math.min(y,v)-6,Math.abs(x-u)+12,Math.abs(y-v)+12]);
+    });
     const path="M"+points.map(p=>p.join(" ")).join(" L")+" M"+corners[4].join(" ")+
       " L"+points[3].join(" ")+" L"+corners[5].join(" ");
     for(const [i,frame] of view.frames.entries()){

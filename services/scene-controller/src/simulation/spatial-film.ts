@@ -1163,6 +1163,10 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
   // Keep a name on one side through its complete sweep. Reserve the swept
   // bounds of other labels so intermediate poses cannot exchange places.
   const placed:Box[]=[];
+  if(!run && !axisPrompt && !hinges.length && springStop(freePrompt)){
+    const link=links[0],slider=lookup.get(link.from)!;
+    openStream(view,lookup.get(slider.dock!.target)!,slider,lookup.get(link.to)!,placed);
+  }
   const widthOf=(label:string)=>[...label].reduce((sum,c)=>sum+(c.charCodeAt(0)>127?10:6),4);
   for(const [i,a] of turns.entries()){
     if(a.label && turns.length===1)followArm(view,a,hinges[i],widthOf(a.label),actors,placed);
@@ -1203,10 +1207,7 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
   }
   if(!run && !axisPrompt && !hinges.length){
     groundTravel(actors,view.steps);
-    if(springStop(freePrompt)){
-      const link=links[0],slider=lookup.get(link.from)!;
-      openStream(view,lookup.get(slider.dock!.target)!,slider,lookup.get(link.to)!,extent);
-    }else{
+    if(!springStop(freePrompt)){
       if(outletSide)fallingStream(view,lookup.get("bin")!,lookup.get("gate")!);
       travelGuides(view,actors,extent);
     }
