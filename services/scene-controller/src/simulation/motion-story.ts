@@ -22,6 +22,8 @@ export function groundTravel(actors:Actor[],steps:string[]){
       const line=steps[i].trim().toLowerCase().replace(/^the /,"");
       if(!line.startsWith(name+" ") || /[?]|\b(?:if|relative|appears|would|until|then)\b/.test(line))continue;
       const verb=line.slice(name.length+1);
+      // Preserve other clauses for the joint review and bounded repair.
+      if(!/^(?:(?:moves?|slides?|travels?|shifts?) (?:to the )?(?:left|right|up|down)(?:wards?)?|(?:remains|stays|is) (?:stationary|fixed|still|motionless))\.?$/.test(verb))continue;
       const direction=/^(?:moves?|slides?|travels?|shifts?) (?:to the )?(left|right|up|down)(?:wards?)?\b/.exec(verb)?.[1];
       const still=/^(?:remains|stays|is) (?:stationary|fixed|still|motionless)\b/.test(verb);
       if(!direction && !still)continue;

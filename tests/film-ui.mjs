@@ -12,6 +12,7 @@ import {cooling,chamberFilm,driveFixture,diagonalBelt,inclineFixture,passageFixt
 import {inspectIncline,inspectPassage,inspectSlide} from "../tools/evaluation/src/contact-probe.mjs";
 import {opposedFilm,slideFixture,seatedValve,shutter,beamFixture} from "./model-fixtures.mjs";
 import {questions} from "../tools/evaluation/src/score.mjs";
+import {crossSlide} from "./model-fixtures.mjs";
 
 const world=simulateModel({...cooling,art:cooling.art.map(([kind,id,...args])=>[kind,id+"_0",...args])}).views[0];
 for(const frame of world.frames)frame.push(["path","art-guide-pipe","M48 20 L100 20 L100 44 L420 44","#456",10],
@@ -91,6 +92,23 @@ const bundle=await build({
             Math.abs(ray.left-flag.left),Math.abs(incident.right-flag.left))});
       }
       return samples;
+    };
+    const axes=${JSON.stringify(spatialFilm(crossSlide))};
+    window.sampleIntersection=()=>{
+      let max=0,count=0;
+      for(let i=1;i<=3;i++)for(let j=0;j<=24;j++){
+        const p=j/24;
+        flushSync(()=>root.render(<StudioView scene={axes} index={i} time={Math.min(p*2.5,1)}
+          progress={p} interactive hold={()=>{}}/>));
+        const mid=id=>{
+          const box=document.querySelector('[data-region="cue-'+i+'-art-'+id+'_p0"] path').getBoundingClientRect();
+          return [box.left+box.width/2,box.top+box.height/2];
+        };
+        const [x,y]=mid("head"),[u,v]=mid("tip");
+        max=Math.max(max,Math.abs(x-mid("col")[0]),Math.abs(y-mid("row")[1]),Math.abs(u-x),Math.abs(v-y));
+        count++;
+      }
+      return {max,count};
     };
     window.sampleShutter=()=>{
       const samples=[];
@@ -380,6 +398,9 @@ try{
     }).every(Boolean));
   });
   assert.deepEqual(clearLabels,[true,true]);
+  const positions=await page.evaluate(()=>window.sampleIntersection());
+  assert.equal(positions.count,75);
+  assert.ok(positions.max<.35,JSON.stringify(positions));
   const sight=await page.evaluate(()=>window.sampleSight());
   assert.equal(sight.length,75);
   for(const s of sight){

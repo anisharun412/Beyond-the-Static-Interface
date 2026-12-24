@@ -20,6 +20,7 @@ import {sampleMotion,sampleDrawing} from "@ls/choreography";
 import {routePoints} from "../services/scene-controller/src/simulation/physical-links.ts";
 import {explicitModel} from "../services/scene-controller/src/simulation/explicit-model.ts";
 import {afterOpening,timeline} from "../apps/desktop/src/cinematicTimeline.ts";
+import {drawingIssue} from "../services/scene-controller/src/drawing-review.ts";
 
 const {art,paired,...program}=cooling;
 const prompt="Animate the cooling of a 90 C part over time in a 20 C room. Halve the gap each step.";
@@ -1186,6 +1187,50 @@ test("continuous clearance catches fast tunneling, permits tangency and allows t
   assert.ok(!sweptOverlap([0,0,2,2],[20,-80,2,2],[100,0,2,2],[20,20,2,2]));
 });
 
+test("critique every named action in a cue and report bounded repair instructions without echoing captions",()=>{
+  const p=structuredClone(crossSlide);
+  p.steps[1]="The head moves left while the post stays fixed. Private suffix.";
+  p.steps[2]="The post moves with the rail.";
+  assert.throws(()=>spatialFilm(p),error=>{
+    const hint=mechanismFeedback(error);
+    assert.match(hint,/Cue 2 shows head/);
+    assert.match(hint,/Cue 2 shows col/);
+    assert.match(hint,/Cue 3 shows col and row/);
+    assert.doesNotMatch(hint,/private suffix/i);
+    return error instanceof RelationError;
+  });
+  p.steps[1]="If the head moves left, would the post stay fixed?";
+  p.steps[2]="The head moves with the rail.";
+  assert.ok(spatialFilm(p));
+});
+
+test("a claimed contact uses the filled part rather than its box, while genuine contact survives",()=>{
+  const p=structuredClone(crossSlide);
+  p.steps[1]="The head touches the post.";
+  assert.ok(spatialFilm(p));
+  p.rig.actors[1].parts[0].rect=[0,0,10,100];
+  assert.throws(()=>spatialFilm(p),e=>/head and col.*touches/.test(mechanismFeedback(e)));
+  p.steps[1]="The head is above the rail.";
+  p.rig.constraints[1].offsets=[20,20,20,20];
+  assert.throws(()=>spatialFilm(p),e=>/head and row.*above/.test(mechanismFeedback(e)));
+});
+
+test("a changing caption, ink and camera alone cannot evidence claimed physical travel",()=>{
+  const frame=[["rect","bar",10,10,50,5,"#986",0],["circle","lamp",58,40,4,"#f35"],
+    ["text","name",40,30,"On","#fff",10]];
+  const s={steps:["Initial","The bar slides right."],frames:[frame,structuredClone(frame)],
+    tracks:[{frame:1,members:["bar","lamp","name"],pivot:[50,50],
+      points:Array.from({length:13},(_,i)=>[i,0,0,1,1])}]};
+  s.frames[1][2][4]="Off";
+  s.frames[1][1][5]="#432";
+  assert.match(drawingIssue(s),/objects are unchanged/);
+  s.steps[1]="The bar holds.";
+  assert.equal(drawingIssue(s),undefined);
+  s.frames[1][0][2]+=10;
+  s.steps[1]="The bar slides right.";
+  assert.equal(drawingIssue(s),undefined);
+});
+
 test("a blocking surface intersects the source and receiver path in all four directions",()=>{
   for(const vertical of [false,true])for(const reversed of [false,true]){
     const p=structuredClone(beamFixture);
@@ -1329,11 +1374,16 @@ test("only release the stream while the shutter is clear and preserve the attach
 });
 
 test("a first call can bind each drive, passage, guided incline and solenoid through the provider tool",async()=>{
-  for(const task of ["belt","friction","solenoid","wedge","damper","gripper","press","general","checkvalve","slidegate","interrupter"]){
+  for(const task of ["belt","friction","solenoid","wedge","damper","gripper","press","general","checkvalve","slidegate","interrupter","plotter"]){
     const utterance=task==="general"?"Explain a mechanical linkage with a moving block.":questions[task];
     const {delegate,meter}=init((_,options)=>{
       const tool=JSON.parse(options.body).tools[0].function;
       assert.equal(tool.name,"direct_mechanism");
+      if(task==="plotter"){
+        assert.ok(tool.parameters.properties.rig.properties.constraints);
+        assert.match(options.body,/rig\.constraints/);
+        return reply(tool.name,crossSlide);
+      }
       if(task==="interrupter"){
         assert.ok(tool.parameters.properties.rig.required.includes("sight"));
         assert.match(options.body,/output polarity/);

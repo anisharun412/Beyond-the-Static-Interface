@@ -14,6 +14,7 @@ import {relate,opposedQuestion,checkOpposition,seatSpring,springStop,stopGuide} 
 import {linearMode,linearLayout,linearSchema,springReturn} from "./linear-drive.ts";
 import {drawSight,interruptedPath,sightGuide,solveSight,type Sight} from "./sight-line.ts";
 import {relations,RelationError,type Relation} from "./scene-relations.ts";
+import {reviewRelations} from "./scene-criticism.ts";
 export {springReturn} from "./linear-drive.ts";
 
 const id=z.string().regex(/^[a-zA-Z][\w-]{0,17}$/);
@@ -1240,6 +1241,7 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
     groundTravel(actors,view.steps);
     if(!springStop(freePrompt))travelGuides(view,actors,extent);
   }
+  if(!run)reviewRelations(actors,view.steps,links);
   return hinges;
 }
 

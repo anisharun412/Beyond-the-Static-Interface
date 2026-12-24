@@ -66,10 +66,33 @@ function project(box:Bounds,child:number[],group:Transform|undefined,circle:bool
     w:zoom*scale*(box.w*c+box.h*s),h:zoom*scale*(box.w*s+box.h*c),alpha:alpha*opacity};
 }
 
+// Detect changes to the depicted objects independent of the shared camera,
+// caption changes, ink colors and draw order. A local rotation or a path
+// change is evidence of action. A pan across identical geometry is not.
+function motionEvidence(scene:Studio,i:number){
+  const geometry=(frame:Mark[])=>frame.flatMap(m=>m[0]==="text" || m[1].startsWith("art-travel-")?[]:
+    [JSON.stringify([m[0],...m.slice(2,m[0]==="path"?3:m[0]==="circle"?5:6)])]).sort();
+  const before=geometry(scene.frames[i-1]),now=geometry(scene.frames[i]);
+  if(!now.length || before.length!==now.length || now.some((m,k)=>m!==before[k]))return true;
+  const objects=scene.frames[i].filter(m=>m[0]!=="text").map(m=>m[1]);
+  return scene.tracks?.some(t=>{
+    if(t.frame!==i)return false;
+    const members="id" in t?[t.id]:t.members;
+    if(!objects.some(id=>members.includes(id)))return false;
+    const global=objects.length>1 && objects.every(id=>members.includes(id));
+    return t.points.some(p=>p.some((n,k)=>n!==t.points[0][k] && (!global || k===2 || k===4)));
+  });
+}
+
 // Bounded preflight for proposed artwork only. Check track samples and
 // in-between positions as well as the shorter entrance transition.
 export function drawingIssue(scene:Studio){
   for(const [i,frame] of scene.frames.entries()){
+    const caption=scene.steps[i];
+    if(i && /\b(?:moves|slides|travels|shifts) (?:to the )?(?:left|right|up|down)\b|\b(?:blocks|cuts|clears|interrupts) (?:the )?(?:beam|light path)\b/i.test(caption) &&
+      !/\?|\b(?:if|would|could|might|unless|before|after|camera|viewport|previously)\b/i.test(caption) &&
+      !motionEvidence(scene,i))
+      return "Step "+(i+1)+" claims motion but the objects are unchanged. Animate the relevant part or describe a hold.";
     const tracks=scene.tracks?.filter(t=>t.frame===i)??[];
     const timing=compileCue({caption:scene.steps[i]});
     const times=new Set<number>();
