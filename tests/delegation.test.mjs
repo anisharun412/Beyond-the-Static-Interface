@@ -8,7 +8,7 @@ import {limitBeatRepairs} from "../services/scene-controller/windows-turn.mjs";
 import {spatialFilm,suspensionRig,mechanismIssue,mechanismFeedback} from "../services/scene-controller/src/simulation/spatial-film.ts";
 import {cooling,chamberFilm,driveFixture,inclineFixture,passageFixture} from "./model-fixtures.mjs";
 import {questions} from "../tools/evaluation/src/score.mjs";
-import {opposedFilm,slideFixture} from "./model-fixtures.mjs";
+import {opposedFilm,slideFixture,seatedValve} from "./model-fixtures.mjs";
 import {linearMode} from "../services/scene-controller/src/simulation/linear-drive.ts";
 import {connectedFilm} from "../services/scene-controller/src/simulation/connected-film.ts";
 import {polygon,inset,legibleInk,reviewFills} from "../services/scene-controller/src/simulation/visual-critic.ts";
@@ -1097,14 +1097,6 @@ test("linear assemblies ground movement and retain authored surface treatments",
   assert.equal(spatialFilm(free).background,"#fff");
 });
 
-const seatedValve={title:"One way flow",steps:["Seated","Moving","Flow","Return"],rig:{
-  actors:[
-    {id:"seat",box:[40,60,32,100],label:"Seat",parts:[{rect:[0,0,100,100],color:"#718da8"}]},
-    {id:"plug",box:[72,80,36,60],label:"Valve",dock:{target:"seat",side:"right",gaps:[0,38,38,0]},
-      parts:[{rect:[5,5,90,90],color:"#f27938"}]},
-    {id:"cap",box:[218,90,20,40],label:"Support",parts:[{rect:[10,10,80,80],color:"#88baea"}]}
-  ],joints:[{from:"plug",to:"cap",a:[50,50],b:[50,50],spring:true,color:"#fff"}]
-}};
 test("seat a free slider at its stop and compress its spring against a stationary backing",()=>{
   const play=p=>spatialFilm(p,undefined,questions.checkvalve);
   for(const [side,axis,sign] of [["right",2,1],["left",2,-1],["top",3,-1],["bottom",3,1]]){

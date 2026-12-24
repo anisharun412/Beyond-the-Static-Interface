@@ -10,7 +10,7 @@ import {followRoute} from "../services/scene-controller/src/simulation/physical-
 import {move} from "../services/scene-controller/src/simulation/art.ts";
 import {cooling,chamberFilm,driveFixture,diagonalBelt,inclineFixture,passageFixture} from "./model-fixtures.mjs";
 import {inspectIncline,inspectPassage,inspectSlide} from "../tools/evaluation/src/contact-probe.mjs";
-import {opposedFilm,slideFixture} from "./model-fixtures.mjs";
+import {opposedFilm,slideFixture,seatedValve} from "./model-fixtures.mjs";
 import {questions} from "../tools/evaluation/src/score.mjs";
 
 const world=simulateModel({...cooling,art:cooling.art.map(([kind,id,...args])=>[kind,id+"_0",...args])}).views[0];
@@ -60,6 +60,23 @@ const bundle=await build({
     const slides=${JSON.stringify(["press","solenoid","gripper"].flatMap(task=>
       (task==="press"?["vertical"]:["horizontal","vertical"]).map(axis=>({task,
         scene:spatialFilm(slideFixture(task,axis),undefined,questions[task])}))))};
+    const valve=${JSON.stringify(spatialFilm(seatedValve,undefined,questions.checkvalve))};
+    window.sampleValve=()=>{
+      const samples=[];
+      for(let i=1;i<=3;i++)for(let j=0;j<=24;j++){
+        const p=j/24;
+        flushSync(()=>root.render(<StudioView scene={valve} index={i} time={Math.min(p*2.5,1)}
+          progress={p} interactive hold={()=>{}}/>));
+        const shape=id=>document.querySelector('[data-region="cue-'+i+'-art-'+id+'"] path');
+        const [seat,plug,cap]=["seat","plug","cap"].map(id=>shape(id+"_p0").getBoundingClientRect());
+        const spring=shape("joint-0");
+        const [a,b]=[0,spring.getTotalLength()].map(s=>spring.getPointAtLength(s).matrixTransform(spring.getScreenCTM()));
+        samples.push({i,j,gap:(plug.left-seat.right)/seat.width,
+          error:Math.max(Math.abs(a.x-plug.right),Math.abs(b.x-cap.left),
+            Math.abs(a.y-plug.top-plug.height/2),Math.abs(b.y-cap.top-cap.height/2))});
+      }
+      return samples;
+    };
     window.sampleSlides=()=>{
       const samples=[];
       for(const {scene,task} of slides)for(let i=1;i<=3;i++)for(let j=0;j<=24;j++){
@@ -304,6 +321,13 @@ try{
     }).every(Boolean));
   });
   assert.deepEqual(clearLabels,[true,true]);
+  const valveSamples=await page.evaluate(()=>window.sampleValve());
+  assert.equal(valveSamples.length,75);
+  for(const s of valveSamples){
+    assert.ok(s.error<.35 && s.gap>=-.003,JSON.stringify(s));
+    if(s.i===2 || s.i===1 && s.j===24 || s.i===3 && s.j===0)assert.ok(s.gap>1);
+    if(s.i===1 && s.j===0 || s.i===3 && s.j===24)assert.ok(Math.abs(s.gap)<.003);
+  }
   const driveSamples=await page.evaluate(()=>window.sampleSlides());
   assert.equal(driveSamples.length,375);
   for(const s of driveSamples){

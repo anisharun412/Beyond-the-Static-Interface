@@ -81,6 +81,15 @@ export const cache={
   `
 };
 
+export const seatedValve={title:"One way flow",steps:["Seated","Moving","Flow","Return"],rig:{
+  actors:[
+    {id:"seat",box:[40,60,32,100],label:"Seat",parts:[{rect:[0,0,100,100],color:"#718da8"}]},
+    {id:"plug",box:[72,80,36,60],label:"Valve",dock:{target:"seat",side:"right",gaps:[0,38,38,0]},
+      parts:[{rect:[5,5,90,90],color:"#f27938"}]},
+    {id:"cap",box:[218,90,20,40],label:"Support",parts:[{rect:[10,10,80,80],color:"#88baea"}]}
+  ],joints:[{from:"plug",to:"cap",a:[50,50],b:[50,50],spring:true,color:"#fff"}]
+}};
+
 export const cooling={
   title:"Cooling part",assumption:"Each minute the temperature difference halves in a 20 °C room.",
   initial:{T:90,room:20},next:{T:"room+(T-room)/2"},derive:{gap:"T-room"},
