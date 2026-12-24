@@ -510,7 +510,7 @@ try{
           trial.guidedContact=trial.roundRoller && Math.max(...offsets)-Math.min(...offsets)>.1 &&
             physical.every(p=>p.incline?.tangent && p.incline?.guided);
         }
-        if(task==="solenoid"){
+        if(task==="solenoid" || task==="checkvalve"){
           trial.paintedEnds=Math.min(...physical.map(p=>p.paintedEnds));
           const spans=physical.map(p=>p.springSpan);
           trial.springCycle=spans.length>=3 && spans.every(n=>n>0) && trial.paintedEnds===2 &&

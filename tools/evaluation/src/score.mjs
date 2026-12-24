@@ -261,8 +261,8 @@ export function summarize(input){
       t.drawingIssues && t.drawingIssues.length>(t.drawingRejections??0) ||
       (t.driveContact===undefined)!==(t.driveRatio===undefined) ||
       t.driveContact!==undefined && (!["belt","friction"].includes(t.task) || t.turningAssemblies!==2) ||
-      t.paintedEnds!==undefined && (t.task!=="solenoid" || t.paintedEnds>(t.jointContacts??0)) ||
-      t.springCycle!==undefined && (t.task!=="solenoid" || t.paintedEnds===undefined ||
+      t.paintedEnds!==undefined && (!["solenoid","checkvalve"].includes(t.task) || t.paintedEnds>(t.jointContacts??0)) ||
+      t.springCycle!==undefined && (!["solenoid","checkvalve"].includes(t.task) || t.paintedEnds===undefined ||
         t.springCycle && (t.paintedEnds!==2 || t.cues<3)) ||
       t.beltLabelsClear!==undefined && (t.task!=="belt" || t.driveContact===undefined) ||
       (t.guidedContact===undefined)!==(t.roundRoller===undefined) ||

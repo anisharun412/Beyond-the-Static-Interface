@@ -8,7 +8,7 @@ import {drawing,pen,round} from "./art.ts";
 import {composeFilm,type Hinge} from "./film-composition.ts";
 import {anchorLayer,constrainFlow,groundRider,hingeBracket,jointAnchor,resolveArrivals,supportBraces,walkPaint} from "./spatial-constraints.ts";
 import {legibleInk} from "./visual-critic.ts";
-import {relate,opposedQuestion,checkOpposition} from "./relationships.ts";
+import {relate,opposedQuestion,checkOpposition,seatSpring,springStop,stopGuide} from "./relationships.ts";
 import {linearMode,linearLayout,linearSchema,springReturn} from "./linear-drive.ts";
 export {springReturn} from "./linear-drive.ts";
 
@@ -354,12 +354,13 @@ const returnStory=illustratedStory.extend({rig:illustratedRig.omit({suspension:t
   joints:z.array(joint.extend({spring:z.literal(true)})).length(1)
 })});
 export const returnGuide='Design a cutaway showing a fixed wound coil, a moving flange and a shaft entering the bore. Four steps: rest, pull in, hold, power off and return. Use rig.actors in paint order, each with id, box [left,top,width,height] in 480x240 world and 1-4 layered parts using local 0..100 coordinates. Give the flange dock:{"target":"coil","side":"right","gaps":[84,24,24,84]} using the actual housing id. Draw a thin shaft behind it with follow equal to the flange id, extending through the spring into the bore. No to, poses or separate spring actor. Include one rig.joints item {"from":"coil","to":"flange","spring":true,"a":[100,50],"b":[0,50],"color":"#dce9f5"} with actual ids. The facing edges of filled parts determine spring seats. Explain both seats. Choose original proportions, colors, shot sequence and winding artwork.';
-function freeLayout(input:unknown,details:AxisDetails){
+function freeLayout(input:unknown,details:AxisDetails,stop=false){
   if(!input || typeof input!=="object" || !("rig" in input))return input;
   const layout={...input.rig as Record<string,unknown>};
   for(const key of ["joints","contact","suspension","shots","paper"])if(layout[key]===null)delete layout[key];
   if(Array.isArray(layout.actors) && layout.actors.length<=7)layout.actors=layout.actors.map(normalizePiece);
   const plan=illustratedStory.parse({...input,rig:layout});
+  if(stop)seatSpring(plan.rig.actors,plan.rig.joints??[],plan.steps);
   if(plan.rig.actors.some(a=>a.dock || a.follow) &&
     (plan.rig.suspension || plan.rig.contact || plan.rig.actors.some(a=>(a.follow || a.dock) && a.poses)))
     throw Error("Invalid attachment");
@@ -555,6 +556,7 @@ export function mechanismFeedback(error:unknown){
     "Missing contact face":"Include a solid filled face on each docked actor. Keep linework as separate parts.",
     "Cyclic attachment":"Choose a root actor with no parent. Never follow or dock back to a child.",
     "Invalid contact gaps":"Give dock.gaps one nonnegative number per step. Zero means touching.",
+    "Invalid spring stop":stopGuide,
     "Invalid drive load":"Specify a fixed load for a press or paired drive. Omit load for a return spring.",
     "Invalid attachment":"Use only one motion per actor. Give a docked actor box, parts and dock. No to, poses, centers, turn or morph. Use a rigid parent id.",
     "Insufficient slide travel":"Use four different stages of lift with progress fractions, e.g. [0,0.35,1,0].",
@@ -627,7 +629,9 @@ export function spatialTool(prompt:string){
     passageQuestion(prompt)?passageScene:inclinedQuestion(prompt)?inclinedScene:
     switching(prompt)?illustratedStory.extend({rig:illustratedRig.required({contact:true})}):
     hingedQuestion(prompt)?(needsSurface(prompt)?crossingTool:hingeScene):driveKind(prompt)?driveScene:
-    dischargeQuestion(prompt)?discharge:rotatingQuestion(prompt)?axisScene:springReturn(prompt)?returnStory:freeTool;
+    dischargeQuestion(prompt)?discharge:rotatingQuestion(prompt)?axisScene:springReturn(prompt)?returnStory:
+    springStop(prompt)?freeTool.extend({steps:story.shape.steps.length(4),rig:freeTool.shape.rig.omit({contact:true,suspension:true})
+      .extend({joints:z.array(joint.extend({spring:z.literal(true)})).length(1)})}):freeTool;
   const {$schema:_,...parameters}=z.toJSONSchema(schema,{target:"draft-7"});
   return {type:"function",function:{name:"direct_mechanism",parameters,
     description:"Explain a working mechanism through a single illustrated, narrated sequence."}};
@@ -1191,7 +1195,8 @@ export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;
     discharge:!!direct && Object.hasOwn(input as object,"casing"),
     drive:direct && Object.hasOwn(input as object,"driver")?driveKind(prompt):undefined};
   const hinged=!!direct && Object.hasOwn(input as object,"arm");
-  const plan=baseline?measuredRig.parse(input):story.parse(direct?compileAxis(input,details,hinged && needsSurface(prompt)):freeLayout(input,details));
+  if(!baseline && springStop(prompt) && direct)throw Error("Invalid spring stop");
+  const plan=baseline?measuredRig.parse(input):story.parse(direct?compileAxis(input,details,hinged && needsSurface(prompt)):freeLayout(input,details,springStop(prompt)));
   const scene=baseline?drawing(baseline.source.title,baseline.source.steps):
     "title" in plan?drawing(plan.title,plan.steps):undefined;
   if(!scene)throw Error("Missing cue sequence");

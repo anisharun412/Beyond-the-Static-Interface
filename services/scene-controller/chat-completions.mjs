@@ -3,7 +3,7 @@ import {cinemaParameters} from "@ls/catalog";
 import {driveKind} from "./src/simulation/transmission.ts";
 import {inclinedQuestion,inclineGuide} from "./src/simulation/inclined-contact.ts";
 import {passageQuestion,passageGuide} from "./src/simulation/flow-passage.ts";
-import {opposedQuestion} from "./src/simulation/relationships.ts";
+import {opposedQuestion,springStop,stopGuide} from "./src/simulation/relationships.ts";
 import {linearMode,linearGuide} from "./src/simulation/linear-drive.ts";
 import {driveGuide,spatialParameters,rigGuide,spatialGuide,spatialQuestion,spatialTool,switching,switchGuide,hanging,cableGuide,rotatingQuestion,axisGuide,hingedQuestion,hingeGuide,needsSurface,crossingGuide,dischargeQuestion,dischargeGuide,springReturn,returnGuide} from "./src/simulation/spatial-film.ts";
 import {likelySystem,simulationTool} from "./src/simulation/index.ts";
@@ -267,7 +267,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
           ' For discharge use a filled chamber id "casing" around the rotor and an overlapping filled duct id "outlet" extending beyond its rim. Make the overlap generous, e.g. 25% of the duct length. Use a bright id "tracer" with a 12x12 box and ONE filled circle [50,50,45]. Give the rotor and outlet short labels. Sequence: inlet, accelerating inside casing, rim near shared mouth, passing through the outlet. Use stops on stationary parts inside the casing then outlet. Explain why it moves. State each arrival once. Use one name for the travelling particle.':"")+
         ' For a moving marker prefer stops instead of centers. Each stop is {"actor":"id","at":[50,50]} using local coordinates. Match each step to its END position. Choose the actual tip, rim or exit point when described. Use stationary targets for a fixed outlet. Keep the hub small and put the casing behind the blades.':
         springReturn(utterance)?returnGuide:spatialGuide+
-        (opposedQuestion(utterance)?
+        (springStop(utterance)?stopGuide:opposedQuestion(utterance)?
           ' Use a fixed solid workpiece and two independent jaws. Each jaw MUST have dock targeting the workpiece id, opposite sides left and right or top and bottom. For close, hold and release use gaps [32,0,0,32] on both. Keep the gripping edges flat. Show the drive in section with your own geometry. No joint lines between the jaws.':''))+
       ' A filled part looks like {"rect":[0,0,100,100],"color":"#426587"}. Choose an illustration language that fits the subject: machined cutaway, technical linework, or layered material study. Optional detail layer: {"hatch":[10,10,80,80,6,20],"color":"#87afbc"} means [x,y,width,height,count 2..9,lean -50..50] for parallel lines. Use it over a filled face for windings, fins or sectional shading. Circle radius is percent of the shorter side. No type field, nulls or extra keys. Rect x+width and y+height must each be <=100. Use short, single-line captions.'});
     else if(verified){

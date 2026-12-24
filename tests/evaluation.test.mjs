@@ -78,6 +78,8 @@ test("drive and spring measurements cannot grant credit to unrelated trials or l
   assert.throws(()=>check({...drive,task:"graph"}));
   assert.throws(()=>check({...drive,turningAssemblies:1}));
   assert.throws(()=>check({...trial,task:"solenoid",jointContacts:1,paintedEnds:2}));
+  assert.doesNotThrow(()=>check({...trial,task:"checkvalve",jointContacts:2,paintedEnds:2,springCycle:true}));
+  assert.throws(()=>check({...trial,task:"checkvalve",jointContacts:2,paintedEnds:1,springCycle:true}));
   assert.throws(()=>check({...drive,task:"friction",beltLabelsClear:true}));
   assert.throws(()=>check({...trial,task:"wedge",roundRoller:false,guidedContact:true}));
   assert.throws(()=>check({...trial,task:"gripper",cues:4,driveSeated:false,travelVerified:true}));

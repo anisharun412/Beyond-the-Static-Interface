@@ -1097,12 +1097,49 @@ test("linear assemblies ground movement and retain authored surface treatments",
   assert.equal(spatialFilm(free).background,"#fff");
 });
 
+const seatedValve={title:"One way flow",steps:["Seated","Moving","Flow","Return"],rig:{
+  actors:[
+    {id:"seat",box:[40,60,32,100],label:"Seat",parts:[{rect:[0,0,100,100],color:"#718da8"}]},
+    {id:"plug",box:[72,80,36,60],label:"Valve",dock:{target:"seat",side:"right",gaps:[0,38,38,0]},
+      parts:[{rect:[5,5,90,90],color:"#f27938"}]},
+    {id:"cap",box:[218,90,20,40],label:"Support",parts:[{rect:[10,10,80,80],color:"#88baea"}]}
+  ],joints:[{from:"plug",to:"cap",a:[50,50],b:[50,50],spring:true,color:"#fff"}]
+}};
+test("seat a free slider at its stop and compress its spring against a stationary backing",()=>{
+  const play=p=>spatialFilm(p,undefined,questions.checkvalve);
+  for(const [side,axis,sign] of [["right",2,1],["left",2,-1],["top",3,-1],["bottom",3,1]]){
+    const p=structuredClone(seatedValve);
+    p.rig.actors[0].box=[210,120,30,30];
+    p.rig.actors[1].dock.side=side;
+    p.steps[2]="The valve remains closed.";
+    const view=play(p);
+    assert.match(view.steps[2],/gap stays open/);
+    const pins=key=>view.frames.map(f=>f.find(m=>m[1]==="art-joint-0-"+key)[axis]);
+    const fixed=pins("b"),moving=pins("a");
+    assert.equal(new Set(fixed).size,1);
+    assert.ok(sign*(moving[1]-moving[0])>0 && sign*(fixed[1]-moving[1])>0);
+    assert.equal(moving[1],moving[2]);
+    assert.equal(moving[0],moving[3]);
+  }
+  for(const mutate of [r=>delete r.joints,r=>r.joints[0].spring=false,r=>r.joints[0].to="seat",
+    r=>r.actors[1].dock.gaps=[0,38,38,12],r=>r.actors[2].follow="plug"]){
+    const p=structuredClone(seatedValve);
+    mutate(p.rig);
+    assert.throws(()=>play(p),/Invalid spring stop/);
+  }
+});
+
 test("a first call can bind each drive, passage, guided incline and solenoid through the provider tool",async()=>{
-  for(const task of ["belt","friction","solenoid","wedge","damper","gripper","press","general"]){
+  for(const task of ["belt","friction","solenoid","wedge","damper","gripper","press","general","checkvalve"]){
     const utterance=task==="general"?"Explain a mechanical linkage with a moving block.":questions[task];
     const {delegate,meter}=init((_,options)=>{
       const tool=JSON.parse(options.body).tools[0].function;
       assert.equal(tool.name,"direct_mechanism");
+      if(task==="checkvalve"){
+        assert.ok(tool.parameters.properties.rig.required.includes("joints"));
+        assert.match(options.body,/poppet/);
+        return reply(tool.name,seatedValve);
+      }
       if(task==="general"){
         const actor=tool.parameters.properties.rig.properties.actors.items.properties;
         assert.ok(actor.dock && actor.follow);

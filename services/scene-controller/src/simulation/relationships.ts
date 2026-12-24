@@ -74,6 +74,42 @@ export function relate(bodies:Map<string,Body>,joints:Joint[],steps:string[]){
   for(const body of bodies.values())visit(body);
 }
 
+// A spring acting against an end stop has two constraints. As the slider
+// clears the stop by d, its spring shortens by exactly d. Docking the
+// backing to the far face using the complementary gaps keeps it fixed,
+// even for inset and asymmetric artwork. The usual solver seats both pins.
+export function springStop(text:string){
+  return /\bspring[- ](?:loaded|biased|backed)\b/i.test(text) &&
+    /\b(?:check|non[- ]return|one[- ]way|poppet)\s+valve\b/i.test(text) &&
+    !/\b(?:swing|flap|hinge\w*|torsion|diaphragm|rotary|springless|without|no spring)\b/i.test(text);
+}
+export const stopGuide=" Draw a cutaway. Give the fixed valve seat, moving poppet and rear support distinct solid actors. The poppet MUST dock to the seat, e.g. dock {target:'seat',side:'right',gaps:[0,38,38,0]}. Choose the axis and opening. Add exactly one rig.joints entry from the poppet id to the rear support id with spring:true, a:[100,50], b:[0,50] and a contrasting color. The solver aligns the support, sets the pins and draws the spring. No spring actor. Leave the passage visible. Describe shut, lifted by forward pressure, open, then reseated against backflow.";
+
+type StopActor={id:string;box:Box;dock?:Body["dock"];to?:unknown;centers?:unknown;follow?:unknown;turn?:unknown;poses?:unknown};
+export function seatSpring(actors:StopActor[],links:Joint[],steps:string[]){
+  const link=links[0];
+  const moving=actors.find(a=>a.id===link?.from),support=actors.find(a=>a.id===link?.to);
+  const seat=actors.find(a=>a.id===moving?.dock?.target);
+  const movingHost=(a:StopActor)=>a.to || a.turn || a.follow || a.centers || a.poses || a.dock;
+  if(links.length!==1 || !link.spring || !moving?.dock || !support || !seat ||
+    support===seat || movingHost(seat) || movingHost(support))throw Error("Invalid spring stop");
+  const {side,gaps}=moving.dock;
+  const lift=gaps[1];
+  if(steps.length!==4 || gaps.length!==4 || gaps[0]!==0 || gaps[3]!==0 ||
+    lift<4 || lift>180 || gaps[2]!==lift)throw Error("Invalid spring stop");
+  const axis=side==="left" || side==="right"?0:1;
+  const sign=side==="left" || side==="top"?-1:1;
+  const clearance=sign*(support.box[axis]-seat.box[axis])-
+    (sign===1?seat:support).box[axis+2]-moving.box[axis+2];
+  const span=Math.max(lift+18,Math.min(210,clearance));
+  support.dock={target:moving.id,side,gaps:gaps.map(d=>span-d)};
+  const closed=/\b(?:is |stays |remains )?(?:shut|sealed|seated|closed)\b|\bblocks? (?:the )?flow\b/i;
+  const open=/\b(?:is |stays |remains )(?:lifted|open|unseated)\b|\bwater flows? through\b/i;
+  const captions=["The spring holds the valve against its seat.","Forward pressure lifts the valve against the spring.",
+    "The gap stays open while forward pressure holds the spring compressed.","The spring reseats the valve and blocks reverse flow."];
+  steps.forEach((s,i)=>{if((gaps[i]?closed:open).test(s))steps[i]=captions[i];});
+}
+
 export const opposedQuestion=(text:string)=>/\b(?:gripper|clamp|vise|vice|chuck)\b/i.test(text) &&
   /\b(?:opposing|opposed|parallel|two jaws)\b/i.test(text) && /\b(?:workpiece|object|part)\b/i.test(text);
 
