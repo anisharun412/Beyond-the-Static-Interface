@@ -2,6 +2,38 @@
 
 ## Specialist contract and evaluation · Step 33
 
+### Line of sight · 0.15.57
+
+[The visibility constraint](services/scene-controller/src/simulation/sight-line.ts) handles a translating opaque stop between two fixed endpoints. The agent specifies four role references in `rig.sight`, the artwork, initial boxes, narration and optional shots. The controller chooses the dominant endpoint axis, aligns the facing painted ports and moves the stop and its carrier together. The incident segment ends at the leading edge. The second segment fades over one track interval on the clear side of the crossing. Both parts use cue progress, including when seeking.
+
+The controller requires a solid rectangular first layer on the blocker. It rejects missing or duplicate roles, a gap too narrow for travel and an overlapping support. It can replace simple conflicting direction and polarity claims. The first implementation covers one insertion, hold and retraction. Reflection, diffraction, rotational encoders, multiple simultaneous obstructions and circuit polarity are outside this check.
+
+### Labels and moving parts · 0.15.56
+
+The compiler takes the union of each link's fitted endpoint positions across cues. A six-unit margin covers spring deflection, stroke and end caps. Labels reserve their entire sweep against these bounds and the falling stream. A wide body can carry a label near either corner when the center is busy. The bounds are conservative for diagonal links, so a label may be omitted even if some whitespace remains.
+
+The camera fits the translated circles along flow tracks as well as the static artwork. This matters for free particles. A drop can travel below the last solid in the scene. Moving a label used to change the zoom enough to crop that motion and invalidate the scene.
+
+### Reserving space for the explanation · 0.15.55
+
+The valve flow indicator previously competed with already placed labels. If both candidate paths crossed a label, the scene could play without the indicator. The compiler now reserves three padded segments of the open route before fitting labels. The reservation uses fitted scene coordinates, so a camera scale changes both together. The route can still be omitted if the geometry cannot fit it or the drawing exceeds the Studio budget. Labels without a safe position may be omitted. A valid scene alone does not imply that an indicator was visible.
+
+### Sliding outlets · 0.15.54
+
+For a gravity-fed sliding gate, the agent authors the fixed bin and moving blade as independent actors, chooses the opening direction and can pin additional parts to either body. The controller aligns the midpoint of the widest outer bottom face with the blade's upper face. It moves the blade to clear the discharge center, holds the opening and returns to the same closed position. Four staggered markers accelerate downward during the hold. Their positions are qualitative. This does not establish clearance from unrelated decoration, full sealing width or a physical flow rate.
+
+The spring check valve and gravity outlet have narrower tool schemas than the general scene. A valve requires a docked slider and a spring. The valve guide no longer instructs the model to pin a stationary support to another part. The general tool still permits arbitrary authored paths, local point attachments and independently moving objects. The controller replaces unsupported valve outlet claims with a description of the opening.
+
+### Spatial composition and motion cues · 0.15.53
+
+The free mechanism tool accepts a local attachment such as `pinTo: {target: "carrier", at: [75, 50], self: [50, 50]}`. The [relationship solver](services/scene-controller/src/simulation/relationships.ts) maps both anchors from 0–100 coordinates into the parent and child rectangles. It subtracts the child's anchor offset from the solved parent point on each cue. Shared interpolation preserves the alignment between cues. This binds a point on a box. Use `dock` for contact with filled artwork. Cycles, absent targets, competing motion and non-rigid hosts are rejected.
+
+An optional drive profile describes four to seven cross-section widths, from the back of the housing to the shaft. The compiler mirrors the contour across the bore and turns it along the drive axis. The opposite housing reverses its axial coordinates. All widths are 44–100 percent, and the smallest section must fit the shaft with clearance. Detail layers fit inside the narrowest section. This keeps the end faces usable by the existing contact solver.
+
+The [motion checks](services/scene-controller/src/simulation/motion-story.ts) run after layout. They compare explicit English movement claims about a uniquely named rigid actor with successive fitted centers. They avoid correcting ambiguous names, rotations and multi-axis motion. Direction guides use the same coordinates and persist by mark identity. The compiler checks swept artwork and label bounds before reserving space beside a straight stroke. It can omit guides in crowded scenes. A hold collapses the arrow to a tick.
+
+In an eligible check valve, a separate animated indicator bends halfway across the fitted gap. It turns past the sliding face and stops ahead of the backing. The corners fall exactly on motion track samples. The stream and marker appear only during the held-open cue. The route is schematic. It does not model a fluid or establish that every freehand casing has open ports. If annotations make the candidate exceed Studio limits, the controller retries composition without them before discarding authored details.
+
 ### Windows admission runtime · 0.15.52
 
 The native host caches an isolated Node runtime for turn admission while the viewport is available. A non-usable viewport, including main window destruction, releases the cache before Tauri exits. This lets the temporary directory and AppContainer profile owners run their destructors. The next handoff stages a fresh verified copy. This change retains the checksums, image locks, ACLs and process isolation. It does not scan for or delete files left by past versions or a forced process termination.

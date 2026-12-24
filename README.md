@@ -1,6 +1,12 @@
 # DyUI · Dynamic UI with Agents
 
-## Spatial mechanisms · Step 33 · 0.15.52
+## Spatial mechanisms · Step 33 · 0.15.57
+
+In **Auto**, try *“How does a slotted optical interrupter detect the position of a moving carriage? Explain how a tab on the carriage blocks and then clears the beam between a fixed emitter and receiver.”* Watch the light path at the tab. Pause during the blocked hold and compare it to the last cue. The supported model uses one straight beam, a translating opaque part and a moving support.
+
+Try *“How does a sliding gate control the discharge of grain from a hopper?”* Pause while the gate is open and step back to the start. In supported scenes the gate clears the discharge point before grain falls. The camera includes the falling particles. Labels avoid the stream and mechanical joints, and may be dropped where space is tight.
+
+Try *“How does a spring-loaded check valve let water flow in one direction and stop it from flowing back?”* In a supported cutaway, pause on the open valve to see where the flow indicator turns around the poppet. Seek back to the closed position to compare it. In straight sliding mechanisms, a direction arrow can follow the stroke when the illustration has room. These cues illustrate motion without claiming a measured flow rate.
 
 Try *“How does a hydraulic press lower its upper platen onto a sheet of metal, hold it against the fixed lower die, and then retract?”* Seek through the stroke and check the connection from the cylinder to the platen. Supported sliding drives can use light or dark backgrounds, linework, solid color or sectional hatching. The agent authors the surface details. The controller computes the connecting geometry.
 

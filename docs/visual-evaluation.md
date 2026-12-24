@@ -1,5 +1,63 @@
 # Step 33 · How to compare generated explanations
 
+## Optical interruption regression · 0.15.57
+
+The [installed DeepSeek trial](trials-0.15.57.json) produced a four-cue visual in 47.2 seconds from one submission. Both provider requests returned HTTP 200. The first proposal failed schema validation. The repaired scene used four actors and two travel guides. Playback passed. At each settled cue the installed test probed painted geometry just downstream of the incident line and checked the opacity of the transmitted line. The path was clear, blocked, blocked and clear again. Screenshots confirmed that the incident line stopped at the tab, then extended to the receiver after retraction. The moving tab lacked its own label. The small direction marks during the hold could be clearer.
+
+This question failed in 0.15.56 and now has explicit authoring support. This is one regression result. A broader claim about novel prompts or first-call reliability would require independent trials. The model's token totals in the record cover both attempts. No voice or listening test was performed.
+
+The final Windows x64 installer had SHA-256 `7D5626F771981FE81D7C9D3735B974257954BAF8162FB3E7E1EDFFE8A1AF22A8`. The executable and 21 controller files matched the release after accounting for the NSIS marker. TypeScript checking, all 323 repository tests and the Edge film test passed. Edge sampled 75 positions for the new beam fixture. The full native Rust suite was not repeated. The previous valve and hopper live runs were on 0.15.56.
+
+SQLite integrity and foreign keys passed across the five upgrades. The final profile retained the original 315 session IDs with their revisions and drafts, 900 messages and 347 event hashes. Testing added 20 chats and left the newest trial active. No new worker directory remained after the final test exited.
+
+## Label clearance and camera bounds · 0.15.56
+
+The Windows x64 release installer had SHA-256 `B7C950CAF901850CBAC74B17EA7A2CBD46354DB792E194EBFC065EBEDB027F7C`. The installed program matched the release with the expected NSIS bundle marker. All 21 controller files matched. The upgrade restored the active session before testing. The saved connection was DeepSeek V4.1 Flash Free.
+
+| Prompt | Seconds to scene | Calls | Observations from playback and the open cue |
+| --- | ---: | ---: | --- |
+| Spring check valve | 81.0 | 3 | Four cues, visible open flow and two attached spring endpoints. The spring was clear of text. The poppet label was absent. An arrow crossed hatched material and the narrated exit bore was unclear. |
+| Sliding gate under a hopper | 57.3 | 3 | Four cues and the gate cycle passed. All four particles were in frame with labels clear. A hatch line extended outside the bin. |
+
+The valve required schema and outline repairs. The hopper required rectangle and contact repairs. Both playback checks passed from a single submission each. Neither succeeded on the first provider call. The installed checks cover settled cues. Edge also sampled 75 positions each for the valve and gate fixtures, checking label clearance, particle visibility, timing and attachments. The separate drive checks covered 375 positions.
+
+A third [installed trial](trials-0.15.56.json) introduced a slotted optical interrupter without a dedicated route. Two calls yielded a three-cue illustration in 50.4 seconds. Reopening it and stepping through the saved cues exposed a semantic failure. The tab stayed below the sensors and the labels changed from light to dark and back without a visible beam. The first caption also placed the carriage on the wrong side. The trial passed playback and failed visual explanation.
+
+## Installed route and motion checks · 0.15.55
+
+The [three installed trials](trials-0.15.55.json) used DeepSeek V4.1 Flash Free. Each completed four playable cues from a single user submission. The six HTTP requests all returned 200. The two retries on the hopper and one on the first valve were for contact errors. No new worker directories remained after the three normal exits.
+
+| Prompt | Seconds to scene | Calls | Visual checks |
+| --- | ---: | ---: | --- |
+| Spring check valve | 72.2 | 2 | Open flow marker visible. Two painted endpoints and spring cycle passed. |
+| Valve repeat | 44.2 | 1 | Same checks passed on the first call. |
+| Grain hopper | 107.4 | 3 | Gate cycle passed. One travel guide appeared. |
+
+The open valve marker was visible in both trials after being absent in both 0.15.54 trials. Reviewing the screenshots exposed a separate problem. Both poppet labels sat over the spring, and the hopper label crossed the falling grain. Some hatch lines also extended past the hopper. This motivated the label and camera changes in 0.15.56. A visible arrow alone cannot establish a connected passage through the painted housing.
+
+## Gravity discharge and valve visibility · 0.15.54
+
+The [six installed trials](trials-0.15.54.json) include a second check valve attempt. All five initial questions produced four playable cues from one submission. Three used one HTTP request. The hopper and gripper needed one schema correction each. All six normal exits left zero new worker directories.
+
+| Prompt | Seconds to scene | Calls | Visual checks |
+| --- | ---: | ---: | --- |
+| Grain hopper | 53.4 | 2 | The blade cleared the discharge center and a stream appeared during the hold. The artwork included disconnected detail strokes. |
+| Spring check valve | 45.7 | 1 | Both spring endpoints stayed attached. The flow indicator was absent. |
+| Press | 47.5 | 1 | The rod stayed seated and the contact cycle passed with one direction guide. |
+| Gripper | 36.8 | 2 | Both jaws reached the workpiece. Two direction guides were rendered. |
+| Solenoid | 46.5 | 1 | Rod travel, compression and spring return passed. One guide was rendered. |
+| Valve repeat | 49.5 | 1 | Spring checks passed. The indicator was absent again. |
+
+The installed hopper measurement checks the discharge center against the blade's first painted path at settled cues. A separate Edge fixture samples the moving handle attachment, clearance and stream over 75 positions. Those checks do not establish a leakproof seal across the entire mouth. The valve failures prompted reserving space for explanatory motion before placing labels in 0.15.55.
+
+## First spatial composition trials · 0.15.53
+
+The [seven installed submissions](trials-0.15.53.json) used the saved DeepSeek V4.1 Flash Free connection in fresh Auto chats. The first five submissions covered five topics. The press and gripper each produced a four-cue scene in one call. The solenoid required a schema correction and two calls. Each passed the travel checks. The press image had a newly shaped housing, separate sheet and die labels and a downward guide. The gripper showed two inward guides. Both used similar pale backgrounds.
+
+The initial hopper submission stopped after provider activity with no verified metrics. A second submission returned text after three schema rejections. The first valve submission also returned text after three contact rejections. Its repeat took one call and showed the flow indicator only while open. The spring remained attached. The artwork did not establish the outlet mentioned in the caption. The trial records retain error categories without prompt bodies, so these results cannot identify the exact malformed fields.
+
+This prompted the narrower valve and sliding outlet contracts in 0.15.54. The hopper is now a regression case. The first test was on a previously untested question and failed to deliver a visual. Repeating the prompt after adapting the contract cannot demonstrate generalization.
+
 ## Installed regression results · 0.15.52
 
 The [four trial records](trials-0.15.52.json) cover the installed x64 release using the saved DeepSeek V4.1 Flash Free model. Each trial launched a new process, opened a fresh chat in Auto, submitted one question, sought to each cue and closed the app. No prompt requested a diagram. The release produced four playable scenes with four cues each. Three took one provider request, compared with one of four on 0.15.49. All five HTTP responses returned 200. This small regression set was used during development and cannot estimate success on unseen prompts.

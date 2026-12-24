@@ -1,0 +1,41 @@
+{
+  "trials": [
+    {
+      "id": "02627e0e-9930-42bf-9cba-f724b8463545",
+      "version": "0.15.57",
+      "task": "interrupter",
+      "variant": "delegated",
+      "model": "deepseek-v4.1-flash:free",
+      "outcome": "scene",
+      "elapsedMs": 48882,
+      "openingMs": null,
+      "sceneMs": 47180,
+      "commitMs": 45195,
+      "input": 5655,
+      "output": 1613,
+      "calls": 2,
+      "specialist": "none",
+      "customMotion": true,
+      "correct": null,
+      "cues": 4,
+      "drawingRejections": 1,
+      "modelRejections": 0,
+      "drawingIssues": [
+        "schema"
+      ],
+      "httpStatuses": [
+        200,
+        200
+      ],
+      "playbackVerified": true,
+      "views": 1,
+      "spatialActors": 4,
+      "travelGuides": 2,
+      "beamCycle": true,
+      "jointContacts": 0,
+      "spatialCamera": true,
+      "changingPaths": 6,
+      "namedBodies": 0
+    }
+  ]
+}

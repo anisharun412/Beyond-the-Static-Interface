@@ -1,5 +1,15 @@
 # Living Scene alignment
 
+## Occlusion · 0.15.57
+
+The optical sensor regression exposed a gap in generic illustration review. A caption and camera movement could suggest an event without a corresponding interaction. The compiler now solves one class of straight line interruption and keeps the beam, blocker and carriage on the same clock. The test checks painted geometry as well as the presence of a track. The revised optical question is now a regression case. It cannot be counted as an unseen success.
+
+## Composition and visible cause · 0.15.53–0.15.56
+
+The agent authors local attachment points, silhouettes and surface treatment. The controller solves translation, checks explicit English travel and hold claims for unambiguous named parts, and reserves the moving joints and flow indicators when placing labels. The shared camera accounts for the path of falling particles. These changes support spatial continuity and make a mechanism's cause and effect easier to inspect at a paused cue.
+
+The [installed trials](visual-evaluation.md) distinguish playback, provider retries and visible evidence. Step 34 remains pending. The valve and hopper cases are regression tests after prompt-specific fixes. Wider testing on unfamiliar mechanisms, transmission connectivity and passage validation are still open. No result here establishes physical throughput or general comprehension.
+
 ## Installed delivery and shutdown · 0.15.52
 
 The [installed evaluation](visual-evaluation.md) distinguishes one user submission from one provider request. Three of four scenes used one call. All four completed after a single submission. Normal shutdown left no new admission worker directories across four process launches. Existing folders from older versions can remain. The release keeps the earlier test failures visible in the trial records. Before Step 34, the remaining priorities include role labels, visible flow paths and testing a wider range of compositions on unseen questions.
