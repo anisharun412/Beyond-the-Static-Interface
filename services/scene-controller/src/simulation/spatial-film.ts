@@ -12,6 +12,7 @@ import {anchorLayer,constrainFlow,groundRider,hingeBracket,jointAnchor,resolveAr
 import {legibleInk} from "./visual-critic.ts";
 import {relate,opposedQuestion,checkOpposition,seatSpring,springStop,stopGuide} from "./relationships.ts";
 import {linearMode,linearLayout,linearSchema,springReturn} from "./linear-drive.ts";
+import {drawSight,interruptedPath,sightGuide,solveSight,type Sight} from "./sight-line.ts";
 export {springReturn} from "./linear-drive.ts";
 
 const id=z.string().regex(/^[a-zA-Z][\w-]{0,17}$/);
@@ -309,6 +310,10 @@ const freeTool=illustratedStory.extend({rig:illustratedRig.extend({
 })});
 const detail=z.array(oneOutline).min(1).max(4);
 const fixedActor=actor.pick({id:true,label:true,box:true}).extend({parts:illustratedParts});
+const sightScene=story.omit({rig:true}).extend({steps:story.shape.steps.length(4),
+  rig:rig.pick({paper:true,shots:true}).extend({
+    sight:z.strictObject({from:id,to:id,blocker:id,carrier:id}),
+    actors:z.array(fixedActor).length(4)})});
 const outletScene=story.omit({rig:true}).extend({steps:story.shape.steps.length(4),
   rig:rig.pick({paper:true,shots:true}).extend({openSide:z.enum(["left","right"]),
     actors:z.array(fixedActor.extend({pinTo:rig.shape.actors.element.shape.pinTo})).min(2).max(7)})});
@@ -458,6 +463,7 @@ function axisInput(input:unknown,contactRequired:boolean,details:AxisDetails){
   return plan;
 }
 type AxisDetails={
+  sight?:Sight;
   profile?:{axis:number;width:number};
   linear?:boolean;
   repeated:Map<string,number>;markers:Map<string,number>;discharge:boolean;drive?:Coupling;belt?:string;
@@ -577,6 +583,7 @@ export function mechanismFeedback(error:unknown){
     "Cyclic attachment":"Choose a root actor with no parent. Never follow or dock back to a child.",
     "Invalid contact gaps":"Give dock.gaps one nonnegative number per step. Zero means touching.",
     "Invalid spring stop":stopGuide,
+    "Invalid sight line":sightGuide,
     "Invalid outlet contact":outletGuide,
     "Invalid drive load":"Specify a fixed load for a press or paired drive. Omit load for a return spring.",
     "Invalid attachment":"Use only one motion per actor. Give a docked actor box, parts and dock. No to, poses, centers, turn or morph. Use a rigid parent id.",
@@ -647,7 +654,7 @@ export function spatialParameters(suspended=false){
 export function spatialTool(prompt:string){
   const mode=linearMode(prompt);
   const schema=mode?story.omit({rig:true}).extend({steps:story.shape.steps.length(4),drive:linearSchema(mode,oneOutline)}):
-    passageQuestion(prompt)?passageScene:inclinedQuestion(prompt)?inclinedScene:
+    interruptedPath(prompt)?sightScene:passageQuestion(prompt)?passageScene:inclinedQuestion(prompt)?inclinedScene:
     switching(prompt)?illustratedStory.extend({rig:illustratedRig.required({contact:true})}):
     hingedQuestion(prompt)?(needsSurface(prompt)?crossingTool:hingeScene):driveKind(prompt)?driveScene:
     dischargeQuestion(prompt)?discharge:rotatingQuestion(prompt)?axisScene:springReturn(prompt)?returnStory:
@@ -660,7 +667,7 @@ export const spatialGuide='Design one original working illustration. Give a titl
 export const rotatingQuestion=(s:string)=>/\b(?:hinged?|pivoting arm|swing gate|rotor|impeller|flywheel|turbine|turnstile|windmill|propeller|lever|flap|boom gate|drawbridge|camshaft|ratchet)\b/i.test(s);
 export function spatialQuestion(text:string){
   return /\b(?:how|explain|show|illustrate|animate|demonstrate)\b/i.test(text) &&
-    (inclinedQuestion(text) || !!driveKind(text) || rotatingQuestion(text) || /\b(?:mechanism|mechanical|pulley|piston|linkage|actuator|elevator|lift|hydraulic|brake|valve|clutch|relay|switch|solenoid|pump|engine|compressor|gearbox|gripper|crane|conveyor|press|suspension|cutaway|cross.section)\b/i.test(text));
+    (interruptedPath(text) || inclinedQuestion(text) || !!driveKind(text) || rotatingQuestion(text) || /\b(?:mechanism|mechanical|pulley|piston|linkage|actuator|elevator|lift|hydraulic|brake|valve|clutch|relay|switch|solenoid|pump|engine|compressor|gearbox|gripper|crane|conveyor|press|suspension|cutaway|cross.section)\b/i.test(text));
 }
 
 // Only numeric shape coordinates reach the renderer. Preserve compatible
@@ -957,7 +964,7 @@ function crossingNames(actors:Rig["actors"],steps:string[],prompt:string){
     if(steps[i].length>240)throw Error("Conflicting identity");
   }
 }
-function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,resizing,linear}:AxisDetails,run?:ModelRun,axisPrompt?:string,hinged=false,returning=false,freePrompt="",outletSide?:"left"|"right"){
+function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,resizing,linear,sight}:AxisDetails,run?:ModelRun,axisPrompt?:string,hinged=false,returning=false,freePrompt="",outletSide?:"left"|"right"){
   const actors=plan.actors.map((a,i)=>prepare(plan.contact?.moving===a.id?
     {...a,poses:plan.contact.closed.map(Number)}:a,view.frames.length,run,i));
   const lookup=new Map(actors.map(a=>[a.id,a]));
@@ -973,6 +980,7 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
   if(lookup.size!==actors.length || lookup.has("wide") || actors.reduce((n,a)=>n+a.parts.length,0)>28)
     throw Error("Use distinct ids and fewer parts");
   constrain(plan,lookup);
+  const ray=sight && solveSight(lookup,sight,view.steps);
   if(outletSide)slideOutlet(lookup,outletSide,view.steps);
   relate(lookup,plan.joints??[],view.steps);
   if(opposedQuestion(freePrompt))checkOpposition(lookup,view.steps,/\breleas\w*|reopen\w*/i.test(freePrompt));
@@ -1174,6 +1182,7 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
   const placed:Box[]=jointSweeps.map(({left,top,right,bottom})=>
     [left-6,top-6,right-left+12,bottom-top+12]);
   if(outletSide)fallingStream(view,lookup.get("bin")!,lookup.get("gate")!,placed);
+  if(ray)drawSight(view,ray,placed);
   if(!run && !axisPrompt && !hinges.length && springStop(freePrompt)){
     const link=links[0],slider=lookup.get(link.from)!;
     openStream(view,lookup.get(slider.dock!.target)!,slider,lookup.get(link.to)!,placed);
@@ -1252,6 +1261,18 @@ export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;
     discharge:!!direct && Object.hasOwn(input as object,"casing"),
     drive:direct && Object.hasOwn(input as object,"driver")?driveKind(prompt):undefined};
   const hinged=!!direct && Object.hasOwn(input as object,"arm");
+  if(!baseline && !mode && interruptedPath(prompt)){
+    const raw=input && typeof input==="object" && "rig" in input?input.rig:undefined;
+    if(!raw || typeof raw!=="object" || !("actors" in raw) ||
+      !Array.isArray(raw.actors) || raw.actors.length!==4)throw Error("Invalid sight line");
+    const proposal=sightScene.parse({...input as object,rig:{...raw,actors:raw.actors.map(normalizePiece)}});
+    const {sight,...rig}=proposal.rig;
+    const face=rig.actors.find(a=>a.id===sight.blocker)?.parts[0];
+    if(!face || !("rect" in face) || face.stroke || face.rect.join()!=="0,0,100,100")
+      throw Error("Invalid sight line");
+    details.sight=sight;
+    input={...proposal,rig};
+  }
   if(!baseline && springStop(prompt) && direct)throw Error("Invalid spring stop");
   const plan=baseline?measuredRig.parse(input):story.parse(direct?compileAxis(input,details,hinged && needsSurface(prompt)):freeLayout(input,details,springStop(prompt)));
   const scene=baseline?drawing(baseline.source.title,baseline.source.steps):

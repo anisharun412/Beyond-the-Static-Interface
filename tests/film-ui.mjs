@@ -10,7 +10,7 @@ import {followRoute} from "../services/scene-controller/src/simulation/physical-
 import {move} from "../services/scene-controller/src/simulation/art.ts";
 import {cooling,chamberFilm,driveFixture,diagonalBelt,inclineFixture,passageFixture} from "./model-fixtures.mjs";
 import {inspectIncline,inspectPassage,inspectSlide} from "../tools/evaluation/src/contact-probe.mjs";
-import {opposedFilm,slideFixture,seatedValve,shutter} from "./model-fixtures.mjs";
+import {opposedFilm,slideFixture,seatedValve,shutter,beamFixture} from "./model-fixtures.mjs";
 import {questions} from "../tools/evaluation/src/score.mjs";
 
 const world=simulateModel({...cooling,art:cooling.art.map(([kind,id,...args])=>[kind,id+"_0",...args])}).views[0];
@@ -71,6 +71,26 @@ const bundle=await build({
         const b=name.getBoundingClientRect();
         return b.right<box.left || b.left>box.right || b.bottom<box.top || b.top>box.bottom;
       });
+    };
+    const sight=${JSON.stringify(spatialFilm(beamFixture,undefined,questions.interrupter))};
+    window.sampleSight=()=>{
+      const samples=[];
+      for(let i=1;i<=3;i++)for(let j=0;j<=24;j++){
+        const p=j/24;
+        flushSync(()=>root.render(<StudioView scene={sight} index={i} time={Math.min(p*2.5,1)}
+          progress={p} interactive hold={()=>{}}/>));
+        const item=id=>document.querySelector('[data-region="cue-'+i+'-art-'+id+'"]');
+        const box=id=>item(id+"_p0").querySelector("path").getBoundingClientRect();
+        const incident=item("incident").querySelector("line").getBoundingClientRect();
+        const outgoing=item("transmitted-flow");
+        const ray=outgoing.querySelector("line").getBoundingClientRect();
+        const flag=box("flag"),base=box("base");
+        samples.push({i,j,light:Number(getComputedStyle(outgoing).opacity),
+          clearance:flag.top-incident.top,join:Math.abs(flag.bottom-base.top),
+          error:Math.max(Math.abs(incident.left-box("led").right),Math.abs(ray.right-box("sensor").left),
+            Math.abs(ray.left-flag.left),Math.abs(incident.right-flag.left))});
+      }
+      return samples;
     };
     window.sampleShutter=()=>{
       const samples=[];
@@ -360,6 +380,14 @@ try{
     }).every(Boolean));
   });
   assert.deepEqual(clearLabels,[true,true]);
+  const sight=await page.evaluate(()=>window.sampleSight());
+  assert.equal(sight.length,75);
+  for(const s of sight){
+    assert.ok(s.join<.35 && s.error<.35,JSON.stringify(s));
+    if(s.clearance<-.1)assert.equal(s.light,0);
+    if(s.i===2 || s.j===12)assert.equal(s.light,0);
+    if(s.i===1 && s.j===0 || s.i===3 && s.j===24)assert.equal(s.light,1);
+  }
   const valveSamples=await page.evaluate(()=>window.sampleValve());
   const grain=await page.evaluate(()=>window.sampleShutter());
   assert.equal(grain.length,75);

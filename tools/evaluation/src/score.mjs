@@ -76,7 +76,8 @@ const trial=z.strictObject({
   beltLabelsClear:z.boolean().optional(),springCycle:z.boolean().optional(),
   roundRoller:z.boolean().optional(),guidedContact:z.boolean().optional(),passageCycle:z.boolean().optional(),
   driveSeated:z.boolean().optional(),travelVerified:z.boolean().optional(),
-  travelGuides:count.max(2).optional(),openFlow:z.boolean().optional(),gateCycle:z.boolean().optional()
+  travelGuides:count.max(2).optional(),openFlow:z.boolean().optional(),gateCycle:z.boolean().optional(),
+  beamCycle:z.boolean().optional()
 });
 const assessment=z.strictObject({trial:z.string(),correct:count,total:count.positive()});
 const rate=z.number().nonnegative();
@@ -267,6 +268,7 @@ export function summarize(input){
       t.paintedEnds!==undefined && (!["solenoid","checkvalve"].includes(t.task) || t.paintedEnds>(t.jointContacts??0)) ||
       t.openFlow!==undefined && (t.task!=="checkvalve" || t.openFlow && t.cues!==4) ||
       t.gateCycle!==undefined && (t.task!=="slidegate" || t.gateCycle && t.cues!==4) ||
+      t.beamCycle!==undefined && (t.task!=="interrupter" || t.beamCycle && t.cues!==4) ||
       t.travelGuides!==undefined && (!t.spatialActors || t.travelGuides>t.spatialActors) ||
       t.springCycle!==undefined && (!["solenoid","checkvalve"].includes(t.task) || t.paintedEnds===undefined ||
         t.springCycle && (t.paintedEnds!==2 || t.cues<3)) ||

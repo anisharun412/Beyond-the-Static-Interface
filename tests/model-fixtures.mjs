@@ -81,6 +81,14 @@ export const cache={
   `
 };
 
+export const beamFixture={title:"Interrupting a sensor",steps:["Clear","Enters","Blocked","Restored"],
+  rig:{sight:{from:"led",to:"sensor",carrier:"base",blocker:"flag"},actors:[
+    {id:"sensor",label:"Receiver",box:[350,60,44,68],parts:[{rect:[0,0,100,100],color:"#377"}]},
+    {id:"base",label:"Slider",box:[160,165,96,26],parts:[{rect:[0,0,100,100],color:"#479"}]},
+    {id:"flag",label:"Tab",box:[204,135,26,68],parts:[{rect:[0,0,100,100],color:"#FDA"}]},
+    {id:"led",label:"Source",box:[30,40,48,68],parts:[{rect:[0,0,100,100],color:"#F78"}]}
+  ]}};
+
 export const shutter={title:"Metering gate",steps:["Closed","Slides left","Open","Shut"],rig:{
   openSide:"right",actors:[
     {id:"bin",box:[80,32,160,92],label:"Inlet",parts:[{path:"M0 0 H100 L65 100 H35 Z",color:"#a75"}]},

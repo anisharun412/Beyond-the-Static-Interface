@@ -259,6 +259,24 @@ try{
         checks.actors=new Set(paths.map(m=>m.dataset.region.replace(/_p\d+$/,""))).size;
         checks.travelGuides=marksInWorld.filter(m=>/-art-travel-[01]$/.test(m.dataset.region)).length;
         const stream=shape("pulse-flow","circle");
+        const incident=shape("incident","line"),ray=shape("transmitted-flow","line");
+        if(incident && ray){
+          const end=(line,n)=>new DOMPoint(line["x"+n].baseVal.value,line["y"+n].baseVal.value)
+            .matrixTransform(line.getScreenCTM());
+          const p=end(incident,2),q=end(ray,1),r=end(ray,2);
+          const length=Math.hypot(r.x-q.x,r.y-q.y);
+          if(length>5 && Math.hypot(p.x-q.x,p.y-q.y)<.5){
+            // Probe inside the leading edge in screen coordinates. A label
+            // claiming the beam is off is insufficient without a solid here.
+            const hit=new DOMPoint(q.x+2*(r.x-q.x)/length,q.y+2*(r.y-q.y)/length);
+            checks.obstructed=paths.some(m=>{
+              const path=m.querySelector("path");
+              return path && getComputedStyle(path).fill!=="none" &&
+                path.isPointInFill(hit.matrixTransform(path.getScreenCTM().inverse()));
+            });
+            checks.transmitting=Number(getComputedStyle(ray.parentElement).opacity)>.9;
+          }
+        }
         checks.streamVisible=!!stream && Number(getComputedStyle(stream.parentElement).opacity)>.9;
         const drop=shape("drop0-flow","circle"),blade=shape("gate_p0","path");
         checks.discharging=!!drop && Number(getComputedStyle(drop.parentElement).opacity)>.9;
@@ -422,7 +440,7 @@ try{
         return {state,labels,art,plot,exposed,contacts,tracers,ports,axle,shade,checks,camera:film?read("art-")[0]?.parentElement?.getAttribute("transform"):null};
       },{i,inspectFills:task==="transfer"});
       if(!frame)throw Error();
-      if(process.env.DYUI_CAPTURE_SCENE==="1" && frame.checks.actors && i<trial.cues-1){
+      if(process.env.DYUI_CAPTURE_SCENE==="1" && (frame.checks.actors || task==="interrupter") && i<trial.cues-1){
         await page.locator("section.field").screenshot({path:"target/"+trial.id+"-"+i+".png"});
       }
       states.push(frame.state);
@@ -505,6 +523,8 @@ try{
         trial.spatialActors=Math.min(...physical.map(p=>p.actors));
         trial.travelGuides=Math.min(...physical.map(p=>p.travelGuides));
         if(task==="checkvalve")trial.openFlow=physical.length===4 && physical.every((p,i)=>p.streamVisible===(i===2));
+        if(task==="interrupter")trial.beamCycle=physical.length===4 &&
+          physical.every((p,i)=>p.obstructed===(i===1 || i===2) && p.transmitting===!p.obstructed);
         if(task==="slidegate")trial.gateCycle=physical.length===4 &&
           physical.every((p,i)=>p.discharging===(i===2) && p.gateClear===(i===1 || i===2));
         if(["gripper","solenoid","press"].includes(task)){

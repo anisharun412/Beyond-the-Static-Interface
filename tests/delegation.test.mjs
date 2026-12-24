@@ -8,7 +8,7 @@ import {limitBeatRepairs} from "../services/scene-controller/windows-turn.mjs";
 import {spatialFilm,suspensionRig,mechanismIssue,mechanismFeedback} from "../services/scene-controller/src/simulation/spatial-film.ts";
 import {cooling,chamberFilm,driveFixture,inclineFixture,passageFixture} from "./model-fixtures.mjs";
 import {questions} from "../tools/evaluation/src/score.mjs";
-import {opposedFilm,slideFixture,seatedValve,shutter} from "./model-fixtures.mjs";
+import {opposedFilm,slideFixture,seatedValve,shutter,beamFixture} from "./model-fixtures.mjs";
 import {linearMode} from "../services/scene-controller/src/simulation/linear-drive.ts";
 import {connectedFilm} from "../services/scene-controller/src/simulation/connected-film.ts";
 import {polygon,inset,legibleInk,reviewFills} from "../services/scene-controller/src/simulation/visual-critic.ts";
@@ -1145,6 +1145,49 @@ test("custom housing sections keep mirrored end faces, independent sheet and die
   }
 });
 
+test("a blocking surface intersects the source and receiver path in all four directions",()=>{
+  for(const vertical of [false,true])for(const reversed of [false,true]){
+    const p=structuredClone(beamFixture);
+    if(vertical)for(const a of p.rig.actors){
+      const [x,y,w,h]=a.box;
+      a.box=[y,x,h,w];
+    }
+    if(reversed)Object.assign(p.rig.sight,{from:"sensor",to:"led"});
+    p.steps=["The beam is blocked","The output goes LOW","Light restored","No light"];
+    const view=spatialFilm(p,undefined,questions.interrupter);
+    assert.doesNotMatch(view.steps.join(" "),/LOW|No light|Light restored|beam is blocked/);
+    const axis=Number(vertical),normal=1-axis;
+    for(const [k,frame] of view.frames.entries()){
+      const line=frame.find(m=>m[1]==="art-incident");
+      const downstream=frame.find(m=>m[1]==="art-transmitted-flow");
+      assert.deepEqual(line.slice(4,6),downstream.slice(2,4));
+      assert.equal(line[2+normal],downstream[4+normal]);
+      const tab=frame.find(m=>m[1]==="art-flag_p0")[2].match(/[\d.]+/g).map(Number);
+      const range=d=>tab.filter((_,index)=>index%2===d);
+      assert.equal(line[4+axis],(reversed?Math.max:Math.min)(...range(axis)));
+      const cut=Math.min(...range(normal))<line[2+normal] && Math.max(...range(normal))>line[2+normal];
+      assert.equal(cut,k===1 || k===2);
+      const opacity=view.tracks.find(t=>t.frame===k && t.id===downstream[1]).points.at(-1)[4];
+      assert.equal(opacity,cut?0:1);
+    }
+  }
+});
+
+test("reject an absent beam stop, false attachment, unpainted tab or impossible gap",()=>{
+  for(const change of [
+    r=>delete r.sight,
+    r=>r.sight.carrier="flag",
+    r=>r.sight.blocker="missing",
+    r=>r.actors[2].parts[0].stroke=2,
+    r=>r.actors[2].parts[0].rect=[0,0,15,40],
+    r=>r.actors[0].box[0]=70
+  ]){
+    const p=structuredClone(beamFixture);
+    change(p.rig);
+    assert.throws(()=>spatialFilm(p,undefined,questions.interrupter));
+  }
+});
+
 test("the stream bends inside the open gap, clears the plug and is absent on closure",()=>{
   const view=spatialFilm(seatedValve,undefined,questions.checkvalve);
   const pulse=view.tracks.filter(t=>t.id==="art-pulse-flow");
@@ -1245,11 +1288,16 @@ test("only release the stream while the shutter is clear and preserve the attach
 });
 
 test("a first call can bind each drive, passage, guided incline and solenoid through the provider tool",async()=>{
-  for(const task of ["belt","friction","solenoid","wedge","damper","gripper","press","general","checkvalve","slidegate"]){
+  for(const task of ["belt","friction","solenoid","wedge","damper","gripper","press","general","checkvalve","slidegate","interrupter"]){
     const utterance=task==="general"?"Explain a mechanical linkage with a moving block.":questions[task];
     const {delegate,meter}=init((_,options)=>{
       const tool=JSON.parse(options.body).tools[0].function;
       assert.equal(tool.name,"direct_mechanism");
+      if(task==="interrupter"){
+        assert.ok(tool.parameters.properties.rig.required.includes("sight"));
+        assert.match(options.body,/output polarity/);
+        return reply(tool.name,beamFixture);
+      }
       if(task==="slidegate"){
         assert.ok(tool.parameters.properties.rig.required.includes("openSide"));
         assert.match(options.body,/actor id bin/);

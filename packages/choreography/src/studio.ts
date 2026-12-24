@@ -4,7 +4,8 @@ type Shape = [string,string,...(number|string)[]];
 // Jointed films use the full narrated interval for travel, like the
 // rotation track. Keep the initial reveal and legacy drawings unchanged.
 export function drawingTime(frame:Shape[],index:number,entrance:number,progress:number){
-  return index>0 && frame.some(m=>m[0]==="circle" && m[1]==="art-pin-0")?progress:entrance;
+  return index>0 && frame.some(m=>m[0]==="circle" && m[1]==="art-pin-0" ||
+    m[0]==="line" && m[1]==="art-transmitted-flow")?progress:entrance;
 }
 // Guest-defined curves are sampled before commit. Replay only interpolates
 // numbers. A seek is independent of frame rate and all earlier renders.
