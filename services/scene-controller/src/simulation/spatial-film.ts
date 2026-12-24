@@ -15,7 +15,7 @@ import {linearMode,linearLayout,linearSchema,springReturn} from "./linear-drive.
 import {drawSight,interruptedPath,sightGuide,solveSight,type Sight} from "./sight-line.ts";
 import {relations,RelationError,type Relation} from "./scene-relations.ts";
 import {reviewRelations} from "./scene-criticism.ts";
-import {travelOrder,orderTravel,checkOrder} from "./travel-order.ts";
+import {travelOrder,orderTravel,checkOrder,translationOnly} from "./travel-order.ts";
 export {springReturn} from "./linear-drive.ts";
 
 const id=z.string().regex(/^[a-zA-Z][\w-]{0,17}$/);
@@ -314,6 +314,13 @@ const freeTool=illustratedStory.extend({rig:illustratedRig.extend({
 })});
 const detail=z.array(oneOutline).min(1).max(4);
 const fixedActor=actor.pick({id:true,label:true,box:true}).extend({parts:illustratedParts});
+// Keep a single representation of travel in the translation tool. It
+// lowers to the existing rig, including the shared attachment graph.
+const slidingStory=story.omit({rig:true}).extend({steps:story.shape.steps.length(4),
+  rig:rig.pick({paper:true,shots:true,joints:true}).extend({constraints:relations.optional(),
+    actors:z.array(fixedActor.extend({centers:centers.length(4).optional(),follow:id.optional(),
+      parts:z.array(z.union([simpleShapes[0],simpleShapes[1],paint.extend({path})])).min(1).max(8)
+    })).min(2).max(7)})});
 const sightScene=story.omit({rig:true}).extend({steps:story.shape.steps.length(4),
   rig:rig.pick({paper:true,shots:true}).extend({
     sight:z.strictObject({from:id,to:id,blocker:id,carrier:id}),
@@ -612,6 +619,10 @@ export function mechanismFeedback(error:unknown){
     "Invalid mount":"Place mount only on a stationary actor and use the rotating actor id for its axis.",
     "Circle outside box":"Use local circle [50,50,r] with radius at most 50.",
     "Invalid center path":"Give the translating actor one world center per step and no turn.",
+    "Use one progress value per step":"Use centers alone for rigid translation. Give exactly one world center per cue. Omit to, poses and morph.",
+    "Show a changing mechanism":"Change the world centers of a moving actor across cues. Camera movement alone is insufficient.",
+    "Collapsed spring":"Separate both spring endpoints by a visible gap throughout travel.",
+    "Unknown or self joint":"Use distinct existing actor ids for both ends of each joint.",
     "Conflicting identity":"Use one short label per role. Refer to [arm], [surface], [rider] or [support] in the steps and keep the requested subject.",
     "Invalid flow geometry":"Use a solid stationary casing and outlet. Give tracer a square box and one filled circle [50,50,45].",
     "Broken trajectory":"Overlap the filled outlet with the filled casing. Keep intermediate tracer stops inside the chamber, then near the shared mouth, then inside the outlet.",
@@ -665,9 +676,15 @@ export function spatialParameters(suspended=false){
     z.strictObject({rig:measuredRig}),{target:"draft-7"});
   return parameters;
 }
+export function usesTranslationTool(prompt:string){
+  return translationOnly(prompt) && !linearMode(prompt) && !interruptedPath(prompt) &&
+    !passageQuestion(prompt) && !inclinedQuestion(prompt) && !switching(prompt) && !hingedQuestion(prompt) &&
+    !driveKind(prompt) && !dischargeQuestion(prompt) && !rotatingQuestion(prompt) &&
+    !springReturn(prompt) && !springStop(prompt) && !slidingOutlet(prompt);
+}
 export function spatialTool(prompt:string){
   const mode=linearMode(prompt);
-  const schema=mode?story.omit({rig:true}).extend({steps:story.shape.steps.length(4),drive:linearSchema(mode,oneOutline)}):
+  const schema=usesTranslationTool(prompt)?slidingStory:mode?story.omit({rig:true}).extend({steps:story.shape.steps.length(4),drive:linearSchema(mode,oneOutline)}):
     interruptedPath(prompt)?sightScene:passageQuestion(prompt)?passageScene:inclinedQuestion(prompt)?inclinedScene:
     switching(prompt)?illustratedStory.extend({rig:illustratedRig.required({contact:true})}):
     hingedQuestion(prompt)?(needsSurface(prompt)?crossingTool:hingeScene):driveKind(prompt)?driveScene:

@@ -16,9 +16,25 @@ export function travelOrder(prompt:string){
 type Order=NonNullable<ReturnType<typeof travelOrder>>;
 export function timingGuide(prompt:string){
   const order=travelOrder(prompt);
-  return order?" The user specifies a sequence. Four steps exactly. Start at rest. Move only the first guide "+
-    order[0].word+" (poses [0,1,1,0]). Hold it and move the second "+order[1].word+
-    " (poses [0,0,1,0]). Return BOTH to start. For a shared follower use two align constraints on separate axes, no offsets, no joints.":"";
+  return order?" Start at rest. Move only the first guide "+order[0].word+
+    ". Hold it still and move the second "+order[1].word+
+    ". Return BOTH to start. Give the shared follower two entries in rig.constraints: "+
+    '{"kind":"align","actor":"child","target":"guideA","axis":"x"} and '+
+    '{"kind":"align","actor":"child","target":"guideB","axis":"y"}. Use your real ids. No centers on the follower.':"";
+}
+
+export function translationOnly(prompt:string){
+  return !!travelOrder(prompt) ||
+    /\b(?:slide[rs]?|sliding|linearly|translates?|straight.line)\b/i.test(prompt) &&
+    !/\b(?:turns?|rotat\w*|hinge\w*|cam|lever|linkage|wheel|pivot\w*|crank|gear\w*|screw|oppos\w*|clamp|jaws?|morph\w*|rolls?|bends?|freeform)\b/i.test(prompt);
+}
+
+export function translationGuide(prompt:string){
+  return "Author original layered artwork in a 480 by 240 world, y down. Give title, four short explanatory steps, rig.actors in paint order and optional rig.paper. " +
+    "Use unique short ids and labels. box=[left,top,width,height]. Each part needs hex color and ONE local shape in 0..100: rect [x,y,width,height], circle [cx,cy,radius], or path using M L Q C Z. Stay inside the box. Give the main parts distinct silhouettes, contrasting edges and material detail. Limit to 12 parts total. "+
+    "Moving drivers use ONLY centers, four absolute world [cx,cy] pairs including the starting center. Static actors omit centers. A child can follow a parent id for rigid attachment, or align per axis in rig.constraints. No other motion fields. "+
+    (/\bspring\b/i.test(prompt)?"For the spring draw two solid hosts. Supply one rig.joints entry with from and to actor ids, a and b local points on those hosts, spring:true and a contrasting hex color. Keep a visible gap even at peak compression. Omit any separate coil artwork.":"No joint lines.")+
+    timingGuide(prompt);
 }
 
 // Independent clocks would tear a shared attachment. Set the drivers'

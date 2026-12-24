@@ -5,7 +5,7 @@ import {createDelegator} from "../services/scene-controller/delegation.mjs";
 import {drawingArguments} from "../services/scene-controller/src/simulation/specialist-art.ts";
 import {chatCompletions} from "../services/scene-controller/chat-completions.mjs";
 import {limitBeatRepairs} from "../services/scene-controller/windows-turn.mjs";
-import {spatialFilm,suspensionRig,mechanismIssue,mechanismFeedback} from "../services/scene-controller/src/simulation/spatial-film.ts";
+import {spatialFilm,spatialTool,suspensionRig,mechanismIssue,mechanismFeedback} from "../services/scene-controller/src/simulation/spatial-film.ts";
 import {cooling,chamberFilm,driveFixture,inclineFixture,passageFixture} from "./model-fixtures.mjs";
 import {questions} from "../tools/evaluation/src/score.mjs";
 import {opposedFilm,slideFixture,seatedValve,shutter,beamFixture} from "./model-fixtures.mjs";
@@ -1231,6 +1231,17 @@ test("a changing caption, ink and camera alone cannot evidence claimed physical 
   assert.equal(drawingIssue(s),undefined);
 });
 
+test("translation instructions use one driver field and leave compound mechanisms on the general route",()=>{
+  const fields=q=>spatialTool(q).function.parameters.properties.rig.properties.actors.items.properties;
+  for(const q of [questions.plotter,questions.detent,"Explain a sliding mechanical indicator."]){
+    const actor=fields(q);
+    assert.equal(actor.centers.minItems,4);
+    assert.equal(actor.centers.maxItems,4);
+    assert.ok(!actor.to && !actor.poses && !actor.turn);
+  }
+  assert.ok(fields("Explain a mechanical linkage with a sliding block and a wheel.").turn);
+});
+
 test("honor explicit orthogonal order and shared return before resolving children",()=>{
   const p=structuredClone(crossSlide);
   for(const a of p.rig.actors)if(a.to)a.poses=[0,.25,.65,1];
@@ -1402,7 +1413,14 @@ test("a first call can bind each drive, passage, guided incline and solenoid thr
       if(task==="plotter"){
         assert.ok(tool.parameters.properties.rig.properties.constraints);
         assert.match(options.body,/rig\.constraints/);
-        return reply(tool.name,crossSlide);
+        const p=structuredClone(crossSlide);
+        p.rig.actors.shift();
+        for(const a of p.rig.actors)if(a.to){
+          a.centers=a.poses.map(t=>[0,1].map(d=>a.box[d]+a.box[d+2]/2+t*(a.to[d]-a.box[d])));
+          delete a.to;
+          delete a.poses;
+        }
+        return reply(tool.name,p);
       }
       if(task==="interrupter"){
         assert.ok(tool.parameters.properties.rig.required.includes("sight"));
