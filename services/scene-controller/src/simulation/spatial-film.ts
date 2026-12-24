@@ -13,6 +13,7 @@ import {legibleInk} from "./visual-critic.ts";
 import {relate,opposedQuestion,checkOpposition,seatSpring,springStop,stopGuide} from "./relationships.ts";
 import {linearMode,linearLayout,linearSchema,springReturn} from "./linear-drive.ts";
 import {drawSight,interruptedPath,sightGuide,solveSight,type Sight} from "./sight-line.ts";
+import {relations,RelationError,type Relation} from "./scene-relations.ts";
 export {springReturn} from "./linear-drive.ts";
 
 const id=z.string().regex(/^[a-zA-Z][\w-]{0,17}$/);
@@ -304,6 +305,7 @@ const illustratedStory=story.extend({rig:illustratedRig});
 // Require an actual outline in the provider schema. Decode equivalent
 // spellings separately so strict tagged clients and older rigs still work.
 const freeTool=illustratedStory.extend({rig:illustratedRig.extend({
+  constraints:relations.optional(),
   actors:z.array(illustratedRig.shape.actors.element.extend({
     parts:z.array(z.union([...simpleShapes,paint.extend({path,morph:part.shape.morph})])).min(1).max(8)
   })).min(2).max(7)
@@ -374,6 +376,12 @@ export const returnGuide='Design a cutaway showing a fixed wound coil, a moving 
 function freeLayout(input:unknown,details:AxisDetails,stop=false){
   if(!input || typeof input!=="object" || !("rig" in input))return input;
   const layout={...input.rig as Record<string,unknown>};
+  if(layout.constraints!==undefined){
+    details.rules=relations.parse(layout.constraints);
+    delete layout.constraints;
+    if(layout.suspension || layout.contact || stop || details.sight || details.linear)
+      throw Error("Invalid attachment");
+  }
   for(const key of ["joints","contact","suspension","shots","paper"])if(layout[key]===null)delete layout[key];
   if(Array.isArray(layout.actors) && layout.actors.length<=7)layout.actors=layout.actors.map(normalizePiece);
   const plan=illustratedStory.parse({...input,rig:layout});
@@ -463,6 +471,7 @@ function axisInput(input:unknown,contactRequired:boolean,details:AxisDetails){
   return plan;
 }
 type AxisDetails={
+  rules?:Relation[];
   sight?:Sight;
   profile?:{axis:number;width:number};
   linear?:boolean;
@@ -549,6 +558,7 @@ function compileAxis(input:unknown,details:AxisDetails,contactRequired:boolean){
 
 // Return only a bounded category. No provider strings enter telemetry.
 export function mechanismIssue(error:unknown){
+  if(error instanceof RelationError)return "contact";
   if(error instanceof z.ZodError){
     const shape=error.issues[0]?.path.find(key=>key==="rect" || key==="circle" || key==="path");
     return shape??"schema";
@@ -568,6 +578,7 @@ export function mechanismIssue(error:unknown){
 }
 
 export function mechanismFeedback(error:unknown){
+  if(error instanceof RelationError)return error.feedback+" Keep unrelated artwork unchanged.";
   if(error instanceof z.ZodError){
     const details=error.issues.slice(0,3).map(issue=>{
       const limit=issue.code==="too_big"?" maximum "+String(issue.maximum):
@@ -964,7 +975,7 @@ function crossingNames(actors:Rig["actors"],steps:string[],prompt:string){
     if(steps[i].length>240)throw Error("Conflicting identity");
   }
 }
-function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,resizing,linear,sight}:AxisDetails,run?:ModelRun,axisPrompt?:string,hinged=false,returning=false,freePrompt="",outletSide?:"left"|"right"){
+function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,resizing,linear,sight,rules}:AxisDetails,run?:ModelRun,axisPrompt?:string,hinged=false,returning=false,freePrompt="",outletSide?:"left"|"right"){
   const actors=plan.actors.map((a,i)=>prepare(plan.contact?.moving===a.id?
     {...a,poses:plan.contact.closed.map(Number)}:a,view.frames.length,run,i));
   const lookup=new Map(actors.map(a=>[a.id,a]));
@@ -982,7 +993,7 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
   constrain(plan,lookup);
   const ray=sight && solveSight(lookup,sight,view.steps);
   if(outletSide)slideOutlet(lookup,outletSide,view.steps);
-  relate(lookup,plan.joints??[],view.steps);
+  relate(lookup,plan.joints??[],view.steps,rules);
   if(opposedQuestion(freePrompt))checkOpposition(lookup,view.steps,/\breleas\w*|reopen\w*/i.test(freePrompt));
   if(hinged)crossingNames(actors,view.steps,axisPrompt??"");
   if(hinged && lookup.has("rider")){

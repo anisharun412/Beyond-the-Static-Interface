@@ -1,4 +1,5 @@
 import {walkPaint} from "./spatial-constraints.ts";
+import {spatialSolver,type Relation} from "./scene-relations.ts";
 
 type Box=[number,number,number,number];
 type Point=[number,number];
@@ -62,48 +63,36 @@ export function face(body:Body,side:Side):Point{
   return port;
 }
 
-// Solve in dependency order, independently of paint order. Each child
-// inherits its parent's translation, so interpolation preserves the stated
-// clearance, including a zero gap over a moving hold.
-export function relate(bodies:Map<string,Body>,joints:Joint[],steps:string[]){
-  const visiting=new Set<string>(),done=new Set<string>();
-  function visit(body:Body){
+// Compile the legacy two-axis forms into the same graph as independent
+// axis bindings. A contact still uses actual filled faces, not box edges.
+export function relate(bodies:Map<string,Body>,joints:Joint[],steps:string[],rules:Relation[]=[]){
+  const solver=spatialSolver(bodies,rules,steps.length);
+  for(const body of bodies.values()){
     const {id,follow,dock,pinTo,box}=body;
-    if(done.has(id) || !(follow || dock || pinTo))return;
-    if(visiting.has(id))throw Error("Cyclic attachment");
-    visiting.add(id);
-    const parent=bodies.get(follow??dock?.target??pinTo!.target);
-    if(!parent || [follow,dock,pinTo].filter(Boolean).length!==1 || body.to || body.centers || body.turn || parent.turn ||
-      parent.to && parent.to.slice(2).some((n,i)=>n!==parent.box[i+2]) ||
-      [body,parent].some(b=>b.parts.some(p=>"morph" in p && p.morph)))
+    if(!(follow || dock || pinTo))continue;
+    const target=bodies.get(follow??dock?.target??pinTo!.target);
+    if(!target || [follow,dock,pinTo].filter(Boolean).length!==1 || body.to || body.centers || body.turn || target.turn ||
+      target.to && target.to.slice(2).some((n,i)=>n!==target.box[i+2]) ||
+      [body,target].some(b=>b.parts.some(p=>"morph" in p && p.morph)))
       throw Error("Invalid attachment");
-    visit(parent);
-    const [, ,w,h]=box;
-    if(pinTo){
-      const {at,self}=pinTo;
-      body.boxes=parent.boxes.map(([x,y,u,v])=>[
-        x+(u*at[0]-w*self[0])/100,y+(v*at[1]-h*self[1])/100,w,h]);
-    }else if(dock){
+    if(dock){
       const {side,gaps}=dock;
       if(gaps.length!==steps.length)throw Error("Invalid contact gaps");
-      const a=face(parent,side),b=face(body,opposite[side]);
-      const dx=side==="left"?-1:side==="right"?1:0;
-      const dy=side==="top"?-1:side==="bottom"?1:0;
-      body.boxes=parent.boxes.map(([x,y,u,v],i)=>[
-        x+(u*a[0]-w*b[0])/100+gaps[i]*dx,y+(v*a[1]-h*b[1])/100+gaps[i]*dy,w,h]);
+      const a=face(target,side),b=face(body,opposite[side]);
+      const axis=side==="left" || side==="right"?0:1;
+      const sign=side==="left" || side==="top"?-1:1;
+      for(const d of [0,1] as const)solver.bind(body,d,{target,self:b[d],at:a[d],
+        offsets:d===axis?gaps.map(v=>v*sign):undefined});
       for(const link of joints)if(link.spring){
-        if(link.from===parent.id && link.to===id){link.a=a;link.b=b;}
-        if(link.to===parent.id && link.from===id){link.a=b;link.b=a;}
+        if(link.from===target.id && link.to===id){link.a=a;link.b=b;}
+        if(link.to===target.id && link.from===id){link.a=b;link.b=a;}
       }
-    }else{
-      const [x,y]=parent.boxes[0];
-      body.boxes=parent.boxes.map(([u,v])=>[box[0]+u-x,box[1]+v-y,w,h]);
+    }else for(const d of [0,1] as const){
+      solver.bind(body,d,pinTo?{target,self:pinTo.self[d],at:pinTo.at[d]}:
+        {target,self:0,at:0,inheritFrom:box[d]});
     }
-    if(body.boxes.some(([x,y])=>x< -480 || y< -480 || x>960 || y>960))throw Error("Invalid attachment");
-    visiting.delete(id);
-    done.add(id);
   }
-  for(const body of bodies.values())visit(body);
+  solver.solve();
 }
 
 // A spring acting against an end stop has two constraints. As the slider

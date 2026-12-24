@@ -81,6 +81,20 @@ export const cache={
   `
 };
 
+export const crossSlide={title:"Two independent guides",steps:[
+  "At rest.","The head moves right.","The head moves down.","The head stays fixed."
+],rig:{actors:[
+  {id:"tip",box:[0,0,8,8],pinTo:{target:"head",self:[50,50],at:[50,50]},parts:[{circle:[50,50,50],color:"#ee3"}]},
+  {id:"head",label:"Head",box:[18,28,22,24],parts:[{rect:[0,0,100,100],color:"#379"}]},
+  {id:"row",label:"Rail",box:[50,68,260,8],to:[50,148,260,8],poses:[0,0,1,1],parts:[{rect:[0,0,100,100],color:"#fcc"}]},
+  {id:"col",label:"Post",box:[84,38,6,152],to:[242,38,6,152],poses:[0,1,1,1],parts:[{rect:[0,0,100,100],color:"#cfc"}]},
+  {id:"zone",box:[20,20,340,190],parts:[{rect:[0,0,100,100],color:"#def",stroke:1}]}
+],constraints:[
+  {kind:"align",actor:"head",target:"col",axis:"x"},
+  {kind:"align",actor:"head",target:"row",axis:"y"},
+  {kind:"inside",actor:"head",target:"zone",margin:10}
+]}};
+
 export const beamFixture={title:"Interrupting a sensor",steps:["Clear","Enters","Blocked","Restored"],
   rig:{sight:{from:"led",to:"sensor",carrier:"base",blocker:"flag"},actors:[
     {id:"sensor",label:"Receiver",box:[350,60,44,68],parts:[{rect:[0,0,100,100],color:"#377"}]},

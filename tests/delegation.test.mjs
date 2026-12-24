@@ -1145,6 +1145,47 @@ test("custom housing sections keep mirrored end faces, independent sheet and die
   }
 });
 
+import {crossSlide} from "./model-fixtures.mjs";
+import {RelationError,sweptOverlap} from "../services/scene-controller/src/simulation/scene-relations.ts";
+
+test("independent axes track different parents through nested attachments and reversed paint order",()=>{
+  for(const reverse of [false,true]){
+    const p=structuredClone(crossSlide);
+    if(reverse)p.rig.actors.reverse();
+    p.rig.constraints[0].offsets=[1,2,3,3];
+    for(const [i,f] of spatialFilm(p).frames.entries()){
+      const center=(id,d)=>{
+        const points=f.find(m=>m[1]==="art-"+id+"_p0")[2].match(/[\d.]+/g).map(Number).filter((_,k)=>k%2===d);
+        return (Math.min(...points)+Math.max(...points))/2;
+      };
+      assert.ok(Math.abs(center("head",1)-center("row",1))<.02);
+      for(const d of [0,1])assert.ok(Math.abs(center("head",d)-center("tip",d))<.02);
+      const delta=center("head",0)-center("col",0);
+      assert.ok(delta>0 && Math.abs(delta/[1,2,3,3][i]-1)<.02);
+    }
+  }
+});
+
+test("reject conflicts, cycles, bad references, invalid bounds and missing cue offsets",()=>{
+  const rule={kind:"align",actor:"head",target:"zone",axis:"x"};
+  for(const extra of [rule,{...rule,actor:"head",target:"tip"},{...rule,actor:"zone",target:"unknown"},
+    {...rule,actor:"zone",offsets:[1,2,3]}, {kind:"inside",actor:"head",target:"zone",margin:95},
+    {kind:"avoid",actor:"head",target:"row"}]){
+    const p=structuredClone(crossSlide);
+    if(extra.target==="tip")p.rig.constraints.shift();
+    p.rig.constraints.push(extra);
+    assert.throws(()=>spatialFilm(p),e=>e instanceof RelationError || /Cyclic attachment/.test(e));
+  }
+});
+
+test("continuous clearance catches fast tunneling, permits tangency and allows time-separated crossings",()=>{
+  const b=[51,0,2,2];
+  assert.ok(sweptOverlap([0,0,2,2],b,[430,0,2,2],b));
+  assert.ok(!sweptOverlap([0,2,2,2],b,[430,2,2,2],b));
+  assert.ok(sweptOverlap([0,2,2,2],b,[430,2,2,2],b,1));
+  assert.ok(!sweptOverlap([0,0,2,2],[20,-80,2,2],[100,0,2,2],[20,20,2,2]));
+});
+
 test("a blocking surface intersects the source and receiver path in all four directions",()=>{
   for(const vertical of [false,true])for(const reversed of [false,true]){
     const p=structuredClone(beamFixture);

@@ -1,0 +1,98 @@
+import {z} from "zod";
+import type {walkPaint} from "./spatial-constraints.ts";
+
+type Box=[number,number,number,number];
+export type Solid=Parameters<typeof walkPaint>[0] & {
+  id:string;box:Box;boxes:Box[];turn?:unknown;to?:Box;centers?:number[][];
+};
+const ref=z.string().regex(/^[a-zA-Z][\w-]{0,17}$/);
+const pair=z.strictObject({actor:ref,target:ref});
+const percent=z.number().min(0).max(100);
+const bound=pair.extend({margin:z.number().min(0).max(240).optional()});
+export const relations=z.array(z.discriminatedUnion("kind",[
+  pair.extend({kind:z.literal("align"),axis:z.enum(["x","y"]),self:percent.optional(),at:percent.optional(),
+    offsets:z.array(z.number().min(-480).max(480)).min(3).max(6).optional()}),
+  bound.extend({kind:z.literal("inside")}),bound.extend({kind:z.literal("avoid")})
+])).max(18);
+export type Relation=z.infer<typeof relations>[number];
+
+export const relationGuide=" Use rig.constraints for relationships across actors. For one axis use {kind:'align',actor:'child',target:'parent',axis:'x',self:50,at:50,offsets:[0,12,12,0]}. self and at are local percentages (default center). Optional signed world offsets, one per step. The other axis stays as drawn or follows another align. Aligned children have no other motion fields. Use {kind:'inside',actor:'child',target:'frame',margin:1} to keep a box inside another, or kind:'avoid' for boxes that must stay apart throughout. Use dock for touching faces. Use exact actor labels in steps. Describe only contacts and movements shown.";
+
+export class RelationError extends Error{
+  readonly feedback:string;
+  constructor(feedback:string){super("Invalid spatial relationship");this.feedback=feedback;}
+}
+
+// All endpoint coordinates interpolate on the same monotone clock.
+// Intersect the open intervals in which each separating inequality fails.
+// This catches even a brief crossing between two non-overlapping cues.
+export function sweptOverlap(a:Box,b:Box,nextA:Box,nextB:Box,margin=0){
+  let lo=0,hi=1;
+  for(const d of [0,1])for(const flip of [false,true]){
+    const distance=(p:Box,q:Box)=>p[d]+p[d+2]+margin-q[d]-1e-7;
+    const start=flip?distance(b,a):distance(a,b);
+    const end=flip?distance(nextB,nextA):distance(nextA,nextB);
+    if(start<=0 && end<=0)return false;
+    if(start<=0)lo=Math.max(lo,start/(start-end));
+    if(end<=0)hi=Math.min(hi,start/(start-end));
+    if(lo>=hi)return false;
+  }
+  return true;
+}
+
+type Axis=0|1;
+type Binding={target:Solid;self:number;at:number;offsets?:number[];inheritFrom?:number};
+export function spatialSolver(bodies:Map<string,Solid>,rules:Relation[],count:number){
+  const axes=[new Map<Solid,Binding>(),new Map<Solid,Binding>()];
+  const checks:Exclude<Relation,{kind:"align"}>[]=[];
+  const rigid=(b:Solid)=>!b.turn && b.boxes.every(r=>r[2]===b.box[2] && r[3]===b.box[3]) &&
+    !b.parts.some(p=>"morph" in p && p.morph);
+  function bind(body:Solid,axis:Axis,link:Binding){
+    if(axes[axis].has(body) || body.centers || body.to || !rigid(body) || !rigid(link.target))
+      throw new RelationError("Give "+body.id+" one rigid attachment per axis. Remove conflicting motion fields.");
+    if(link.offsets && link.offsets.length!==count)
+      throw new RelationError("Give "+body.id+" exactly "+count+" offsets, one per cue.");
+    axes[axis].set(body,link);
+  }
+  for(const rule of rules){
+    const body=bodies.get(rule.actor),target=bodies.get(rule.target);
+    if(!body || !target || body===target || !rigid(body) || !rigid(target))
+      throw new RelationError("Reference two distinct rigid actors in "+rule.kind+" ("+rule.actor+", "+rule.target+").");
+    if(rule.kind==="align")bind(body,rule.axis==="x"?0:1,
+      {target,self:rule.self??50,at:rule.at??50,offsets:rule.offsets});
+    else checks.push(rule);
+  }
+  function solve(){
+    for(const d of [0,1] as const){
+      const visiting=new Set<Solid>(),done=new Set<Solid>();
+      function resolve(body:Solid){
+        const link=axes[d].get(body);
+        if(!link || done.has(body))return;
+        if(visiting.has(body))throw Error("Cyclic attachment");
+        visiting.add(body);
+        resolve(link.target);
+        body.boxes.forEach((r,k)=>{
+          const other=link.target.boxes[k];
+          r[d]=link.inheritFrom===undefined?
+            other[d]+(other[d+2]*link.at-r[d+2]*link.self)/100+(link.offsets?.[k]??0):
+            link.inheritFrom+other[d]-link.target.boxes[0][d];
+          if(!Number.isFinite(r[d]) || r[d]<-480 || r[d]>960)throw Error("Invalid attachment");
+        });
+        visiting.delete(body);done.add(body);
+      }
+      for(const body of axes[d].keys())resolve(body);
+    }
+    for(const rule of checks){
+      const a=bodies.get(rule.actor)!,b=bodies.get(rule.target)!,m=rule.margin??0;
+      for(let k=0;k<count;k++){
+        const p=a.boxes[k],q=b.boxes[k],prev=Math.max(0,k-1);
+        const invalid=rule.kind==="inside"?
+          [0,1].some(d=>p[d]<q[d]+m-1e-7 || p[d]+p[d+2]>q[d]+q[d+2]-m+1e-7):
+          sweptOverlap(a.boxes[prev],b.boxes[prev],p,q,m);
+        if(invalid)throw new RelationError("Cue "+(k+1)+" violates "+rule.kind+" between "+a.id+" and "+b.id+
+          ". Adjust their boxes or path through the cue. Preserve the relationship.");
+      }
+    }
+  }
+  return {bind,solve};
+}
