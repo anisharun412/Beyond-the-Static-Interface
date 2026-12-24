@@ -5,7 +5,8 @@ import {passage,passageCaptions,passageMotion,passageQuestion} from "./flow-pass
 import {luminance,type Studio} from "@ls/catalog";
 import type {ModelRun} from "@ls/simulation";
 import {drawing,pen,round} from "./art.ts";
-import {composeFilm,type Hinge} from "./film-composition.ts";
+import {composeFilm,extent,type Hinge} from "./film-composition.ts";
+import {groundTravel,openStream,travelGuides} from "./motion-story.ts";
 import {anchorLayer,constrainFlow,groundRider,hingeBracket,jointAnchor,resolveArrivals,supportBraces,walkPaint} from "./spatial-constraints.ts";
 import {legibleInk} from "./visual-critic.ts";
 import {relate,opposedQuestion,checkOpposition,seatSpring,springStop,stopGuide} from "./relationships.ts";
@@ -41,6 +42,8 @@ const centers=z.array(z.tuple([coord,coord])).min(3).max(6);
 const rig=z.strictObject({
   actors:z.array(actor.extend({
     follow:id.optional().describe("Inherit the translation of this actor, keeping the initial offset."),
+    pinTo:z.strictObject({target:id,at:point,self:point}).optional()
+      .describe("Align self on this piece to at on the target, both in local 0..100 coordinates. Keep them joined."),
     dock:z.strictObject({target:id,side:z.enum(["left","right","top","bottom"]),
       gaps:z.array(z.number().min(0).max(400)).min(3).max(6)
     }).optional().describe("Align filled faces on this side of the target. One world gap per cue, zero touches. Overrides initial x,y."),
@@ -53,7 +56,7 @@ const rig=z.strictObject({
   shots:z.array(id).max(8).optional(),paper:color.optional()
 });
 export const measuredRig=rig.omit({contact:true}).extend({
-  actors:z.array(rig.shape.actors.element.omit({poses:true,turn:true,centers:true,follow:true,dock:true})).min(2).max(7)
+  actors:z.array(rig.shape.actors.element.omit({poses:true,turn:true,centers:true,follow:true,dock:true,pinTo:true})).min(2).max(7)
 });
 const story=z.strictObject({
   title:z.string().trim().min(1).max(70),
@@ -361,8 +364,8 @@ function freeLayout(input:unknown,details:AxisDetails,stop=false){
   if(Array.isArray(layout.actors) && layout.actors.length<=7)layout.actors=layout.actors.map(normalizePiece);
   const plan=illustratedStory.parse({...input,rig:layout});
   if(stop)seatSpring(plan.rig.actors,plan.rig.joints??[],plan.steps);
-  if(plan.rig.actors.some(a=>a.dock || a.follow) &&
-    (plan.rig.suspension || plan.rig.contact || plan.rig.actors.some(a=>(a.follow || a.dock) && a.poses)))
+  if(plan.rig.actors.some(a=>a.dock || a.follow || a.pinTo) &&
+    (plan.rig.suspension || plan.rig.contact || plan.rig.actors.some(a=>(a.follow || a.dock || a.pinTo) && a.poses)))
     throw Error("Invalid attachment");
   for(const a of plan.rig.actors){
     if(!a.to || a.box[2]*a.to[3]===a.box[3]*a.to[2])continue;
@@ -374,9 +377,16 @@ function freeLayout(input:unknown,details:AxisDetails,stop=false){
     ...a,parts:outlineLayers(a,i).map((part,j)=>{
       // Confine decorative marks to the interior. Only the structural
       // outline defines the bearing face, even for a full-width decal.
-      if(!details.linear || !j || a.id.startsWith("rod"))return part;
+      if(!details.linear || a.id.startsWith("rod"))return part;
+      const profile=a.id.startsWith("housing")?details.profile:undefined;
+      if(!j && !(profile && a.id==="housingB"))return part;
       const commands=parsePath(part.path,true);
-      return {...part,path:commands.map(c=>c.verb+c.values.map(n=>round(4+.92*n)).join(" ")).join(" ")};
+      return {...part,path:commands.map(c=>c.verb+c.values.map((n,k)=>{
+        const axial=profile && k%2===profile.axis;
+        const factor=profile && !axial?profile.width/100:1;
+        const value=j?50+(n-50)*.92*factor:n;
+        return round(axial && a.id==="housingB"?100-value:value);
+      }).join(" ")).join(" ")};
     }),
     poses:a.poses??(a.to && !a.turn && !a.centers && !plan.rig.contact && !plan.rig.suspension?
       plan.steps.map((_,i)=>i/(plan.steps.length-1)):undefined)
@@ -439,6 +449,7 @@ function axisInput(input:unknown,contactRequired:boolean,details:AxisDetails){
   return plan;
 }
 type AxisDetails={
+  profile?:{axis:number;width:number};
   linear?:boolean;
   repeated:Map<string,number>;markers:Map<string,number>;discharge:boolean;drive?:Coupling;belt?:string;
   resizing:Map<string,z.infer<typeof axisPart>>;
@@ -1176,22 +1187,32 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
       break;
     }
   }
+  if(!run && !axisPrompt && !hinges.length){
+    groundTravel(actors,view.steps);
+    if(springStop(freePrompt)){
+      const link=links[0],slider=lookup.get(link.from)!;
+      openStream(view,lookup.get(slider.dock!.target)!,slider,lookup.get(link.to)!,extent);
+    }else travelGuides(view,actors,extent);
+  }
   return hinges;
 }
 
 export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;paired:boolean},prompt=""){
   const mode=!baseline && linearMode(prompt);
   const linear=!!(mode && input && typeof input==="object" && Object.hasOwn(input,"drive"));
+  let profile:AxisDetails["profile"];
   if(mode && linear){
     const proposed=story.omit({rig:true}).extend({steps:story.shape.steps.length(4),drive:z.unknown()}).parse(input);
-    input={title:proposed.title,...linearLayout(proposed.drive,mode,proposed.steps,normalizePart)};
+    const layout=linearLayout(proposed.drive,mode,proposed.steps,normalizePart);
+    profile=layout.profile;
+    input={title:proposed.title,steps:layout.steps,rig:layout.rig};
   }
   if(!baseline && passageQuestion(prompt) && input && typeof input==="object" && Object.hasOwn(input,"passage"))
     input=passageLayout(input);
   if(!baseline && inclinedQuestion(prompt) && input && typeof input==="object" && Object.hasOwn(input,"incline"))
     input=inclinedLayout(input,prompt);
   const direct=input && typeof input==="object" && (Object.hasOwn(input,"driver") || Object.hasOwn(input,"actors") || Object.hasOwn(input,"casing") || Object.hasOwn(input,"arm"));
-  const details:AxisDetails={linear,repeated:new Map(),markers:new Map(),resizing:new Map(),
+  const details:AxisDetails={linear,profile,repeated:new Map(),markers:new Map(),resizing:new Map(),
     discharge:!!direct && Object.hasOwn(input as object,"casing"),
     drive:direct && Object.hasOwn(input as object,"driver")?driveKind(prompt):undefined};
   const hinged=!!direct && Object.hasOwn(input as object,"arm");
@@ -1213,6 +1234,13 @@ export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;
     !i || i===scene.frames.length-1?"wide":i===1?design.suspension!.load:design.suspension!.support):undefined);
   const compose=()=>composeFilm(scene,baseline?.run,{shots,spatial:true,hinges},baseline?.paired??false);
   let composed=compose();
+  const annotation=(id:string)=>/^art-(?:travel-[01]|(?:port|water|pulse)-flow)$/.test(id);
+  if(!composed && scene.frames[0].some(m=>annotation(m[1]))){
+    // Under the Studio byte limit, preserve every authored layer first.
+    scene.frames=scene.frames.map(f=>f.filter(m=>!annotation(m[1])));
+    if(scene.tracks)scene.tracks=scene.tracks.filter(t=>!("id" in t) || !annotation(t.id));
+    composed=compose();
+  }
   if(!composed && direct && !baseline){
     // Prefer the tracked label and the signal over secondary captions.
     scene.frames=scene.frames.map(f=>f.filter(m=>!m[1].endsWith("_name") ||

@@ -19,7 +19,7 @@ const span=(a:Box,b:Box)=>({left:Math.min(a.left,b.left),right:Math.max(a.right,
 
 // The path parser has already admitted only absolute M/L/C/Q/Z. Include
 // the control hull and stroke. A chord between two safe boxes is safe too.
-function extent(m:Mark):Box{
+export function extent(m:Mark):Box{
   if(m[0]==="rect")return {left:m[2],right:m[2]+m[4],top:m[3],bottom:m[3]+m[5]};
   if(m[0]==="circle")return {left:m[2]-m[4],right:m[2]+m[4],top:m[3]-m[4],bottom:m[3]+m[4]};
   if(m[0]==="text"){

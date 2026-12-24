@@ -58,8 +58,11 @@ const bundle=await build({
       return (${inspectPassage.toString()})(i);
     };
     const slides=${JSON.stringify(["press","solenoid","gripper"].flatMap(task=>
-      (task==="press"?["vertical"]:["horizontal","vertical"]).map(axis=>({task,
-        scene:spatialFilm(slideFixture(task,axis),undefined,questions[task])}))))};
+      (task==="press"?["vertical"]:["horizontal","vertical"]).map(axis=>{
+        const input=slideFixture(task,axis);
+        input.drive.profile=[52,100,92,76,44];
+        return {task,scene:spatialFilm(input,undefined,questions[task])};
+      })))};
     const valve=${JSON.stringify(spatialFilm(seatedValve,undefined,questions.checkvalve))};
     window.sampleValve=()=>{
       const samples=[];
@@ -71,7 +74,14 @@ const bundle=await build({
         const [seat,plug,cap]=["seat","plug","cap"].map(id=>shape(id+"_p0").getBoundingClientRect());
         const spring=shape("joint-0");
         const [a,b]=[0,spring.getTotalLength()].map(s=>spring.getPointAtLength(s).matrixTransform(spring.getScreenCTM()));
-        samples.push({i,j,gap:(plug.left-seat.right)/seat.width,
+        const pulse=document.querySelector('[data-region="cue-'+i+'-art-pulse-flow"]');
+        const box=pulse.querySelector("circle").getBoundingClientRect();
+        const x=box.left+box.width/2,y=box.top+box.height/2;
+        const clear=box.right<=plug.left || box.left>=plug.right || box.bottom<=plug.top || box.top>=plug.bottom;
+        samples.push({i,j,clear,visible:Number(getComputedStyle(pulse).opacity)>.9,
+          before:x<seat.left,between:x>seat.right && x<plug.left,
+          beyond:x>plug.right && x<cap.left,aside:y<plug.top || y>plug.bottom,
+          gap:(plug.left-seat.right)/seat.width,
           error:Math.max(Math.abs(a.x-plug.right),Math.abs(b.x-cap.left),
             Math.abs(a.y-plug.top-plug.height/2),Math.abs(b.y-cap.top-cap.height/2))});
       }
@@ -324,6 +334,13 @@ try{
   const valveSamples=await page.evaluate(()=>window.sampleValve());
   assert.equal(valveSamples.length,75);
   for(const s of valveSamples){
+    assert.equal(s.visible,s.i===2);
+    if(s.visible){
+      assert.ok(s.clear,JSON.stringify(s));
+      if(!s.j)assert.ok(s.before);
+      if(s.j===8 || s.j===16)assert.ok(s.between);
+      if(s.j===24)assert.ok(s.beyond && s.aside);
+    }
     assert.ok(s.error<.35 && s.gap>=-.003,JSON.stringify(s));
     if(s.i===2 || s.i===1 && s.j===24 || s.i===3 && s.j===0)assert.ok(s.gap>1);
     if(s.i===1 && s.j===0 || s.i===3 && s.j===24)assert.ok(Math.abs(s.gap)<.003);

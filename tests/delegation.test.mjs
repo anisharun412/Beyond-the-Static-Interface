@@ -1097,6 +1097,73 @@ test("linear assemblies ground movement and retain authored surface treatments",
   assert.equal(spatialFilm(free).background,"#fff");
 });
 
+test("pin an authored offset detail to a moving surface independent of paint order",()=>{
+  const scene=structuredClone(opposedFilm);
+  const child=scene.rig.actors[0];
+  delete child.follow;
+  child.pinTo={target:"west",at:[25,50],self:[50,50]};
+  const view=spatialFilm(scene);
+  for(const f of view.frames){
+    const xs=id=>f.find(m=>m[1]==="art-"+id+"_p0")[2].match(/[\d.]+/g).map(Number).filter((_,i)=>i%2===0);
+    const [left,right]=xs("west"),[start,end]=xs("stripe");
+    assert.ok(Math.abs((start+end)/2-(left+(right-left)*25/90))<.02);
+  }
+  for(const target of ["stripe","absent"]){
+    child.pinTo.target=target;
+    assert.throws(()=>spatialFilm(scene),/attachment/);
+  }
+  child.pinTo.target="west";child.follow="east";
+  assert.throws(()=>spatialFilm(scene),/attachment/);
+});
+
+test("guide direction and caption agree with solved travel and preserve an explicit hold",()=>{
+  const scene=structuredClone(opposedFilm);
+  scene.rig.actors[1].label="Left pad";
+  scene.steps=["Ready","The left pad moves left.","The left pad moves right.","The left pad moves left."];
+  const view=spatialFilm(scene);
+  assert.deepEqual(view.steps,["Ready","Left pad moves right.","Left pad stays in position.","The left pad moves left."]);
+  const guides=view.frames.map(f=>f.find(m=>m[1]==="art-travel-0"));
+  const delta=guides.map(m=>{
+    const points=m[2].match(/[\d.]+/g).map(Number);
+    return points[2]-points[0];
+  });
+  const position=view.frames.map(f=>parseFloat(f.find(m=>m[1]==="art-west_p0")[2].slice(1)));
+  assert.ok(delta[1]>0 && delta[3]<0);
+  delta.forEach((travel,i)=>assert.ok(Math.abs(travel-(position[i]-position[Math.max(0,i-1)]))<.02));
+});
+
+test("custom housing sections keep mirrored end faces, independent sheet and die labels",()=>{
+  for(const task of ["press","gripper","solenoid"]){
+    const input=slideFixture(task);
+    input.drive.profile=[60,100,84,48];
+    if(task==="press")input.drive.load.label="Die and sheet";
+    const view=spatialFilm(input,undefined,questions[task]);
+    const path=id=>view.frames[0].find(m=>m[1]==="art-"+id+"_p0")[2].match(/[\d.]+/g).map(Number);
+    assert.equal(path("housingA").length,16);
+    if(task==="press")assert.equal(view.frames[0].find(m=>m[1]==="art-load_name")[4],"Lower die");
+    if(task==="gripper")assert.equal(path("housingA")[0]+path("housingB")[0],480);
+  }
+});
+
+test("the stream bends inside the open gap, clears the plug and is absent on closure",()=>{
+  const view=spatialFilm(seatedValve,undefined,questions.checkvalve);
+  const pulse=view.tracks.filter(t=>t.id==="art-pulse-flow");
+  assert.equal(pulse.length,4);
+  const dot=view.frames[2].find(m=>m[1]==="art-pulse-flow");
+  for(const {points,frame} of pulse){
+    assert.ok(points.every(p=>p[4]===(frame===2?1:0)));
+    if(frame!==2)continue;
+    const x=k=>points[k][0]+dot[2],y=k=>points[k][1]+dot[3];
+    const bounds=id=>view.frames[2].find(m=>m[1]==="art-"+id+"_p0")[2].match(/[\d.]+/g).map(Number);
+    const [start,,edge]=bounds("seat"),[front,top,rear,, ,bottom]=bounds("plug");
+    assert.ok(x(0)<start && x(4)>edge && x(4)<front);
+    assert.ok(Math.abs(x(4)-(edge+front)/2)<.03);
+    assert.equal(x(8),x(4));
+    assert.ok(y(8)<top || y(8)>bottom);
+    assert.ok(x(12)>rear && x(12)<bounds("cap")[0]);
+  }
+});
+
 test("seat a free slider at its stop and compress its spring against a stationary backing",()=>{
   const play=p=>spatialFilm(p,undefined,questions.checkvalve);
   for(const [side,axis,sign] of [["right",2,1],["left",2,-1],["top",3,-1],["bottom",3,1]]){

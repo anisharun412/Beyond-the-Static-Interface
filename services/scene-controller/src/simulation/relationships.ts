@@ -7,13 +7,14 @@ type Body=Parameters<typeof walkPaint>[0] & {
   id:string;box:Box;boxes:Box[];follow?:string;turn?:unknown;to?:Box;
   centers?:number[][];
   dock?:{target:string;side:Side;gaps:number[]};
+  pinTo?:{target:string;at:Point;self:Point};
 };
 type Joint={from:string;to:string;a:Point;b:Point;spring?:boolean};
 const opposite={left:"right",right:"left",top:"bottom",bottom:"top"} as const;
 
 // A support point on the outermost filled face. Prefer the middle of a
 // continuous edge. Averaging disconnected edges could put the pin in air.
-function face(body:Body,side:Side):Point{
+export function face(body:Body,side:Side):Point{
   const axis=side==="left" || side==="right"?0:1;
   const sign=side==="left" || side==="top"?-1:1;
   let best=-Infinity,length=-1,port:Point|undefined;
@@ -40,18 +41,22 @@ function face(body:Body,side:Side):Point{
 export function relate(bodies:Map<string,Body>,joints:Joint[],steps:string[]){
   const visiting=new Set<string>(),done=new Set<string>();
   function visit(body:Body){
-    const {id,follow,dock,box}=body;
-    if(done.has(id) || !(follow || dock))return;
+    const {id,follow,dock,pinTo,box}=body;
+    if(done.has(id) || !(follow || dock || pinTo))return;
     if(visiting.has(id))throw Error("Cyclic attachment");
     visiting.add(id);
-    const parent=bodies.get(follow??dock!.target);
-    if(!parent || (follow && dock) || body.to || body.centers || body.turn || parent.turn ||
+    const parent=bodies.get(follow??dock?.target??pinTo!.target);
+    if(!parent || [follow,dock,pinTo].filter(Boolean).length!==1 || body.to || body.centers || body.turn || parent.turn ||
       parent.to && parent.to.slice(2).some((n,i)=>n!==parent.box[i+2]) ||
       [body,parent].some(b=>b.parts.some(p=>"morph" in p && p.morph)))
       throw Error("Invalid attachment");
     visit(parent);
     const [, ,w,h]=box;
-    if(dock){
+    if(pinTo){
+      const {at,self}=pinTo;
+      body.boxes=parent.boxes.map(([x,y,u,v])=>[
+        x+(u*at[0]-w*self[0])/100,y+(v*at[1]-h*self[1])/100,w,h]);
+    }else if(dock){
       const {side,gaps}=dock;
       if(gaps.length!==steps.length)throw Error("Invalid contact gaps");
       const a=face(parent,side),b=face(body,opposite[side]);
@@ -83,14 +88,14 @@ export function springStop(text:string){
     /\b(?:check|non[- ]return|one[- ]way|poppet)\s+valve\b/i.test(text) &&
     !/\b(?:swing|flap|hinge\w*|torsion|diaphragm|rotary|springless|without|no spring)\b/i.test(text);
 }
-export const stopGuide=" Draw a cutaway. Give the fixed valve seat, moving poppet and rear support distinct solid actors. The poppet MUST dock to the seat, e.g. dock {target:'seat',side:'right',gaps:[0,38,38,0]}. Choose the axis and opening. Add exactly one rig.joints entry from the poppet id to the rear support id with spring:true, a:[100,50], b:[0,50] and a contrasting color. The solver aligns the support, sets the pins and draws the spring. No spring actor. Leave the passage visible. Describe shut, lifted by forward pressure, open, then reseated against backflow.";
+export const stopGuide=" Draw a cutaway. Give the fixed valve seat, moving poppet and rear support distinct solid actors. The poppet MUST dock to the seat, e.g. dock {target:'seat',side:'right',gaps:[0,38,38,0]}. Choose the axis and opening. Leave 24 units around the poppet and use flat contact faces. Add exactly one rig.joints entry from the poppet id to the rear support id with spring:true, a:[100,50], b:[0,50] and a contrasting color. The solver aligns the support, sets the pins and draws the spring and a flow indicator. No separate spring or water actor. Describe shut, lifted by forward pressure, open, then reseated against backflow.";
 
-type StopActor={id:string;box:Box;dock?:Body["dock"];to?:unknown;centers?:unknown;follow?:unknown;turn?:unknown;poses?:unknown};
+type StopActor={id:string;box:Box;dock?:Body["dock"];pinTo?:unknown;to?:unknown;centers?:unknown;follow?:unknown;turn?:unknown;poses?:unknown};
 export function seatSpring(actors:StopActor[],links:Joint[],steps:string[]){
   const link=links[0];
   const moving=actors.find(a=>a.id===link?.from),support=actors.find(a=>a.id===link?.to);
   const seat=actors.find(a=>a.id===moving?.dock?.target);
-  const movingHost=(a:StopActor)=>a.to || a.turn || a.follow || a.centers || a.poses || a.dock;
+  const movingHost=(a:StopActor)=>a.to || a.turn || a.follow || a.centers || a.poses || a.dock || a.pinTo;
   if(links.length!==1 || !link.spring || !moving?.dock || !support || !seat ||
     support===seat || movingHost(seat) || movingHost(support))throw Error("Invalid spring stop");
   const {side,gaps}=moving.dock;
