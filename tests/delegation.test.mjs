@@ -1182,6 +1182,23 @@ test("reserve the valve flow route before fitting labels on a crowded cutaway",(
     assert.ok(Math.abs(x+dot[2]-name[2])>name[4].length*3+4 || Math.abs(y+dot[3]-name[3])>10);
 });
 
+test("a crowded valve leaves the spring visible throughout the stroke",()=>{
+  const p=structuredClone(seatedValve);
+  p.rig.actors[1].label="Poppet";
+  p.rig.actors[1].box=[72,65,36,90];
+  p.rig.actors.push({id:"body",label:"Housing",box:[0,0,340,220],
+    parts:[{rect:[0,0,100,100],stroke:1,color:"#344455"}]});
+  const view=spatialFilm(p,undefined,questions.checkvalve);
+  for(const frame of view.frames){
+    const pins=["a","b"].map(k=>frame.find(m=>m[1]==="art-joint-0-"+k));
+    const names=frame.filter(m=>m[0]==="text");
+    assert.ok(names.length>=2);
+    for(const [, ,x,y,name] of names)
+      assert.ok(Math.abs(y-pins[0][3])>11 || x+name.length*3<pins[0][2]-4 ||
+        x-name.length*3>pins[1][2]+4);
+  }
+});
+
 test("seat a free slider at its stop and compress its spring against a stationary backing",()=>{
   const play=p=>spatialFilm(p,undefined,questions.checkvalve);
   for(const [side,axis,sign] of [["right",2,1],["left",2,-1],["top",3,-1],["bottom",3,1]]){

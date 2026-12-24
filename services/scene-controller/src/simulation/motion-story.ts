@@ -78,17 +78,16 @@ export function travelGuides(view:Studio,actors:Actor[],extent:(m:Mark)=>Bounds)
   return count;
 }
 
-// Trace the direction of passage through an open seat. This is a
-// schematic indicator, not a calculation of velocity or throughput.
-// The middle cue holds the slider fixed for the whole transit. Hiding
-// the route on closure avoids playing the fluid backwards.
 type Solid=Parameters<typeof face>[0];
-export function fallingStream(view:Studio,source:Solid,gate:Solid){
+export function fallingStream(view:Studio,source:Solid,gate:Solid,
+  reserved:[number,number,number,number][]){
   const port=face(source,"bottom"),[l,t,w,h]=source.boxes[0];
   const x=l+w*port[0]/100,y=t+h*port[1]/100;
   const length=Math.min(68,232-y);
   if(length<14 || gate.boxes.slice(1,3).some(([u,,width])=>u<x+4 && u+width>x-4))
     throw Error("Invalid outlet contact");
+  // Include both offset particles, their radii and the end of the fall.
+  reserved.push([x-6,y-2,12,length+8]);
   const ink=legibleInk("#db8535",view.background);
   for(const [i,frame] of view.frames.entries())for(let j=0;j<4;j++){
     const id="art-drop"+j+"-flow";
@@ -99,6 +98,8 @@ export function fallingStream(view:Studio,source:Solid,gate:Solid){
     });
   }
 }
+// The middle cue holds the slider fixed for the schematic transit.
+// Hide the route on closure to avoid playing the fluid backwards.
 export function openStream(view:Studio,seat:Solid,slider:Solid,support:Solid,
   reserved:[number,number,number,number][]){
   const dock=slider.dock!;

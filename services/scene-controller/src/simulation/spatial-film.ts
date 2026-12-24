@@ -1062,6 +1062,7 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
     return {...link,a:attach(a,link.a),b:attach(b,link.b),layers:{a:layer(a,link.a),b:layer(b,link.b)}};
   });
   if(returning)checkReturnSpring(links,lookup);
+  const jointSweeps=links.map(()=>({left:Infinity,top:Infinity,right:-Infinity,bottom:-Infinity}));
   const contourAt=(a:Prepared,j:number,i:number)=>{
     const disk=resizing.get(a.id+":"+j);
     return disk?parsePath(outlinePart(disk,a.boxes[i]).path):a.parts[j].start;
@@ -1136,6 +1137,13 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
         return jointAnchor({id:body.id,boxes:[body.boxes[i]],parts},plan.joints![j][key]);
       };
       const u=at(a,...port(a,"a")),v=at(b,...port(b,"b"));
+      // The rendered endpoints already account for fitted outlines and
+      // resizing. Interpolated endpoints stay inside their combined bounds.
+      const sweep=jointSweeps[j];
+      sweep.left=Math.min(sweep.left,u[0],v[0]);
+      sweep.top=Math.min(sweep.top,u[1],v[1]);
+      sweep.right=Math.max(sweep.right,u[0],v[0]);
+      sweep.bottom=Math.max(sweep.bottom,u[1],v[1]);
       const tag="art-joint-"+j;
       const ink=linear && link.spring?
         legibleInk(link.color,lookup.get("rodA")!.parts[0].color):legibleInk(link.color,view.background);
@@ -1162,7 +1170,10 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
     throw Error("Show a changing mechanism");
   // Keep a name on one side through its complete sweep. Reserve the swept
   // bounds of other labels so intermediate poses cannot exchange places.
-  const placed:Box[]=[];
+  // Allow for the zigzag amplitude, stroke and rounded endpoint caps.
+  const placed:Box[]=jointSweeps.map(({left,top,right,bottom})=>
+    [left-6,top-6,right-left+12,bottom-top+12]);
+  if(outletSide)fallingStream(view,lookup.get("bin")!,lookup.get("gate")!,placed);
   if(!run && !axisPrompt && !hinges.length && springStop(freePrompt)){
     const link=links[0],slider=lookup.get(link.from)!;
     openStream(view,lookup.get(slider.dock!.target)!,slider,lookup.get(link.to)!,placed);
@@ -1183,7 +1194,7 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
     if(belt)for(const side of [-1,1])options.push({side,shift:(a.id==="driver"?-1:1)*width*.4});
     // Wide moving objects may have a guide directly over their middle.
     // Search along the top and bottom edges before dropping their label.
-    if(a.centers && a.boxes[0][2]>width)for(const side of [-1,1])for(const sign of [-1,1])
+    if((a.centers || outletSide || links.length) && a.boxes[0][2]>width)for(const side of [-1,1])for(const sign of [-1,1])
       options.push({side,shift:sign*(a.boxes[0][2]-width)/2});
     for(const {side,shift} of options){
       const poses=a.boxes.map(([x,y,w,h])=>{
@@ -1207,10 +1218,7 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
   }
   if(!run && !axisPrompt && !hinges.length){
     groundTravel(actors,view.steps);
-    if(!springStop(freePrompt)){
-      if(outletSide)fallingStream(view,lookup.get("bin")!,lookup.get("gate")!);
-      travelGuides(view,actors,extent);
-    }
+    if(!springStop(freePrompt))travelGuides(view,actors,extent);
   }
   return hinges;
 }

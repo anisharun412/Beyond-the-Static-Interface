@@ -65,6 +65,13 @@ const bundle=await build({
       })))};
     const valve=${JSON.stringify(spatialFilm(seatedValve,undefined,questions.checkvalve))};
     const gateScene=${JSON.stringify(spatialFilm(shutter,undefined,questions.slidegate))};
+    const clearOfNames=(i,box)=>{
+      const names=document.querySelectorAll('[data-region^="cue-'+i+'-art-"][data-region$="_name"] text');
+      return names.length>=2 && Array.from(names).every(name=>{
+        const b=name.getBoundingClientRect();
+        return b.right<box.left || b.left>box.right || b.bottom<box.top || b.top>box.bottom;
+      });
+    };
     window.sampleShutter=()=>{
       const samples=[];
       for(let i=1;i<=3;i++)for(let j=0;j<=24;j++){
@@ -75,7 +82,9 @@ const bundle=await build({
         const bounds=id=>part(id+"_p0").querySelector("path").getBoundingClientRect();
         const bin=bounds("bin"),gate=bounds("gate"),handle=bounds("handle");
         const particle=part("drop0-flow"),drop=particle.querySelector("circle").getBoundingClientRect();
+        const viewport=particle.ownerSVGElement.getBoundingClientRect();
         samples.push({i,j,falling:Number(getComputedStyle(particle).opacity)>.5,
+          visiblePath:drop.bottom<=viewport.bottom && clearOfNames(i,drop),
           clear:drop.right<gate.left,seat:Math.abs(bin.bottom-gate.top),
           depth:(drop.bottom-bin.bottom)/bin.width,
           pin:Math.abs((handle.top+handle.bottom-gate.top-gate.bottom)/2),
@@ -98,6 +107,7 @@ const bundle=await build({
         const x=box.left+box.width/2,y=box.top+box.height/2;
         const clear=box.right<=plug.left || box.left>=plug.right || box.bottom<=plug.top || box.top>=plug.bottom;
         samples.push({i,j,clear,visible:Number(getComputedStyle(pulse).opacity)>.9,
+          readable:clearOfNames(i,spring.getBoundingClientRect()),
           before:x<seat.left,between:x>seat.right && x<plug.left,
           beyond:x>plug.right && x<cap.left,aside:y<plug.top || y>plug.bottom,
           gap:(plug.left-seat.right)/seat.width,
@@ -358,12 +368,13 @@ try{
     assert.ok(s.seat<.35 && s.pin<.35 && s.attached<.35,JSON.stringify(s));
     assert.equal(s.falling,s.i===2 && s.j>1);
     if(s.falling){
-      assert.ok(s.clear && s.depth>depth,JSON.stringify(s));
+      assert.ok(s.visiblePath && s.clear && s.depth>depth,JSON.stringify(s));
       depth=s.depth;
     }
   }
   assert.equal(valveSamples.length,75);
   for(const s of valveSamples){
+    assert.ok(s.readable,JSON.stringify(s));
     assert.equal(s.visible,s.i===2);
     if(s.visible){
       assert.ok(s.clear,JSON.stringify(s));

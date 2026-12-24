@@ -98,6 +98,16 @@ export function composeFilm(source:Studio,run:ModelRun|undefined,plan:Direction,
   const attached=new Set(hinges.flatMap(h=>h.members));
   const stationary=members.filter(id=>!attached.has(id));
   const sweeps=hinges.map(h=>h.label?span(h.sweep,h.label.sweep):h.sweep);
+  // A particle can leave the painted assembly. Fit the camera to its
+  // full translation even when there is no pipe underneath its path.
+  for(const track of source.tracks??[]){
+    if(!("id" in track) || !track.id.endsWith("-flow"))continue;
+    const mark=layers[track.frame]?.find(m=>m[1]===track.id);
+    if(!mark || mark[0]!=="circle")continue;
+    const {left,right,top,bottom}=extent(mark);
+    for(const [x,y] of track.points)
+      sweeps.push({left:left+x,right:right+x,top:top+y,bottom:bottom+y});
+  }
   const world=[...layers.flat().map(bounds),...sweeps].reduce(span);
   const signals=run?.signals??[];
   const count=signals.length;
