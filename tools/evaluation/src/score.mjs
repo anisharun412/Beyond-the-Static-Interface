@@ -3,6 +3,7 @@ import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 
 export const questions={
+  slidegate:"How does a sliding gate mechanism let grain out of a hopper, hold the opening steady, then stop the grain? Explain which parts move together.",
   checkvalve:"How does a spring-loaded check valve let water flow in one direction and stop it from flowing back?",
   press:"How does a hydraulic press lower its upper platen onto a sheet of metal, hold it against the fixed lower die, and then retract?",
   gripper:"How does a pneumatic parallel gripper close two opposing jaws around a workpiece and release it again? Explain what moves and what stays fixed.",
@@ -73,7 +74,8 @@ const trial=z.strictObject({
   driveContact:z.boolean().optional(),driveRatio:z.boolean().optional(),paintedEnds:count.optional(),
   beltLabelsClear:z.boolean().optional(),springCycle:z.boolean().optional(),
   roundRoller:z.boolean().optional(),guidedContact:z.boolean().optional(),passageCycle:z.boolean().optional(),
-  driveSeated:z.boolean().optional(),travelVerified:z.boolean().optional()
+  driveSeated:z.boolean().optional(),travelVerified:z.boolean().optional(),
+  travelGuides:count.max(2).optional(),openFlow:z.boolean().optional(),gateCycle:z.boolean().optional()
 });
 const assessment=z.strictObject({trial:z.string(),correct:count,total:count.positive()});
 const rate=z.number().nonnegative();
@@ -262,6 +264,9 @@ export function summarize(input){
       (t.driveContact===undefined)!==(t.driveRatio===undefined) ||
       t.driveContact!==undefined && (!["belt","friction"].includes(t.task) || t.turningAssemblies!==2) ||
       t.paintedEnds!==undefined && (!["solenoid","checkvalve"].includes(t.task) || t.paintedEnds>(t.jointContacts??0)) ||
+      t.openFlow!==undefined && (t.task!=="checkvalve" || t.openFlow && t.cues!==4) ||
+      t.gateCycle!==undefined && (t.task!=="slidegate" || t.gateCycle && t.cues!==4) ||
+      t.travelGuides!==undefined && (!t.spatialActors || t.travelGuides>t.spatialActors) ||
       t.springCycle!==undefined && (!["solenoid","checkvalve"].includes(t.task) || t.paintedEnds===undefined ||
         t.springCycle && (t.paintedEnds!==2 || t.cues<3)) ||
       t.beltLabelsClear!==undefined && (t.task!=="belt" || t.driveContact===undefined) ||

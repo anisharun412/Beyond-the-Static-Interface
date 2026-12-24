@@ -257,6 +257,15 @@ try{
           checks.markerSize=Math.floor(Math.min(r.width,r.height));
         }
         checks.actors=new Set(paths.map(m=>m.dataset.region.replace(/_p\d+$/,""))).size;
+        checks.travelGuides=marksInWorld.filter(m=>/-art-travel-[01]$/.test(m.dataset.region)).length;
+        const stream=shape("pulse-flow","circle");
+        checks.streamVisible=!!stream && Number(getComputedStyle(stream.parentElement).opacity)>.9;
+        const drop=shape("drop0-flow","circle"),blade=shape("gate_p0","path");
+        checks.discharging=!!drop && Number(getComputedStyle(drop.parentElement).opacity)>.9;
+        if(drop && blade){
+          const g=blade.getBoundingClientRect(),d=drop.getBoundingClientRect();
+          checks.gateClear=d.right<g.left || d.left>g.right;
+        }
         checks.paths=paths.map(m=>m.querySelector("path")?.getAttribute("d"));
         const pins=read("art-pin-");
         const armLabel=shape("arm_name","text");
@@ -484,7 +493,7 @@ try{
       trial.playbackVerified=true;
     }
     phase="score";
-    const qualitative=["gate","impeller","relay","drawbridge","conveyor","blower","belt","friction","solenoid","damper","wedge","gripper","press","checkvalve"].includes(task);
+    const qualitative=["gate","impeller","relay","drawbridge","conveyor","blower","belt","friction","solenoid","damper","wedge","gripper","press","checkvalve","slidegate"].includes(task);
     trial.correct=task==="graph"?graphScore(states):qualitative?null:viewScore(task,samples);
     if(task!=="graph"){
       trial.views=samples[0]?.length??0;
@@ -494,6 +503,10 @@ try{
       if(!qualitative)Object.assign(trial,motionScore(task,geometry,exposed));
       if(physical[0]?.actors){
         trial.spatialActors=Math.min(...physical.map(p=>p.actors));
+        trial.travelGuides=Math.min(...physical.map(p=>p.travelGuides));
+        if(task==="checkvalve")trial.openFlow=physical.length===4 && physical.every((p,i)=>p.streamVisible===(i===2));
+        if(task==="slidegate")trial.gateCycle=physical.length===4 &&
+          physical.every((p,i)=>p.discharging===(i===2) && p.gateClear===(i===1 || i===2));
         if(["gripper","solenoid","press"].includes(task)){
           const slides=physical.map(p=>p.slide);
           trial.driveSeated=slides.length===4 && slides.every(s=>s?.seated);
