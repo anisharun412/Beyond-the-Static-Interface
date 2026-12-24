@@ -15,6 +15,7 @@ import {linearMode,linearLayout,linearSchema,springReturn} from "./linear-drive.
 import {drawSight,interruptedPath,sightGuide,solveSight,type Sight} from "./sight-line.ts";
 import {relations,RelationError,type Relation} from "./scene-relations.ts";
 import {reviewRelations} from "./scene-criticism.ts";
+import {travelOrder,orderTravel,checkOrder} from "./travel-order.ts";
 export {springReturn} from "./linear-drive.ts";
 
 const id=z.string().regex(/^[a-zA-Z][\w-]{0,17}$/);
@@ -377,6 +378,7 @@ export const returnGuide='Design a cutaway showing a fixed wound coil, a moving 
 function freeLayout(input:unknown,details:AxisDetails,stop=false){
   if(!input || typeof input!=="object" || !("rig" in input))return input;
   const layout={...input.rig as Record<string,unknown>};
+  if(layout.constraints===null)delete layout.constraints;
   if(layout.constraints!==undefined){
     details.rules=relations.parse(layout.constraints);
     delete layout.constraints;
@@ -994,7 +996,11 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
   constrain(plan,lookup);
   const ray=sight && solveSight(lookup,sight,view.steps);
   if(outletSide)slideOutlet(lookup,outletSide,view.steps);
+  const order=!run && !axisPrompt && !ray && !outletSide && !plan.contact && !plan.suspension &&
+    !springStop(freePrompt) && travelOrder(freePrompt);
+  if(order)orderTravel(actors,view.steps,order);
   relate(lookup,plan.joints??[],view.steps,rules);
+  if(order)checkOrder(actors,order);
   if(opposedQuestion(freePrompt))checkOpposition(lookup,view.steps,/\breleas\w*|reopen\w*/i.test(freePrompt));
   if(hinged)crossingNames(actors,view.steps,axisPrompt??"");
   if(hinged && lookup.has("rider")){

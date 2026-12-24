@@ -1231,6 +1231,26 @@ test("a changing caption, ink and camera alone cannot evidence claimed physical 
   assert.equal(drawingIssue(s),undefined);
 });
 
+test("honor explicit orthogonal order and shared return before resolving children",()=>{
+  const p=structuredClone(crossSlide);
+  for(const a of p.rig.actors)if(a.to)a.poses=[0,.25,.65,1];
+  p.steps=["At rest.","First guide moves.","Second guide moves.","Ready at the far corner."];
+  const read=scene=>scene.frames.map(f=>f.find(m=>m[1]==="art-head_p0")[2].match(/[\d.]+/g).slice(0,2).map(Number));
+  const view=spatialFilm(p,undefined,questions.plotter);
+  const [first,x,y,end]=read(view);
+  assert.ok(first[0]<x[0] && x[0]===y[0] && first[1]===x[1] && y[1]>x[1]);
+  assert.deepEqual(end,first);
+  assert.match(view.steps[3],/back to its starting position/);
+  const other=read(spatialFilm(p,undefined,"Move down, then right, then return both together."));
+  assert.equal(other[1][0],other[0][0]);
+  assert.equal(other[1][1],other[2][1]);
+  const free=read(spatialFilm(p,undefined,"Move down then right without returning."));
+  assert.notDeepEqual(free[0],free[3]);
+  assert.throws(()=>spatialFilm(p,undefined,"Move up, then left, then return both together."),RelationError);
+  p.rig.actors.find(a=>a.id==="row").poses=[0,0,0,0];
+  assert.throws(()=>spatialFilm(p,undefined,questions.plotter),RelationError);
+});
+
 test("a blocking surface intersects the source and receiver path in all four directions",()=>{
   for(const vertical of [false,true])for(const reversed of [false,true]){
     const p=structuredClone(beamFixture);
