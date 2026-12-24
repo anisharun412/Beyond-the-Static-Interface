@@ -493,11 +493,11 @@ try{
       trial.playbackVerified=true;
     }
     phase="score";
-    const qualitative=["gate","impeller","relay","drawbridge","conveyor","blower","belt","friction","solenoid","damper","wedge","gripper","press","checkvalve","slidegate"].includes(task);
+    const qualitative=["gate","impeller","relay","drawbridge","conveyor","blower","belt","friction","solenoid","damper","wedge","gripper","press","checkvalve","slidegate","interrupter"].includes(task);
     trial.correct=task==="graph"?graphScore(states):qualitative?null:viewScore(task,samples);
     if(task!=="graph"){
       trial.views=samples[0]?.length??0;
-      if(plots.length && plots.length===samples.length){
+      if(!qualitative && plots.length && plots.length===samples.length){
         Object.assign(trial,{integrated:true,cameraChanged:new Set(cameras).size>1},filmScore(task,samples,plots));
       }
       if(!qualitative)Object.assign(trial,motionScore(task,geometry,exposed));

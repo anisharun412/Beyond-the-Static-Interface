@@ -3,6 +3,7 @@ import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 
 export const questions={
+  interrupter:"How does a slotted optical interrupter detect the position of a moving carriage? Explain how a tab on the carriage blocks and then clears the beam between a fixed emitter and receiver.",
   slidegate:"How does a sliding gate mechanism let grain out of a hopper, hold the opening steady, then stop the grain? Explain which parts move together.",
   checkvalve:"How does a spring-loaded check valve let water flow in one direction and stop it from flowing back?",
   press:"How does a hydraulic press lower its upper platen onto a sheet of metal, hold it against the fixed lower die, and then retract?",
