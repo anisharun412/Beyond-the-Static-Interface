@@ -9,7 +9,7 @@ import {randomUUID} from "node:crypto";
 import {join} from "node:path";
 import {mkdirSync,readdirSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
-import {questions,variants,graphScore,readPair,viewScore,motionScore,filmScore} from "./score.mjs";
+import {questions,variants,graphScore,readPair,viewScore,motionScore,filmScore,intersectionCycle} from "./score.mjs";
 
 const [flag,task,variant]=process.argv.slice(2);
 if(process.platform!=="win32" || flag!=="--live" || !Object.hasOwn(questions,task) || !variants.includes(variant))
@@ -440,7 +440,7 @@ try{
         return {state,labels,art,plot,exposed,contacts,tracers,ports,axle,shade,checks,camera:film?read("art-")[0]?.parentElement?.getAttribute("transform"):null};
       },{i,inspectFills:task==="transfer"});
       if(!frame)throw Error();
-      if(process.env.DYUI_CAPTURE_SCENE==="1" && (frame.checks.actors || task==="interrupter") && i<trial.cues-1){
+      if(process.env.DYUI_CAPTURE_SCENE==="1" && (frame.checks.actors || ["interrupter","plotter","detent"].includes(task)) && i<trial.cues-1){
         await page.locator("section.field").screenshot({path:"target/"+trial.id+"-"+i+".png"});
       }
       states.push(frame.state);
@@ -511,7 +511,7 @@ try{
       trial.playbackVerified=true;
     }
     phase="score";
-    const qualitative=["gate","impeller","relay","drawbridge","conveyor","blower","belt","friction","solenoid","damper","wedge","gripper","press","checkvalve","slidegate","interrupter"].includes(task);
+    const qualitative=["gate","impeller","relay","drawbridge","conveyor","blower","belt","friction","solenoid","damper","wedge","gripper","press","checkvalve","slidegate","interrupter","plotter","detent"].includes(task);
     trial.correct=task==="graph"?graphScore(states):qualitative?null:viewScore(task,samples);
     if(task!=="graph"){
       trial.views=samples[0]?.length??0;
@@ -519,6 +519,7 @@ try{
         Object.assign(trial,{integrated:true,cameraChanged:new Set(cameras).size>1},filmScore(task,samples,plots));
       }
       if(!qualitative)Object.assign(trial,motionScore(task,geometry,exposed));
+      if(task==="plotter")trial.intersectionCycle=intersectionCycle(geometry);
       if(physical[0]?.actors){
         trial.spatialActors=Math.min(...physical.map(p=>p.actors));
         trial.travelGuides=Math.min(...physical.map(p=>p.travelGuides));

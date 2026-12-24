@@ -3,6 +3,8 @@ import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 
 export const questions={
+  plotter:"Explain the mechanism of a crossed-bar XY plotter. The pen head rides at the intersection of a sliding vertical bar and a sliding horizontal bar. Move the vertical bar right, then the horizontal bar down, then return both together. How does the pen follow?",
+  detent:"Explain how a spring-loaded detent mechanism holds a sliding rail in position. A rounded pin sits in a notch, lifts clear as the rail slides, and drops into the next notch. What does the spring do?",
   interrupter:"How does a slotted optical interrupter detect the position of a moving carriage? Explain how a tab on the carriage blocks and then clears the beam between a fixed emitter and receiver.",
   slidegate:"How does a sliding gate mechanism let grain out of a hopper, hold the opening steady, then stop the grain? Explain which parts move together.",
   checkvalve:"How does a spring-loaded check valve let water flow in one direction and stop it from flowing back?",
@@ -77,8 +79,25 @@ const trial=z.strictObject({
   roundRoller:z.boolean().optional(),guidedContact:z.boolean().optional(),passageCycle:z.boolean().optional(),
   driveSeated:z.boolean().optional(),travelVerified:z.boolean().optional(),
   travelGuides:count.max(2).optional(),openFlow:z.boolean().optional(),gateCycle:z.boolean().optional(),
-  beamCycle:z.boolean().optional()
+  beamCycle:z.boolean().optional(),intersectionCycle:z.boolean().optional()
 });
+
+// Inspect stable primary contours in world space. No actor names, camera
+// shifts, captions or guide arrows can establish a successful traversal.
+export function intersectionCycle(frames){
+  if(frames.length!==4)return false;
+  const actors=frames[0].filter(([id])=>/^art-[\w-]+_p0$/.test(id)).map(([id])=>
+    frames.map(f=>f.find(m=>m[0]===id))).filter(row=>row.every(m=>m && m[3]>0 && m[4]>0 && !m[5]))
+    .map(row=>row.map(([,x,y,w,h])=>({x:x+w/2,y:y+h/2,w,h})));
+  const close=(x,y)=>Math.abs(x-y)<.4;
+  const vertical=actors.filter(([a,b,c,d])=>a.h>3*a.w && b.x>a.x+5 && close(b.x,c.x) &&
+    close(a.x,d.x) && [b,c,d].every(p=>close(p.y,a.y)));
+  const horizontal=actors.filter(([a,b,c,d])=>a.w>3*a.h && c.y>b.y+5 && close(a.y,b.y) &&
+    close(a.y,d.y) && [b,c,d].every(p=>close(p.x,a.x)));
+  return vertical.some(v=>horizontal.some(h=>actors.some(head=>head!==v && head!==h &&
+    head.every((p,k)=>close(p.x,v[k].x) && close(p.y,h[k].y) &&
+      Math.abs(p.x-h[k].x)<h[k].w/2 && Math.abs(p.y-v[k].y)<v[k].h/2))));
+}
 const assessment=z.strictObject({trial:z.string(),correct:count,total:count.positive()});
 const rate=z.number().nonnegative();
 const study=z.strictObject({trials:z.array(trial).min(1),assessments:z.array(assessment).default([]),
@@ -269,6 +288,7 @@ export function summarize(input){
       t.openFlow!==undefined && (t.task!=="checkvalve" || t.openFlow && t.cues!==4) ||
       t.gateCycle!==undefined && (t.task!=="slidegate" || t.gateCycle && t.cues!==4) ||
       t.beamCycle!==undefined && (t.task!=="interrupter" || t.beamCycle && t.cues!==4) ||
+      t.intersectionCycle!==undefined && (t.task!=="plotter" || t.intersectionCycle && t.cues!==4) ||
       t.travelGuides!==undefined && (!t.spatialActors || t.travelGuides>t.spatialActors) ||
       t.springCycle!==undefined && (!["solenoid","checkvalve"].includes(t.task) || t.paintedEnds===undefined ||
         t.springCycle && (t.paintedEnds!==2 || t.cues<3)) ||

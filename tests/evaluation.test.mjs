@@ -3,7 +3,18 @@ import assert from "node:assert/strict";
 import {evaluationVariant} from "../services/scene-controller/src/turn-policy.ts";
 import {graphScore,coolingScore,readPair,viewScore,filmScore,motionScore,summarize,variants} from "../tools/evaluation/src/score.mjs";
 import {assess} from "../tools/evaluation/src/quiz.mjs";
-import {questions} from "../tools/evaluation/src/score.mjs";
+import {questions,intersectionCycle} from "../tools/evaluation/src/score.mjs";
+
+test("a pen follows two bars by identity and returns on the last cue",()=>{
+  const frames=[[10,10],[62,10],[62,48],[10,10]].map(([x,y])=>[
+    ["art-a_p0",x-2,0,4,80,0],["art-b_p0",0,y-3,90,6,0],["art-c_p0",x-4,y-4,8,8,0]]);
+  assert.equal(intersectionCycle(frames),true);
+  frames[2][2][2]+=10;
+  assert.equal(intersectionCycle(frames),false);
+  frames[2][2][2]-=10;
+  frames[3][2][0]="art-replacement_p0";
+  assert.equal(intersectionCycle(frames),false);
+});
 import {likelyModel} from "../services/scene-controller/src/simulation/model-guide.ts";
 import {explicitModel} from "../services/scene-controller/src/simulation/explicit-model.ts";
 
