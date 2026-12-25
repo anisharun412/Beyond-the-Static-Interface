@@ -1242,6 +1242,39 @@ test("translation instructions use one driver field and leave compound mechanism
   assert.ok(fields("Explain a mechanical linkage with a sliding block and a wheel.").turn);
 });
 
+test("requested crossings use painted centers, propagate to descendants and reject a short guide",()=>{
+  const p=structuredClone(crossSlide);
+  p.rig.actors[1].parts[0].rect=[0,0,100,60];
+  p.rig.actors[0].pinTo.at=[50,30];
+  p.rig.actors[2].parts[0].rect=[0,35,100,65];
+  const result=spatialFilm(p,undefined,questions.plotter);
+  for(const frame of result.frames){
+    const cy=id=>{
+      const ys=frame.find(m=>m[1]==="art-"+id+"_p0")[2].match(/[\d.]+/g).map(Number).filter((_,k)=>k%2);
+      return (Math.min(...ys)+Math.max(...ys))/2;
+    };
+    assert.ok(Math.abs(cy("head")-cy("row"))<.02);
+    assert.ok(Math.abs(cy("tip")-cy("row"))<.02);
+  }
+  p.rig.actors[2].parts[0].rect=[0,35,40,65];
+  assert.throws(()=>spatialFilm(p,undefined,questions.plotter),e=>/Extend row past head at cue 2/.test(mechanismFeedback(e)));
+});
+
+test("a paraphrase cannot hide a gap at a requested seat, but intermediate clearance is legal",async()=>{
+  const {reviewRelations}=await import("../services/scene-controller/src/simulation/scene-criticism.ts");
+  const shape=(id,boxes)=>({id,boxes,box:boxes[0],parts:[{start:[
+    {verb:"M",values:[0,0]},{verb:"L",values:[100,0]},{verb:"L",values:[100,100]},
+    {verb:"L",values:[0,100]},{verb:"Z",values:[]}
+  ]}]});
+  const upper=shape("upper",[10,0,0,10].map(y=>[50,y,10,10]));
+  const lower=shape("lower",[0,0,10,10].map(x=>[x,20,100,10]));
+  const check=prompt=>reviewRelations([upper,lower],["Rest","Clear","Slide","Held"],[],prompt);
+  check(questions.detent);
+  upper.boxes[3][1]=6;
+  assert.throws(()=>check(questions.detent),e=>/Cue 4 leaves a visible gap/.test(mechanismFeedback(e)));
+  check("Move one piece up while the other slides.");
+});
+
 test("honor explicit orthogonal order and shared return before resolving children",()=>{
   const p=structuredClone(crossSlide);
   for(const a of p.rig.actors)if(a.to)a.poses=[0,.25,.65,1];

@@ -20,7 +20,7 @@ export function timingGuide(prompt:string){
     ". Hold it still and move the second "+order[1].word+
     ". Return BOTH to start. Give the shared follower two entries in rig.constraints: "+
     '{"kind":"align","actor":"child","target":"guideA","axis":"x"} and '+
-    '{"kind":"align","actor":"child","target":"guideB","axis":"y"}. Use your real ids. No centers on the follower.':"";
+    '{"kind":"align","actor":"child","target":"guideB","axis":"y"}. Use your real ids. No centers on the follower. Draw the main silhouette first. Extend both guides beyond the full stroke at both ends.':"";
 }
 
 export function translationOnly(prompt:string){

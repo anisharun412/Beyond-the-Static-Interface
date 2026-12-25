@@ -1,5 +1,5 @@
 import {z} from "zod";
-import type {walkPaint} from "./spatial-constraints.ts";
+import {walkPaint} from "./spatial-constraints.ts";
 
 type Box=[number,number,number,number];
 export type Solid=Parameters<typeof walkPaint>[0] & {
@@ -41,6 +41,45 @@ export function sweptOverlap(a:Box,b:Box,nextA:Box,nextB:Box,margin=0){
 }
 
 type Axis=0|1;
+// The first silhouette defines the working surface. Highlights, handles
+// and unused actor padding should never displace a requested crossing.
+function span(body:Solid,d:Axis){
+  let lo=Infinity,hi=-Infinity;
+  walkPaint({parts:body.parts.slice(0,1)},(x,y,u,v)=>{
+    lo=Math.min(lo,d?y:x,d?v:u);
+    hi=Math.max(hi,d?y:x,d?v:u);
+  });
+  if(!(lo<hi))throw new RelationError("Draw a primary silhouette with positive extent for "+body.id+".");
+  return [lo,hi];
+}
+
+// Resolve an explicit crossing using ordinary bindings so descendants
+// inherit the correction. A linear span contains the full interpolated
+// trajectory when it contains both endpoints on the shared clock.
+export function crossing(bodies:Map<string,Solid>,rules:Relation[]){
+  const bindings=rules.filter(r=>r.kind==="align");
+  const pairs=bindings.flatMap(x=>x.axis==="x"?bindings.filter(y=>
+    y.axis==="y" && x.actor===y.actor && x.target!==y.target).map(y=>[x,y]):[]);
+  if(!pairs.length)throw new RelationError("Give the object at the intersection an x and a y align to distinct guides.");
+  const anchored=new Map<Relation,Relation>();
+  const checks:(()=>void)[]=[];
+  for(const pair of pairs)for(const link of pair){
+    const child=bodies.get(link.actor),guide=bodies.get(link.target);
+    if(!child || !guide)throw new RelationError("Use existing ids for the intersection.");
+    const d=link.axis==="x"?0:1,other=d===0?1:0;
+    const mid=(body:Solid,axis:Axis)=>{const [l,h]=span(body,axis);return (l+h)/2;};
+    anchored.set(link,{...link,self:mid(child,d),at:mid(guide,d),offsets:undefined});
+    const [lo,hi]=span(guide,other),anchor=mid(child,other);
+    checks.push(()=>{
+      for(const [k,r] of child.boxes.entries()){
+        const g=guide.boxes[k],p=r[other]+r[other+2]*anchor/100;
+        if(p<=g[other]+g[other+2]*lo/100 || p>=g[other]+g[other+2]*hi/100)
+          throw new RelationError("Extend "+guide.id+" past "+child.id+" at cue "+(k+1)+" so the guides intersect.");
+      }
+    });
+  }
+  return {rules:rules.map(r=>anchored.get(r)??r),verify:()=>checks.forEach(check=>check())};
+}
 type Binding={target:Solid;self:number;at:number;offsets?:number[];inheritFrom?:number};
 export function spatialSolver(bodies:Map<string,Solid>,rules:Relation[],count:number){
   const axes=[new Map<Solid,Binding>(),new Map<Solid,Binding>()];

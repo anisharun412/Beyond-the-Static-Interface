@@ -13,7 +13,7 @@ import {legibleInk} from "./visual-critic.ts";
 import {relate,opposedQuestion,checkOpposition,seatSpring,springStop,stopGuide} from "./relationships.ts";
 import {linearMode,linearLayout,linearSchema,springReturn} from "./linear-drive.ts";
 import {drawSight,interruptedPath,sightGuide,solveSight,type Sight} from "./sight-line.ts";
-import {relations,RelationError,type Relation} from "./scene-relations.ts";
+import {crossing,relations,RelationError,type Relation} from "./scene-relations.ts";
 import {reviewRelations} from "./scene-criticism.ts";
 import {travelOrder,orderTravel,checkOrder,translationOnly} from "./travel-order.ts";
 export {springReturn} from "./linear-drive.ts";
@@ -1016,7 +1016,10 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
   const order=!run && !axisPrompt && !ray && !outletSide && !plan.contact && !plan.suspension &&
     !springStop(freePrompt) && travelOrder(freePrompt);
   if(order)orderTravel(actors,view.steps,order);
-  relate(lookup,plan.joints??[],view.steps,rules);
+  const cross=order && /\b(?:at|on) (?:the )?(?:intersection|crossing)\b/i.test(freePrompt)?
+    crossing(lookup,rules??[]):undefined;
+  relate(lookup,plan.joints??[],view.steps,cross?.rules??rules);
+  cross?.verify();
   if(order)checkOrder(actors,order);
   if(opposedQuestion(freePrompt))checkOpposition(lookup,view.steps,/\breleas\w*|reopen\w*/i.test(freePrompt));
   if(hinged)crossingNames(actors,view.steps,axisPrompt??"");
@@ -1264,7 +1267,7 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
     groundTravel(actors,view.steps);
     if(!springStop(freePrompt))travelGuides(view,actors,extent);
   }
-  if(!run)reviewRelations(actors,view.steps,links);
+  if(!run)reviewRelations(actors,view.steps,links,freePrompt);
   return hinges;
 }
 

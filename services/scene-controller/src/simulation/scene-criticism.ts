@@ -26,7 +26,7 @@ function projections(a:Actor){
   return axes;
 }
 
-export function reviewRelations(actors:Actor[],steps:string[],links:{from:string;to:string}[]=[]){
+export function reviewRelations(actors:Actor[],steps:string[],links:{from:string;to:string}[]=[],prompt=""){
   const names=actors.map(a=>a.label?.trim().toLowerCase());
   const named=new Map<string,Actor>();
   for(const [i,a] of actors.entries()){
@@ -36,7 +36,12 @@ export function reviewRelations(actors:Actor[],steps:string[],links:{from:string
       a.boxes.some(b=>b[2]!==a.boxes[0][2] || b[3]!==a.boxes[0][3]))continue;
     named.set(name,a);
   }
-  if(!named.size)return;
+  // A request for seating, clearance and re-engagement implies contact
+  // at both ends even if the captions paraphrase the request. Infer the
+  // pair only when exactly two rigid actors move on perpendicular axes.
+  const seats=/\b(?:sits?|rests?|seats?|locks?) (?:in|into|on|against)\b/i.test(prompt) &&
+    /\b(?:drops?|seats?|locks?|falls?|settles?|returns?) (?:back )?(?:in|into|on|against)\b/i.test(prompt);
+  if(!named.size && !seats)return;
   const label="("+[...named.keys()].sort((a,b)=>b.length-a.length).map(escape).join("|")+")";
   const pair=new RegExp("\\b"+label+" (touches|contacts|meets|is touching|moves with|is directly attached to|is left of|is right of|is above|is below) (?:the )?"+label+"\\b","gi");
   const single=new RegExp("\\b"+label+" ((?:moves|slides|travels|shifts) (?:to the )?(left|right|up|down)(?:wards?)?|(?:remains|stays|is) (?:stationary|fixed|still|motionless))\\b","gi");
@@ -46,8 +51,27 @@ export function reviewRelations(actors:Actor[],steps:string[],links:{from:string
     return shapes.get(actor)!;
   };
   const issues=new Set<string>();
+  const apart=(a:Actor,b:Actor,k:number)=>{
+    const other=hull(b);
+    return hull(a).some(({x,y,min,max},i)=>{
+      const shift=x*(a.boxes[k][0]-b.boxes[k][0])+y*(a.boxes[k][1]-b.boxes[k][1]);
+      return Number.isFinite(min+other[i].min) &&
+        (min+shift>other[i].max+.3 || max+shift<other[i].min-.3);
+    });
+  };
+  if(seats){
+    const movers=actors.map(a=>({a,axes:[0,1].filter(d=>a.boxes.some((_,k)=>
+      Math.abs(center(a,k,d)-center(a,0,d))>.1))})).filter(m=>m.axes.length);
+    if(movers.length===2 && movers.every(({a,axes})=>axes.length===1 && !a.turn &&
+      !a.parts.some(p=>"morph" in p && p.morph) && a.boxes.every(b=>b[2]===a.box[2] && b[3]===a.box[3])) &&
+      movers[0].axes[0]!==movers[1].axes[0]){
+      const [{a},{a:b}]=movers;
+      for(const k of [0,steps.length-1])if(apart(a,b,k))
+        issues.add("Cue "+(k+1)+" leaves a visible gap between "+a.id+" and "+b.id+". Seat their painted surfaces.");
+    }
+  }
   for(const [k,line] of steps.entries()){
-    if(conditional.test(line))continue;
+    if(!named.size || conditional.test(line))continue;
     for(const [,one,verb,two] of line.toLowerCase().matchAll(pair)){
       const a=named.get(one)!,b=named.get(two)!;
       if(a===b)continue;
@@ -61,12 +85,7 @@ export function reviewRelations(actors:Actor[],steps:string[],links:{from:string
       }else{
         if(verb==="is directly attached to" && links.some(({from,to})=>
           from===a.id && to===b.id || from===b.id && to===a.id))continue;
-        const other=hull(b);
-        conflict=hull(a).some(({x,y,min,max},i)=>{
-          const shift=x*(a.boxes[k][0]-b.boxes[k][0])+y*(a.boxes[k][1]-b.boxes[k][1]);
-          return Number.isFinite(min+other[i].min) &&
-            (min+shift>other[i].max+.3 || max+shift<other[i].min-.3);
-        });
+        conflict=apart(a,b,k);
       }
       if(conflict)issues.add("Cue "+(k+1)+" shows "+a.id+" and "+b.id+" contradicting '"+verb+"'.");
     }
