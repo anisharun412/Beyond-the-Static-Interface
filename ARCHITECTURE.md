@@ -2,6 +2,38 @@
 
 ## Specialist contract and evaluation · Step 33
 
+### Painted anchors and engagement · 0.15.61
+
+For the ordered two-axis request below, an explicit follower “at the intersection” or “on the crossing” requires two alignments to distinct guides. The solver centers the first painted outline of each participating body, overriding local anchor percentages and offsets for that pair. It checks that the crossing stays within each guide’s primary span. Child bindings inherit the corrected trajectory. The span check assumes continuous guides. Holes and internal gaps require further tests.
+
+The scene critic also checks for a visible gap at the first and last cues of selected English requests for seating and re-engagement. It infers the pair only for two rigid movers translating along perpendicular axes. This check works without actor labels. It cannot establish that a particular notch was reached, prove continuous contact or rule out interpenetration. The drawing remains agent-authored.
+
+### Translation authoring · 0.15.60
+
+For supported straight-line requests the provider sees one driver representation, four absolute world centers. The schema also exposes independent guides, rigid following, joints and original layered paths, rectangles and circles. The same controller decodes and checks the result. This reduces conflicting movement fields while retaining the general tool for compound mechanisms. Routing uses English wording and can misclassify requests. The provider schema is a generation aid. Native admission still validates the compiled scene.
+
+### Requested motion order · 0.15.59
+
+The [timing pass](services/scene-controller/src/simulation/travel-order.ts) recognizes a narrow English request for two successive cardinal directions on different axes followed by an explicit return of both. It retains the authored travel extents and applies a shared four-cue clock to rigid drivers before resolving attachments. A second pass checks that the resulting actors move on the requested axes and return to their starting positions. Missing or opposing travel, rotation and resizing require repair. The pass is specific to this form of motion instruction, independent of the name or shape of the mechanism. A final caption without a return reference is replaced with a description of the return.
+
+### Shared spatial relationships and review · 0.15.58
+
+The free mechanism tool accepts up to 18 entries in `rig.constraints`. Existing scenes keep their original marks and tracks. The [solver](services/scene-controller/src/simulation/scene-relations.ts) runs during generation before fitting the scene to the display. It works in world units and uses a dependency graph per axis. A child may follow different horizontal and vertical guides. A single-axis attachment leaves the other coordinate where it was drawn. Each axis has one owner. Missing references, cyclic dependencies, a second owner, resizing and rotations on constrained bodies fail validation.
+
+For example, a moving head can stay at the intersection of two guides and inside the work area.
+
+```json
+[
+  {"kind":"align","actor":"head","target":"column","axis":"x"},
+  {"kind":"align","actor":"head","target":"row","axis":"y"},
+  {"kind":"inside","actor":"head","target":"area","margin":4}
+]
+```
+
+An alignment places `self` percent of the child at `at` percent of the parent, with optional signed `offsets` per cue. Both percentages default to 50. The solver compiles follow, pinTo and dock into the same graph. Docking chooses painted support points. An optional `avoid` rule reserves clearance between two world boxes. Each coordinate follows the same interpolation parameter, so intersecting the four intervals of overlap detects a crossing between cues. Touching at exactly the requested margin is allowed. Containment follows from the endpoint inequalities. These are explicit box constraints for rigid translations. Overlap remains possible for unbound pairs such as a slider drawn over its guide.
+
+The [critic](services/scene-controller/src/simulation/scene-criticism.ts) checks unambiguous English movement, hold, relative position, shared translation and contact claims about uniquely labeled rigid actors. For contact it looks for a separating gap across 16 projections of filled contours. A gap contradicts contact. An inconclusive test cannot prove that two arbitrary shapes touch. Up to four findings identify cues and actors for the existing bounded repair loop. The plain Studio preflight also rejects selected movement claims when only labels, colors or a shared camera changed. Historical replay uses saved results.
+
 ### Line of sight · 0.15.57
 
 [The visibility constraint](services/scene-controller/src/simulation/sight-line.ts) handles a translating opaque stop between two fixed endpoints. The agent specifies four role references in `rig.sight`, the artwork, initial boxes, narration and optional shots. The controller chooses the dominant endpoint axis, aligns the facing painted ports and moves the stop and its carrier together. The incident segment ends at the leading edge. The second segment fades over one track interval on the clear side of the crossing. Both parts use cue progress, including when seeking.

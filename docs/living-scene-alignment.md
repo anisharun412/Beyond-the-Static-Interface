@@ -1,5 +1,17 @@
 # Living Scene alignment
 
+## Visible geometry · 0.15.60–0.15.61
+
+The narrower translation contract retained original shapes and separate actors. Two live plotter examples demonstrated why box alignment cannot establish visible alignment. The ordered crossing now uses primary contours, and the critic checks for a gap when two perpendicular movers must re-engage. These are limited deterministic checks on generated geometry. General semantic understanding, perceptual scoring and comparison against the proposed research baselines remain open.
+
+## Independent constraints and narrative order · 0.15.58–0.15.59
+
+The free mechanism path can now express relationships without registering an illustration for each subject. Existing follow, pin and docking behavior shares the same graph. One actor can track a different parent on each axis. The solver verifies explicitly declared containment and clearance during rigid translation. The agent supplies the artwork and relationship intent. The controller checks it before commit and stores the compiled marks and tracks in the existing scene format.
+
+The critic checks several named actors and cues together. It catches some contradictions between motion, relative position, contact and narration. Generic Studio preflight also challenges selected claims of movement over unchanged geometry. Ambiguous references, unrecognized phrasing and non-rigid contact remain outside these checks. This is a bounded geometric review, with no new model call for a valid proposal.
+
+The first live plotter kept the pen at the guide intersection but missed the requested order. An explicit two-axis sequence and return now control the timing before child placement. The [installed review](visual-evaluation.md) separates observed playback from correctness. Repeat prompts are regression tests. Step 34 is still pending.
+
 ## Occlusion · 0.15.57
 
 The optical sensor regression exposed a gap in generic illustration review. A caption and camera movement could suggest an event without a corresponding interaction. The compiler now solves one class of straight line interruption and keeps the beam, blocker and carriage on the same clock. The test checks painted geometry as well as the presence of a track. The revised optical question is now a regression case. It cannot be counted as an unseen success.

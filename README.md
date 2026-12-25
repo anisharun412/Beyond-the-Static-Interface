@@ -1,5 +1,11 @@
 # DyUI · Dynamic UI with Agents
 
+## Independent guides and motion review · Step 33 · 0.15.61
+
+In **Auto**, try *“Explain the mechanism of a crossed-bar XY plotter. The pen head rides at the intersection of a sliding vertical bar and a sliding horizontal bar. Move the vertical bar right, then the horizontal bar down, then return both together. How does the pen follow?”*
+
+Pause and step through the four cues. Check whether the pen follows the crossing, each guide waits for its turn, and both return to the start. The controller can align an object to two different moving parents, check clearance during travel and flag contradictory movement and contact claims. These checks have [specific limits](ARCHITECTURE.md). See the [installed test results](docs/visual-evaluation.md) for delivery failures and visual review.
+
 ## Spatial mechanisms · Step 33 · 0.15.57
 
 In **Auto**, try *“How does a slotted optical interrupter detect the position of a moving carriage? Explain how a tab on the carriage blocks and then clears the beam between a fixed emitter and receiver.”* Watch the light path at the tab. Pause during the blocked hold and compare it to the last cue. The supported model uses one straight beam, a translating opaque part and a moving support.

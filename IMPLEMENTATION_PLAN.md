@@ -146,6 +146,15 @@
 - [x] Separate spring and sliding outlet instructions. Check blade clearance and release particles only during the open hold.
 - [x] Reserve the valve route, joint motion and falling stream before fitting names. Include moving particles in the camera bounds. Check rendered labels against the spring and falling grain.
 - [x] Reproduce a caption-only interruption in a saved optical sensor scene. Bind a single straight beam to a translating blocker, test four beam directions and sample the rendered stroke.
+- [x] Share attachment resolution across legacy mechanisms and arbitrary rigid guides. Check declared containment and clearance between cues.
+- [x] Cross-check explicit claims about several named actors in one scene. Report contradictory cues and reject certain motion claims supported only by text or camera changes.
+- [x] Measure two independent axes and a nested attachment in Edge across 75 positions.
+- [x] Identify the case where guide alignment succeeds but the requested trajectory fails. Check the order of explicit cardinal movements and a simultaneous return in both axis orders.
+- [x] Resolve explicitly requested ordered intersections from primary outlines. Reject short guides and check endpoint gaps for two rigid perpendicular movers that must re-engage.
+- [ ] Verify recess depth, clearance and actual notch identity through the entire seating cycle. Recheck with new prompts and compound shapes.
+- [ ] Investigate intermittent QuickJS evaluation failures during paired simulation replay on Windows without relaxing the guest execution budget. See [0.15.61 results](docs/visual-evaluation.md).
+- [ ] Diagnose unconfirmed native turn failures with privacy-safe failure categories and distinguish invalid shape, linkage and narrative repairs in live measurements.
+- [ ] Extend physical checks to concave contact, multi-part occlusion and attachments on independently rotating parents.
 - [ ] Extend visible interaction checks beyond axis-aligned single blockers. Test more unfamiliar subjects before adding any routing or authoring guidance for them.
 - [ ] Evaluate compound role labels outside the press and compare novel layouts on unseen mechanisms with multiple runs per prompt.
 - [ ] Check the passage itself. Verify an inlet and outlet, identify obstructions, and validate how a flow marker passes the open seat and stops at a closed seat.

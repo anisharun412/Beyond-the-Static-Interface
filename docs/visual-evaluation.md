@@ -1,5 +1,51 @@
 # Step 33 · How to compare generated explanations
 
+## Painted intersections and seating · 0.15.61
+
+The [two installed trials](trials-0.15.61.json) used DeepSeek V4.1 Flash Free via the saved connection. Both produced four playable cues and left zero new worker directories on exit. The questions were repeats, so these results measure regression behavior only.
+
+| Question | Delivery | Result |
+| --- | --- | --- |
+| Plotter | 131.1 s, three HTTP 200 responses, one contact rejection | The primary painted shapes passed the unchanged intersection, order and return test. The pen stayed centered on both bars at the four cues. The vertical bar still appears separated from the lower track. The test does not measure that attachment. |
+| Spring detent | 49.6 s, one HTTP 200 response | Both spring endpoints and playback passed. **Failed mechanical review.** The tip was initially over a recess. At the last cue the tip penetrated a flat rail section while the caption claimed that the next notch had engaged. The pin label also touched the rail outline. |
+
+Rejecting a visible air gap cannot certify seating. The next test should track separate recesses in the rail’s local coordinates, verify clearance during approach and reject penetration or engagement of the wrong recess. It should include a second mechanism with a different orientation. The existing test for the crossing measures primary bounds at cues. The browser fixture separately covers 75 intermediate positions of a nested attachment.
+
+The x64 NSIS installer used zlib and had SHA-256 `2A81D9C234A5E5B6251BF869DB434DB7FA64F65D45F35C58B47E31AD914B0BED`. The installed executable matched after accounting for its NSIS marker, and all 21 controller files matched. SQLite integrity and foreign keys passed. All original 335 session heads and drafts, 956 messages and 364 event hashes survived the four upgrades. The eleven synthetic chats remain with the final detent chat active.
+
+Type checking, 123 targeted tests, the web and Windows release builds and the Edge film test passed. Vite reported chunk-size and module directive warnings. With packaging in progress, four guest-related tests failed. Two subsequent full runs passed 333 of 334 tests with an intermittent QuickJS evaluation error in paired simulation replay. All 19 simulation tests passed in isolation. The sandbox execution limit remained 100 ms. Neither the native Rust test suite nor a narration listening check was run for this build.
+
+All 334 tests then passed in a diagnostic run with Node’s `--no-wasm-tier-up` flag. The final standard `npm.cmd test` also passed 334 of 334 with zero skips in 42.8 s. No test thresholds or guest runtime settings were changed. The earlier failures remain an unresolved timing risk. Avoid concurrent packaging when assessing this issue.
+
+## Translation and visible contact · 0.15.60
+
+The [four installed runs](trials-0.15.60.json) used the saved DeepSeek V4.1 Flash Free connection. Three produced four playable cues. Each visual had an observed physical discrepancy.
+
+| Question | Delivery | Visual review |
+| --- | --- | --- |
+| Plotter | 41.4 s, one call | Moved right and then down. The pen body was offset. The strict intersection test failed. A claimed trace was missing. |
+| Detent | 98.3 s, four calls | Text after three rejected drawing attempts. |
+| Plotter repeat | 63.2 s, two calls | Playback passed. The primary pen shape was about 6.4 world units above the horizontal guide center at rest. The same intersection test failed. |
+| Detent repeat | 47.4 s, two calls | Playback and spring endpoint checks passed. The pin remained above the rail despite a claim of engagement in the next notch. |
+
+The follow-up checks target these visible failures. Subsequent runs use the same questions for regression testing. No user study or generalization estimate follows from these examples.
+
+## Ordered movement and generation failures · 0.15.59
+
+Both [installed regression trials](trials-0.15.59.json) returned text. The plotter took 81.5 seconds with two outline rejections and a contact rejection. The detent took 111.3 seconds with schema, motion and validation rejections. Each used four HTTP requests, all with status 200. Both failed to deliver a visual. No new worker directories remained. The recorded categories cannot establish the exact offending fields. These results motivated a simpler provider schema for straight-line motion.
+
+## Independent guides and semantic review · 0.15.58
+
+The [first three installed submissions](trials-0.15.58.json) covered two new questions with DeepSeek V4.1 Flash Free. Neither subject had a dedicated drawing or a mechanism-specific route. All three normal exits left zero new worker directories.
+
+| Question | Delivery | Evidence |
+| --- | --- | --- |
+| Crossed-bar plotter | Unconfirmed | A provider response was observed. The native host then reported a local process failure before returning metrics. The call count and root cause are unknown. |
+| Spring detent | Text after 140.4 s | Five HTTP 200 responses. The drawing attempts were rejected for circle, motion and contact issues. The text response did not fulfill the visual task. |
+| Plotter repeat | Four cues after 53.8 s | Two calls, one contact rejection. Playback passed and the pen stayed at the crossing, but both guides moved simultaneously. They ended in the far corner despite a request to return. The trajectory check failed. |
+
+The plotter check compares primary painted path bounds in world coordinates, independent of camera movement. It requires one tall and one wide guide, a third body centered at their intersection, successive right and down strokes, then a return to the same starting position. It uses a tolerance of 0.4 world units and assumes four cues. Other valid designs may require different checks. These failures motivated order validation and clearer guidance about links, motion fields and spring endpoints.
+
 ## Optical interruption regression · 0.15.57
 
 The [installed DeepSeek trial](trials-0.15.57.json) produced a four-cue visual in 47.2 seconds from one submission. Both provider requests returned HTTP 200. The first proposal failed schema validation. The repaired scene used four actors and two travel guides. Playback passed. At each settled cue the installed test probed painted geometry just downstream of the incident line and checked the opacity of the transmitted line. The path was clear, blocked, blocked and clear again. Screenshots confirmed that the incident line stopped at the tab, then extended to the receiver after retraction. The moving tab lacked its own label. The small direction marks during the hold could be clearer.

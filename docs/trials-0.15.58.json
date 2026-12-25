@@ -1,0 +1,93 @@
+{
+  "trials": [
+    {
+      "id": "8880f082-5271-4fad-83c6-ffd9679972bc",
+      "version": "0.15.58",
+      "task": "detent",
+      "variant": "delegated",
+      "model": "deepseek-v4.1-flash:free",
+      "outcome": "text",
+      "elapsedMs": 140358,
+      "openingMs": null,
+      "sceneMs": null,
+      "commitMs": null,
+      "input": 31660,
+      "output": 7383,
+      "calls": 5,
+      "specialist": "none",
+      "customMotion": null,
+      "correct": null,
+      "cues": 0,
+      "drawingRejections": 3,
+      "modelRejections": 0,
+      "drawingIssues": [
+        "circle",
+        "motion",
+        "contact"
+      ],
+      "httpStatuses": [
+        200,
+        200,
+        200,
+        200,
+        200
+      ]
+    },
+    {
+      "id": "1cf6bb0a-111b-49e5-a3dc-6ca2331e1b8e",
+      "version": "0.15.58",
+      "task": "plotter",
+      "variant": "delegated",
+      "model": "deepseek-v4.1-flash:free",
+      "outcome": "unconfirmed",
+      "elapsedMs": 54947,
+      "openingMs": null,
+      "sceneMs": null,
+      "commitMs": null,
+      "input": null,
+      "output": null,
+      "calls": null,
+      "specialist": "unknown",
+      "customMotion": null,
+      "correct": null,
+      "cues": 0
+    },
+    {
+      "id": "c3ad04d7-dada-4e45-a1e7-4611d87e5323",
+      "version": "0.15.58",
+      "task": "plotter",
+      "variant": "delegated",
+      "model": "deepseek-v4.1-flash:free",
+      "outcome": "scene",
+      "elapsedMs": 55089,
+      "openingMs": null,
+      "sceneMs": 53822,
+      "commitMs": 51691,
+      "input": 10273,
+      "output": 2638,
+      "calls": 2,
+      "specialist": "none",
+      "customMotion": true,
+      "correct": null,
+      "cues": 4,
+      "drawingRejections": 1,
+      "modelRejections": 0,
+      "drawingIssues": [
+        "contact"
+      ],
+      "httpStatuses": [
+        200,
+        200
+      ],
+      "playbackVerified": true,
+      "views": 1,
+      "intersectionCycle": false,
+      "spatialActors": 6,
+      "travelGuides": 2,
+      "jointContacts": 4,
+      "spatialCamera": true,
+      "changingPaths": 8,
+      "namedBodies": 0
+    }
+  ]
+}

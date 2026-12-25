@@ -1,0 +1,68 @@
+{
+  "trials": [
+    {
+      "id": "fbbd22bc-9c0d-4989-9694-e64830e11aa3",
+      "version": "0.15.59",
+      "task": "detent",
+      "variant": "delegated",
+      "model": "deepseek-v4.1-flash:free",
+      "outcome": "text",
+      "elapsedMs": 111301,
+      "openingMs": null,
+      "sceneMs": null,
+      "commitMs": null,
+      "input": 28071,
+      "output": 3509,
+      "calls": 4,
+      "specialist": "none",
+      "customMotion": null,
+      "correct": null,
+      "cues": 0,
+      "drawingRejections": 3,
+      "modelRejections": 0,
+      "drawingIssues": [
+        "schema",
+        "motion",
+        "validation"
+      ],
+      "httpStatuses": [
+        200,
+        200,
+        200,
+        200
+      ]
+    },
+    {
+      "id": "80b29db6-1d03-4d59-904f-f041916e151e",
+      "version": "0.15.59",
+      "task": "plotter",
+      "variant": "delegated",
+      "model": "deepseek-v4.1-flash:free",
+      "outcome": "text",
+      "elapsedMs": 81481,
+      "openingMs": null,
+      "sceneMs": null,
+      "commitMs": null,
+      "input": 27422,
+      "output": 3660,
+      "calls": 4,
+      "specialist": "none",
+      "customMotion": null,
+      "correct": null,
+      "cues": 0,
+      "drawingRejections": 3,
+      "modelRejections": 0,
+      "drawingIssues": [
+        "outline",
+        "outline",
+        "contact"
+      ],
+      "httpStatuses": [
+        200,
+        200,
+        200,
+        200
+      ]
+    }
+  ]
+}

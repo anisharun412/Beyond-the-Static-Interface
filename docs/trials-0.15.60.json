@@ -1,0 +1,142 @@
+{
+  "trials": [
+    {
+      "id": "0b6f5ad4-fbd4-4727-9e9a-1559ecb60063",
+      "version": "0.15.60",
+      "task": "detent",
+      "variant": "delegated",
+      "model": "deepseek-v4.1-flash:free",
+      "outcome": "text",
+      "elapsedMs": 98330,
+      "openingMs": null,
+      "sceneMs": null,
+      "commitMs": null,
+      "input": 24597,
+      "output": 4875,
+      "calls": 4,
+      "specialist": "none",
+      "customMotion": null,
+      "correct": null,
+      "cues": 0,
+      "drawingRejections": 3,
+      "modelRejections": 0,
+      "drawingIssues": [
+        "schema",
+        "circle",
+        "identity"
+      ],
+      "httpStatuses": [
+        200,
+        200,
+        200,
+        200
+      ]
+    },
+    {
+      "id": "11fca031-185d-4391-8109-1d251268c0da",
+      "version": "0.15.60",
+      "task": "detent",
+      "variant": "delegated",
+      "model": "deepseek-v4.1-flash:free",
+      "outcome": "scene",
+      "elapsedMs": 48605,
+      "openingMs": null,
+      "sceneMs": 47449,
+      "commitMs": 43121,
+      "input": 6473,
+      "output": 2249,
+      "calls": 2,
+      "specialist": "none",
+      "customMotion": true,
+      "correct": null,
+      "cues": 4,
+      "drawingRejections": 1,
+      "modelRejections": 0,
+      "drawingIssues": [
+        "rect"
+      ],
+      "httpStatuses": [
+        200,
+        200
+      ],
+      "playbackVerified": true,
+      "views": 1,
+      "spatialActors": 4,
+      "travelGuides": 2,
+      "jointContacts": 2,
+      "spatialCamera": true,
+      "changingPaths": 11,
+      "namedBodies": 0
+    },
+    {
+      "id": "1f797d22-030c-4e47-8b7e-8c3875e15812",
+      "version": "0.15.60",
+      "task": "plotter",
+      "variant": "delegated",
+      "model": "deepseek-v4.1-flash:free",
+      "outcome": "scene",
+      "elapsedMs": 43102,
+      "openingMs": null,
+      "sceneMs": 41433,
+      "commitMs": 39363,
+      "input": 2795,
+      "output": 888,
+      "calls": 1,
+      "specialist": "none",
+      "customMotion": true,
+      "correct": null,
+      "cues": 4,
+      "drawingRejections": 0,
+      "modelRejections": 0,
+      "httpStatuses": [
+        200
+      ],
+      "playbackVerified": true,
+      "views": 1,
+      "intersectionCycle": false,
+      "spatialActors": 5,
+      "travelGuides": 2,
+      "jointContacts": 0,
+      "spatialCamera": true,
+      "changingPaths": 12,
+      "namedBodies": 0
+    },
+    {
+      "id": "6158af28-159a-425c-8e5c-e2d32925c6a9",
+      "version": "0.15.60",
+      "task": "plotter",
+      "variant": "delegated",
+      "model": "deepseek-v4.1-flash:free",
+      "outcome": "scene",
+      "elapsedMs": 64851,
+      "openingMs": null,
+      "sceneMs": 63176,
+      "commitMs": 61052,
+      "input": 7056,
+      "output": 2347,
+      "calls": 2,
+      "specialist": "none",
+      "customMotion": true,
+      "correct": null,
+      "cues": 4,
+      "drawingRejections": 1,
+      "modelRejections": 0,
+      "drawingIssues": [
+        "schema"
+      ],
+      "httpStatuses": [
+        200,
+        200
+      ],
+      "playbackVerified": true,
+      "views": 1,
+      "intersectionCycle": false,
+      "spatialActors": 4,
+      "travelGuides": 2,
+      "jointContacts": 0,
+      "spatialCamera": true,
+      "changingPaths": 13,
+      "namedBodies": 0
+    }
+  ]
+}
