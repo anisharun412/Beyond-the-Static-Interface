@@ -1,5 +1,13 @@
 # Step 33 · How to compare generated explanations
 
+## New engineering questions · 0.15.74 and 0.15.75
+
+On [0.15.74](trials-0.15.74-signals.json), the CDN miss returned text after four calls and 40.9 s. Broker fan-out became visible after 37.6 s and three calls. These are two additional baseline questions, separate from the earlier mechanical trials.
+
+On [0.15.75](trials-0.15.75.json), all four new questions showed animated transfers. The CDN miss took 44.2 s and two calls after an invalid path. Broker fan-out, encoder feedback and audio sampling took 38.7, 33.4 and 38.3 s to appear, each with one call. The two matched prompts used 4,989 input tokens combined, down from 85,086. The fall in provider usage did not deliver faster first display in that comparison.
+
+All four passed seek, pause and resume. The replay probe measures the same payload before and after resume in SVG coordinates. It does not establish that every leg reached the correct destination. The original camera probe counted a local emphasis transform on the first actor as camera motion. The exported 0.15.75 records correct that derived flag to false for these fixed-view films. Raw trial files remain unchanged. Inspection of the broker image also exposed two crossing delivery paths. That motivated a branch layout regression test.
+
 ## Installed Windows verification · 0.15.74
 
 The [final run](trials-0.15.74.json) used the saved DeepSeek V4.1 Flash Free connection in Auto. Each question started in a new chat. All four produced interactive four-cue scenes with verified playback and camera changes. Two succeeded on the first call. All seven measured provider requests returned HTTP 200. The local worker, storage and admission errors from earlier builds did not recur in this run.

@@ -542,7 +542,7 @@ try{
       trial.playbackVerified=true;
     }
     phase="score";
-    const qualitative=["cdn","subscribers","servo","digitize","gate","impeller","relay","drawbridge","conveyor","blower","belt","friction","solenoid","damper","wedge","gripper","press","checkvalve","slidegate","interrupter","plotter","detent","stylus"].includes(task);
+    const qualitative=["cdn","subscribers","servo","digitize","mesh","pedal","gate","impeller","relay","drawbridge","conveyor","blower","belt","friction","solenoid","damper","wedge","gripper","press","checkvalve","slidegate","interrupter","plotter","detent","stylus"].includes(task);
     trial.correct=task==="graph"?graphScore(states):qualitative?null:viewScore(task,samples);
     if(task!=="graph"){
       trial.views=samples[0]?.length??0;
@@ -593,7 +593,9 @@ try{
           trial.springCycle=spans.length>=3 && spans.every(n=>n>0) && trial.paintedEnds===2 &&
             Math.abs(spans.at(-1)-spans[0])<.2 && Math.min(...spans)<spans[0]-.5;
         }
-        trial.spatialCamera=new Set(physical.map(p=>p.camera)).size>1;
+        // A transfer emphasizes its endpoints with local group transforms.
+        // Those groups never move the camera.
+        trial.spatialCamera=trial.courierTravel===undefined && new Set(physical.map(p=>p.camera)).size>1;
         if(task==="lift"){
           trial.surfaceContacts=Math.min(...physical.map(p=>p.surfaceContacts));
           trial.suspended=physical.length===4 && physical.every((p,i)=>p.contacts>=2 &&

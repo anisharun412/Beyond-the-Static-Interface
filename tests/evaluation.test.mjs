@@ -98,7 +98,7 @@ const trial={id:"first",task:"graph",version:"test",model:"fixture",variant:"dir
 test("signal travel requires an observed actor and verified playback",()=>{
   const run={...trial,task:"servo",correct:null,courierTravel:true,customMotion:true,playbackVerified:true,spatialActors:3};
   assert.doesNotThrow(()=>summarize({trials:[run]}));
-  for(const change of [{task:"encoder"},{playbackVerified:false},{spatialActors:0},{customMotion:false}])
+  for(const change of [{task:"encoder"},{playbackVerified:false},{spatialActors:0},{customMotion:false},{spatialCamera:true}])
     assert.throws(()=>summarize({trials:[{...run,...change}]}));
 });
 
