@@ -5,7 +5,7 @@ import {parsePath} from "./local-path.ts";
 import {silhouetteInk} from "./visual-critic.ts";
 import {drawingIssue} from "../drawing-review.ts";
 import {transferCaption} from "./transfer-caption.ts";
-import {deliveryLength,destination} from "./transfer-intent.ts";
+import {checkSubscribers,deliveryLength,destination,transferRequirements} from "./transfer-intent.ts";
 
 // Qualitative hand-offs only. Preserve the explicit simulation, mechanical
 // contact, code and formatting routes even if they mention a signal.
@@ -56,7 +56,7 @@ export function signalBrief(question:string){
   const intent=goal?" Draw one continuous chain"+(goal.source?" starting at "+goal.source:"")+
     " ending at "+goal.target+". Use that destination name as its label or ID. Stop on first delivery. Each to becomes the next from.":
     /\b(?:feedback|closed[- ]loop)\b/i.test(question)?" Close the requested feedback loop through the sensing and control stages.":" Keep requested branches and returns.";
-  const guide=signalGuide+intent+" Compose a wide technical illustration in two dimensions. Stage equipment by physical position, split branches into tiers or curve around open space. Use distinctive silhouettes with a recognizable working feature. Draw compact absolute M L Q C Z paths in 0..100. Use free finish, contrasting fill for closed shapes, hex colors. Give one actor a moving part (path, color and small dx, dy or turn).";
+  const guide=signalGuide+intent+" "+transferRequirements(question)+" Prefer 3 or 4 actors unless more are necessary. Avoid extra connectors. Use a wide technical illustration. Stage equipment by physical position, split branches into tiers or curve around open space. Distinctive silhouettes, compact absolute M L Q C Z paths in 0..100, free finish, contrasting fill for closed shapes, hex colors. Give one actor a working part (path, color and small dx, dy or turn).";
   if(!pair)return guide;
   return guide+" The link between "+pair[0]+" and "+pair[1]+" is down in both directions. Use those two exact IDs. Show the working route through intermediaries only. Omit acknowledgments unless specifically requested.";
 }
@@ -290,6 +290,7 @@ export function signalFilm(input:unknown,prompt=""){
   const resolve=(s:string)=>ids.includes(norm(s))?ids.indexOf(norm(s)):labels.indexOf(norm(s));
   let edges=beats.map(b=>({from:resolve(b.from),to:resolve(b.to),bend:b.bend}));
   let cycle=link(actors,edges,prompt);
+  checkSubscribers(prompt,actors,edges,beats);
   const count=prompt?deliveryLength(actors,edges,destination(prompt,outage(prompt))):edges.length;
   if(count<edges.length){
     beats=beats.slice(0,count);

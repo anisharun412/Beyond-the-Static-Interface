@@ -9,6 +9,7 @@ function localEffect(beat:Transfer,actors:Actor[],to:number){
   const clause=(beat.effect??beat.caption??"").trim().replace(/[.!]+$/,"");
   if(!clause || clause.length>96 || /[;!?→↔←]|\.\s|->|<-/.test(clause) || transport.test(clause))return "";
   const words=" "+normalized(clause)+" ";
+  if(/\b\d+(?:\.\d+)?\s*[- ]?(?:[kmg]?hz|bits?|[munp]?[avc]|volts?|coulombs?)\b/i.test(clause))return "";
   // An icon does not establish the existence of a separate status display.
   // Keep display effects only when that surface is itself the destination.
   const surface=words.match(/\b(?:panel|screen|display|dashboard|monitor)\b/)?.[0];
@@ -25,6 +26,9 @@ export function transferCaption(beat:Transfer,actors:Actor[],from:number,to:numb
   if(/[;!?→↔←]|\.\s|->|<-|\b(?:then|sends?|sent|travels?|via|to|from)\b/i.test(payload))
     throw Error("Ambiguous transfer payload");
   const source=actors[from].label,target=actors[to].label;
+  if(/\b(?:[munp]?v|(?:milli|micro|nano|pico)?volts?)\s+charge\b/i.test(payload) ||
+    /\bmicrophone\b/i.test(source) && /\b(?:pre[- ]?amp\w*|amplifier|adc)\b/i.test(target) &&
+    /\b(?:pressure|acoustic|sound)\s+(?:waves?|pulses?)\b/i.test(payload))throw Error("Inconsistent payload");
   const effect=localEffect(beat,actors,to);
   const route=source+" sends "+payload+" to "+target+".";
   return effect?route+" "+effect:route;

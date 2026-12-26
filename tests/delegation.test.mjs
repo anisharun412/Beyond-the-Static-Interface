@@ -2318,6 +2318,36 @@ const relayPlan={
     from,to,payload:"Item "+i,caption:"Transfer "+i,medium:["bits","wave","pulse","power"][i]
   }))
 };
+function subscriptionPlan(){
+  const p=structuredClone(relayPlan);
+  p.actors[2].label="Subscriber A";p.actors[3].label="Subscriber B";
+  p.beats=p.beats.slice(0,3).map((b,i)=>({...b,to:"n"+(i+1),payload:i?"Event copy":"Published event"}));
+  return p;
+}
+
+test("each subscriber must receive the event once, routing metadata alone is insufficient",()=>{
+  const p=subscriptionPlan();
+  assert.equal(signalFilm(p,questions.subscribers).steps.length,3);
+  p.beats[1].payload="Matching binding";
+  assert.throws(()=>signalFilm(p,questions.subscribers),/Incomplete fan-out/);
+  p.beats[1].payload="Event copy";
+  p.beats.push({...p.beats[1]});
+  assert.throws(()=>signalFilm(p,questions.subscribers),/Incomplete fan-out/);
+  assert.doesNotThrow(()=>signalFilm(p,questions.subscribers+" Include duplicate delivery."));
+});
+
+test("signal payloads distinguish pressure, voltage and charge and omit unbound sample rates",()=>{
+  const p=structuredClone(relayPlan);
+  p.actors[0].label="Microphone";p.actors[1].label="Preamp + LPF";p.beats[1].from="n1";
+  p.beats[0].payload="Analog pressure wave";
+  assert.throws(()=>signalFilm(p),/Inconsistent payload/);
+  p.beats[0].payload="Millivolt charge burst";
+  assert.throws(()=>signalFilm(p),/Inconsistent payload/);
+  p.beats[0].payload="Audio voltage";
+  p.beats[1].effect="Clock slices the voltage into 16-bit samples at 48 kHz.";
+  assert.equal(signalFilm(p).steps[1],"Preamp + LPF sends Item 1 to Sink A.");
+});
+
 function transferRuntime(request,submitBeat){
   const utterance=questions.subscribers;
   const {delegate,meter}=init(request,{utterance});
@@ -2334,7 +2364,7 @@ test("direct transfer uses the bounded gateway and only finishes with actual sav
     assert.equal(messages.at(-1).role,"tool");
     assert.match(messages.at(-1).content,/actors/);
     assert.equal(messages.at(-2).tool_calls[0].function.name,"direct_mechanism");
-    return reply("direct_mechanism",relayPlan);
+    return reply("direct_mechanism",subscriptionPlan());
   },async beat=>{
     writes++;saved=beat.ops[0].content;
     return {revision:1,beatNo:1,refMap:{lesson:"film"},nodeId:"film"};
@@ -2356,7 +2386,7 @@ test("direct transfer uses the bounded gateway and only finishes with actual sav
 test("direct transfer never replays a lost receipt or writes after cancellation",async()=>{
   const cancel=new AbortController();
   let writes=0;
-  const options=transferRuntime(()=>reply("direct_mechanism",relayPlan),async()=>{writes++;return {revision:1};});
+  const options=transferRuntime(()=>reply("direct_mechanism",subscriptionPlan()),async()=>{writes++;return {revision:1};});
   await assert.rejects(runWindowsTurn(options),/Unconfirmed/);
   assert.equal(writes,1);
   const send=async(...args)=>{const response=await options.send(...args);cancel.abort();return response;};
@@ -2418,7 +2448,7 @@ test("direct illustrated handoffs use one compact call and preserve distinct sel
         plan.beats[1].to="n2";
         return reply("direct_mechanism",plan);
       }
-      return reply("direct_mechanism",relayPlan);
+      return reply("direct_mechanism",utterance===questions.subscribers?subscriptionPlan():relayPlan);
     },{utterance});
     const send=chatCompletions(setup.endpoint,setup.key,setup.model,meter.generate,0,utterance,delegate.wantsArt,delegate.director);
     const answer=await send({messages:[{role:"user",content:"empty scene envelope "+utterance}],tools:[{name:"mcp__scene__submit_beat"}],max_tokens:4096});

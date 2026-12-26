@@ -687,6 +687,8 @@ export function mechanismFeedback(error:unknown){
     "Premature transfer":"A sender acts before receiving its input. Show its incoming handoff first.",
     "Unexpected detour":"Use one chain with no repeated actor. Each from must equal the previous to.",
     "Missing intermediate":"Show the intermediate transformation before the final delivery.",
+    "Incomplete fan-out":"Show a published event going to the broker and one Event copy going from the broker to each named subscriber. Label each Subscriber A, Subscriber B, etc. Bindings are not payloads.",
+    "Inconsistent payload":"Check the source output and receiver input. Voltage and charge are different quantities. A microphone feeds electrical audio to its preamp.",
     "Open feedback":"Close the feedback cycle with directed transfers. Show the physical input to the sensor and the measured return to the controller.",
     "Unavailable link":"Use the required endpoint IDs. Remove any direct transfer across the failed link in either direction. Include every working intermediate hop.",
     "Ambiguous transfer payload":"Use just a short noun phrase for the payload. Put endpoints in from and to.",

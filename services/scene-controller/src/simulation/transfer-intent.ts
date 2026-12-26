@@ -3,6 +3,41 @@ type Edge={from:number;to:number};
 type Destination={source?:string;target:string};
 const key=(s:string)=>s.toLowerCase().replace(/[\s_-]+/g,"");
 
+// A publish/subscribe explanation has a different goal from a single path.
+// A subscription binding or a routing key alone is not an event delivery.
+function subscriberCount(prompt:string){
+  if(!/\b(?:publish\w*|broker)\b/i.test(prompt) ||
+    !/\b(?:event|message)\b/i.test(prompt) ||
+    /\b(?:filter\w*|except|only one|offline|fail\w*|unsubscrib\w*|acknowledg\w*|retr\w*|duplicate\w*|reply)\b/i.test(prompt))return;
+  const number=/\b(two|three|four)\s+(?:independent\s+)?subscribers\b/i.exec(prompt)?.[1].toLowerCase();
+  return number==="two"?2:number==="three"?3:number==="four"?4:undefined;
+}
+
+export function transferRequirements(prompt:string){
+  const count=subscriberCount(prompt);
+  const hints:string[]=[];
+  if(count)hints.push("Show a publisher handing the event to a broker and one event copy from that broker to each of "+
+    count+" distinct subscribers. Name each subscriber in its label. Payload on each delivery: Event copy. No extra hops for bindings or routing keys.");
+  if(/\bmicrophone\b/i.test(prompt))hints.push("Pressure moves the microphone diaphragm. Its output to an analog preamp is an electrical audio voltage. Do not invent sampling rates or bit depths.");
+  if(/\bpiezo\w*\b/i.test(prompt))hints.push("Distinguish charge from voltage. Describe a charge pulse or voltage pulse without giving unprovided measurements.");
+  return hints.join(" ");
+}
+
+export function checkSubscribers(prompt:string,actors:Actor[],edges:Edge[],beats:{payload:string}[]){
+  const count=subscriberCount(prompt);
+  if(!count)return;
+  const subscribers=actors.flatMap((a,i)=>/\bsubscriber\b/i.test(a.label)?[i]:[]);
+  const delivered=(p:string)=>/\b(?:event|message|payload|publication|copy)\b/i.test(p) &&
+    !/\b(?:binding|ack|receipt|subscription|filter|metadata|identifier|id|header)\b/i.test(p);
+  const incoming=edges.filter(e=>subscribers.includes(e.to));
+  if(subscribers.length!==count || incoming.length!==count ||
+    new Set(incoming.map(e=>e.from)).size!==1 ||
+    new Set(incoming.map(e=>e.to)).size!==count ||
+    !edges.every((e,i)=>!subscribers.includes(e.to) || delivered(beats[i].payload)) ||
+    !edges.some((e,i)=>e.to===incoming[0].from && delivered(beats[i].payload)))
+    throw Error("Incomplete fan-out");
+}
+
 // Only unambiguous single deliveries have a stopping point. A return,
 // fan-out, comparison or recovery must keep its own explanation.
 export function destination(prompt:string,down?:string[]):Destination|undefined{
