@@ -1,5 +1,5 @@
 import type {Studio} from "@ls/catalog";
-import {move,pen} from "./art.ts";
+import {move,pen,round} from "./art.ts";
 import {face} from "./relationships.ts";
 import {legibleInk} from "./visual-critic.ts";
 
@@ -62,8 +62,15 @@ export function solveSight(bodies:Map<string,Body>,link:Sight,steps:string[]){
   const fallback=["Light reaches the receiver across the clear gap.","The carrier moves the opaque tab into the light path.",
     "The tab holds the beam off the receiver.","The tab retracts and light reaches the receiver again."];
   steps.forEach((s,k)=>{
-    if(claims[Number(k===1 || k===2)].test(s) || /\b(?:HIGH|LOW|left|right|upward|downward)\b/i.test(s))
+    if(claims[Number(k===1 || k===2)].test(s) || /\b(?:HIGH|LOW|left|right|upward|downward)\b/i.test(s) ||
+       k===2 && /\b(?:enters|retracts|withdraws|returns|moves|slides|travels|shifts|clears|unblocks)\b/i.test(s))
       steps[k]=fallback[k];
+    else if(k===2){
+      // A sustained obstruction isn't a second crossing. Keep the authored
+      // explanation of what the receiver senses during this stationary cue.
+      steps[k]=s.replace(/\b(?:blocks|cuts|interrupts) (?:the )?(beam|light path)\b/gi,"keeps the $1 blocked");
+      if(steps[k].length>240)steps[k]=fallback[k];
+    }
   });
   return {i,sign,a,b,tab};
 }
@@ -80,13 +87,20 @@ export function drawSight(view:Studio,solution:ReturnType<typeof solveSight>,res
   reserved.push([Math.min(start[0],end[0])-4,Math.min(start[1],end[1])-4,
     Math.abs(end[0]-start[0])+8,Math.abs(end[1]-start[1])+8]);
   const ink=legibleInk("#ff9f30",view.background);
+  // Short rays around the receiving aperture show the optical state even
+  // in a monochrome palette. Stay on the gap side of the lens.
+  const rays=[-1,1].map(d=>{
+    const point=(r:number)=>end.map((n,k)=>round(n+r*(k===i?-sign:d*1.35))).join(" ");
+    return "M"+point(2)+" L"+point(6);
+  }).join(" ");
   for(const [k,frame] of view.frames.entries()){
     const draw=pen(frame);
     draw.line("art-incident",start[0],start[1],edge[0],edge[1],ink,2);
     draw.line("art-transmitted-flow",edge[0],edge[1],end[0],end[1],ink,2);
     // One sample of fade on the clear side. The beam must never shine
     // through the tab. Both the stroke and the track use cue progress.
-    move(view,k,{id:"art-transmitted-flow"},t=>[0,0,0,1,
-      k===0 || k===1 && t<.5 || k===3 && t>.5?1:0]);
+    draw.path("art-aperture-flow",rays,ink,1.8);
+    for(const id of ["art-transmitted-flow","art-aperture-flow"])
+      move(view,k,{id},t=>[0,0,0,1,k===0 || k===1 && t<.5 || k===3 && t>.5?1:0]);
   }
 }

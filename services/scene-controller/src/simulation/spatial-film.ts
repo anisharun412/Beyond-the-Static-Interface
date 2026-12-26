@@ -64,7 +64,7 @@ const rig=z.strictObject({
   })).min(2).max(7),
   joints:z.array(joint).max(7).optional(),
   suspension:tether.optional(),contact:contact.optional(),
-  shots:z.array(id).max(8).optional(),paper:color.optional()
+  shots:z.array(id).max(8).optional(),paper:color.optional().describe("Choose the ground for this illustration. Try warm drafting paper with dark ink, a rich single-hue cutaway, or a dark field with luminous accents. Keep silhouettes distinct.")
 });
 export const measuredRig=rig.omit({contact:true}).extend({
   actors:z.array(rig.shape.actors.element.omit({poses:true,turn:true,centers:true,follow:true,dock:true,pinTo:true})).min(2).max(7)
@@ -203,6 +203,7 @@ function normalizePart(value:unknown){
   if(typeof p.fill==="string" && !p.stroke && (p.color===undefined || p.color===p.fill)){
     p.color=p.fill;delete p.fill;
   }
+  if(typeof p.color==="string" && /^[\da-fA-F]{3}(?:[\da-fA-F]{3})?$/.test(p.color))p.color="#"+p.color;
   return p;
 }
 function normalizePiece(value:unknown){
@@ -434,7 +435,6 @@ function freeLayout(input:unknown,details:AxisDetails,stop=false,prompt=""){
           const key=p.feature.replace(/[_-]/g,"");
           p.feature=key.slice(0,6);
         }
-        if(typeof p.color==="string" && /^[\da-fA-F]{3}(?:[\da-fA-F]{3})?$/.test(p.color))p.color="#"+p.color;
         // A circular end centered on the bottom edge of a slender stem
         // needs an inset of one physical radius. Only fit the named tip.
         if(slope && asksRounded(prompt) && details.rules?.some(r=>r.kind==="surface" &&
@@ -442,7 +442,7 @@ function freeLayout(input:unknown,details:AxisDetails,stop=false,prompt=""){
           const disc=axisPart.shape.circle.unwrap().safeParse(p.circle),bounds=box.safeParse(a.box);
           if(disc.success && bounds.success){
             const [x,y,r]=disc.data,[,,w,h]=bounds.data;
-            if(y===100 && w<=h && r>0)p.circle=[x,100-r*w/h,r];
+            if(w<=h && y>=90 && y>100-r*w/h)p.circle=[x,100-r*w/h,r];
           }
         }
       }
@@ -722,7 +722,7 @@ export function mechanismFeedback(error:unknown){
     "Empty contour":"Use a filled rectangle or a path with at least three points.",
     "Missing contact":"Include contact with fixed and moving actor ids and one closed flag per step."
   };
-  const hint=Object.hasOwn(hints,reason)?hints[reason]:"Simplify the paths and use 3 actors with 2 parts each. Keep all local coordinates within 0..100. Use one pose or angle per step.";
+  const hint=Object.hasOwn(hints,reason)?hints[reason]:"Keep all required actors and their relationships. Shorten labels, simplify long contours and keep every local point within 0..100.";
   return error instanceof ArtworkError?
     "Fix part "+(error.partIndex+1)+" of compiled actor "+(error.actorIndex+1)+". "+hint+" Preserve the other artwork.":hint;
 }
@@ -1132,6 +1132,7 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
   if(outletSide)slideOutlet(lookup,outletSide,view.steps);
   const order=!run && !axisPrompt && !ray && !outletSide && !plan.contact && !plan.suspension &&
     !springStop(freePrompt) && travelOrder(freePrompt);
+  if(order)orderTravel(actors,view.steps,order);
   const cross=order && /\b(?:at|on) (?:the )?(?:intersection|crossing)\b/i.test(freePrompt)?
     crossing(lookup,rules??[]):undefined;
   if(cross){
@@ -1140,7 +1141,6 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
     if(head.centers)delete head.centers;
     trail??=head.id;
   }
-  if(order)orderTravel(actors,view.steps,order);
   if(!run && usesTranslationTool(freePrompt) && indexedRequest(freePrompt) && !index)
     throw new RelationError("Give rig.indexing with actor, target and side to track the two different seats.");
   if(index && (order || plan.suspension || plan.contact || ray || linear || outletSide ||
@@ -1541,11 +1541,12 @@ export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;
     !direct && !baseline && springReturn(prompt),!direct && !baseline?prompt:"",outletSide);
   if(!baseline)for(const frame of scene.frames)for(const mark of frame)
     if(mark[0]==="text")mark[5]=legibleInk(mark[5],scene.background);
-  const shots=details.index?["wide",details.index.actor,"wide",details.index.actor]:design.shots??(design.suspension?scene.frames.map((_,i)=>
+  const shots=details.index?["wide",details.index.actor,"wide",details.index.actor]:design.shots??(details.sight?
+    ["wide",details.sight.blocker,details.sight.to,"wide"]:design.suspension?scene.frames.map((_,i)=>
     !i || i===scene.frames.length-1?"wide":i===1?design.suspension!.load:design.suspension!.support):undefined);
   const compose=()=>composeFilm(scene,baseline?.run,{shots,spatial:true,hinges},baseline?.paired??false);
   let composed=compose();
-  const annotation=(id:string)=>/^art-(?:elevation|travel-[01]|(?:port|water|pulse)-flow)$/.test(id);
+  const annotation=(id:string)=>/^art-(?:elevation|travel-[01]|(?:port|water|pulse|aperture)-flow)$/.test(id);
   if(!composed && scene.frames[0].some(m=>annotation(m[1]))){
     // Under the Studio byte limit, preserve every authored layer first.
     scene.frames=scene.frames.map(f=>f.filter(m=>!annotation(m[1])));

@@ -1369,6 +1369,8 @@ test("the working surface of a straight grade must slope in the requested direct
   const rounded=spatialFilm(p,undefined,questions.stylus);
   assert.ok(rounded.frames.every(f=>f.some(m=>m[1]==="art-probe_p1")));
   assert.throws(()=>spatialFilm(p,undefined,questions.stylus.replace("rounded","plain")),/Circle outside box/);
+  p.rig.actors[1].parts[1].circle[1]=95;
+  assert.deepEqual(spatialFilm(p,undefined,questions.stylus),rounded);
 });
 
 test("grade narration compares actual travel with claimed endpoints and leaves conditional statements intact",async()=>{
@@ -1492,6 +1494,21 @@ test("a detached detail on a translating guide is reseated before its descendant
   assert.throws(()=>spatialFilm(p,undefined,questions.plotter),RelationError);
 });
 
+test("a near miss extends the full rail once without shortening the requested stroke",()=>{
+  const p=structuredClone(crossSlide);
+  const row=p.rig.actors[2];
+  row.box[2]=row.to[2]=190; // ends at 240, carriage reaches 245
+  const scene=spatialFilm(p,undefined,questions.plotter);
+  for(const [i,frame] of scene.frames.entries()){
+    const xs=id=>frame.find(m=>m[1]==="art-"+id+"_p0")[2].match(/[\d.]+/g).map(Number).filter((_,k)=>!(k%2));
+    const left=Math.min(...xs("row"));
+    assert.equal(Math.max(...xs("row"))-left,197);
+    assert.equal((Math.max(...xs("head"))+Math.min(...xs("head")))/2-left,i===1 || i===2?195:37);
+  }
+  row.box[2]=row.to[2]=150;
+  assert.throws(()=>spatialFilm(p,undefined,questions.plotter),e=>/Extend row/.test(mechanismFeedback(e)));
+});
+
 test("requested crossings use painted centers, propagate to descendants and reject a short guide",()=>{
   const p=structuredClone(crossSlide);
   p.rig.actors[1].parts[0].rect=[0,0,100,60];
@@ -1592,6 +1609,19 @@ test("a blocking surface intersects the source and receiver path in all four dir
       assert.equal(opacity,cut?0:1);
     }
   }
+});
+
+test("holding a beam off preserves the explanation without claiming another crossing",()=>{
+  const p=structuredClone(beamFixture);
+  p.steps[2]="The tab blocks the beam so photocurrent falls.";
+  const scene=spatialFilm(p,undefined,questions.interrupter);
+  assert.equal(scene.steps[2],"The tab keeps the beam blocked so photocurrent falls.");
+  for(const [k] of scene.frames.entries()){
+    const track=id=>scene.tracks.find(t=>t.frame===k && t.id===id).points;
+    assert.deepEqual(track("art-aperture-flow"),track("art-transmitted-flow"));
+  }
+  p.steps[2]="The tab withdraws and clears the light path.";
+  assert.match(spatialFilm(p,undefined,questions.interrupter).steps[2],/holds/);
 });
 
 test("reject an absent beam stop, false attachment, unpainted tab or impossible gap",()=>{

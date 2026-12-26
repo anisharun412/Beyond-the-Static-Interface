@@ -75,6 +75,26 @@ export function crossing(bodies:Map<string,Solid>,rules:Relation[]){
     const mid=(body:Solid,axis:Axis)=>{const [l,h]=span(body,axis);return (l+h)/2;};
     anchored.set(link,{...link,self:mid(child,d),at:mid(guide,d),offsets:undefined});
     const [lo,hi]=span(guide,other),anchor=mid(child,other);
+    // A near miss at an end stop can be repaired without changing the
+    // stroke. Only extend a full-length, standalone rail along its long
+    // axis. Compute one rigid correction for the entire sequence before
+    // attachment, collision and containment checks.
+    const driver=bodies.get(pair.find(r=>r!==link)!.target);
+    if(driver && pairs.length===1 && lo===0 && hi===100 && !guide.follow &&
+       !rules.some(r=>r.kind==="align" && [guide.id,driver.id].includes(r.actor)) &&
+       guide.box[other+2]>=4*guide.box[d+2] &&
+       guide.boxes.every(b=>b[other]===guide.boxes[0][other] && b[other+2]===guide.box[other+2])){
+      const extent=guide.box[other+2],origin=guide.boxes[0][other];
+      const at=mid(driver,other)/100;
+      const stations=driver.boxes.map(b=>b[other]+b[other+2]*at-origin);
+      const before=Math.max(0,2-Math.min(...stations)),after=Math.max(0,Math.max(...stations)+2-extent);
+      if(before+after>0 && before+after<=extent*.1 && extent+before+after<=600){
+        for(const b of new Set([guide.box,...guide.boxes])){
+          b[other]-=before;
+          b[other+2]+=before+after;
+        }
+      }
+    }
     // A guide's rigid detail may have been placed at a later station
     // instead of at its initial centre. Reseat detached details on the
     // narrow axis only. Leave the longitudinal station and descendants
