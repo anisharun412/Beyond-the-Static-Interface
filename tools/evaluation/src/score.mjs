@@ -3,6 +3,7 @@ import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 
 export const questions={
+  impact:"How does a piezoelectric sensor turn a knock into an interrupt that wakes a microcontroller?",
   failover:"How do packets travel through a backup router when the link between the client and the server goes down?",
   mesh:"How does an alert travel through a mesh network if a sensor loses its direct link to the gateway?",
   pedal:"How does an electric guitar signal travel through a distortion pedal to a loudspeaker?",
@@ -49,6 +50,7 @@ const trial=z.strictObject({
   outcome:z.enum(["scene","text","error","timeout","interrupted","unconfirmed"]),
   elapsedMs:count,openingMs:time,sceneMs:time,commitMs:time,
   providerContactMs:count.optional(),matchedTransfers:count.max(6).optional(),articulatedParts:count.max(6).optional(),
+  detailMotion:z.boolean().optional(),
   input:count.nullable(),output:count.nullable(),calls:count.nullable(),
   specialist:z.enum(["accepted","fallback","none","unknown"]),
   specialistRole:z.enum(["visual","simulation","staging"]).optional(),
@@ -350,7 +352,7 @@ export function summarize(input){
         t.containedProfiles!==undefined && (t.volumeProfiles===undefined || t.containedProfiles>t.volumeProfiles) ||
         t.rollingContacts!==undefined && (t.task!=="cart" || t.rollingContacts>t.moving) ||
         t.routedMarkers!==undefined && (t.task!=="transfer" || t.routedMarkers>t.moving) ||
-      t.courierTravel!==undefined && (t.spatialCamera || !t.playbackVerified || !t.spatialActors || !["cdn","subscribers","servo","digitize","mesh","pedal","failover"].includes(t.task) || t.courierTravel && !t.customMotion) ||
+      t.courierTravel!==undefined && (t.spatialCamera || !t.playbackVerified || !t.spatialActors || !["cdn","subscribers","servo","digitize","mesh","pedal","failover","impact"].includes(t.task) || t.courierTravel && !t.customMotion) ||
       t.moving!==undefined && t.customMotion!==(t.moving>0 || (t.changingPaths??0)>0 || (t.turningAssemblies??0)>0 || !!t.courierTravel) ||
       t.outcome==="scene" && t.sceneMs===null ||
       t.playbackVerified && (t.outcome!=="scene" || t.cues<2) ||
@@ -365,6 +367,7 @@ export function summarize(input){
       t.matchedTransfers!==undefined && (!t.spatialActors || t.matchedTransfers>t.cues ||
         t.articulatedParts===undefined || t.articulatedParts>t.spatialActors) ||
       t.articulatedParts!==undefined && t.matchedTransfers===undefined ||
+      t.detailMotion!==undefined && (t.courierTravel===undefined || t.detailMotion && !t.articulatedParts) ||
       t.sceneMs>t.elapsedMs || t.openingMs>t.elapsedMs)throw Error("Inconsistent trial");
     ids.set(t.id,t);
   }

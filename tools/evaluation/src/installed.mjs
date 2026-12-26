@@ -540,7 +540,9 @@ try{
         if(!disc)return;
         const p=new DOMPoint(disc.cx.baseVal.value,disc.cy.baseVal.value)
           .matrixTransform(disc.getScreenCTM()).matrixTransform(disc.ownerSVGElement.getScreenCTM().inverse());
-        return {id:disc.parentElement.dataset.region,x:p.x,y:p.y};
+        const parts=[...disc.ownerSVGElement.querySelectorAll('[data-region$="_f-part"]')].map(el=>
+          [el.dataset.region,el.style.transform]);
+        return {id:disc.parentElement.dataset.region,x:p.x,y:p.y,parts};
       });
       const before=await courier();
       await toggle.click();
@@ -552,6 +554,10 @@ try{
         await sleep(850);
         const after=await courier();
         trial.courierTravel=before.id===after?.id && Math.hypot(after.x-before.x,after.y-before.y)>1;
+        // Compare only the individual detail transform, never a parent's
+        // scale pulse. A receiver may remain still until the end of a cue.
+        if(before.id===after?.id && before.parts.length)
+          trial.detailMotion=before.parts.some(([id,pose])=>after.parts.some(([key,next])=>id===key && pose!==next));
       }
       await page.locator(".cinematic:not([inert]) .cue-list button").last().press("Enter");
       await page.waitForFunction(i=>{
@@ -562,7 +568,7 @@ try{
       trial.playbackVerified=true;
     }
     phase="score";
-    const qualitative=["cdn","subscribers","servo","digitize","mesh","pedal","failover","gate","impeller","relay","drawbridge","conveyor","blower","belt","friction","solenoid","damper","wedge","gripper","press","checkvalve","slidegate","interrupter","plotter","detent","stylus"].includes(task);
+    const qualitative=["cdn","subscribers","servo","digitize","mesh","pedal","failover","impact","gate","impeller","relay","drawbridge","conveyor","blower","belt","friction","solenoid","damper","wedge","gripper","press","checkvalve","slidegate","interrupter","plotter","detent","stylus"].includes(task);
     trial.correct=task==="graph"?graphScore(states):qualitative?null:viewScore(task,samples);
     if(task!=="graph"){
       trial.views=samples[0]?.length??0;
