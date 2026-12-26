@@ -21,6 +21,7 @@ import {routePoints} from "../services/scene-controller/src/simulation/physical-
 import {explicitModel} from "../services/scene-controller/src/simulation/explicit-model.ts";
 import {afterOpening,timeline} from "../apps/desktop/src/cinematicTimeline.ts";
 import {drawingIssue} from "../services/scene-controller/src/drawing-review.ts";
+import {signalFilm,signalQuestion} from "../services/scene-controller/src/simulation/signal-film.ts";
 
 const {art,paired,...program}=cooling;
 const prompt="Animate the cooling of a 90 C part over time in a 20 C room. Halve the gap each step.";
@@ -2305,6 +2306,81 @@ test("suspension preserves a positive vertical clearance and real switch tips co
   }
   rig.contact.closed.fill(false);
   assert.throws(()=>spatialFilm(plan));
+});
+
+const relayPlan={
+  title:"Dispatch",paper:"#0f1832",
+  actors:["Origin","Dispatcher","Sink A","Sink B"].map((label,i)=>({
+    id:"n"+i,label,x:50,y:50,color:["#eee","#fd3","#864","#00b"][i],
+    icon:["M0 50L95 20L71 83Z","M50 5L95 50L50 95L5 50Z","M0 5H98V90H0Z","M0 5Q50 90 98 5"][i]
+  })),
+  beats:[["N0","n1"],["Dispatcher","Sink A"],["n1","sink_b"],["n3","n1"]].map(([from,to],i)=>({
+    from,to,payload:"Item "+i,caption:"Transfer "+i,medium:["bits","wave","pulse","power"][i]
+  }))
+};
+test("direct illustrated handoffs use one compact call and preserve distinct selectable artwork",async()=>{
+  for(const utterance of [questions.subscribers,questions.servo,questions.cdn,questions.digitize,
+    "How do packets travel between routers?"]){
+    let calls=0;
+    const {delegate,meter}=init((_,opts)=>{
+      calls++;
+      const {messages,tools,tool_choice}=JSON.parse(opts.body);
+      assert.equal(tool_choice,"required");
+      assert.equal(tools.length,1);
+      assert.ok(tools[0].function.parameters.properties.beats);
+      assert.match(messages[0].content,/handoff/);
+      return reply("direct_mechanism",relayPlan);
+    },{utterance});
+    const send=chatCompletions(setup.endpoint,setup.key,setup.model,meter.generate,0,utterance,delegate.wantsArt,delegate.director);
+    const answer=await send({messages:[{role:"user",content:utterance}],tools:[{name:"mcp__scene__submit_beat"}],max_tokens:4096});
+    const beat=(await answer.json()).content[0].input;
+    const saved=await limitBeatRepairs(async b=>b,utterance,undefined,meter,delegate)(beat);
+    assert.equal(calls,1);
+    const {type,...view}=saved.ops[0].content;
+    assert.equal(type,"spawn_studio");
+    assert.ok(checkStudio(view).data);
+    assert.equal(drawingIssue(view),undefined);
+    const regions=studioRegions(resolveStudio(view));
+    assert.ok(regions.some(r=>r.id==="cue-1-art-unit2_p0"));
+    assert.ok(!JSON.stringify(view).includes('"icon"'));
+  }
+});
+
+test("handoffs repair coincident centers and follow the correct branch including the return trip",()=>{
+  const view=signalFilm(relayPlan);
+  for(const [i,[a,b]] of [[0,1],[1,2],[1,3],[3,1]].entries()){
+    const track=view.tracks.find(t=>t.frame===i && t.members.includes("courier-"+i));
+    const point=t=>sampleMotion(track.points,t).slice(0,2).map((v,k)=>v+track.pivot[k]);
+    const center=n=>view.frames[i].find(m=>m[1]==="art-unit"+n+"-base").slice(2,4);
+    const gap=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]);
+    assert.ok(gap(point(0),center(a))<45 && gap(point(1),center(b))<45);
+    for(let j=0;j<=60;j++)for(const n of [0,1,2,3]){
+      if(n!==a && n!==b)assert.ok(gap(point(j/60),center(n))>38);
+    }
+    for(let j=1;j<track.points.length;j++)assert.ok(Math.abs(track.points[j][2]-track.points[j-1][2])<45);
+  }
+});
+
+test("handoffs recover coincident endpoints for loops and hubs at every supported size",()=>{
+  for(let n=2;n<=6;n++)for(const hub of [false,true]){
+    const actors=Array.from({length:n},(_,i)=>({...relayPlan.actors[i%4],id:"id"+i,label:"Unit "+i}));
+    const beats=actors.map(({id},i)=>({...relayPlan.beats[i%4],from:id,to:actors[hub && i?0:(i+1)%n].id}));
+    const scene=signalFilm({...relayPlan,actors,beats});
+    assert.equal(scene.frames.length,n);
+    assert.equal(drawingIssue(scene),undefined);
+  }
+});
+
+test("handoffs refuse identity swaps, isolated actors, invalid art and unrelated prompt formats",()=>{
+  for(const change of [p=>p.actors[0].id="N1",p=>p.actors[0].label="n2",p=>p.beats[0].to="n0",p=>p.beats.splice(2),
+    p=>p.beats[0].from="missing",p=>p.actors[0].icon="<script>",p=>p.actors[2].icon="M0 0L400 5"]){
+    const p=structuredClone(relayPlan);change(p);
+    assert.throws(()=>signalFilm(p));
+  }
+  for(const tail of [" Text only."," Write code."," Mermaid."," Compare implementations."," Simulate 3 packets."])
+    assert.equal(signalQuestion(questions.subscribers+tail),false);
+  for(const q of [questions.interrupter,questions.detent,questions.plotter,questions.stylus])
+    assert.equal(signalQuestion(q),false);
 });
 
 test("qualitative directing commits inert illustrated sequences and rejects invalid joints and poses",async()=>{

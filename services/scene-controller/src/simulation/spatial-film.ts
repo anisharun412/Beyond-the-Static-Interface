@@ -15,7 +15,8 @@ import {linearMode,linearLayout,linearSchema,springReturn} from "./linear-drive.
 import {drawSight,interruptedPath,sightGuide,solveSight,type Sight} from "./sight-line.ts";
 import {crossing,relations,RelationError,sweptOverlap,type Relation} from "./scene-relations.ts";
 import {normalizeRectangle,rectanglePath} from "./rectangle.ts";
-import {arcCommands} from "./arc.ts";
+import {parsePath} from "./local-path.ts";
+import {signalFilm,signalQuestion,signalTool} from "./signal-film.ts";
 import {reviewRelations} from "./scene-criticism.ts";
 import {indexedRequest,indexing,indexMotion,type Indexing} from "./indexed-motion.ts";
 import {asksRounded,roundEnd,profile as tipProfile} from "./tip-profile.ts";
@@ -680,6 +681,9 @@ export function mechanismFeedback(error:unknown){
   }
   const reason=error instanceof Error?error.message:"";
   const hints:Record<string,string>={
+    "Disconnected signal":"Connect every actor to the same system through a beat. Remove unused actors.",
+    "Signal composition":"Simplify to four actors and four transfers with short icons and labels.",
+    "Ambiguous signal identity":"Give each actor a unique id and unique label. Use ids for from and to.",
     "Missing opposed contact":"Use two actors docked on opposite sides of one solid target. Match gaps to each step, start open, touch together at zero and reopen for release.",
     "Missing contact face":"Include a solid filled face on each docked actor. Keep linework as separate parts.",
     "Cyclic attachment":"Choose a root actor with no parent. Never follow or dock back to a child.",
@@ -766,6 +770,7 @@ export function usesTranslationTool(prompt:string){
     !springReturn(prompt) && !springStop(prompt) && !slidingOutlet(prompt);
 }
 export function spatialTool(prompt:string){
+  if(signalQuestion(prompt))return signalTool();
   const mode=linearMode(prompt);
   const moving=slidingStory.shape.rig.shape.actors;
   const sustained=sustainedContact(prompt) && !!grade(prompt);
@@ -792,49 +797,8 @@ export function spatialTool(prompt:string){
 export const spatialGuide='Design one original working illustration. Give a title, four short causal steps and rig.actors in paint order. Choose 3-6 actors. Each needs id, box [left,top,width,height] in a 480x240 world and parts. Each part needs hex color and exactly one local 0..100 shape: rect [x,y,width,height], circle [cx,cy,r], hatch or path M L Q C Z. Limit to 14 parts total. Use distinctive silhouettes, section detail, contrasting materials, depth and negative space. Give important bodies short labels. Choose a composition and camera rig.shots that reveal how it works, one actor id or wide per step. Only animate changing actors. Choose ONE motion: to box with poses [0,1,1,0] for a return, centers for a free path, turn with pivot and angles, follow for a rigid child (parent id), or dock for contact. Example dock: {"target":"piece","side":"left","gaps":[40,0,0,40]}. Dock aligns solid faces automatically and only takes width and height from box. Omit all other motion fields on docked actors. Describe what is visible at each step in the user’s language. No code or numeric estimates.';
 export const rotatingQuestion=(s:string)=>/\b(?:hinged?|pivoting arm|swing gate|rotor|impeller|flywheel|turbine|turnstile|windmill|propeller|lever|flap|boom gate|drawbridge|camshaft|ratchet)\b/i.test(s);
 export function spatialQuestion(text:string){
-  return /\b(?:how|explain|show|illustrate|animate|demonstrate)\b/i.test(text) &&
+  return signalQuestion(text) || /\b(?:how|explain|show|illustrate|animate|demonstrate)\b/i.test(text) &&
     (interruptedPath(text) || inclinedQuestion(text) || !!driveKind(text) || rotatingQuestion(text) || /\b(?:mechanism|mechanical|pulley|piston|linkage|actuator|elevator|lift|hydraulic|brake|valve|clutch|relay|switch|solenoid|pump|engine|compressor|gearbox|gripper|crane|conveyor|press|suspension|cutaway|cross.section)\b/i.test(text));
-}
-
-// Only numeric shape coordinates reach the renderer. Preserve compatible
-// paths across frames so interpolation cannot swap one part for another.
-function parsePath(d:string,allowRepair=false){
-  const tokens=d.match(/[MLHVCQAZ]|[+-]?(?:\d+(?:\.\d+)?|\.\d+)|[^\s,]/gi)??[];
-  if(tokens[0]?.toUpperCase()!=="M" || tokens.length>100 || /\d*\.\d*\.|\.(?!\d)|,\s*(?:,|[a-z]|$)|[a-z]\s*,/i.test(d))throw Error("Invalid local contour");
-  const commands:{verb:string;values:number[]}[]=[];
-  let i=0,last="",x=0,y=0,sx=0,sy=0,relative=false;
-  while(i<tokens.length){
-    let verb=tokens[i].toUpperCase();
-    if(/^[MLHVCQAZ]$/.test(verb))relative=tokens[i++]!==verb;
-    else if(last && last!=="Z")verb=last==="M"?"L":last;
-    else throw Error("Missing path command");
-    if(verb==="A"){
-      const segments=arcCommands(x,y,tokens.slice(i,i+7).map(Number),relative);
-      for(const segment of segments){
-        x=segment.values.at(-2)!;y=segment.values.at(-1)!;
-        commands.push(segment);
-      }
-      i+=7;last=verb;
-      continue;
-    }
-    const count=verb==="Z"?0:verb==="Q"?4:verb==="C"?6:verb==="H" || verb==="V"?1:2;
-    const values=tokens.slice(i,i+count).map((v,j)=>Number(v)+(relative?(verb==="V" || j%2?y:x):0));
-    const margin=allowRepair && !relative?2:0;
-    if(values.length!==count || values.some(v=>!Number.isFinite(v) || v< -margin || v>100+margin))
-      throw Error("Use 0..100 local coordinates");
-    if(margin)for(let j=0;j<values.length;j++)values[j]=Math.max(0,Math.min(100,values[j]));
-    if(verb==="H")values.push(y);
-    if(verb==="V")values.unshift(x);
-    if(values.length){x=values.at(-2)!;y=values.at(-1)!;}
-    if(verb==="M"){sx=x;sy=y;}
-    if(verb==="Z"){x=sx;y=sy;}
-    commands.push({verb:count===1?"L":verb,values});
-    last=verb;
-    i+=count;
-  }
-  if(commands.reduce((n,c)=>n+c.values.length+1,0)>100)throw Error("Invalid local contour");
-  if(!commands.some(c=>!["Z","M"].includes(c.verb)))throw Error("Empty contour");
-  return commands;
 }
 
 type Box=z.infer<typeof box>;
@@ -1504,6 +1468,7 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
 }
 
 export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;paired:boolean},prompt=""){
+  if(!baseline && signalQuestion(prompt))return signalFilm(input);
   const mode=!baseline && linearMode(prompt);
   let outletSide:"left"|"right"|undefined;
   if(!baseline && slidingOutlet(prompt) && !mode && !springStop(prompt) &&
