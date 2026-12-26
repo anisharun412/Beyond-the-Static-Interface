@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {evaluationVariant} from "../services/scene-controller/src/turn-policy.ts";
 import {graphScore,coolingScore,readPair,viewScore,filmScore,motionScore,summarize,variants} from "../tools/evaluation/src/score.mjs";
 import {assess} from "../tools/evaluation/src/quiz.mjs";
-import {questions,intersectionCycle,seatCycle,roundedContact} from "../tools/evaluation/src/score.mjs";
+import {questions,intersectionCycle,seatCycle,roundedContact,singleDelivery} from "../tools/evaluation/src/score.mjs";
 
 test("a moving profile must stay rounded and in contact on the same support",()=>{
   const samples=[0,1,2,3].map(i=>({profiles:[{id:"tip",x:i*20,y:90-i*5,rounded:true,supports:["bed"]}]}));
@@ -95,9 +95,18 @@ const trial={id:"first",task:"graph",version:"test",model:"fixture",variant:"dir
   outcome:"scene",elapsedMs:1000,openingMs:null,sceneMs:800,commitMs:770,
   input:100,output:30,calls:1,specialist:"none",customMotion:null,correct:true,cues:3};
 
+test("one-way trials require a single unbroken painted path with no redelivery",()=>{
+  const check=(...edges)=>singleDelivery(edges.map(edge=>({edge,transfer:true})));
+  assert.ok(check([2,0],[0,3],[3,1]));
+  assert.ok(!check([0,1],[1,2],[2,0]));
+  assert.ok(!check([0,1],[1,2],[1,3],[3,2]));
+  assert.ok(!check([0,1],[2,3]));
+});
+
 test("signal travel requires an observed actor and verified playback",()=>{
   const painted={...trial,task:"mesh",correct:null,spatialActors:3,matchedTransfers:3,articulatedParts:1,providerContactMs:100};
   assert.doesNotThrow(()=>summarize({trials:[painted]}));
+  assert.throws(()=>summarize({trials:[{...painted,singleDelivery:true}]}));
   assert.throws(()=>summarize({trials:[{...painted,detailMotion:true}]}));
   for(const change of [{providerContactMs:1300},{matchedTransfers:4},{articulatedParts:4},{articulatedParts:undefined}])
     assert.throws(()=>summarize({trials:[{...painted,...change}]}));

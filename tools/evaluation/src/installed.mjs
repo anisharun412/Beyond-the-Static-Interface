@@ -9,7 +9,7 @@ import {randomUUID} from "node:crypto";
 import {join} from "node:path";
 import {mkdirSync,readdirSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
-import {questions,variants,graphScore,readPair,viewScore,motionScore,filmScore,intersectionCycle,seatCycle,roundedContact} from "./score.mjs";
+import {questions,variants,graphScore,readPair,viewScore,motionScore,filmScore,intersectionCycle,seatCycle,roundedContact,singleDelivery} from "./score.mjs";
 
 const [flag,task,variant]=process.argv.slice(2);
 if(process.platform!=="win32" || flag!=="--live" || !Object.hasOwn(questions,task) || !variants.includes(variant))
@@ -278,6 +278,7 @@ try{
           const end=t=>active.getPointAtLength(t*active.getTotalLength()).matrixTransform(active.getScreenCTM());
           const name=m=>marks.find(el=>el.dataset.region===m?.dataset.region.replace(/-base$/,"_name"))?.textContent;
           const from=nearest(end(0)),to=nearest(end(1)),payload=read("payload-")[0]?.textContent;
+          checks.edge=[actors.indexOf(from),actors.indexOf(to)];
           const line=document.querySelector(".cinematic:not([inert]) .cinematic-caption")?.textContent?.trim();
           checks.transfer=!!(from && to && from!==to && payload && nearest(center(courier))===to &&
             gap(center(from),end(0))<2 && gap(center(to),end(1))<2 &&
@@ -585,6 +586,8 @@ try{
         trial.spatialActors=Math.min(...physical.map(p=>p.actors));
         if(physical.some(p=>p.transfer!==undefined)){
           trial.matchedTransfers=physical.filter(p=>p.transfer).length;
+          if(["mesh","failover","pedal","impact","digitize"].includes(task))
+            trial.singleDelivery=singleDelivery(physical);
           trial.articulatedParts=Math.max(...physical.map(p=>p.parts??0));
         }
         if(trial.spatialActors)trial.actorInks=Math.min(...physical.map(p=>p.actorInks));

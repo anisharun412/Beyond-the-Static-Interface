@@ -2,6 +2,21 @@ import {z} from "zod";
 import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 
+// Independent of the compiler. Each pair is measured on the paused SVG.
+export function singleDelivery(frames){
+  if(frames.length<2)return false;
+  const seen=new Set();
+  return frames.every(({edge,transfer},i)=>{
+    if(!transfer || !Array.isArray(edge) || edge.length!==2 || edge.some(x=>!Number.isInteger(x) || x<0))return false;
+    const [from,to]=edge;
+    if(i===0)seen.add(from);
+    else if(from!==frames[i-1].edge[1])return false;
+    if(seen.has(to))return false;
+    seen.add(to);
+    return true;
+  });
+}
+
 export const questions={
   impact:"How does a piezoelectric sensor turn a knock into an interrupt that wakes a microcontroller?",
   failover:"How do packets travel through a backup router when the link between the client and the server goes down?",
@@ -51,6 +66,7 @@ const trial=z.strictObject({
   elapsedMs:count,openingMs:time,sceneMs:time,commitMs:time,
   providerContactMs:count.optional(),matchedTransfers:count.max(6).optional(),articulatedParts:count.max(6).optional(),
   detailMotion:z.boolean().optional(),
+  singleDelivery:z.boolean().optional(),
   input:count.nullable(),output:count.nullable(),calls:count.nullable(),
   specialist:z.enum(["accepted","fallback","none","unknown"]),
   specialistRole:z.enum(["visual","simulation","staging"]).optional(),
@@ -367,6 +383,9 @@ export function summarize(input){
       t.matchedTransfers!==undefined && (!t.spatialActors || t.matchedTransfers>t.cues ||
         t.articulatedParts===undefined || t.articulatedParts>t.spatialActors) ||
       t.articulatedParts!==undefined && t.matchedTransfers===undefined ||
+      t.singleDelivery!==undefined && (t.matchedTransfers===undefined ||
+        !["mesh","failover","pedal","impact","digitize"].includes(t.task) ||
+        t.singleDelivery && (t.matchedTransfers!==t.cues || t.spatialActors!==t.cues+1)) ||
       t.detailMotion!==undefined && (t.courierTravel===undefined || t.detailMotion && !t.articulatedParts) ||
       t.sceneMs>t.elapsedMs || t.openingMs>t.elapsedMs)throw Error("Inconsistent trial");
     ids.set(t.id,t);
