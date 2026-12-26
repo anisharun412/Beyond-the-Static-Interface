@@ -92,7 +92,13 @@ export function seatCycle(frames){
 // shifts, captions or guide arrows can establish a successful traversal.
 export function intersectionCycle(frames){
   if(frames.length!==4)return false;
-  const actors=frames[0].filter(([id])=>/^art-[\w-]+_p0$/.test(id)).map(([id])=>
+  const seen=new Set();
+  const actors=frames[0].filter(([id])=>{
+    const body=/^art-([\w-]+)_(?:p0|f-[A-Za-z0-9]+)$/.exec(id)?.[1];
+    if(!body || seen.has(body))return false;
+    seen.add(body);
+    return true;
+  }).map(([id])=>
     frames.map(f=>f.find(m=>m[0]===id))).filter(row=>row.every(m=>m && m[3]>0 && m[4]>0 && !m[5]))
     .map(row=>row.map(([,x,y,w,h])=>({x:x+w/2,y:y+h/2,w,h})));
   const close=(x,y)=>Math.abs(x-y)<.4;

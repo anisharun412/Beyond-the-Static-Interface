@@ -1,7 +1,7 @@
 // Runs in the WebView and in the independent Edge playback test. Measure
 // rendered paths after all actor and camera transforms, without plan data.
 // Independent top-face probe for the horizontal detent regression.
-// Sample the primary pin perimeter in the rail's SVG coordinates. Do
+// Sample all filled pin perimeters in the rail's SVG coordinates. Do
 // not trust descriptor positions, generated captions or camera scale.
 export function inspectSeat(i){
   const prefix="cue-"+i+"-";
@@ -9,7 +9,16 @@ export function inspectSeat(i){
   const path=id=>marks.find(m=>m.dataset.region===prefix+id)?.querySelector("path");
   const rail=marks.find(m=>m.dataset.region.endsWith("_seat0"))?.dataset.region.slice(prefix.length,-6);
   if(!rail)return [];
-  const stock=path(rail+"_p0"),seats=[0,1].map(k=>path(rail+"_seat"+k));
+  const groups=new Map();
+  for(const m of marks){
+    const layer=m.dataset.region.slice(prefix.length);
+    const id=/^(.*)_(?:p\d+|f-[A-Za-z0-9]+)$/.exec(layer)?.[1];
+    const p=m.querySelector("path");
+    if(!id || !p || getComputedStyle(p).fill==="none")continue;
+    if(!groups.has(id))groups.set(id,[]);
+    groups.get(id).push(p);
+  }
+  const stock=groups.get(rail)?.[0],seats=[0,1].map(k=>path(rail+"_seat"+k));
   if(!stock || seats.some(p=>!p))return [];
   const inverse=stock.getScreenCTM().inverse(),top=stock.getBBox().y;
   const points=(el,count)=>{
@@ -19,12 +28,9 @@ export function inspectSeat(i){
   const grooves=seats.map(s=>points(s,2));
   if(grooves.some(([a,b,c])=>b.y<=top+1 || Math.abs(a.y-top)>.1 || Math.abs(c.y-top)>.1))return [];
   const results=[];
-  for(const m of marks){
-    const id=m.dataset.region.slice(prefix.length);
-    if(!id.endsWith("_p0") || id===rail+"_p0")continue;
-    const p=path(id);
-    if(!p || getComputedStyle(p).fill==="none")continue;
-    const outline=points(p,384),bottom=Math.max(...outline.map(v=>v.y));
+  for(const [id,layers] of groups){
+    if(id===rail)continue;
+    const outline=layers.flatMap(p=>points(p,384)),bottom=Math.max(...outline.map(v=>v.y));
     const tip=outline.filter(v=>bottom-v.y<.12);
     const x=tip.reduce((s,v)=>s+v.x,0)/tip.length;
     const seat=grooves.findIndex(([l,,r])=>x>l.x && x<r.x);

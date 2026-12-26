@@ -15,6 +15,14 @@ import {questions,seatCycle} from "../tools/evaluation/src/score.mjs";
 import {crossSlide,recessFixture} from "./model-fixtures.mjs";
 import {inspectSeat} from "../tools/evaluation/src/contact-probe.mjs";
 
+function namedRecess(){
+  const fixture=structuredClone(recessFixture);
+  const parts=fixture.rig.actors[1].parts;
+  parts[0].feature="nose";
+  parts.unshift({feature:"shank",rect:[25,0,50,35],color:"#3bc"});
+  return fixture;
+}
+
 const world=simulateModel({...cooling,art:cooling.art.map(([kind,id,...args])=>[kind,id+"_0",...args])}).views[0];
 for(const frame of world.frames)frame.push(["path","art-guide-pipe","M48 20 L100 20 L100 44 L420 44","#456",10],
   ["circle","art-guide-flow",48,20,5,"#fc1"]);
@@ -95,7 +103,7 @@ const bundle=await build({
       return samples;
     };
     const axes=${JSON.stringify(spatialFilm(crossSlide))};
-    const indexed=${JSON.stringify(spatialFilm(recessFixture,undefined,questions.detent))};
+    const indexed=${JSON.stringify(spatialFilm(namedRecess(),undefined,questions.detent))};
     window.sampleSeats=()=>[0,1,2,3].map(i=>{
       flushSync(()=>root.render(<StudioView scene={indexed} index={i} time={1}
         progress={1} interactive hold={()=>{}}/>));

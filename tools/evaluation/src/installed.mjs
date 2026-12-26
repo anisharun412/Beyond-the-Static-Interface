@@ -221,8 +221,9 @@ try{
           }
         }
         checks.sloped=sloped;
-        const paths=marksInWorld.filter(m=>/-art-[\w-]+_p\d+$/.test(m.dataset.region));
-        const paint=id=>paths.filter(m=>m.dataset.region.startsWith("cue-"+i+"-art-"+id+"_p"))
+        const actorKey=m=>m.dataset.region.replace(/_(?:p\d+|f-[A-Za-z0-9]+)$/,"");
+        const paths=marksInWorld.filter(m=>actorKey(m)!==m.dataset.region);
+        const paint=id=>paths.filter(m=>actorKey(m)==="cue-"+i+"-art-"+id)
           .map(m=>m.querySelector("path")).filter(p=>p && getComputedStyle(p).fill!=="none");
         const rider=paint("rider"),support=paint("surface");
         if(rider.length && support.length){
@@ -256,7 +257,7 @@ try{
           }
           checks.markerSize=Math.floor(Math.min(r.width,r.height));
         }
-        checks.actors=new Set(paths.map(m=>m.dataset.region.replace(/_p\d+$/,""))).size;
+        checks.actors=new Set(paths.map(actorKey)).size;
         checks.travelGuides=marksInWorld.filter(m=>/-art-travel-[01]$/.test(m.dataset.region)).length;
         const stream=shape("pulse-flow","circle");
         const incident=shape("incident","line"),ray=shape("transmitted-flow","line");

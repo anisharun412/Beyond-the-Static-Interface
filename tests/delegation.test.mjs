@@ -15,7 +15,7 @@ import {polygon,inset,legibleInk,reviewFills} from "../services/scene-controller
 import {scalarProgram,scalarTask} from "../services/scene-controller/src/simulation/sampled-program.ts";
 import {sampleClock} from "../services/scene-controller/src/simulation/explicit-model.ts";
 import {openingPublisher} from "../services/scene-controller/opening.mjs";
-import {checkStudio,resolveStudio} from "../packages/catalog/src/studio.ts";
+import {checkStudio,resolveStudio,studioRegions} from "../packages/catalog/src/studio.ts";
 import {sampleMotion,sampleDrawing} from "@ls/choreography";
 import {routePoints} from "../services/scene-controller/src/simulation/physical-links.ts";
 import {explicitModel} from "../services/scene-controller/src/simulation/explicit-model.ts";
@@ -1250,6 +1250,10 @@ test("indexing retains named layers across reorder, rejects duplicate ids and mi
   const mark=()=>spatialFilm(p,undefined,questions.detent).frames.map(f=>f.find(m=>m[1]==="art-bar_f-stripe"));
   const before=mark();
   assert.ok(before.every(Boolean));
+  const replay=JSON.parse(JSON.stringify(spatialFilm(p,undefined,questions.detent)));
+  const ids=studioRegions(resolveStudio(replay)).map(r=>r.id);
+  for(let k=0;k<4;k++)for(const key of ["seat0","seat1","f-stripe","f-badge"])
+    assert.equal(ids.filter(id=>id==="cue-"+k+"-art-bar_"+key).length,1);
   [parts[1],parts[2]]=[parts[2],parts[1]];
   assert.deepEqual(mark(),before);
   parts[1].feature="stripe";

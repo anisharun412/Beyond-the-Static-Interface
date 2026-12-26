@@ -19,6 +19,11 @@ test("a pen follows two bars by identity and returns on the last cue",()=>{
   const frames=[[10,10],[62,10],[62,48],[10,10]].map(([x,y])=>[
     ["art-a_p0",x-2,0,4,80,0],["art-b_p0",0,y-3,90,6,0],["art-c_p0",x-4,y-4,8,8,0]]);
   assert.equal(intersectionCycle(frames),true);
+  const named=structuredClone(frames);
+  for(const frame of named)frame[2][0]="art-c_f-nose";
+  assert.ok(intersectionCycle(named));
+  named[1][2][0]="art-c_f-other";
+  assert.ok(!intersectionCycle(named));
   frames[2][2][2]+=10;
   assert.equal(intersectionCycle(frames),false);
   frames[2][2][2]-=10;
