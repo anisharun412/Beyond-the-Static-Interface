@@ -107,7 +107,7 @@ const bundle=await build({
     const stylus=${JSON.stringify(spatialFilm({title:"Profile gauge",steps:["Left","Moving","Higher","Right"],rig:{
       actors:[
         {id:"plate",box:[80,100,280,90],parts:[{path:"M0 80 L100 0 V100 H0 Z",color:"#aeb"}]},
-        {id:"stylus",box:[100,20,24,50],centers:[[120,40],[180,40],[240,40],[300,40]],
+        {id:"stylus",label:"Rounded probe",box:[100,20,24,50],centers:[[120,40],[180,40],[240,40],[300,40]],
           parts:[{path:"M0 0 H100 V60 L50 100 L0 60 Z",color:"#df3"}]}
       ],constraints:[{kind:"surface",actor:"stylus",target:"plate",side:"top",gaps:[0,0,0,0]}]
     }},undefined,questions.stylus))};
@@ -116,6 +116,19 @@ const bundle=await build({
         progress={1} interactive hold={()=>{}}/>));
       return {profiles:(${inspectProfile.toString()})(i),seats:detent?(${inspectSeat.toString()})(i):[]};
     });
+    window.probeLabels=()=>{
+      const clearance=[];
+      for(let i=1;i<=3;i++)for(let j=0;j<=24;j++){
+        const p=j/24;
+        flushSync(()=>root.render(<StudioView scene={stylus} index={i} time={Math.min(p*2.5,1)}
+          progress={p} interactive hold={()=>{}}/>));
+        const bounds=(key,tag)=>document.querySelector('[data-region="cue-'+i+'-art-'+key+'"] '+tag).getBoundingClientRect();
+        const label=bounds("stylus_name","text"),plate=bounds("plate_p0","path"),tip=bounds("stylus_p0","path");
+        clearance.push(Math.min(...[plate,tip].map(b=>Math.max(b.top-label.bottom,label.top-b.bottom,
+          b.left-label.right,label.left-b.right))));
+      }
+      return clearance;
+    };
     window.sampleSeats=()=>[0,1,2,3].map(i=>{
       flushSync(()=>root.render(<StudioView scene={indexed} index={i} time={1}
         progress={1} interactive hold={()=>{}}/>));
@@ -433,6 +446,9 @@ try{
     assert.ok(roundedContact(observations,task),JSON.stringify(observations));
   }
   assert.equal(positions.count,75);
+  const clearance=await page.evaluate(()=>window.probeLabels());
+  assert.equal(clearance.length,75);
+  assert.ok(Math.min(...clearance)>0,"minimum moving label clearance "+Math.min(...clearance));
   assert.ok(positions.max<.35,JSON.stringify(positions));
   const sight=await page.evaluate(()=>window.sampleSight());
   assert.equal(sight.length,75);

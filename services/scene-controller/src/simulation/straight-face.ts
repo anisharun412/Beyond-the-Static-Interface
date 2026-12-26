@@ -1,5 +1,8 @@
 import type {Side} from "./contour-contact.ts";
 import {RelationError,type Solid} from "./scene-relations.ts";
+import type {Studio} from "@ls/catalog";
+import {pen,round} from "./art.ts";
+import {legibleInk} from "./visual-critic.ts";
 
 // Qualitative straight faces only. Numeric geometry must not acquire
 // an invented angle. Sign is elevation change with increasing world x.
@@ -44,4 +47,47 @@ export function straightFace(stock:Solid,tool:Solid,side:Side,direction:number,p
     const u=k/(tool.boxes.length-1);
     b[0]=low+(high-low)*(travel>0?u:1-u)-b[2]/2;
   }
+}
+
+// Review literal destinations against solved travel, including an early
+// arrival in a middle cue. A movement towards an edge need not reach it.
+export function groundGrade(steps:string[],tool:Solid,stock:Solid){
+  const [x,,w]=stock.box;
+  for(const [i,line] of steps.entries()){
+    if(/\?|\b(?:if|would|could|might|until|before|towards?|approach\w*|not|never)\b/i.test(line))continue;
+    const [u,v,b,h]=tool.boxes[i];
+    const prev=tool.boxes[Math.max(0,i-1)];
+    const dy=v+h/2-prev[1]-prev[3]/2;
+    const nearLeft=u-x<=Math.max(1,b*.18),nearRight=x+w-u-b<=Math.max(1,b*.18);
+    const side=/\b(left|right)(?:[- ]hand)? (?:end|edge|extreme|limit|stop)\b/i.exec(line)?.[1].toLowerCase();
+    const falseEdge=side==="left"?!nearLeft:side==="right"?!nearRight:false;
+    const falseSpan=/\b(?:full|entire|complete) (?:rise|run|length|span|travel|height)\b/i.test(line) &&
+      Math.abs(u-tool.boxes[0][0])+b<w-.01;
+    const verb=/\b(?:probe|tip|follower|stylus|roller|it) (?:now )?(?:has )?(ris\w*|rose|climb\w*|fall\w*|fell|drop\w*|descend\w*)\b/i.exec(line)?.[1];
+    const reversed=i>0 && verb && (/^(?:ris|rose|climb)/i.test(verb)?dy>.1:dy<-.1);
+    if(!falseEdge && !falseSpan && !reversed)continue;
+    const position=nearLeft?"near the left edge":nearRight?"near the right edge":"between the edges";
+    const motion=Math.abs(dy)<.1?"stays at the same height":dy<0?"rises":"descends";
+    steps[i]=i?"The contact point is "+position+". The follower "+motion+" because it tracks the surface with no gap.":
+      "The follower starts "+position+", touching the surface. Its starting height is the reference for the motion.";
+  }
+}
+
+// A changing dimension line compares the same body with its initial
+// elevation. Keep every vertex at every cue, even for zero displacement.
+export function elevationGuide(view:Studio,tool:Solid,actors:Solid[]){
+  const boxes=actors.flatMap(a=>a.boxes);
+  const left=Math.min(...boxes.map(b=>b[0])),right=Math.max(...boxes.map(b=>b[0]+b[2]));
+  const x=right<=457?right+14:left>=23?left-14:undefined;
+  if(x===undefined)return;
+  const ink=legibleInk("#0b889e",view.background);
+  const heights=tool.boxes.map(b=>round(b[1]+b[3]/2));
+  const y0=heights[0],min=Math.min(...heights),max=Math.max(...heights);
+  if(max-min<6)return;
+  for(const [i,y] of heights.entries()){
+    const u=round(x);
+    const bar=(v:number)=>"M"+round(u-5)+" "+v+" L"+round(u+5)+" "+v;
+    pen(view.frames[i]).path("art-elevation",bar(y0)+" M"+u+" "+y0+" L"+u+" "+y+" "+bar(y),ink,1.6);
+  }
+  return [x-8,min-3,16,max-min+6] as [number,number,number,number];
 }

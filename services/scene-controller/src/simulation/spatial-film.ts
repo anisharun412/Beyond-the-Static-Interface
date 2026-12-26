@@ -13,12 +13,12 @@ import {legibleInk} from "./visual-critic.ts";
 import {relate,opposedQuestion,checkOpposition,seatSpring,springStop,stopGuide} from "./relationships.ts";
 import {linearMode,linearLayout,linearSchema,springReturn} from "./linear-drive.ts";
 import {drawSight,interruptedPath,sightGuide,solveSight,type Sight} from "./sight-line.ts";
-import {crossing,relations,RelationError,type Relation} from "./scene-relations.ts";
+import {crossing,relations,RelationError,sweptOverlap,type Relation} from "./scene-relations.ts";
 import {normalizeRectangle,rectanglePath} from "./rectangle.ts";
 import {reviewRelations} from "./scene-criticism.ts";
 import {indexedRequest,indexing,indexMotion,type Indexing} from "./indexed-motion.ts";
 import {asksRounded,roundEnd} from "./tip-profile.ts";
-import {grade,straightFace} from "./straight-face.ts";
+import {grade,straightFace,groundGrade,elevationGuide} from "./straight-face.ts";
 import {travelOrder,orderTravel,checkOrder,translationOnly,sustainedContact} from "./travel-order.ts";
 export {springReturn} from "./linear-drive.ts";
 
@@ -846,6 +846,13 @@ function prepare(a:Rig["actors"][number],n:number,run?:ModelRun,index=0){
 }
 
 type Prepared=ReturnType<typeof prepare>;
+// Only the border of an unfilled rectangular housing is occupied.
+function emptyFrame(a:Prepared){
+  if(a.turn || a.parts.length!==1)return false;
+  const [p]=a.parts;
+  return p.stroke && !p.morph && p.start.map(s=>s.verb).join("")==="MLLLZ" &&
+    p.start.flatMap(s=>s.values).join()==="0,0,100,0,100,100,0,100";
+}
 function checkReturnSpring(links:z.infer<typeof joint>[],lookup:Map<string,Prepared>){
   const link=links[0];
   const fail=()=>{throw Error("Invalid return spring");};
@@ -1150,11 +1157,14 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
   if(index)rules=[...rules??[],{kind:"surface",actor:index.actor,target:index.target,side:index.side,touch:[1,4]}];
   relate(lookup,plan.joints??[],view.steps,cross?.rules??rules);
   cross?.verify();
+  let gauge:Prepared|undefined;
   if(!index && sustainedContact(freePrompt) && grade(freePrompt) && contacts.length===1){
     const tool=lookup.get(contacts[0].actor)!;
     const start=tool.boxes[0],end=tool.boxes.at(-1)!;
     if(Math.abs(end[0]-start[0])<2 || (end[1]-start[1])*(end[0]-start[0])*grade(freePrompt)!>=0)
       throw new RelationError("Show the follower travelling along the requested slope without reversing the elevation.");
+    gauge=tool;
+    groundGrade(view.steps,tool,lookup.get(contacts[0].target)!);
   }
   if(order)checkOrder(actors,order);
   if(opposedQuestion(freePrompt))checkOpposition(lookup,view.steps,/\breleas\w*|reopen\w*/i.test(freePrompt));
@@ -1373,6 +1383,8 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
   // Allow for the zigzag amplitude, stroke and rounded endpoint caps.
   const placed:Box[]=jointSweeps.map(({left,top,right,bottom})=>
     [left-6,top-6,right-left+12,bottom-top+12]);
+  const guide=gauge && elevationGuide(view,gauge,actors);
+  if(guide)placed.push(guide);
   if(outletSide)fallingStream(view,lookup.get("bin")!,lookup.get("gate")!,placed);
   if(ray)drawSight(view,ray,placed);
   if(!run && !axisPrompt && !hinges.length && springStop(freePrompt)){
@@ -1384,34 +1396,50 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
     if(a.label && turns.length===1)followArm(view,a,hinges[i],widthOf(a.label),actors,placed);
   }
   for(const {sweep:s} of hinges)placed.push([s.left,s.top,s.right-s.left,s.bottom-s.top]);
-  const byImportance=(a:Prepared)=>a.id==="outlet" || a.id==="rider"?0:a.turn?1:2;
+  const byImportance=(a:Prepared)=>a===gauge || a.id===cross?.follower || a.id==="outlet" || a.id==="rider"?0:a.turn?1:2;
   for(const a of [...actors].sort((a,b)=>byImportance(a)-byImportance(b))){
     if(!a.label)continue;
     if(hinges.some(h=>h.label?.id==="art-"+a.id+"_name"))continue;
     const width=widthOf(a.label);
     const sides=drive?(a.id==="driver"?[-2,-1,1,2]:[2,1,-1,-2]):a.turn?.repeat?[-2,2,-1,1]:[1,-1,2,-2];
     // When an outer edge is tight, slide above/below labels away from the other shaft.
-    const options=sides.map(side=>({side,shift:0}));
+    const options:{side:number;shift:number;gap?:number}[]=sides.map(side=>({side,shift:0}));
+    // A rising surface can project above the follower's low position.
+    // Let the label travel horizontally along that edge until there is
+    // space above the follower. The swept check still applies throughout.
+    const ceiling=a===gauge?lookup.get(contacts[0].target)!.boxes[0][1]-10:Infinity;
+    if(a===gauge)options.unshift({side:-1,shift:0});
+    // Diagonal callouts clear both bars at a moving intersection.
+    if(cross?.follower===a.id || a===gauge)for(const side of [-1,1])for(const sign of [-1,1])
+      options.push({side,shift:sign*(a.box[2]/2+width/2+4)});
     if(belt)for(const side of [-1,1])options.push({side,shift:(a.id==="driver"?-1:1)*width*.4});
     // Wide moving objects may have a guide directly over their middle.
     // Search along the top and bottom edges before dropping their label.
-    if((a.centers || outletSide || links.length) && a.boxes[0][2]>width)for(const side of [-1,1])for(const sign of [-1,1])
-      options.push({side,shift:sign*(a.boxes[0][2]-width)/2});
-    for(const {side,shift} of options){
+    if((a.centers || outletSide || links.length) && a.boxes[0][2]>width)
+      for(const gap of [12,20,28])for(const side of [-1,1])for(const sign of [-1,1])
+        options.push({side,shift:sign*(a.boxes[0][2]-width)/2,gap});
+    for(const {side,shift,gap=12} of options){
       const poses=a.boxes.map(([x,y,w,h])=>{
         const u=Math.min(477-width/2,Math.max(3+width/2,x+w/2+(Math.abs(side)===2?Math.sign(side)*(w/2+width/2+5):shift)));
-        const v=y+h/2+(Math.abs(side)===1?side*(h/2+12):0);
+        const v=side===-1?Math.min(y-gap,ceiling):y+h/2+(side===1?h/2+gap:0);
         return [u,v];
       });
       const x=Math.min(...poses.map(p=>p[0])),y=Math.min(...poses.map(p=>p[1]));
       const sweep:Box=[x-width/2,y-7,Math.max(...poses.map(p=>p[0]))-x+width,Math.max(...poses.map(p=>p[1]))-y+14];
+      const labels:Box[]=poses.map(([x,y])=>[x-width/2,y-7,width,14]);
       if(sweep[1]<1 || sweep[1]+sweep[3]>239 || placed.some(b=>overlaps(b,sweep)) ||
         (belt && !outsideBelt(sweep,actors[0].boxes[0],actors[1].boxes[0])) ||
-        poses.some(([x,y],i)=>actors.some(b=>{
-          const [, ,bw,bh]=b.boxes[i];
-          if(b!==a && !b.to && !b.centers && b!==engagement?.stock && bw*bh>5*a.boxes[i][2]*a.boxes[i][3])return false;
-          return overlaps([x-width/2,y-7,width,14],b.boxes[i]);
-        })))continue;
+        actors.some(b=>{
+          // A label may live inside an explicit work envelope. A large
+          // contact surface is still foreground, regardless of its size.
+          if(b!==a && (emptyFrame(b) || rules?.some(r=>r.kind==="inside" && r.target===b.id && r.actor===a.id)) &&
+            !contacts.some(c=>c.target===b.id) && labels.every(([u,v,w,h],i)=>{
+              const [l,t,bw,bh]=b.boxes[i];
+              const padding=1+(b.parts[0].stroke??0)/2;
+              return u>l+padding && u+w<l+bw-padding && v>t+padding && v+h<t+bh-padding;
+            }))return false;
+          return labels.some((next,i)=>i>0 && sweptOverlap(labels[i-1],b.boxes[i-1],next,b.boxes[i],1));
+        }))continue;
       placed.push(sweep);
       poses.forEach(([x,y],i)=>pen(view.frames[i]).text("art-"+a.id+"_name",x,y,a.label!,legibleInk("#eff8ff",view.background),10));
       break;
@@ -1484,7 +1512,7 @@ export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;
     !i || i===scene.frames.length-1?"wide":i===1?design.suspension!.load:design.suspension!.support):undefined);
   const compose=()=>composeFilm(scene,baseline?.run,{shots,spatial:true,hinges},baseline?.paired??false);
   let composed=compose();
-  const annotation=(id:string)=>/^art-(?:travel-[01]|(?:port|water|pulse)-flow)$/.test(id);
+  const annotation=(id:string)=>/^art-(?:elevation|travel-[01]|(?:port|water|pulse)-flow)$/.test(id);
   if(!composed && scene.frames[0].some(m=>annotation(m[1]))){
     // Under the Studio byte limit, preserve every authored layer first.
     scene.frames=scene.frames.map(f=>f.filter(m=>!annotation(m[1])));

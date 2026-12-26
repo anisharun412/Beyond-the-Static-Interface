@@ -1352,6 +1352,19 @@ test("the working surface of a straight grade must slope in the requested direct
   }
 });
 
+test("grade narration compares actual travel with claimed endpoints and leaves conditional statements intact",async()=>{
+  const {groundGrade}=await import("../services/scene-controller/src/simulation/straight-face.ts");
+  const lines=["The probe starts at the left edge.","It drops.","What if it reaches the right edge?",
+    "The probe keeps touching: at the right-hand end, it has climbed the full rise."];
+  const actor={boxes:[[2,90,20,20],[60,80,20,20],[100,70,20,20],[160,60,20,20]]};
+  groundGrade(lines,actor,{box:[0,10,300,120]});
+  assert.equal(lines[0],"The probe starts at the left edge.");
+  assert.match(lines[1],/rises/);
+  assert.equal(lines[2],"What if it reaches the right edge?");
+  assert.match(lines[3],/between the edges/);
+  assert.doesNotMatch(lines[3],/right-hand end|full rise/);
+});
+
 test("surface distances fit a sloping support, carry a child and expose a continuous path",()=>{
   const p={title:"Follower",steps:["Rest","Advance","Lift","Return"],rig:{
     actors:[
