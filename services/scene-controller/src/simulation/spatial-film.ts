@@ -16,7 +16,8 @@ import {drawSight,interruptedPath,sightGuide,solveSight,type Sight} from "./sigh
 import {crossing,relations,RelationError,type Relation} from "./scene-relations.ts";
 import {reviewRelations} from "./scene-criticism.ts";
 import {indexedRequest,indexing,indexMotion,type Indexing} from "./indexed-motion.ts";
-import {travelOrder,orderTravel,checkOrder,translationOnly} from "./travel-order.ts";
+import {asksRounded,roundEnd} from "./tip-profile.ts";
+import {travelOrder,orderTravel,checkOrder,translationOnly,sustainedContact} from "./travel-order.ts";
 export {springReturn} from "./linear-drive.ts";
 
 const id=z.string().regex(/^[a-zA-Z][\w-]{0,17}$/);
@@ -309,6 +310,7 @@ const illustratedStory=story.extend({rig:illustratedRig});
 // Require an actual outline in the provider schema. Decode equivalent
 // spellings separately so strict tagged clients and older rigs still work.
 const freeTool=illustratedStory.extend({rig:illustratedRig.extend({
+  trail:id.optional(),
   indexing:indexing.optional(),
   constraints:relations.optional(),
   actors:z.array(illustratedRig.shape.actors.element.extend({
@@ -320,7 +322,7 @@ const fixedActor=actor.pick({id:true,label:true,box:true}).extend({parts:illustr
 // Keep a single representation of travel in the translation tool. It
 // lowers to the existing rig, including the shared attachment graph.
 const slidingStory=story.omit({rig:true}).extend({steps:story.shape.steps.length(4),
-  rig:rig.pick({paper:true,shots:true,joints:true}).extend({constraints:relations.optional(),
+  rig:rig.pick({paper:true,shots:true,joints:true}).extend({constraints:relations.optional(),trail:id.optional(),
     actors:z.array(fixedActor.extend({centers:centers.length(4).optional(),follow:id.optional(),
       parts:z.array(z.union([simpleShapes[0],simpleShapes[1],paint.extend({path})])).min(1).max(8)
     })).min(2).max(7)})});
@@ -388,6 +390,8 @@ export const returnGuide='Design a cutaway showing a fixed wound coil, a moving 
 function freeLayout(input:unknown,details:AxisDetails,stop=false){
   if(!input || typeof input!=="object" || !("rig" in input))return input;
   const layout={...input.rig as Record<string,unknown>};
+  if(layout.trail!=null)details.trail=id.parse(layout.trail);
+  delete layout.trail;
   if(layout.indexing!=null)details.index=indexing.parse(layout.indexing);
   delete layout.indexing;
   if(layout.constraints===null)delete layout.constraints;
@@ -486,6 +490,7 @@ function axisInput(input:unknown,contactRequired:boolean,details:AxisDetails){
   return plan;
 }
 type AxisDetails={
+  trail?:string;
   index?:Indexing;
   rules?:Relation[];
   sight?:Sight;
@@ -691,7 +696,9 @@ export function usesTranslationTool(prompt:string){
 export function spatialTool(prompt:string){
   const mode=linearMode(prompt);
   const schema=usesTranslationTool(prompt)?indexedRequest(prompt)?
-    slidingStory.extend({rig:slidingStory.shape.rig.extend({indexing})}):slidingStory:mode?story.omit({rig:true}).extend({steps:story.shape.steps.length(4),drive:linearSchema(mode,oneOutline)}):
+    slidingStory.extend({rig:slidingStory.shape.rig.pick({paper:true,trail:true}).extend({indexing,
+      actors:z.array(slidingStory.shape.rig.shape.actors.element.omit({centers:true,follow:true})).min(2).max(7)
+    })}):slidingStory:mode?story.omit({rig:true}).extend({steps:story.shape.steps.length(4),drive:linearSchema(mode,oneOutline)}):
     interruptedPath(prompt)?sightScene:passageQuestion(prompt)?passageScene:inclinedQuestion(prompt)?inclinedScene:
     switching(prompt)?illustratedStory.extend({rig:illustratedRig.required({contact:true})}):
     hingedQuestion(prompt)?(needsSurface(prompt)?crossingTool:hingeScene):driveKind(prompt)?driveScene:
@@ -1010,7 +1017,7 @@ function crossingNames(actors:Rig["actors"],steps:string[],prompt:string){
     if(steps[i].length>240)throw Error("Conflicting identity");
   }
 }
-function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,resizing,linear,sight,rules,index}:AxisDetails,run?:ModelRun,axisPrompt?:string,hinged=false,returning=false,freePrompt="",outletSide?:"left"|"right"){
+function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,resizing,linear,sight,rules,index,trail}:AxisDetails,run?:ModelRun,axisPrompt?:string,hinged=false,returning=false,freePrompt="",outletSide?:"left"|"right"){
   const actors=plan.actors.map((a,i)=>prepare(plan.contact?.moving===a.id?
     {...a,poses:plan.contact.closed.map(Number)}:a,view.frames.length,run,i));
   const lookup=new Map(actors.map(a=>[a.id,a]));
@@ -1030,18 +1037,38 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
   if(outletSide)slideOutlet(lookup,outletSide,view.steps);
   const order=!run && !axisPrompt && !ray && !outletSide && !plan.contact && !plan.suspension &&
     !springStop(freePrompt) && travelOrder(freePrompt);
+  const cross=order && /\b(?:at|on) (?:the )?(?:intersection|crossing)\b/i.test(freePrompt)?
+    crossing(lookup,rules??[]):undefined;
+  if(cross){
+    // Two explicit guide bindings own the follower's entire pose.
+    const head=lookup.get(cross.follower)!;
+    if(head.centers)delete head.centers;
+    trail??=head.id;
+  }
   if(order)orderTravel(actors,view.steps,order);
   if(!run && usesTranslationTool(freePrompt) && indexedRequest(freePrompt) && !index)
     throw new RelationError("Give rig.indexing with actor, target and side to track the two different seats.");
   if(index && (order || plan.suspension || plan.contact || ray || linear || outletSide ||
-    rules?.some(r=>r.kind==="align" && [index.actor,index.target].includes(r.actor))))
+    rules?.some(r=>(r.kind==="align" || r.kind==="surface" && r.gaps) &&
+      [index.actor,index.target,index.mount].includes(r.actor))))
     throw new RelationError("Give indexed travel exclusive control of its two moving parts.");
+  if(index?.mount && !plan.joints?.some(j=>j.spring)){
+    plan.joints??=[];
+    plan.joints.push({from:index.mount,to:index.actor,a:[50,100],b:[50,0],color:"#d86d32",spring:true});
+  }
   if(index && /\bspring\b/i.test(freePrompt) && !plan.joints?.some(j=>j.spring))
     throw new RelationError("Join a fixed spring mount to the moving tip with a spring joint.");
+  const contacts=index?[index]:rules?.filter(r=>r.kind==="surface")??[];
+  if(!index && !order && usesTranslationTool(freePrompt) && sustainedContact(freePrompt) &&
+    !rules?.some(r=>r.kind==="surface" && r.gaps?.every(g=>g===0)))
+    throw new RelationError("To keep contact, use a surface constraint with actor, target, side and gaps [0,0,0,0].");
+  if(contacts.length===1 && (asksRounded(freePrompt) || view.steps.some(asksRounded))){
+    const tip=lookup.get(contacts[0].actor);
+    if(tip && !tip.turn && !tip.parts.some(p=>p.morph) && tip.boxes.every(b=>b[2]===tip.box[2] && b[3]===tip.box[3]))
+      roundEnd(tip,contacts[0].side);
+  }
   const engagement=index?indexMotion(index,lookup,plan.joints??[]):undefined;
   if(index)rules=[...rules??[],{kind:"surface",actor:index.actor,target:index.target,side:index.side,touch:[1,4]}];
-  const cross=order && /\b(?:at|on) (?:the )?(?:intersection|crossing)\b/i.test(freePrompt)?
-    crossing(lookup,rules??[]):undefined;
   relate(lookup,plan.joints??[],view.steps,cross?.rules??rules);
   cross?.verify();
   if(order)checkOrder(actors,order);
@@ -1146,6 +1173,17 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
       return [round(l+w*x/100),round(t+h*y/100)] as const;
     };
     for(const a of actors){
+      if(trail===a.id && !a.turn && !a.parts.some(p=>p.morph)){
+        // A fixed number of segments keeps the reveal continuous on seek.
+        // Anchor a crossed guide to its actual painted center.
+        const anchor=(axis:"x"|"y")=>{
+          const r=cross?.rules.find(r=>r.kind==="align" && r.actor===a.id && r.axis===axis);
+          return r?.kind==="align"?r.self??50:50;
+        };
+        const points=a.boxes.map((_,k)=>pin(a.boxes[Math.min(i,k)],[anchor("x"),anchor("y")]));
+        const d=points.map((p,k)=>(k?"L":"M")+p.map(round).join(" ")).join(" ");
+        draw.path("art-"+a.id+"_trail",d,legibleInk("#de6528",view.background),1.5);
+      }
       if(a.id==="support" && bracket)
         draw.line("art-support_bracket",...bracket,...hinges[0].pivot,"#94acc4",6);
       if(route===a){

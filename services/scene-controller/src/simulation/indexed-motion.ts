@@ -7,13 +7,13 @@ const ref=z.string().regex(/^[a-zA-Z][\w-]{0,17}$/);
 export const indexing=z.strictObject({
   actor:ref,target:ref,side:z.enum(["top","bottom","left","right"]),
   pitch:z.number().min(25).max(55).optional(),
-  reverse:z.boolean().optional()
+  reverse:z.boolean().optional(),mount:ref.optional()
 });
 export type Indexing=z.infer<typeof indexing>;
 export const indexedRequest=(q:string)=>/\bnext (?:v[- ]?)?(?:notch|groove|recess|detent)\b/i.test(q) &&
   /\b(?:slid\w*|translat\w*|linear)\b/i.test(q) && !/\b(?:rotat\w*|wheel|pivot\w*)\b/i.test(q);
 
-export const indexGuide=" Use rig.indexing={actor: moving tip id, target: sliding stock id, side: 'top'} with real ids. Choose pitch 25..55 percent. The controller cuts two V seats, aligns the tip and moves the stock left by one pitch (reverse:true for right). Do not draw recesses, motion fields, centers or constraints. Stock first layer MUST be a solid rect [0,0,100,100]. Give the stock a long section, at least six tip widths. Draw a filled rounded tip pointing down, centered horizontally. Leave generous spring space above it. Give four distinct causal captions: pressure holds the first seat, lift clear against resistance, slide under the raised tip, engage the second seat. Keep a wide view while sliding. Use material detail below the seats.";
+export const indexGuide=" Give rig.indexing with actor (tip id), target (sliding stock id), side (contact face, usually top), pitch (25..55 percent). For a spring include mount (fixed support id). Use exact ids. The controller cuts two V seats, connects the spring and moves the stock left by one pitch (reverse:true for right). No separate motion or spring artwork. Stock first part is a filled rect [0,0,100,100]. Make it at least eight tip widths. Aim a solid working tip into its face. Use a slender shaft and a rounded nose when requested. Leave air above it. Explain the first seat, release against resistance, slide while clear, then engagement at the second seat. Use fine material detail on the solid web.";
 
 type Body=Solid & {follow?:string;dock?:unknown;pinTo?:unknown};
 type Link={from:string;to:string;spring?:boolean;a:[number,number];b:[number,number]};

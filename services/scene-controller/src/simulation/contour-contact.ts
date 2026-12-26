@@ -3,8 +3,8 @@ import type {Solid} from "./scene-relations.ts";
 
 export type Side="top"|"bottom"|"left"|"right";
 export function axes(side:Side){
-  const n=side==="top" || side==="bottom"?1:0;
-  return {n,t:1-n,sign:side==="top" || side==="left"?1:-1};
+  const n:0|1=side==="top" || side==="bottom"?1:0;
+  return {n,t:1-n,sign:side==="top" || side==="left"?1:-1} as const;
 }
 type Edge={l:number;r:number;a:number;b:number};
 const epsilon=1e-7;
@@ -35,20 +35,45 @@ export function surfaceGap(actor:Solid,target:Solid,side:Side){
   const a=edges(actor,side),b=edges(target,side),{n,t,sign}=axes(side);
   if(!a.length || !b.length || a.length*b.length>48000)
     throw Error("Use two filled, simpler contours for surface contact");
-  return (i:number,j=i)=>{
+  return (i:number,j=i,requireContact=false)=>{
     let min=Infinity;
+    const contact:[number,number][]=[];
     const dx=(k:number)=>actor.boxes[k][t]-target.boxes[k][t];
     const dy=(k:number)=>sign*(actor.boxes[k][n]-target.boxes[k][n]);
     const x=dx(i),y=dy(i),vx=dx(j)-x,vy=dy(j)-y;
     for(const s of a)for(const f of b){
       if(s.l+x+Math.min(0,vx)>f.r+epsilon || s.r+x+Math.max(0,vx)<f.l-epsilon)continue;
       const evaluate=(u:number)=>{
-        if(u<0 || u>1)return;
+        if(u<0 || u>1)return Infinity;
         const shift=x+u*vx,l=Math.max(s.l+shift,f.l),r=Math.min(s.r+shift,f.r);
-        if(l>r+epsilon)return;
+        if(l>r+epsilon)return Infinity;
         const gap=(z:number)=>height(f,z,false)-height(s,z-shift,true)-y-u*vy;
-        min=Math.min(min,gap(l),gap(r));
+        const g=Math.min(gap(l),gap(r));
+        min=Math.min(min,g);
+        return g;
       };
+      // Between consecutive endpoint exchanges, the minimum is affine:
+      // the slope difference fixes which side of the overlap is lower.
+      // Intersect with the contact tolerance and union witnesses from
+      // all edge pairs, allowing contact to pass from one facet to another.
+      if(requireContact){
+        const stops=[0,1];
+        if(Math.abs(vx)>epsilon)for(const p of [s.l,s.r])for(const q of [f.l,f.r]){
+          const u=(q-p-x)/vx;
+          if(u>0 && u<1)stops.push(u);
+        }
+        stops.sort((a,b)=>a-b);
+        let prev=stops[0],start=evaluate(prev)-.025;
+        for(const u of stops.slice(1)){
+          const end=evaluate(u)-.025;
+          if(u>prev && Number.isFinite(start+end) && Math.min(start,end)<=0){
+            const split=prev+(u-prev)*start/(start-end);
+            contact.push([start<=0?prev:split,end<=0?u:split]);
+          }
+          prev=u;start=end;
+        }
+        continue;
+      }
       evaluate(0);
       if(i===j)continue;
       evaluate(1);
@@ -56,6 +81,14 @@ export function surfaceGap(actor:Solid,target:Solid,side:Side){
         evaluate((f.l-s.l-x)/vx);evaluate((f.r-s.l-x)/vx);
         evaluate((f.l-s.r-x)/vx);evaluate((f.r-s.r-x)/vx);
       }
+    }
+    if(requireContact && min>=-.025){
+      let covered=0;
+      for(const [from,to] of contact.sort((a,b)=>a[0]-b[0])){
+        if(from>covered+epsilon)break;
+        covered=Math.max(covered,to);
+      }
+      if(covered<1-epsilon)return Infinity;
     }
     return min;
   };

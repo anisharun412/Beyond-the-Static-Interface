@@ -1233,13 +1233,66 @@ test("a changing caption, ink and camera alone cannot evidence claimed physical 
 
 test("translation instructions use one driver field and leave compound mechanisms on the general route",()=>{
   const fields=q=>spatialTool(q).function.parameters.properties.rig.properties.actors.items.properties;
-  for(const q of [questions.plotter,questions.detent,"Explain a sliding mechanical indicator."]){
+  assert.ok(!fields(questions.detent).centers);
+  const indexed=spatialTool(questions.detent).function.parameters.properties.rig;
+  assert.ok(indexed.required.includes("indexing") && indexed.properties.indexing.properties.mount);
+  for(const q of [questions.plotter,"Explain a sliding mechanical indicator."]){
     const actor=fields(q);
     assert.equal(actor.centers.minItems,4);
     assert.equal(actor.centers.maxItems,4);
     assert.ok(!actor.to && !actor.poses && !actor.turn);
   }
   assert.ok(fields("Explain a mechanical linkage with a sliding block and a wheel.").turn);
+});
+
+test("rounded profile detects pointed and flat tips, repairs the working end once and respects direction",async()=>{
+  const {profile,roundEnd,asksRounded}=await import("../services/scene-controller/src/simulation/tip-profile.ts");
+  assert.ok(asksRounded("A rounded pin sits in the notch."));
+  assert.ok(!asksRounded("Use a pointed tip instead of a rounded pin."));
+  for(const side of ["top","bottom","left","right"])for(const pointed of [true,false]){
+    const vertical=side==="top" || side==="bottom";
+    const points=pointed?[[0,0],[100,0],[50,100]]:[[0,0],[100,0],[100,100],[0,100]];
+    const body={id:"probe",box:vertical?[0,0,20,70]:[0,0,70,20],parts:[{
+      color:"#abc",feature:"head",start:points.map(([u,y],i)=>{
+        const v=side==="bottom" || side==="right"?100-y:y;
+        return {verb:i?"L":"M",values:vertical?[u,v]:[v,u]};
+      })
+    }]};
+    assert.equal(profile(body,side).rounded,false);
+    roundEnd(body,side);
+    assert.equal(profile(body,side).rounded,true);
+    roundEnd(body,side);
+    assert.deepEqual(body.parts.map(p=>p.feature),["head","capEnd"]);
+  }
+});
+
+test("one mount id drives a spring and a pointed illustration gains a rounded working surface",()=>{
+  const p=structuredClone(recessFixture);
+  p.rig.actors[1].parts[0].path="M0 0 H100 V60 L50 100 L0 60 Z";
+  delete p.rig.joints;
+  p.rig.indexing.mount="base";
+  const film=spatialFilm(p,undefined,questions.detent);
+  assert.ok(film.frames.every(f=>f.some(m=>m[1]==="art-tip_f-capEnd") && f.some(m=>m[1]==="art-joint-0")));
+});
+
+test("surface distances fit a sloping support, carry a child and expose a continuous path",()=>{
+  const p={title:"Follower",steps:["Rest","Advance","Lift","Return"],rig:{
+    actors:[
+      {id:"bed",box:[70,90,320,100],parts:[{path:"M0 80 L100 0 V100 H0 Z",color:"#858"}]},
+      {id:"probe",box:[90,30,20,40],centers:[[100,50],[180,50],[260,50],[100,50]],parts:[{rect:[0,0,100,100],color:"#acd"}]},
+      {id:"lamp",box:[96,34,8,8],follow:"probe",parts:[{circle:[50,50,50],color:"#ed6"}]}
+    ],trail:"probe",constraints:[{kind:"surface",actor:"probe",target:"bed",side:"top",gaps:[0,0,0,0]}]}};
+  const film=spatialFilm(p,undefined,"Explain a sliding contact mechanism. A rounded probe stays in contact with a rising surface.");
+  const xy=(k,id)=>film.frames[k].find(m=>m[1]==="art-"+id+"_p0")[2].match(/[\d.]+/g).slice(0,2).map(Number);
+  for(let i=1;i<=2;i++){
+    const dx=xy(i,"probe")[0]-xy(i-1,"probe")[0],dy=xy(i,"probe")[1]-xy(i-1,"probe")[1];
+    assert.ok(dx>0 && Math.abs(dy+dx/4)<.03);
+    assert.ok(Math.abs(xy(i,"lamp")[1]-xy(i-1,"lamp")[1]-dy)<.03);
+  }
+  assert.ok(film.frames.every(f=>f.some(m=>m[1]==="art-probe_trail")));
+  p.rig.actors[0].parts[0].path="M0 0 H20 L30 60 H40 L50 0 H100 V100 H0 Z";
+  p.rig.actors[1].centers[1][0]=280;
+  assert.throws(()=>spatialFilm(p),e=>/loses contact/.test(mechanismFeedback(e)));
 });
 
 test("indexing retains named layers across reorder, rejects duplicate ids and missing seats",()=>{

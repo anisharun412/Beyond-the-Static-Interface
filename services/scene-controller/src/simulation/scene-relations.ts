@@ -1,6 +1,6 @@
 import {z} from "zod";
 import {walkPaint} from "./spatial-constraints.ts";
-import {surfaceGap} from "./contour-contact.ts";
+import {axes as surfaceAxes,surfaceGap} from "./contour-contact.ts";
 
 type Box=[number,number,number,number];
 export type Solid=Parameters<typeof walkPaint>[0] & {
@@ -12,7 +12,8 @@ const percent=z.number().min(0).max(100);
 const bound=pair.extend({margin:z.number().min(0).max(240).optional()});
 export const relations=z.array(z.discriminatedUnion("kind",[
   pair.extend({kind:z.literal("surface"),side:z.enum(["top","bottom","left","right"]),
-    touch:z.array(z.number().int().min(1).max(6)).max(6)}),
+    touch:z.array(z.number().int().min(1).max(6)).max(6).default([]),
+    gaps:z.array(z.number().min(0).max(240)).min(3).max(6).optional()}),
   pair.extend({kind:z.literal("align"),axis:z.enum(["x","y"]),self:percent.optional(),at:percent.optional(),
     offsets:z.array(z.number().min(-480).max(480)).min(3).max(6).optional()}),
   bound.extend({kind:z.literal("inside")}),bound.extend({kind:z.literal("avoid")})
@@ -81,16 +82,18 @@ export function crossing(bodies:Map<string,Solid>,rules:Relation[]){
       }
     });
   }
-  return {rules:rules.map(r=>anchored.get(r)??r),verify:()=>checks.forEach(check=>check())};
+  return {rules:rules.map(r=>anchored.get(r)??r),verify:()=>checks.forEach(check=>check()),
+    follower:pairs[0][0].actor};
 }
-type Binding={target:Solid;self:number;at:number;offsets?:number[];inheritFrom?:number};
+type Binding={target:Solid;self:number;at:number;offsets?:number[];inheritFrom?:number;
+  fit?:{sign:number;gaps:number[];gap:ReturnType<typeof surfaceGap>}};
 export function spatialSolver(bodies:Map<string,Solid>,rules:Relation[],count:number){
   const axes=[new Map<Solid,Binding>(),new Map<Solid,Binding>()];
   const checks:Exclude<Relation,{kind:"align"}>[]=[];
   const rigid=(b:Solid)=>!b.turn && b.boxes.every(r=>r[2]===b.box[2] && r[3]===b.box[3]) &&
     !b.parts.some(p=>"morph" in p && p.morph);
   function bind(body:Solid,axis:Axis,link:Binding){
-    if(axes[axis].has(body) || body.centers || body.to || !rigid(body) || !rigid(link.target))
+    if(axes[axis].has(body) || (!link.fit && (body.centers || body.to)) || !rigid(body) || !rigid(link.target))
       throw new RelationError("Give "+body.id+" one rigid attachment per axis. Remove conflicting motion fields.");
     if(link.offsets && link.offsets.length!==count)
       throw new RelationError("Give "+body.id+" exactly "+count+" offsets, one per cue.");
@@ -102,36 +105,61 @@ export function spatialSolver(bodies:Map<string,Solid>,rules:Relation[],count:nu
       throw new RelationError("Reference two distinct rigid actors in "+rule.kind+" ("+rule.actor+", "+rule.target+").");
     if(rule.kind==="align")bind(body,rule.axis==="x"?0:1,
       {target,self:rule.self??50,at:rule.at??50,offsets:rule.offsets});
-    else checks.push(rule);
+    else {
+      if(rule.kind==="surface" && rule.gaps){
+        const {sign,n}=surfaceAxes(rule.side);
+        if(rule.gaps.length!==count || rule.touch.some(k=>rule.gaps![k-1]!==0))
+          throw new RelationError("Give "+body.id+" one gap per cue and zero on each touch cue.");
+        bind(body,n,{target,self:0,at:0,fit:{sign,gaps:rule.gaps,gap:surfaceGap(body,target,rule.side)}});
+      }
+      checks.push(rule);
+    }
   }
   function solve(){
-    for(const d of [0,1] as const){
-      const visiting=new Set<Solid>(),done=new Set<Solid>();
-      function resolve(body:Solid){
+    // A contact coordinate depends on both tangential positions, even
+    // when the other body is itself driven by a different attachment.
+    const visiting=new Set<Binding>(),done=new Set<Binding>();
+    function resolve(body:Solid,d:Axis){
         const link=axes[d].get(body);
-        if(!link || done.has(body))return;
-        if(visiting.has(body))throw Error("Cyclic attachment");
-        visiting.add(body);
-        resolve(link.target);
+        if(!link || done.has(link))return;
+        if(visiting.has(link))throw Error("Cyclic attachment");
+        visiting.add(link);
+        resolve(link.target,d);
+        const fit=link.fit;
+        if(fit){
+          const tangent=d===0?1:0;
+          resolve(body,tangent);
+          resolve(link.target,tangent);
+        }
         body.boxes.forEach((r,k)=>{
           const other=link.target.boxes[k];
-          r[d]=link.inheritFrom===undefined?
+          if(fit){
+            const separation=fit.gap(k);
+            if(!Number.isFinite(separation))
+              throw new RelationError("Keep "+body.id+" over "+link.target.id+" at cue "+(k+1)+".");
+            r[d]+=fit.sign*(separation-fit.gaps[k]);
+          }else r[d]=link.inheritFrom===undefined?
             other[d]+(other[d+2]*link.at-r[d+2]*link.self)/100+(link.offsets?.[k]??0):
             link.inheritFrom+other[d]-link.target.boxes[0][d];
           if(!Number.isFinite(r[d]) || r[d]<-480 || r[d]>960)throw Error("Invalid attachment");
         });
-        visiting.delete(body);done.add(body);
-      }
-      for(const body of axes[d].keys())resolve(body);
+        visiting.delete(link);done.add(link);
     }
+    for(const d of [0,1] as const)for(const body of axes[d].keys())resolve(body,d);
     for(const rule of checks){
       const a=bodies.get(rule.actor)!,b=bodies.get(rule.target)!;
       if(rule.kind==="surface"){
         if(rule.touch.some(cue=>cue>count))throw new RelationError("Use one-based contact cues within the sequence.");
         const gap=surfaceGap(a,b,rule.side);
         for(let k=0;k<count;k++){
-          if(gap(Math.max(0,k-1),k)<-.025)
+          const continuous=k>0 && rule.gaps?.[k-1]===0 && rule.gaps[k]===0;
+          const separation=gap(Math.max(0,k-1),k,continuous);
+          if(continuous && !Number.isFinite(separation))
+            throw new RelationError(a.id+" loses contact with "+b.id+" before cue "+(k+1)+". Match the path to the support.");
+          if(separation<-.025)
             throw new RelationError(a.id+" penetrates "+b.id+" approaching cue "+(k+1)+". Lift clear before sliding.");
+          if(rule.gaps && Math.abs(gap(k)-rule.gaps[k])>.025)
+            throw new RelationError("Check the requested gap on "+a.id+" at cue "+(k+1)+".");
           if(rule.touch.includes(k+1) && gap(k)>.025)
             throw new RelationError(a.id+" misses "+b.id+" at cue "+(k+1)+". Bring filled surfaces together.");
         }
