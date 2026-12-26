@@ -17,6 +17,7 @@ import {crossing,relations,RelationError,type Relation} from "./scene-relations.
 import {reviewRelations} from "./scene-criticism.ts";
 import {indexedRequest,indexing,indexMotion,type Indexing} from "./indexed-motion.ts";
 import {asksRounded,roundEnd} from "./tip-profile.ts";
+import {grade,straightFace} from "./straight-face.ts";
 import {travelOrder,orderTravel,checkOrder,translationOnly,sustainedContact} from "./travel-order.ts";
 export {springReturn} from "./linear-drive.ts";
 
@@ -404,6 +405,21 @@ function freeLayout(input:unknown,details:AxisDetails,stop=false){
   for(const key of ["joints","contact","suspension","shots","paper"])if(layout[key]===null)delete layout[key];
   if(Array.isArray(layout.actors) && layout.actors.length<=7)layout.actors=layout.actors.map(normalizePiece);
   const plan=illustratedStory.parse({...input,rig:layout});
+  if(details.index){
+    const {actor,target,mount}=details.index;
+    // The controller owns both cut profiles. External seat badges cannot
+    // track the material or override the identity of the active recess.
+    const roles=new Set([actor,target,mount,...(plan.rig.joints??[]).flatMap(j=>[j.from,j.to])]);
+    const badge=/^(?:notch|seat|recess|groove)[ _-]?[ab12]$/i;
+    plan.rig.actors=plan.rig.actors.filter(a=>roles.has(a.id) || !(badge.test(a.id) || badge.test(a.label??"")));
+    const stock=plan.rig.actors.find(a=>a.id===target);
+    if(stock?.parts[0].rect)stock.parts[0].rect=[0,0,100,100];
+    for(const a of plan.rig.actors)for(const p of a.parts.slice(1)){
+      if(!p.rect)continue;
+      const [x,y,w,h]=p.rect;
+      if(x+w<=115 && y+h<=115)p.rect=[Math.min(x,100-w),Math.min(y,100-h),w,h];
+    }
+  }
   if(stop)seatSpring(plan.rig.actors,plan.rig.joints??[],plan.steps);
   if(plan.rig.actors.some(a=>a.dock || a.follow || a.pinTo) &&
     (plan.rig.suspension || plan.rig.contact || plan.rig.actors.some(a=>(a.follow || a.dock || a.pinTo) && a.poses)))
@@ -697,7 +713,7 @@ export function spatialTool(prompt:string){
   const mode=linearMode(prompt);
   const schema=usesTranslationTool(prompt)?indexedRequest(prompt)?
     slidingStory.extend({rig:slidingStory.shape.rig.pick({paper:true,trail:true}).extend({indexing,
-      actors:z.array(slidingStory.shape.rig.shape.actors.element.omit({centers:true,follow:true})).min(2).max(7)
+      actors:z.array(slidingStory.shape.rig.shape.actors.element.omit({centers:true,follow:true})).min(2).max(3)
     })}):slidingStory:mode?story.omit({rig:true}).extend({steps:story.shape.steps.length(4),drive:linearSchema(mode,oneOutline)}):
     interruptedPath(prompt)?sightScene:passageQuestion(prompt)?passageScene:inclinedQuestion(prompt)?inclinedScene:
     switching(prompt)?illustratedStory.extend({rig:illustratedRig.required({contact:true})}):
@@ -1059,6 +1075,29 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
   if(index && /\bspring\b/i.test(freePrompt) && !plan.joints?.some(j=>j.spring))
     throw new RelationError("Join a fixed spring mount to the moving tip with a spring joint.");
   const contacts=index?[index]:rules?.filter(r=>r.kind==="surface")??[];
+  if(index){
+    // Bind ordinal language to the same two material features that light
+    // up in the scene. Never narrate contact during the clearance hold.
+    const names=/\b(?:the )?(?:notch|seat|groove|recess) ([AB])\b/gi;
+    const first=/\b(?:notch|seat|groove|recess) B\b/i.test(view.steps[0])?"B":"A";
+    view.steps=view.steps.map(line=>line.replace(names,(word,key:string)=>
+      key===key.toUpperCase()?(key===first?"the first seat":"the second seat"):word));
+    if(/\b(?:rides|touches|rests|contacts|pressed|against|rubs)\b/i.test(view.steps[2]))
+      view.steps[2]="With the tip clear of the surface, the slide advances one pitch to align the next seat with the tip.";
+  }
+  if(contacts.length===1){
+    const pair=contacts[0],tool=lookup.get(pair.actor),stock=lookup.get(pair.target);
+    if(tool && stock){
+      for(const a of [tool,stock,...(index?.mount?[lookup.get(index.mount)]:[])]){
+        const first=a?.parts[0];
+        if(first && first.start.at(-1)?.verb==="Z")first.stroke=0;
+      }
+      const slope=!index && sustainedContact(freePrompt) && grade(freePrompt);
+      if(slope)straightFace(stock,tool,pair.side,slope,freePrompt);
+    }
+  }
+  if(!index && sustainedContact(freePrompt) && grade(freePrompt) && contacts.length!==1)
+    throw new RelationError("Use one surface constraint between the moving follower and its sloping support.");
   if(!index && !order && usesTranslationTool(freePrompt) && sustainedContact(freePrompt) &&
     !rules?.some(r=>r.kind==="surface" && r.gaps?.every(g=>g===0)))
     throw new RelationError("To keep contact, use a surface constraint with actor, target, side and gaps [0,0,0,0].");
@@ -1071,6 +1110,12 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
   if(index)rules=[...rules??[],{kind:"surface",actor:index.actor,target:index.target,side:index.side,touch:[1,4]}];
   relate(lookup,plan.joints??[],view.steps,cross?.rules??rules);
   cross?.verify();
+  if(!index && sustainedContact(freePrompt) && grade(freePrompt) && contacts.length===1){
+    const tool=lookup.get(contacts[0].actor)!;
+    const start=tool.boxes[0],end=tool.boxes.at(-1)!;
+    if(Math.abs(end[0]-start[0])<2 || (end[1]-start[1])*(end[0]-start[0])*grade(freePrompt)!>=0)
+      throw new RelationError("Show the follower travelling along the requested slope without reversing the elevation.");
+  }
   if(order)checkOrder(actors,order);
   if(opposedQuestion(freePrompt))checkOpposition(lookup,view.steps,/\breleas\w*|reopen\w*/i.test(freePrompt));
   if(hinged)crossingNames(actors,view.steps,axisPrompt??"");

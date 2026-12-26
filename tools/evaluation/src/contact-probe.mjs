@@ -1,8 +1,5 @@
 // Runs in the WebView and in the independent Edge playback test. Measure
 // rendered paths after all actor and camera transforms, without plan data.
-// Independent top-face probe for the horizontal detent regression.
-// Sample all filled pin perimeters in the rail's SVG coordinates. Do
-// not trust descriptor positions, generated captions or camera scale.
 // Independent cross-sections of the visible filled silhouette. At four
 // times the inset, a round end is roughly twice as wide. A wedge is
 // four times as wide and a rectangle stays the same width.
@@ -49,6 +46,9 @@ export function inspectProfile(i){
   return results;
 }
 
+// Independent top-face probe for the horizontal detent regression.
+// Sample all filled pin perimeters in the rail's SVG coordinates. Do
+// not trust descriptor positions, generated captions or camera scale.
 export function inspectSeat(i){
   const prefix="cue-"+i+"-";
   const marks=[...document.querySelectorAll('[data-region^="'+prefix+'art-"]')];

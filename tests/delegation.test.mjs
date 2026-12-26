@@ -1275,6 +1275,42 @@ test("one mount id drives a spring and a pointed illustration gains a rounded wo
   assert.ok(film.frames.every(f=>f.some(m=>m[1]==="art-tip_f-capEnd") && f.some(m=>m[1]==="art-joint-0")));
 });
 
+test("the two real seats own their captions instead of detached badges",()=>{
+  const p=structuredClone(recessFixture);
+  p.rig.actors.push({id:"badge",label:"Seat A",box:[0,0,15,10],parts:[{rect:[0,0,100,100],color:"#abcdef"}]});
+  p.rig.actors[1].parts[0].stroke=2;
+  p.steps=["Pressure at notch B.","Lifting clear.","The tip rides the rail.","Locked at notch A."];
+  const scene=spatialFilm(p,undefined,questions.detent);
+  assert.match(scene.steps[0],/the first seat/);
+  assert.match(scene.steps[2],/clear of the surface/);
+  assert.match(scene.steps[3],/the second seat/);
+  for(const frame of scene.frames){
+    assert.ok(!frame.some(m=>m[1].startsWith("art-badge")));
+    assert.equal(frame.find(m=>m[1]==="art-tip_p0")[4],0);
+    assert.equal(frame.filter(m=>m[1].startsWith("art-bar_seat")).length,2);
+  }
+});
+
+test("the working surface of a straight grade must slope in the requested direction",async()=>{
+  const {grade}=await import("../services/scene-controller/src/simulation/straight-face.ts");
+  assert.equal(grade(questions.stylus),1);
+  assert.equal(grade(questions.stylus+" Use 18 degrees."),undefined);
+  const p={title:"Surface gauge",steps:["Rest","Advance","Continue","Arrive"],rig:{
+    actors:[
+      {id:"bed",box:[70,90,300,90],parts:[{rect:[0,0,100,100],stroke:3,color:"#858"},{rect:[0,90,100,10],color:"#eee"}]},
+      {id:"probe",box:[90,30,20,40],centers:[[100,50],[120,50],[135,50],[140,50]],parts:[{rect:[0,0,100,100],color:"#acd"}]}
+    ],constraints:[{kind:"surface",actor:"probe",target:"bed",side:"top",gaps:[0,0,0,0]}]}};
+  for(const direction of ["rises","falls"]){
+    const film=spatialFilm(p,undefined,questions.stylus.replace("rises",direction));
+    const read=(i,id)=>film.frames[i].find(m=>m[1]==="art-"+id+"_p0")[2].match(/[\d.]+/g).map(Number);
+    const [,left,,right]=read(0,"bed");
+    const [x,y]=read(0,"probe"),[u,v]=read(3,"probe");
+    assert.ok(u>x && Math.abs(v-y)>10);
+    assert.equal(y>v,direction==="rises");
+    assert.equal(left>right,direction==="rises");
+  }
+});
+
 test("surface distances fit a sloping support, carry a child and expose a continuous path",()=>{
   const p={title:"Follower",steps:["Rest","Advance","Lift","Return"],rig:{
     actors:[
