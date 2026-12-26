@@ -1,10 +1,25 @@
 # Step 33 · How to compare generated explanations
 
+## Transfer layouts · 0.15.77
+
+The [six repeat trials](trials-0.15.77.json) showed animation and verified playback for every question. Five took one call. Median time to first scene was 39.6 s, up from 35.8 s on 0.15.76. One observation per build and topic cannot establish a speedup. The response time includes agent startup, provider time, verification and display.
+
+| Question | First scene | Calls | Observation |
+|---|---:|---:|---|
+| Motor feedback | 44.1 s | 1 | Visible cycle through the controller, driver, motor and encoder. |
+| Guitar pedal | 70.4 s | 3 | A descending chain from pickup to speaker. One recorded schema rejection. The record does not identify the cause of the other extra call. |
+| Message broker | 37.2 s | 1 | Dark stencil rendering with separate delivery paths and an acknowledgment. |
+| Audio sampling | 40.6 s | 1 | Three cues and four components. |
+| Mesh outage | 38.6 s | 1 | **Semantic failure**. The final acknowledgment traveled over the unavailable direct link. |
+| CDN miss | 34.1 s | 1 | Four cues, three components and no icon repair. |
+
+The first visible scene in the broker case was only 0.4 s earlier than on 0.15.74 despite using a single call instead of three. The paired broker and CDN prompts used a combined 2,024 input tokens in this run. The UI reported provider contact around 9.1–10.3 seconds after sending the question. These six scenes were reruns of development cases. Count first-call rendering separately from semantic correctness. The old mesh trial in history will still replay its original invalid route.
+
 ## First branch revision · 0.15.76
 
 The [six Auto trials](trials-0.15.76.json) all played and showed payload movement. CDN, broker, mesh, guitar, motor control and audio sampling took 31.8, 26.9, 39.3, 37.0, 54.3 and 34.6 seconds respectively to appear. Motor control used two calls, with no recorded drawing rejection. The other five used one each. The broker used separate branches. Mesh and guitar were first tried on this version.
 
-Final-frame review exposed a shared etched appearance and repeated diamond arrangements. The mesh caption mentioned an acknowledgment absent from the visible sequence. Motor control showed a correction but omitted the physical coupling between motor and encoder. Neither playback nor a connected graph certifies completeness. This run led to the topology and feedback checks below.
+Final-frame review exposed a shared etched appearance and repeated diamond arrangements. The mesh caption mentioned an acknowledgment absent from the visible sequence. Motor control showed a correction but omitted the physical coupling between motor and encoder. Neither playback nor a connected graph certifies completeness. This run led to the topology and feedback checks in 0.15.77.
 
 ## New engineering questions · 0.15.74 and 0.15.75
 
