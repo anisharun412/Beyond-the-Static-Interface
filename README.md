@@ -1,5 +1,9 @@
 # DyUI · Dynamic UI with Agents
 
+## Following a signal · Step 33 · 0.15.78
+
+With your model connected, open **New Chat**, leave the format on **Auto** and ask “How does a message broker route one published event to two independent subscribers?” Watch the highlighted path, pause on the branch you want to inspect, or select a drawing to ask a follow-up. The model can draw original symbols and choose the order of transfers. DyUI lays out the paths and animates the message. These are qualitative explanations. They do not execute the network or measure its performance. See [installed trials](docs/visual-evaluation.md) for coverage and limitations.
+
 ## Generating a scene · Step 33 · 0.15.74
 
 Ask an engineering question in **Chat** with the response format set to **Auto**. During a window change, a new question can briefly wait for the view to settle before the app contacts the provider. For a visual explanation, use the bottom playback controls to pause, step through the sequence or enable local narration. [Installed results and limitations](docs/visual-evaluation.md) include the unsuccessful trials.

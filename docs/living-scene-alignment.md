@@ -1,5 +1,11 @@
 # Living Scene alignment
 
+## Engineering transfers · 0.15.75–0.15.78
+
+The agent authors line drawings, identities and directed transfers. The compiler checks references, searches for readable routes, animates the payload and emphasizes the participants. Seeking and replay use persisted Studio tracks. See the [architecture](../ARCHITECTURE.md) for the local geometry exception to A1, the limited scope of endpoint matching and the distinction between selectable marks and independently persistent nodes.
+
+The [installed review](visual-evaluation.md) found that the same diamond arrangement appeared on four subjects. The next build distinguished a motor loop, a descending signal chain and a branching broker. A mesh receipt also crossed a failed link. The latest build prevents that transfer for the supported outage descriptions, but its caption referred to an unshown return command. Step 34 stays pending. Check narrated claims against individual transfers, record more precise repair causes, reduce time to first display and test recognition on independently chosen subjects.
+
 ## Contact, composition and worker delivery · 0.15.69–0.15.74
 
 The [installed evaluation](visual-evaluation.md) covers delivery, selection of visual form, playback, visible contact and first-request success. All four 0.15.74 prompts produced four-cue scenes, with two accepted in one call. An earlier test showed why checking only the working tip is insufficient. It seated correctly despite a gap to its own shaft. The new upright-tool probe checks both.

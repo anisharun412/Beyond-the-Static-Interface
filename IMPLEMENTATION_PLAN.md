@@ -170,6 +170,10 @@
 - [x] Route a rolled-back admission during a pending window change through display verification. Distinguish authorization, history, candidate, encoding and database failures without exposing SQL.
 - [x] Add bounded preflight waiting for new unselected questions. Preserve short numeric suffixes on named markings and correct the detent clearance caption when it claims support on the rail.
 - [x] Install and verify 0.15.74 on Windows. All four [DeepSeek scenes](docs/visual-evaluation.md) played, two on the first call. Confirm that the original profile rows and hashes survive the upgrade and new sessions.
+- [x] Add a compact directed transfer plan for qualitative engineering questions. Compile agent artwork into interactive Studio marks. Exercise feedback, fan-out, coincident centers, ambiguous references and the two-to-six actor bounds.
+- [x] Exercise the installed transfer path across seven topics. Add branch placement, feedback cycle checks and explicit failed-link validation. Record [per-build outcomes and exceptions](docs/visual-evaluation.md).
+- [ ] Catch narration that adds unanimated commands or receipts. Verify feedback participants beyond cycle existence. Measure worker startup separately from provider generation and classify retries before claiming a speedup.
+- [ ] Verify the meaning of the messages, return legs and branches independently of render success. Evaluate visual diversity and understanding with people before Step 34.
 - [ ] Confirm the exact native failure class if the unconfirmed 0.15.72 gauge failure recurs. The old record identifies only the store boundary.
 - [ ] Extend component connectivity checks to nonrectangular, offset and articulated tools. Separate the remaining contact failures by physical cause and repeat with unseen prompts.
 - [ ] Establish the exact causes of the two unconfirmed 0.15.68 trials if they recur. Split circle errors by cause and test new subjects.

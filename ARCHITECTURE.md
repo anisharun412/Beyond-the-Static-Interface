@@ -2,6 +2,22 @@
 
 ## Specialist contract and evaluation · Step 33
 
+### Directed transfers · 0.15.75–0.15.78
+
+In an empty, unselected conversation on the compatible direct tool path, a qualitative question about the movement of data, signals or control can use [signal-film.ts](services/scene-controller/src/simulation/signal-film.ts). The provider receives one small `direct_mechanism` tool. The proposed plan has a paper color, two to six actors with individual line drawings, and two to six narrated transfers. A transfer names its source, target, payload and medium. The same turn meter, gateway, cancellation, repair budget and native admission checks apply. Explicit numeric, code, text-only and Mermaid requests retain their own routes.
+
+1. Normalize references and reject missing, self-directed, ambiguous or disconnected transfers. Normalize local line drawings with the same bounded path parser used by mechanical illustrations.
+2. Try the proposed arrangement, then alternatives based on branch depth, perimeter and staggered positions. Sample the routes to prefer fewer intersections between unrelated transfers. Check candidate quadratic paths against unrelated actors, labels and margins. A reverse transfer can use the opposite bend. Keep the same positions and mark identities through every cue.
+3. Sample the chosen path for both the moving payload and its heading. Time the sender and receiver emphasis to departure and arrival. Pass the Studio size, motion and label checks before submitting a single scene object. Historical replay consumes the recorded marks and tracks.
+
+Version 0.15.76 sends only the current question as user content on the initial, context-free transfer request. Repairs still carry the tool history. The artist can choose etched corners, a solid stencil or soft color behind each drawing. The icon fitter accepts bounded strokes outside the nominal square, fits the entire control hull, then emits numerical paths. This extra tolerance applies only to icons. Contact geometry keeps its original coordinate limits.
+
+Version 0.15.77 distinguishes one-way chains, branches and directed cycles. For a short chain it can stagger components in transfer order. A longer chain can fold onto a second row. When the agent omits a finish, the compiler considers the medium, fan-out and presence of a cycle. Wave and bit marks are symbolic. Their frequencies, amplitudes and patterns have no numerical interpretation. Explicit feedback-control requests need a directed cycle. That structural check cannot establish that a cycle includes the correct sensor, plant and controller.
+
+Version 0.15.78 recognizes two English forms of an explicit outage, such as “X loses its direct link to Y” and “the link between X and Y goes down”. The director requests those single-word endpoint IDs. The verifier checks the direct edges in both directions before calculating reachability, so an indirect route remains legal. The rule does not model changing availability, one-way failures or arbitrary natural language.
+
+The [research record](docs/design/LIVING-SCENE-RECORD.md) assigns geometry to the system in A1. Here the agent can propose local drawing coordinates and preferred positions to support original art. The compiler owns the final placement and travel. Components are selectable regions within one Studio object. They do not yet have independent graph lifetimes or salience. Sampling does not prove continuous clearance, and a connected graph alone cannot verify the engineering claims in a caption.
+
 ### Admission and repeated markings · 0.15.74
 
 Before opening a new unselected question, the desktop releases its host lock while a window event, restoration or display acknowledgement is pending. It checks the originating view again after each wait, for at most two seconds. This wait precedes the user-message write and provider request. Selections and continuations keep their original witness requirements. The translation compiler preserves short numeric suffixes on overlong feature names so repeated markings remain distinguishable. It still rejects duplicate identifiers.

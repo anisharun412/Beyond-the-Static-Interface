@@ -1,5 +1,23 @@
 # Step 33 · How to compare generated explanations
 
+## Explicit outages · installed Windows 0.15.78
+
+The [three final trials](trials-0.15.78.json) used the saved DeepSeek V4.1 Flash Free connection, one fresh Auto chat per question, with no explicit request for visuals. All three produced a three-cue scene with four components. Seeking, pausing, resuming and visible payload movement passed. All five requests returned HTTP 200.
+
+| Question | First scene | Calls | Review |
+|---|---:|---:|---|
+| Mesh outage | 47.4 s | 1 | The sensor reached the gateway through two mesh nodes. No direct hop. The final caption still described a return command without showing it. |
+| Backup router | 60.9 s | 3 | The final leg ran through the backup router to the server. No direct client–server hop. One schema rejection. |
+| Guitar pedal | 45.2 s | 1 | The repeat passed without repair. |
+
+Across versions 0.15.75–0.15.78, all 19 development trials rendered an animation and 15 used one call. These trials repeat prompts across different builds. They are unsuitable for estimating general reliability or comprehension. The final build used three focused questions. The other four topics were last exercised on 0.15.77. Timings vary considerably. The latest three trials took 10.0–11.8 s to show provider contact, before the answer arrived.
+
+The final release passed TypeScript, 366 repository tests and Edge playback. The Windows release built with a large JavaScript chunk warning. The full native Rust suite was not rerun. The installed binary matched after allowing for the NSIS marker and all 21 controller files matched. Installer SHA-256 was `7046EE99AB400F953F0944438D5BBF844429E34633C0E8ADC17703993B2E7B4C`.
+
+The first upgrade backup, taken after the two baseline trials, retained all 399 session IDs, heads and drafts, 1,123 messages and 410 event hashes. The final profile had 418 sessions, 1,180 messages and 429 events. SQLite integrity and foreign key checks passed. The 21 trial chats remain in history, with the guitar trial selected. The 0.15.74 rollback installer and pre-upgrade database backups remain available. Intermediate installers from this run were removed to fit the builds on disk.
+
+To repeat a live trial on Windows, close DyUI with a saved DeepSeek connection and run `node tools/evaluation/src/installed.mjs --live mesh delegated`. This sends the synthetic question to the provider and creates a chat. For offline inspection, run `node tools/evaluation/src/score.mjs docs/trials-0.15.78.json`.
+
 ## Transfer layouts · 0.15.77
 
 The [six repeat trials](trials-0.15.77.json) showed animation and verified playback for every question. Five took one call. Median time to first scene was 39.6 s, up from 35.8 s on 0.15.76. One observation per build and topic cannot establish a speedup. The response time includes agent startup, provider time, verification and display.
