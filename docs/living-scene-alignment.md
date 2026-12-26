@@ -1,5 +1,11 @@
 # Living Scene alignment
 
+## One-way delivery and branches · 0.15.82–0.15.84
+
+The compiler now checks sender readiness and ends recognized one-way explanations on first delivery. The agent still draws the components and shapes the route. Completed lanes and future lanes carry different visual emphasis. An animated trail follows each carrier and fades at the endpoints. The [installed review](visual-evaluation.md) shows 18 matching transfers across six scenes, including both broker deliveries. It also covers the earlier semantic errors and failed provider request.
+
+Step 34 remains pending. The checks cover specific qualitative English requests. General payload continuity, multi-source processes, independently recognizable equipment and repeatable first-attempt reliability need further work. Three of six final prompts used two provider requests. The current measurements cannot attribute all retries to the provider or the local validator.
+
 ## Directed narration and composition · 0.15.79–0.15.81
 
 Each new transfer cue uses one resolved edge for the animated route, payload, caption and spoken text. The agent can draw filled silhouettes, articulate a detail and bend paths. The compiler preserves the order of crowded coordinates when it can do so within clearance limits. The [installed trials](visual-evaluation.md) verified 13 route sentences and stored steps in four final scenes. Local speech startup was checked on one. The faster provider path is restricted to fresh DeepSeek transfer questions.

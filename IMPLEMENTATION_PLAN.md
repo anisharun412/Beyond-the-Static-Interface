@@ -177,7 +177,10 @@
 - [x] Test unanimated commands, receipts and unsupported display surfaces. Record time to the first provider-contact status separately from first scene time on matched installed prompts.
 - [x] Preserve alignment and ordering in crowded transfer compositions and test mirrored layouts.
 - [ ] Verify free-text effects and feedback participants beyond cycle existence. Instrument process launch and network dispatch directly. Split schema and contact rejections into actionable causes.
-- [ ] Stop one-way explanations at the requested destination. Distinguish justified redundancy from accidental duplicate delivery and ask for a reason before introducing feedback. Cover the [0.15.81 mesh and audio examples](docs/visual-evaluation.md).
+- [x] Stop recognized one-way explanations at the requested destination. Measure continuity directly on the displayed paths. Cover duplicate mesh delivery, unsolicited audio feedback, explicit returns and redundant paths in [the installed review and regression suite](docs/visual-evaluation.md).
+- [x] Cover explicit subscriber counts, common transducer unit errors and invented link restoration. Keep failed provider trials in the recorded sample.
+- [ ] Extend destination recognition beyond the English patterns covered. Check why each transfer belongs in a multi-path explanation and whether the payload changes are justified. Support independent sources.
+- [ ] Separate invalid endpoint references from mechanical contact failures. Distinguish actor placement failures from post-layout drawing rejections and measure first-request reliability over repeated trials.
 - [ ] Verify the meaning of the messages, return legs and branches independently of render success. Evaluate visual diversity and understanding with people before Step 34.
 - [ ] Confirm the exact native failure class if the unconfirmed 0.15.72 gauge failure recurs. The old record identifies only the store boundary.
 - [ ] Extend component connectivity checks to nonrectangular, offset and articulated tools. Separate the remaining contact failures by physical cause and repeat with unseen prompts.

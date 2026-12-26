@@ -1,5 +1,11 @@
 # DyUI · Dynamic UI with Agents
 
+## One-way explanations and branches · Step 33 · 0.15.84
+
+In a fresh **Auto** chat, ask “How does an electric guitar signal travel through a distortion pedal to a loudspeaker?” Follow the moving signal. The bright lane is active, earlier lanes stay visible and future lanes are faint. Pause on a delivery to inspect the destination. Ask explicitly for feedback, alternate paths or a return trip to see those parts of a process.
+
+For a branching example, ask “How does a message broker route one published event to two independent subscribers?” Inspect the delivery to each subscriber. This feature handles qualitative signal and network explanations. Its destination rules recognize a limited set of English phrases. See the [installed review](docs/visual-evaluation.md) for examples and limitations.
+
 ## Follow a transfer · Step 33 · 0.15.81
 
 Start a fresh **Chat** in **Auto** with a compatible DeepSeek connection. Try “How does an alert travel through a mesh network if a sensor loses its direct link to the gateway?” Select a cue, follow the highlighted path, and enable **Voice** for local narration. The caption names the source, payload and destination. The same text is saved in chat. Older scenes retain their original wording.

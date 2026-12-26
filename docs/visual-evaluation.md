@@ -1,5 +1,38 @@
 # Step 33 · How to compare generated explanations
 
+## Installed Windows 0.15.84 · delivery, branching and playback
+
+The [six live trials](trials-0.15.84.json) used DeepSeek V4.1 Flash Free in fresh Auto chats. All six scenes played and passed seek, pause, resume and payload-motion checks. All 18 route sentences matched their painted paths and payloads. A read-only SQLite comparison found exact agreement between all six assistant replies and their ordered Studio steps. All five one-way paths passed the independent continuity check. The subscriber example was reviewed as a branch.
+
+| Prompt | First scene | Requests | Matched hops | Saved explanation |
+|---|---:|---:|---:|---|
+| Mesh outage | 29.81 s | 1 | 3/3 | One alert reached the gateway via two relays. The failed link stayed down. |
+| Backup router | 46.82 s | 2 | 2/2 | Client through backup router to server. No restoration claim. |
+| Distortion pedal | 31.18 s | 1 | 3/3 | The signal went through the pedal and amplifier and stopped at the speaker. |
+| Piezoelectric sensor | 49.83 s | 2 | 3/3 | Charge pulse, front-end voltage and interrupt request. |
+| Audio digitization | 34.39 s | 2 | 4/4 | Pressure reached a capsule, voltage reached the preamp and samples reached memory. One schema repair. |
+| Message broker | 32.13 s | 1 | 3/3 | One publication and one event copy per subscriber. |
+
+All nine requests returned HTTP 200. Three of six scenes used a single request. The backup router and piezo trials recorded two requests each without a drawing or model rejection. Their retry cause is unconfirmed. Median first scene was 33.26 s across six questions. On the original four questions it was 39.00 s with two single-request scenes, compared with 42.02 s and one on 0.15.81. One run per prompt cannot establish a general improvement in reliability. The two additional prompts also bring the six-prompt single-request total to the same three observed in 0.15.82.
+
+Local speech started in 373 ms on the mesh trial. The first-cue probe observed independent part movement in the mesh, pedal and piezo scenes. It samples only 850 ms and cannot assess later details. The pedal drawing had an identifiable loudspeaker but a generic square for the amplifier. These tests cover specific language patterns and mechanical playback. They do not establish overall conceptual accuracy, acoustic synchronization or unaided recognition.
+
+TypeScript, 377 repository tests and the Edge playback check with 43 route samples passed. The optimized Windows release built with NSIS zlib compression. Vite reported ignored module directives and a large chunk warning. The Rust suite was not rerun. The installed binary matched after accounting for the NSIS marker, and all 21 controller files matched. Installer SHA-256 was `4D65C2CC291FE7D5B80764932C5C86FB7BB1E1E9C3716EB1C333EB0719871F43`.
+
+All upgrades preserved the active chat at installation. Across builds 0.15.82–0.15.84, 19 test chats were added and the final active chat was the broker trial. Original heads and drafts for 430 sessions, 1,216 messages and 441 event hashes were unchanged. SQLite integrity and foreign keys passed. The tests used the installed application and saved connection. No credentials or raw profile contents appear in the trial files.
+
+## Causal delivery and signal meaning · 0.15.82–0.15.83
+
+The [0.15.82 trials](trials-0.15.82.json) repeated the original four questions and added audio digitization and a two-subscriber broker. All six generated scenes. All 21 route captions matched the visible source, payload and destination. The five one-way scenes passed an additional continuity check. It measures endpoints on the settled SVG at each cue and requires a single continuous sequence without revisits. The broker deliberately branches and is excluded from that metric.
+
+For the original four questions, two of four generated scenes used one request. Median first scene was 33.08 s. The mesh alert reached the gateway once, and the guitar path ended at the speaker. The guitar scene required three calls. The recorded categories were composition and contact, which cannot distinguish every internal cause.
+
+Reading the saved steps revealed that only one subscriber received an event copy. The audio example sent a pressure wave to an electronic preamp and introduced unsupported sampling parameters. A third scene described charge in millivolts. All three passed geometry checks, motivating the additional payload checks in 0.15.83. The six assistant answers exactly matched their persisted scene steps.
+
+The [0.15.83 record](trials-0.15.83.json) contains seven attempts. The first broker trial ended after 74.38 s with status 0, meaning no HTTP response was recorded. A separate manual retry succeeded with a copy for each subscriber. Four of seven attempts produced a scene with one request, including that retry. The six completed scenes had 16 matched transfers and exactly matching saved answers. The audio example carried voltage and the piezo example carried charge. The mesh explanation still claimed link restoration in an optional effect. The next version derives outage narration from the failed-link constraint.
+
+To reproduce a single trial, close DyUI with its provider configured and run `node tools/evaluation/src/installed.mjs --live subscribers delegated`. This sends a synthetic prompt using the saved connection and creates a chat. Use `mesh`, `failover`, `pedal`, `impact` or `digitize` for the other prompts. The offline command `node tools/evaluation/src/score.mjs docs/trials-0.15.82.json` checks the recorded data without making requests.
+
 ## Windows transfer trials · 0.15.79–0.15.81
 
 Each run used the installed app with the saved DeepSeek V4.1 Flash Free connection. These are synthetic engineering questions in fresh Auto chats, with no explicit request for animation. The [baseline](trials-0.15.79.json) still launched the SDK worker because Windows also set the legacy note flag. The [corrected build](trials-0.15.80.json) used the bounded transfer tool. On the same four questions the median time from Send to the visible provider-contact status fell from 9.71 s to 1.87 s. Median first scene time went from 45.39 s to 33.84 s. Both builds needed repairs on the pedal example. On 0.15.80 those were classified as schema and contact. The 13 displayed route sentences matched the 13 painted transfers, but both network examples used a very similar diagonal arrangement. This motivated the placement changes in 0.15.81.

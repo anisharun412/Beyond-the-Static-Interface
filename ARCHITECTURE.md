@@ -2,6 +2,20 @@
 
 ## Specialist contract and evaluation · Step 33
 
+### Causal transfer order · 0.15.82–0.15.84
+
+The director and compiler share [transfer intent](services/scene-controller/src/simulation/transfer-intent.ts). The director requests the shortest sufficient explanation and the local compiler checks the order. Every sender after the first must have received an input. A recognized one-way destination requires a continuous chain without revisits. For explicit outages, the full proposal must respect both unavailable directions before any trimming. The compiler retains the complete prefix through first delivery, removes unused trailing actors, remaps indices and checks connectivity again. It never builds a shortcut between nonadjacent transfers. Broken chains and missing destinations yield specific repair hints.
+
+The stopping rule uses English phrases and explicit endpoint names. Branches, retries, feedback and return journeys can legitimately revisit an actor. The rule treats those requests separately. A connected route cannot establish the physics, payload meaning or completeness of an explanation. Independent simultaneous sources are outside this single-origin model. The Studio format still needs at least two beats.
+
+Optional decoration and effect fields may arrive as null. The decoder treats these as absent while validating required paths, bounds, identities and unknown keys. Completed and future lanes have distinct weights. Two fading marks follow delayed samples on the same curve as the moving signal. Both disappear at the paused endpoints.
+
+In 0.15.83 a simple publish/subscribe question naming two to four subscribers in words triggers a separate delivery check. The broker needs an incoming event and each named subscriber needs one outgoing event from that broker. A binding alone is insufficient. Questions explicitly about filtering, retries or missing recipients can have different completion conditions. The check recognizes terms in labels and payloads. It cannot prove two messages carry the same data.
+
+The compiler also rejects several known physical inconsistencies, including a pressure wave sent from a microphone to an electronic preamp and charge described in millivolts. It suppresses common unsupported numeric measurements in optional effects. These are narrow checks on qualitative descriptions. Numeric simulation and general dimensional analysis are separate concerns.
+
+In 0.15.84 a recognized persistent outage suppresses optional effects on all of its transfers. For a one-way detour, the compiler states that the direct link is down and confirms arrival on the alternate route. An explicit recovery falls outside that rule. The saved Studio steps remain the sole source of captions, speech text and the completed chat answer.
+
 ### Transfer startup and narration · 0.15.79–0.15.81
 
 The [Windows turn handler](services/scene-controller/windows-turn.mjs) uses a direct path only for fresh, unselected qualitative transfer questions on the supported DeepSeek adapter. The native host still verifies and starts the provider process. For this one declarative tool, the gateway builds the bounded request itself and skips launching the additional SDK bridge, AppContainer and CLI. It accepts only a single transfer proposal. It cannot execute provider code. Other requests retain the isolated worker, including general agent turns, selected evidence, continuations and existing scenes.
