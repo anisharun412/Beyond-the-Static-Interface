@@ -1,5 +1,11 @@
 # DyUI · Dynamic UI with Agents
 
+## A moving surface gauge · Step 33 · 0.15.65
+
+In **Auto**, try *“Explain a mechanical surface gauge. A rounded probe slides from left to right, staying in contact with the straight upper surface of a fixed plate that rises towards the right. Why does the probe rise?”*
+
+Step through the explanation and inspect the tip against the upper edge. The controller can now fit the probe to a moving or stationary surface, keep attached details together and reveal a movement path. See [the supported geometry](ARCHITECTURE.md) and [the actual installed runs](docs/visual-evaluation.md).
+
 ## Following contact through motion · Step 33 · 0.15.62
 
 In **Auto**, ask *“Explain how a spring-loaded detent mechanism holds a sliding rail in position. A rounded pin sits in a notch, lifts clear as the rail slides, and drops into the next notch. What does the spring do?”*

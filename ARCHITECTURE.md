@@ -2,6 +2,34 @@
 
 ## Specialist contract and evaluation · Step 33
 
+### Translation tool contract · 0.15.65
+
+To reduce redundant choices, the provider sees one paint object per layer. The decoder independently enforces exactly one shape. For supported ordered crossings it receives two axis bindings. For a supported straight grade it receives a single top-face binding with four zero gaps. Indexed spring requests require a fixed mount id. The general mechanism tool retains the broader relationship vocabulary.
+
+The translation decoder accepts three- or six-digit hexadecimal colors without a leading hash. For descriptive feature names of 7–32 ASCII identifier characters it removes underscores and hyphens and takes the first six characters. Two sibling names sharing that key fail validation. Prefer short, stable, distinct keys. The spring decoder can resolve an omitted mount reference to an independent actor explicitly named `mount`. It never invents a missing support.
+
+### Reconciling shape, motion and captions · 0.15.64
+
+A flat support and decorative strip passed a contact test for a question about a rising face. For explicit qualitative English requests for continuous contact on a straight upper surface rising or falling to one side, the [face compiler](services/scene-controller/src/simulation/straight-face.ts) now requires one contact pair and a fixed support. It uses an authored straight upper edge with the requested sign when available. Otherwise it constructs an illustrative slope within the support envelope, maps decoration into the remaining material and checks the sign of the actual displacement. Short or misplaced left-to-right and right-to-left strokes are fitted within the available working span. This construction does not assign a measured angle. The route excludes numeric, curved and explicitly level requests. The first closed outline on a single working pair is treated as solid, preventing an inlay from becoming the only load-bearing part.
+
+For a two-seat indexed slide, the author supplies the stock, tip and optional mount. The controller owns the cuts and their highlights. It removes independent redundant seat badges, converts common A/B references into consistent ordinal descriptions and corrects a supported class of claims that imply contact during the clearance hold. Other natural-language contradictions can still pass. The specialized schema limits the number of actors. The general translation route remains available for other motions.
+
+### Shape and continuous surface following · 0.15.63
+
+The controller accepts a normal clearance per cue in the existing `surface` constraint. For example, a probe travelling across the upper face of a sloping surface can use
+
+```json
+{"kind":"surface","actor":"probe","target":"plate","side":"top","gaps":[0,0,0,0]}
+```
+
+The authored centers supply tangential travel. The [attachment solver](services/scene-controller/src/simulation/scene-relations.ts) resolves both tangential dependencies and the target normal position before fitting the probe. Other attachments can follow the resulting motion. Contradictory bindings, cycles, missing support or a nonzero gap on a required touch cue fail validation. Gaps use world units along the declared axis. Their normal component replaces any proposed motion on that axis.
+
+With zero gaps at consecutive cues the [contour solver](services/scene-controller/src/simulation/contour-contact.ts) also verifies intervening contact. For each edge pair it partitions travel at projected endpoint exchanges. On each interval the slope difference fixes which end of the overlap gives the smallest separation. The solver unions the intervals with a gap within tolerance, rejecting any uncovered portion. The existing swept penetration check still applies. A list of touch cues without gaps retains its endpoint semantics. A nonzero gap at either end enforces the requested distances at those cues, without prescribing the full intervening distance.
+
+For a single supported contact or indexing pair, the [tip critic](services/scene-controller/src/simulation/tip-profile.ts) recognizes explicit English descriptions of a rounded working end. It estimates the front of all filled layers in physical coordinates. It checks the rise on both sides of the apex at two distances, distinguishing approximately quadratic curvature from a point or flat. On failure it retracts the layers along the normal, adds a circular end using the working layer’s color, rechecks the silhouette and fits it against the support. Invalid or overly complex tips require another proposal. The checks are approximate and do not infer arbitrary shape semantics or verify a specified radius.
+
+In the indexed translation tool the author now gives a fixed `mount` id for a spring. The compiler generates the joint and its attachment points. The decoder still accepts the older explicit joint form. A translation scene can name a rigid actor in `rig.trail` to progressively reveal its center path. The compiler defaults to the follower on an ordered crossing and uses its painted anchor. The path has the same command topology at every cue, including seek and return. A trail represents movement and implies no material was deposited.
+
 ### Directional contact and local features · 0.15.62
 
 An author can declare a rigid part approaching a specific face, for example

@@ -1,0 +1,112 @@
+{
+  "trials": [
+    {
+      "id": "9cbeade6-fb6e-4470-bfec-2116a1516675",
+      "version": "0.15.64",
+      "task": "detent",
+      "variant": "delegated",
+      "model": "deepseek-v4.1-flash:free",
+      "outcome": "text",
+      "elapsedMs": 92905,
+      "openingMs": null,
+      "sceneMs": null,
+      "commitMs": null,
+      "input": 20129,
+      "output": 3531,
+      "calls": 4,
+      "specialist": "none",
+      "customMotion": null,
+      "correct": null,
+      "cues": 0,
+      "drawingRejections": 3,
+      "modelRejections": 0,
+      "drawingIssues": [
+        "schema",
+        "schema",
+        "schema"
+      ],
+      "httpStatuses": [
+        200,
+        200,
+        200,
+        200
+      ]
+    },
+    {
+      "id": "c6160d3e-4d2e-4cf2-a5e8-785d872795bf",
+      "version": "0.15.64",
+      "task": "stylus",
+      "variant": "delegated",
+      "model": "deepseek-v4.1-flash:free",
+      "outcome": "scene",
+      "elapsedMs": 66641,
+      "openingMs": null,
+      "sceneMs": 64909,
+      "commitMs": 62724,
+      "input": 7128,
+      "output": 1066,
+      "calls": 2,
+      "specialist": "none",
+      "customMotion": true,
+      "correct": null,
+      "cues": 4,
+      "drawingRejections": 1,
+      "modelRejections": 0,
+      "drawingIssues": [
+        "contact"
+      ],
+      "httpStatuses": [
+        200,
+        200
+      ],
+      "playbackVerified": true,
+      "views": 1,
+      "roundedContact": true,
+      "spatialActors": 2,
+      "travelGuides": 0,
+      "jointContacts": 0,
+      "spatialCamera": true,
+      "changingPaths": 4,
+      "namedBodies": 0
+    },
+    {
+      "id": "cb119183-58da-4ba2-9460-e416c66c5303",
+      "version": "0.15.64",
+      "task": "plotter",
+      "variant": "delegated",
+      "model": "deepseek-v4.1-flash:free",
+      "outcome": "scene",
+      "elapsedMs": 46575,
+      "openingMs": null,
+      "sceneMs": 44827,
+      "commitMs": 42747,
+      "input": 12558,
+      "output": 2674,
+      "calls": 3,
+      "specialist": "none",
+      "customMotion": true,
+      "correct": null,
+      "cues": 4,
+      "drawingRejections": 2,
+      "modelRejections": 0,
+      "drawingIssues": [
+        "schema",
+        "contact"
+      ],
+      "httpStatuses": [
+        200,
+        200,
+        200
+      ],
+      "playbackVerified": true,
+      "views": 1,
+      "intersectionCycle": true,
+      "spatialActors": 4,
+      "travelGuides": 2,
+      "jointContacts": 0,
+      "spatialCamera": true,
+      "changingPaths": 10,
+      "namedBodies": 0
+    }
+  ]
+}

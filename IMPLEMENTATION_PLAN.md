@@ -154,7 +154,12 @@
 - [x] Check separation along a declared face across rigid translations, including projected edge crossings between cues. Detect penetration and missing contact.
 - [x] Retain stable local feature ids through layer reorder and replay. Compile two V seats, release, slide and re-engagement. Exercise reversed travel, a vertical rack and an independent SVG probe.
 - [ ] Evaluate other recess profiles and compound materials, rotating contacts, occlusion, and independent prompts beyond the two-seat slide. Check meaning against human judgments.
-- [ ] Verify narrated shape attributes such as a rounded tip. Test working-area containment on the plotter in addition to the pen intersection. Reduce identity and contact rejections before Step 34.
+- [x] Measure the filled end profile for explicit rounded-tip requests with a single contact pair. Fit an end cap when needed and recheck it before seating.
+- [x] Solve clearance along a declared face, carry dependent details, reject loss of support between zero-gap cues and test a rising profile in Edge.
+- [x] Reduce redundant motion fields for two-seat slides and reveal the follower trajectory on ordered crossings.
+- [x] Simplify translation tool inputs and repeat the three installed DeepSeek checks. See [0.15.65 results](docs/visual-evaluation.md).
+- [ ] Separate rectangle schema, empty-size and boundary errors in redacted diagnostics. Recheck plotter delivery and verify narrated endpoints and moving-label clearance on the gauge.
+- [ ] Extend verification to other shape attributes and multiple competing contact pairs. Test working-area containment on the plotter in addition to the pen intersection. Measure first-call reliability on more independent subjects before Step 34.
 - [ ] Investigate intermittent QuickJS evaluation failures during paired simulation replay on Windows without relaxing the guest execution budget. See [0.15.61 results](docs/visual-evaluation.md).
 - [ ] Diagnose unconfirmed native turn failures with privacy-safe failure categories and distinguish invalid shape, linkage and narrative repairs in live measurements.
 - [ ] Extend physical checks to concave contact, multi-part occlusion and attachments on independently rotating parents.

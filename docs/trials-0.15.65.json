@@ -1,0 +1,107 @@
+{
+  "trials": [
+    {
+      "id": "746f9152-c408-48f3-838a-19de35ae9425",
+      "version": "0.15.65",
+      "task": "detent",
+      "variant": "delegated",
+      "model": "deepseek-v4.1-flash:free",
+      "outcome": "scene",
+      "elapsedMs": 36998,
+      "openingMs": null,
+      "sceneMs": 35292,
+      "commitMs": 33262,
+      "input": 2086,
+      "output": 591,
+      "calls": 1,
+      "specialist": "none",
+      "customMotion": true,
+      "correct": null,
+      "cues": 4,
+      "drawingRejections": 0,
+      "modelRejections": 0,
+      "httpStatuses": [
+        200
+      ],
+      "playbackVerified": true,
+      "views": 1,
+      "seatCycle": true,
+      "roundedContact": true,
+      "spatialActors": 3,
+      "travelGuides": 1,
+      "jointContacts": 2,
+      "spatialCamera": true,
+      "changingPaths": 6,
+      "namedBodies": 0
+    },
+    {
+      "id": "de4c673e-8fd2-48cd-a41d-003ef82e7e45",
+      "version": "0.15.65",
+      "task": "stylus",
+      "variant": "delegated",
+      "model": "deepseek-v4.1-flash:free",
+      "outcome": "scene",
+      "elapsedMs": 57861,
+      "openingMs": null,
+      "sceneMs": 56176,
+      "commitMs": 54163,
+      "input": 5353,
+      "output": 1446,
+      "calls": 2,
+      "specialist": "none",
+      "customMotion": true,
+      "correct": null,
+      "cues": 4,
+      "drawingRejections": 1,
+      "modelRejections": 0,
+      "drawingIssues": [
+        "schema"
+      ],
+      "httpStatuses": [
+        200,
+        200
+      ],
+      "playbackVerified": true,
+      "views": 1,
+      "roundedContact": true,
+      "spatialActors": 3,
+      "travelGuides": 0,
+      "jointContacts": 0,
+      "spatialCamera": true,
+      "changingPaths": 4,
+      "namedBodies": 0
+    },
+    {
+      "id": "e7b08304-4793-4777-b223-142cd48ed6d3",
+      "version": "0.15.65",
+      "task": "plotter",
+      "variant": "delegated",
+      "model": "deepseek-v4.1-flash:free",
+      "outcome": "text",
+      "elapsedMs": 72706,
+      "openingMs": null,
+      "sceneMs": null,
+      "commitMs": null,
+      "input": 21881,
+      "output": 4438,
+      "calls": 4,
+      "specialist": "none",
+      "customMotion": null,
+      "correct": null,
+      "cues": 0,
+      "drawingRejections": 3,
+      "modelRejections": 0,
+      "drawingIssues": [
+        "rect",
+        "rect",
+        "rect"
+      ],
+      "httpStatuses": [
+        200,
+        200,
+        200,
+        200
+      ]
+    }
+  ]
+}

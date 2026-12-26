@@ -1,5 +1,45 @@
 # Step 33 · How to compare generated explanations
 
+## Simplified translation instructions · 0.15.65
+
+The [installed trials](trials-0.15.65.json) used the saved DeepSeek V4.1 Flash Free connection. All seven requests returned HTTP 200. Two of three prompts produced a playable scene, the same count as 0.15.64. First-call delivery changed from zero to one in three. These are repeated regression prompts with one run per version, too few to estimate general reliability or judge artistic preference.
+
+| Prompt | Time and HTTP calls | Review |
+| --- | --- | --- |
+| Spring detent | 37.0 s, 1 call | Four cues played. The rounded pin cleared the rail and seated in two distinct recesses. The duplicate seat labels were gone. |
+| Surface gauge | 57.9 s, 2 calls | One schema rejection. The rounded probe rose along the same support across all four cues. Its label still overlaps the plate. The final caption says it reached the right end, but the drawing stops short. |
+| Plotter | 72.7 s, 4 calls | Three rectangle rejections followed by a text response. This failed visual delivery. The previous version produced a working scene after two repairs. |
+
+The `rect` category combines schema errors on a rectangle with empty or out-of-bounds geometry. The redacted trial cannot distinguish those causes. Refine the diagnostic before changing the fitting tolerance. Check final positions and moving labels independently of surface contact. The WebView checks sample cue poses. Continuous contact is a separate compiler check for supported rigid motion.
+
+Type checking, all 346 repository tests, the Edge film suite and the Windows release build passed. The installed binary matched after accounting for the NSIS marker, and all 21 controller resources matched. The x64 installer SHA-256 was `136D0B25EC2B36532FEC52374D3ED0819487EA242F557138C0CB901E008BB1E1`. This round did not rerun the Rust suite or evaluate spoken audio.
+
+The active session was restored on each upgrade before testing. After the nine live trials, comparison against all three pre-upgrade backups found no changes to the original 351 session records checked, 995 messages or 373 event hashes. Foreign keys passed. The profile now has 360 sessions with the plotter trial active.
+
+## Straight faces and seat identity · 0.15.64
+
+The [three regression trials](trials-0.15.64.json) used nine HTTP requests. None succeeded on the first call. All returned HTTP 200, which covers transport only.
+
+| Prompt | Time and HTTP calls | Review |
+| --- | --- | --- |
+| Surface gauge | 66.6 s, 2 calls | Repaired contact. The round end rose with the same support at every measured cue. The path followed the slope. The probe label overlapped the plate. |
+| Detent | 92.9 s, 4 calls | Three schema rejections, then text. This failed visual delivery. The recorded category alone does not establish which field failed. |
+| Plotter | 46.6 s, 3 calls | Schema and contact rejections, then successful playback, ordered crossing and return. |
+
+All 345 tests passed. The installed binary and 21 controller resources matched. The uncompressed x64 installer had SHA-256 `082F49A2AAE424FE20100535D71709AB4991D42AB05C592FB365453574F9A564`. The next version simplified provider-facing choices and retained controller-side rejection of invalid shapes.
+
+## Shape and contact regression · 0.15.63
+
+All three [installed DeepSeek trials](trials-0.15.63.json) produced playable four-cue scenes. Only the gauge completed on the first provider request. The browser also replayed the exact pointed-tip case from 0.15.62. Its tip failed the new independent roundness test while still contacting the stock. This distinguishes profile correctness from contact.
+
+| Prompt | Time and HTTP calls | Review |
+| --- | --- | --- |
+| Detent | 51.9 s, 3 calls | Two rectangle rejections. Both seats and the rounded end passed. A separately drawn seat A label appeared under the destination while the caption said B. The stroke-only mount left the spring off-center. |
+| Surface gauge | 37.1 s, 1 call | Failed the rising contact check. The horizontal strip in a hollow support did not show a rising contact surface. The moving indicator did not establish the claimed probe displacement. |
+| Plotter | 51.8 s, 2 calls | One schema rejection. The pen passed the four-position intersection, ordering and return test. |
+
+The installed build matched the compiled binary after the NSIS marker change and all 21 controller resources matched. The 343 repository tests, type check and Edge film suite passed. The uncompressed x64 installer had SHA-256 `A821B35737905035CFAFC189FEBFDD665B27C8D1062D7308162A4F98A1001488`. The two discrepancies above led to 0.15.64.
+
 ## Contour engagement and identity · 0.15.62
 
 Four synthetic prompts went through the installed Windows executable using DeepSeek V4.1 Flash Free. [Recorded trials](trials-0.15.62.json) retain the original measurements. All ten provider requests returned HTTP 200. Three of four submissions produced playable four-cue scenes. No new temporary worker directories remained after exit.

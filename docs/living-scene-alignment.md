@@ -1,5 +1,13 @@
 # Living Scene alignment
 
+## Shape and contact review · 0.15.63–0.15.65
+
+Version 0.15.65 simplified the translation tool instructions. The detent worked on the first call and the gauge needed one repair. The plotter regressed to text after repeated rectangle errors. Contact alone also missed a caption that placed the probe farther along the plate than the artwork showed. Keep Step 34 open pending broader checks.
+
+The controller derives motion along one axis from the author’s contours and desired clearance. An attached indicator inherits the solution. Rigid travel between two zero gaps requires continuous support. The controller reviews rounded working ends and can add a circular end while preserving existing layer names. A path can reveal motion over successive cues. The two-seat mechanism now needs only a mount reference to connect a spring.
+
+The same live trials demonstrated that matching the geometric relationship does not establish a correct explanation. A level plate can support a probe without explaining a rise. A detached label can misidentify a correctly seated pin. The updated compiler addresses those cases under the [documented conditions](../ARCHITECTURE.md). The [installed checks](visual-evaluation.md) record separate visual and mechanical outcomes. Evidence is limited to synthetic prompts, and the general research evaluation remains pending.
+
 ## Contour contact and local identity · 0.15.62
 
 The previous detent could cross a flat surface while claiming to lock. The [directional contour check](../services/scene-controller/src/simulation/contour-contact.ts) can reject separation at a required contact or penetration between cues. The controller compiles a rigid release, slide and re-engagement sequence from an authored tool, rectangular stock, pitch and orientation. The two cuts keep separate selection ids throughout playback. Named secondary artwork layers also retain their ids after sibling reorder. This scope covers one generated scene and its replay. Identity across new model turns still relies on the author reusing the same keys.
