@@ -96,6 +96,10 @@ const trial={id:"first",task:"graph",version:"test",model:"fixture",variant:"dir
   input:100,output:30,calls:1,specialist:"none",customMotion:null,correct:true,cues:3};
 
 test("signal travel requires an observed actor and verified playback",()=>{
+  const painted={...trial,task:"mesh",correct:null,spatialActors:3,matchedTransfers:3,articulatedParts:1,providerContactMs:100};
+  assert.doesNotThrow(()=>summarize({trials:[painted]}));
+  for(const change of [{providerContactMs:1300},{matchedTransfers:4},{articulatedParts:4},{articulatedParts:undefined}])
+    assert.throws(()=>summarize({trials:[{...painted,...change}]}));
   const run={...trial,task:"servo",correct:null,courierTravel:true,customMotion:true,playbackVerified:true,spatialActors:3};
   assert.doesNotThrow(()=>summarize({trials:[run]}));
   for(const change of [{task:"encoder"},{playbackVerified:false},{spatialActors:0},{customMotion:false},{spatialCamera:true}])

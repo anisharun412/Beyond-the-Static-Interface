@@ -48,6 +48,7 @@ const trial=z.strictObject({
   variant:z.enum(variants),model:z.string().min(1).max(128),version:z.string().min(1).max(32),
   outcome:z.enum(["scene","text","error","timeout","interrupted","unconfirmed"]),
   elapsedMs:count,openingMs:time,sceneMs:time,commitMs:time,
+  providerContactMs:count.optional(),matchedTransfers:count.max(6).optional(),articulatedParts:count.max(6).optional(),
   input:count.nullable(),output:count.nullable(),calls:count.nullable(),
   specialist:z.enum(["accepted","fallback","none","unknown"]),
   specialistRole:z.enum(["visual","simulation","staging"]).optional(),
@@ -360,6 +361,10 @@ export function summarize(input){
       (t.minimumTracerPx!==undefined || t.trailContained!==undefined) && t.outletHit===undefined ||
       t.voiceStartMs!=null && (t.outcome!=="scene" || t.cues<2) ||
       t.outcome!=="scene" && (t.correct!==null || t.customMotion!==null) ||
+      t.providerContactMs>t.elapsedMs ||
+      t.matchedTransfers!==undefined && (!t.spatialActors || t.matchedTransfers>t.cues ||
+        t.articulatedParts===undefined || t.articulatedParts>t.spatialActors) ||
+      t.articulatedParts!==undefined && t.matchedTransfers===undefined ||
       t.sceneMs>t.elapsedMs || t.openingMs>t.elapsedMs)throw Error("Inconsistent trial");
     ids.set(t.id,t);
   }

@@ -96,6 +96,7 @@ try{
     }));
     if(state.phase && state.phase!==lastPhase){
       lastPhase=state.phase;
+      if(lastPhase==="Contacting the provider")trial.providerContactMs??=elapsed();
       console.log("Observed UI",elapsed(),lastPhase);
     }
     if(state.opening && trial.openingMs===null)trial.openingMs=elapsed();
@@ -264,6 +265,25 @@ try{
           checks.markerSize=Math.floor(Math.min(r.width,r.height));
         }
         checks.actors=new Set(paths.map(actorKey)).size;
+        const courier=read("courier-").find(m=>m.dataset.region.endsWith("-disc"))?.querySelector("circle");
+        const lanes=read("lane-").map(m=>m.querySelector("path")).filter(Boolean);
+        if(courier && lanes.length){
+          // Resolve both ends from the painted geometry, independently of
+          // the provider IDs. Retain counts only, never model content.
+          const center=el=>{const r=el.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};};
+          const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+          const actors=read("art-unit").filter(m=>m.dataset.region.endsWith("-base"));
+          const nearest=p=>actors.slice().sort((a,b)=>gap(center(a),p)-gap(center(b),p))[0];
+          const active=lanes.sort((a,b)=>parseFloat(getComputedStyle(b).strokeWidth)-parseFloat(getComputedStyle(a).strokeWidth))[0];
+          const end=t=>active.getPointAtLength(t*active.getTotalLength()).matrixTransform(active.getScreenCTM());
+          const name=m=>marks.find(el=>el.dataset.region===m?.dataset.region.replace(/-base$/,"_name"))?.textContent;
+          const from=nearest(end(0)),to=nearest(end(1)),payload=read("payload-")[0]?.textContent;
+          const line=document.querySelector(".cinematic:not([inert]) .cinematic-caption")?.textContent?.trim();
+          checks.transfer=!!(from && to && from!==to && payload && nearest(center(courier))===to &&
+            gap(center(from),end(0))<2 && gap(center(to),end(1))<2 &&
+            line?.startsWith(name(from)+" sends "+payload+" to "+name(to)+"."));
+          checks.parts=read("art-unit").filter(m=>m.dataset.region.endsWith("_f-part") && m.style.transform).length;
+        }
         // Summarize actual vector layers without saving any artwork or
         // colors. These counts describe variety, not aesthetic quality.
         const painted=paths.map(m=>m.querySelector("path")).filter(Boolean);
@@ -557,6 +577,10 @@ try{
       if(task==="stylus")trial.probeLabelClear=roundedContact(physical,task,true);
       if(physical[0]?.actors){
         trial.spatialActors=Math.min(...physical.map(p=>p.actors));
+        if(physical.some(p=>p.transfer!==undefined)){
+          trial.matchedTransfers=physical.filter(p=>p.transfer).length;
+          trial.articulatedParts=Math.max(...physical.map(p=>p.parts??0));
+        }
         if(trial.spatialActors)trial.actorInks=Math.min(...physical.map(p=>p.actorInks));
         if(task==="interrupter" && physical.some(p=>p.apertureLit!==undefined))
           trial.apertureCycle=physical.length===4 && physical.every((p,i)=>p.apertureLit===(i===0 || i===3));
