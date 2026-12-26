@@ -2412,6 +2412,12 @@ test("direct illustrated handoffs use one compact call and preserve distinct sel
       assert.ok(tools[0].function.parameters.properties.beats);
       assert.match(messages[0].content,/handoff/);
       assert.deepEqual(messages.slice(1),[{role:"user",content:utterance}]);
+      if(utterance===questions.digitize){
+        const plan=structuredClone(relayPlan);
+        plan.actors[2].label="Memory";
+        plan.beats[1].to="n2";
+        return reply("direct_mechanism",plan);
+      }
       return reply("direct_mechanism",relayPlan);
     },{utterance});
     const send=chatCompletions(setup.endpoint,setup.key,setup.model,meter.generate,0,utterance,delegate.wantsArt,delegate.director);
@@ -2432,7 +2438,7 @@ test("direct illustrated handoffs use one compact call and preserve distinct sel
 test("handoffs repair coincident centers and follow the correct branch including the return trip",()=>{
   const view=signalFilm(relayPlan);
   for(const [i,[a,b]] of [[0,1],[1,2],[1,3],[3,1]].entries()){
-    const track=view.tracks.find(t=>t.frame===i && t.members.includes("courier-"+i));
+    const track=view.tracks.find(t=>t.frame===i && t.members?.includes("courier-"+i));
     const point=t=>sampleMotion(track.points,t).slice(0,2).map((v,k)=>v+track.pivot[k]);
     const center=n=>view.frames[i].find(m=>m[1]==="art-unit"+n+"-base").slice(2,4);
     const gap=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1]);
@@ -2517,7 +2523,9 @@ test("handoffs cannot return across a failed connection, even after successful d
     plan.actors[2].id=end;
     plan.beats[0].from=start;
     plan.beats[1].to=end;
-    assert.equal(spatialFilm(plan,undefined,q).steps.length,4);
+    const delivered=spatialFilm(plan,undefined,q);
+    assert.equal(delivered.steps.length,2);
+    assert.ok(delivered.frames.every(frame=>frame.filter(m=>m[1].endsWith("-base")).length===3));
     const invalid=structuredClone(plan);
     invalid.actors[0].id="source";
     invalid.beats[0].from="source";
@@ -2529,6 +2537,55 @@ test("handoffs cannot return across a failed connection, even after successful d
       plan.beats.pop();
     }
   }
+});
+
+test("stop at first delivery, preserve requested feedback and reject premature or reversed hops",()=>{
+  const p=structuredClone(relayPlan);
+  p.actors[2].label="Loudspeaker";
+  p.beats[1].to="n2";
+  p.beats[2].from="n2";
+  p.beats[3].to="n0";
+  assert.equal(signalFilm(p,questions.pedal).steps.length,2);
+  assert.equal(signalFilm(p,questions.pedal+" Include acoustic feedback.").steps.length,4);
+  assert.equal(signalFilm(p,questions.pedal+" Show both return paths.").steps.length,4);
+  assert.throws(()=>signalFilm(p,questions.impact),/Missing destination/);
+  p.beats[1].from="n3";
+  assert.throws(()=>signalFilm(p,questions.pedal),/Premature transfer/);
+  p.beats[1].from="n0";
+  assert.throws(()=>signalFilm(p,questions.pedal),/Unexpected detour/);
+});
+
+test("the mesh stops at the gateway without inventing a second delivery",()=>{
+  const p=structuredClone(relayPlan);
+  p.actors[0].id="sensor";p.actors[2].id="gateway";
+  p.beats[0].from="sensor";p.beats[1].to="gateway";p.beats[3].to="gateway";
+  const scene=signalFilm(p,questions.mesh);
+  assert.equal(scene.steps.length,2);
+  assert.equal(scene.frames[1].some(m=>m[1]==="art-unit3-base"),false);
+  assert.equal(signalFilm(p,questions.mesh+" Show redundant paths.").steps.length,4);
+  const reversed=structuredClone(p);
+  reversed.beats=reversed.beats.slice(0,2).reverse().map(b=>({...b,from:b.to,to:b.from}));
+  reversed.actors.pop();
+  assert.throws(()=>signalFilm(reversed,questions.mesh),/Wrong origin/);
+  assert.equal(signalFilm(reversed,"How do packets travel from gateway to sensor when the link between sensor and gateway fails?").steps.length,2);
+});
+
+test("optional nulls are omitted locally while mandatory fields and unknown keys stay strict",()=>{
+  const p=structuredClone(relayPlan);
+  const view=signalFilm(p);
+  p.finish=null;p.actors[0].fill=null;p.actors[1].part=null;
+  p.beats[0].bend=null;p.beats[0].effect=null;
+  assert.deepEqual(signalFilm(p),view);
+  const trails=view.tracks.filter(t=>t.id?.startsWith("wake-"));
+  assert.equal(trails.length,2*view.frames.length);
+  for(const track of trails){
+    assert.equal(track.points[0][4],0);
+    assert.ok(track.points[6][4]>0);
+    assert.equal(track.points[12][4],0);
+  }
+  p.actors[0].icon=null;
+  assert.throws(()=>signalFilm(p));
+  assert.throws(()=>signalFilm({...relayPlan,illegal:null}));
 });
 
 test("handoffs refuse identity swaps, isolated actors, invalid art and unrelated prompt formats",()=>{
