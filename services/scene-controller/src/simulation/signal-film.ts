@@ -51,7 +51,7 @@ function outage(question:string){
 }
 export function signalBrief(question:string){
   const pair=outage(question);
-  const guide=signalGuide+" Compose like a cutaway or illustrated sequence, with asymmetric positions. Prefer free finish. Give closed silhouettes a contrasting fill. Add a moving part to one or two actors: path in the same local square as icon, color, and a small dx, dy or turn in degrees. Bend a route with signed bend. Payload must be a noun phrase. The app narrates source, payload and destination. Write effect as ONE short sentence about the destination's local change only. Never describe a further hop or acknowledgment in effect.";
+  const guide=signalGuide+" Stage the actual process in a wide frame. Arrange equipment by physical position, detours around open space, parallel paths in tiers or feedback around a center. Use both axes. Prefer free finish. Give closed silhouettes a contrasting fill. Add a moving part to one or two actors: path in the same local square as icon, color, and a small dx, dy or turn in degrees. Bend a route with signed bend. Payload must be a noun phrase. The app narrates source, payload and destination. Write effect as ONE short sentence about the destination's local change only. Never describe a further hop or acknowledgment in effect.";
   if(!pair)return guide;
   return guide+" The link between "+pair[0]+" and "+pair[1]+" is down in both directions. Use those two exact IDs. Show the working route through intermediaries only. Omit acknowledgments unless specifically requested.";
 }
@@ -131,10 +131,32 @@ function crossings(edges:Edge[],routes:Route[]){
   }
   return count;
 }
+// Before substituting a graph layout, give a cramped drawing room to breathe.
+// Scaling keeps proportions within each axis. Spreading distinct coordinates
+// by rank can rescue an uneven gap without swapping or splitting aligned actors.
+function authoredLayouts(centers:Point[]){
+  function axis(key:keyof Point,start:number,span:number){
+    const values=[...new Set(centers.map(p=>p[key]))].sort((a,b)=>a-b);
+    const range=values[values.length-1]-values[0];
+    const original=centers.map(p=>p[key]);
+    if(!range)return [original];
+    const scaled=original.map(v=>start+Math.round(span*(v-values[0])/range));
+    const spaced=original.map(v=>start+Math.round(span*values.indexOf(v)/(values.length-1)));
+    return [original,scaled,spaced];
+  }
+  const candidates=new Map<string,Point[]>();
+  const ys=axis("y",48,110);
+  for(const xs of axis("x",60,360))for(const y of ys){
+    const points=xs.map((x,i)=>({x,y:y[i]}));
+    candidates.set(JSON.stringify(points),points);
+  }
+  const movement=(ps:Point[])=>ps.reduce((sum,p,i)=>sum+distance(p,centers[i])**2,0);
+  return [...candidates.values()].sort((a,b)=>movement(a)-movement(b));
+}
 function arrange(actors:Actor[],edges:Edge[],cycle:boolean){
   const authored=actors.map(a=>({x:Math.round(64+3.52*a.x),y:Math.round(46+1.16*a.y)}));
   const n=actors.length;
-  const layouts=[authored];
+  const layouts=authoredLayouts(authored);
   // Connect a branch to the next stage on its own side of the drawing.
   // First-arrival order leaves feedback edges free to close a loop.
   const depth=new Map([[edges[0].from,0]]);

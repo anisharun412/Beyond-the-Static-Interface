@@ -2481,6 +2481,20 @@ test("handoffs fit overhanging icon strokes and arcs without changing mechanical
   assert.equal(finishes.size,3);
 });
 
+test("crowded signal artwork keeps its authored orientation and uneven heights through repair",()=>{
+  const p=structuredClone(relayPlan);
+  p.beats=p.beats.slice(0,3).map((b,i)=>({...b,from:"n"+i,to:"n"+(i+1)}));
+  for(const mirror of [false,true]){
+    const xs=[35,47,50,65],ys=[30,56,44,70];
+    p.actors.forEach((a,i)=>{a.x=mirror?100-xs[i]:xs[i];a.y=ys[i];});
+    const scene=signalFilm(p);
+    const centers=scene.frames[0].filter(m=>m[1].endsWith("-base")).map(m=>m.slice(2,4));
+    assert.ok(centers.slice(1).every(([x],i)=>mirror?x<centers[i][0]:x>centers[i][0]));
+    assert.deepEqual(centers.map(c=>c[1]),ys.map(y=>Math.round(46+1.16*y)));
+    assert.equal(drawingIssue(scene),undefined);
+  }
+});
+
 test("handoffs distinguish one-way chains from feedback and refuse a missing return",()=>{
   const plan=structuredClone(relayPlan);
   plan.beats=plan.beats.slice(0,3).map((b,i)=>({...b,from:"n"+i,to:"n"+(i+1)}));
