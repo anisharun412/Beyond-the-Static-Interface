@@ -273,8 +273,10 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter,dele
 
 // Fresh transfers are a single declarative tool with no executable drawing,
 // SDK state, evidence or other tools. Leave all other turns on the bridge.
-export function directTransferEligible({handoff,utterance,delegate,meter,submitBeat,evidence,createNote}){
-  return !!(submitBeat && !createNote && evidence==null && meter?.policy.directScenes &&
+// Windows sets createNote and sceneTurn from the same legacy flag. Only a
+// scene turn supplies submitBeat, which is the actual capability we need.
+export function directTransferEligible({handoff,utterance,delegate,meter,submitBeat,evidence}){
+  return !!(submitBeat && evidence==null && meter?.policy.directScenes &&
     delegate?.director?.qualitative && handoff.turn && handoff.revision===0 &&
     !handoff.scope && !handoff.continuation && !handoff.conversation?.length && !handoff.nodes?.length &&
     signalQuestion(utterance) && !textOnlyRequest(utterance));
@@ -332,7 +334,7 @@ export async function runWindowsTurn({ executable, resources, handoff, utterance
     deadline.throwIfAborted();
     return submitBeat(beat);
   },utterance,text=>{simulationAnswer=text;},meter,delegate);
-  if(directTransferEligible({handoff,utterance,delegate,meter,submitBeat,evidence,createNote}))
+  if(directTransferEligible({handoff,utterance,delegate,meter,submitBeat,evidence}))
     return directTransfer({utterance,model,send,deadline,admitBeat,handoff,summary:()=>simulationAnswer});
   const bridge = spawn(executable, ["--agent-bridge", resources], {
     windowsHide: true, stdio: ["pipe", "pipe", "ignore"], env: { SystemRoot: process.env.SystemRoot,

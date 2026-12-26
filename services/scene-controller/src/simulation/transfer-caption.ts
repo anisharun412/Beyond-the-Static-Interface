@@ -9,6 +9,10 @@ function localEffect(beat:Transfer,actors:Actor[],to:number){
   const clause=(beat.effect??beat.caption??"").trim().replace(/[.!]+$/,"");
   if(!clause || clause.length>96 || /[;!?→↔←]|\.\s|->|<-/.test(clause) || transport.test(clause))return "";
   const words=" "+normalized(clause)+" ";
+  // An icon does not establish the existence of a separate status display.
+  // Keep display effects only when that surface is itself the destination.
+  const surface=words.match(/\b(?:panel|screen|display|dashboard|monitor)\b/)?.[0];
+  if(surface && !normalized(actors[to].label).split(" ").includes(surface))return "";
   for(const [i,a] of actors.entries()){
     if(i===to)continue;
     if([a.label,a.id].some(s=>normalized(s).length>1 && words.includes(" "+normalized(s)+" ")))return "";

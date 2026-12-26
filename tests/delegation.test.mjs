@@ -2322,7 +2322,7 @@ function transferRuntime(request,submitBeat){
   const utterance=questions.subscribers;
   const {delegate,meter}=init(request,{utterance});
   const send=chatCompletions(setup.endpoint,setup.key,setup.model,meter.generate,0,utterance,delegate.wantsArt,delegate.director);
-  return {utterance,delegate,meter,send,model:setup.model,submitBeat,handoff:setup.handoff,signal:new AbortController().signal};
+  return {utterance,delegate,meter,send,model:setup.model,submitBeat,createNote:true,evidence:null,handoff:setup.handoff,signal:new AbortController().signal};
 }
 
 test("direct transfer uses the bounded gateway and only finishes with actual saved captions",async()=>{
@@ -2347,7 +2347,7 @@ test("direct transfer uses the bounded gateway and only finishes with actual sav
   const {type,...scene}=saved;
   assert.deepEqual(timeline([{id:"film",stage:resolveStudio(scene)}]).steps.map(c=>c.text),saved.steps);
   const h=options.handoff;
-  for(const delta of [{submitBeat:undefined},{createNote:true},{evidence:{}},{delegate:undefined},
+  for(const delta of [{submitBeat:undefined},{evidence:{}},{delegate:undefined},
     {utterance:questions.subscribers+" Text only."},{utterance:questions.detent},
     ...[{revision:1},{scope:{}},{continuation:{}},{conversation:[{}]},{nodes:[{}]}].map(x=>({handoff:{...h,...x}}))])
     assert.equal(directTransferEligible({...options,...delta}),false);
@@ -2374,6 +2374,11 @@ test("a transfer speaks the rendered route and drops invented returns and unrela
     "Origin sends Item 0 to Dispatcher.","Dispatcher sends Item 1 to Sink A.",
     "Dispatcher sends Item 2 to Sink B.","Sink B sends Item 3 to Dispatcher. The local buffer is now empty."
   ]);
+  p.beats[1].effect="A warning lights up on its panel.";
+  assert.equal(signalFilm(p).steps[1],"Dispatcher sends Item 1 to Sink A.");
+  p.actors[2].label="Control Panel";
+  p.beats[1].to=p.actors[2].id;
+  assert.equal(signalFilm(p).steps[1],"Dispatcher sends Item 1 to Control Panel. A warning lights up on its panel.");
   p.beats[1].payload="request then response";
   assert.throws(()=>signalFilm(p),/payload/);
 });
