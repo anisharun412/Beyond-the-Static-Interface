@@ -332,6 +332,36 @@ async fn scene_create_content(
 }
 
 #[cfg(windows)]
+fn pending_display_change(
+    result: host::Result<Option<serde_json::Value>>,
+    wait: Option<host::DisplayWait>,
+) -> host::Result<Option<serde_json::Value>> {
+    // The native window callback invalidates the clock before taking the
+    // host lock. A commit caught in that interval has already rolled back.
+    // Release the lock via the ordinary display wait. The next iteration
+    // rechecks the original question, approval, revision and view.
+    match result {
+        Err(host::Error::Store(dyui_scene_store::Error::NotAdmitted))
+            if matches!(wait, Some(host::DisplayWait::Window)) => Ok(None),
+        other => other,
+    }
+}
+
+#[cfg(windows)]
+fn save_failure(error: dyui_scene_store::Error) -> &'static str {
+    use dyui_scene_store::Error::*;
+    match error {
+        Sql(_) => "The scene database could not complete a write. Check disk space and reopen the chat.",
+        NotAdmitted => "Scene authorization expired before the save. Return to the current scene.",
+        Stale(_) => "The saved scene advanced during this request. Reopen the chat.",
+        Integrity => "Scene integrity verification failed. Reopen the chat to inspect the last save.",
+        Json(_) | NumberRange => "Scene encoding failed. Try a simpler drawing.",
+        KeyConflict | Ordinal(_) | InvalidBeat => "The scene receipt did not match this update. Reopen the chat.",
+        Schema(_) | WalUnavailable => "The scene database format is unavailable. Check the installed version.",
+    }
+}
+
+#[cfg(windows)]
 fn submit_visual_beat(
     state: &std::sync::Mutex<host::SceneHost>,
     question: &agent_question::Question,
@@ -361,8 +391,8 @@ fn submit_visual_beat(
                 Some(pass)=>host.reviewed_beat(question,&beat,Some(pass)),
                 None=>host.stream_beat(question,&beat)
             };
-            let wait = if matches!(result, Ok(None)) { host.display_wait() } else { None };
-            (result, wait, host.head_revision())
+            let wait = host.display_wait();
+            (pending_display_change(result, wait), wait, host.head_revision())
         };
         match result {
             Ok(Some(value)) if value.is_null() => {
@@ -514,7 +544,7 @@ async fn run_agent(
                     .map_err(|error| match error {
                         host::Error::Provider(message) => message,
                         host::Error::Denied => "The active scene changed during the request. Return to the scene and try again.",
-                        host::Error::Store(_) => "Scene storage failed. Check available disk space and reopen this chat.",
+                        host::Error::Store(error) => save_failure(error),
                         host::Error::Disconnected => "The scene controller disconnected. Reopen this chat to check the last save.",
                         host::Error::Protocol => "Scene verification failed. Reopen this chat to check the last save.",
                         host::Error::Io(_) => "The local worker could not access a file or pipe. Restart DyUI.",

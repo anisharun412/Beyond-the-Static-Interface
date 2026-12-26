@@ -125,6 +125,8 @@ try{
         "timed out","not ready","isn't ready","unsupported response","local model process could not finish",
         "worker pipe failed","worker reply exceeded","worker closed","worker sent an invalid message",
         "scene storage failed","scene controller disconnected","scene verification failed",
+        "scene database could not","scene authorization expired","saved scene advanced","scene integrity verification",
+        "scene encoding failed","scene receipt did not match","scene database format",
         "worker could not access","worker returned an invalid scene format",
         "could not start this question","could not save","could not","cancelled","interrupted",
         "return to dyui","restore the window","view to settle","scene changed","view changed","draft again",

@@ -776,6 +776,22 @@ fn illustrated_story_recovers_stage_and_updates_by_identity() {
 
 #[cfg(windows)]
 #[test]
+fn pending_display_race_only_waits_for_a_rolled_back_admission() {
+    use crate::host::DisplayWait;
+    use dyui_scene_store::Error as Store;
+    let denied = || Err(Error::Store(Store::NotAdmitted));
+    assert!(crate::pending_display_change(denied(), Some(DisplayWait::Window)).unwrap().is_none());
+    assert!(crate::pending_display_change(denied(), None).is_err());
+    assert!(crate::pending_display_change(denied(), Some(DisplayWait::Focus)).is_err());
+    let failed = Err(Error::Store(Store::Integrity));
+    assert!(crate::pending_display_change(failed, Some(DisplayWait::Window)).is_err());
+    let saved = Some(json!({"revision":1}));
+    assert_eq!(crate::pending_display_change(Ok(saved.clone()), Some(DisplayWait::Window)).unwrap(), saved);
+    assert_ne!(crate::save_failure(Store::NotAdmitted), crate::save_failure(Store::Integrity));
+}
+
+#[cfg(windows)]
+#[test]
 fn foreground_question_survives_focus_changes_but_never_writes_while_blurred() {
     let dir = tempfile::tempdir().unwrap();
     let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
