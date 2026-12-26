@@ -53,6 +53,7 @@ const trial=z.strictObject({
   spatialActors:count.max(7).optional(),changingPaths:count.max(28).optional(),jointContacts:count.max(14).optional(),
   turningAssemblies:count.max(3).optional(),bearingAligned:z.boolean().optional(),radialCopies:count.max(21).optional(),
   spatialCamera:z.boolean().optional(),
+  apertureCycle:z.boolean().optional(),actorInks:count.max(160).optional(),
   suspended:z.boolean().optional(),surfaceContacts:count.max(2).optional(),contactStates:z.array(z.boolean()).min(3).max(6).optional(),
   volumeProfiles:z.number().int().min(0).max(2).optional(),
   selectableProfiles:z.number().int().min(0).max(2).optional(),
@@ -313,6 +314,8 @@ export function summarize(input){
       t.openFlow!==undefined && (t.task!=="checkvalve" || t.openFlow && t.cues!==4) ||
       t.gateCycle!==undefined && (t.task!=="slidegate" || t.gateCycle && t.cues!==4) ||
       t.beamCycle!==undefined && (t.task!=="interrupter" || t.beamCycle && t.cues!==4) ||
+      t.apertureCycle!==undefined && (t.beamCycle===undefined || t.apertureCycle && t.cues!==4) ||
+      t.actorInks!==undefined && !t.spatialActors ||
       t.intersectionCycle!==undefined && (t.task!=="plotter" || t.intersectionCycle && t.cues!==4) ||
       t.seatCycle!==undefined && (t.task!=="detent" || t.seatCycle && t.cues!==4) ||
       t.probeLabelClear!==undefined && (t.task!=="stylus" || t.probeLabelClear && !t.roundedContact) ||

@@ -262,6 +262,13 @@ try{
           checks.markerSize=Math.floor(Math.min(r.width,r.height));
         }
         checks.actors=new Set(paths.map(actorKey)).size;
+        // Summarize actual vector layers without saving any artwork or
+        // colors. These counts describe variety, not aesthetic quality.
+        const painted=paths.map(m=>m.querySelector("path")).filter(Boolean);
+        checks.actorInks=new Set(painted.flatMap(p=>{
+          const style=getComputedStyle(p);
+          return [style.fill,style.stroke].filter(c=>c!=="none");
+        })).size;
         checks.travelGuides=marksInWorld.filter(m=>/-art-travel-[01]$/.test(m.dataset.region)).length;
         const stream=shape("pulse-flow","circle");
         const incident=shape("incident","line"),ray=shape("transmitted-flow","line");
@@ -280,6 +287,8 @@ try{
                 path.isPointInFill(hit.matrixTransform(path.getScreenCTM().inverse()));
             });
             checks.transmitting=Number(getComputedStyle(ray.parentElement).opacity)>.9;
+            const aperture=shape("aperture-flow","path");
+            if(aperture)checks.apertureLit=Number(getComputedStyle(aperture.parentElement).opacity)>.9;
           }
         }
         checks.streamVisible=!!stream && Number(getComputedStyle(stream.parentElement).opacity)>.9;
@@ -532,6 +541,9 @@ try{
       if(task==="stylus")trial.probeLabelClear=roundedContact(physical,task,true);
       if(physical[0]?.actors){
         trial.spatialActors=Math.min(...physical.map(p=>p.actors));
+        if(trial.spatialActors)trial.actorInks=Math.min(...physical.map(p=>p.actorInks));
+        if(task==="interrupter" && physical.some(p=>p.apertureLit!==undefined))
+          trial.apertureCycle=physical.length===4 && physical.every((p,i)=>p.apertureLit===(i===0 || i===3));
         trial.travelGuides=Math.min(...physical.map(p=>p.travelGuides));
         if(task==="checkvalve")trial.openFlow=physical.length===4 && physical.every((p,i)=>p.streamVisible===(i===2));
         if(task==="interrupter")trial.beamCycle=physical.length===4 &&
