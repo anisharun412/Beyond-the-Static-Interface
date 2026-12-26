@@ -2329,10 +2329,11 @@ test("direct illustrated handoffs use one compact call and preserve distinct sel
       assert.equal(tools.length,1);
       assert.ok(tools[0].function.parameters.properties.beats);
       assert.match(messages[0].content,/handoff/);
+      assert.deepEqual(messages.slice(1),[{role:"user",content:utterance}]);
       return reply("direct_mechanism",relayPlan);
     },{utterance});
     const send=chatCompletions(setup.endpoint,setup.key,setup.model,meter.generate,0,utterance,delegate.wantsArt,delegate.director);
-    const answer=await send({messages:[{role:"user",content:utterance}],tools:[{name:"mcp__scene__submit_beat"}],max_tokens:4096});
+    const answer=await send({messages:[{role:"user",content:"empty scene envelope "+utterance}],tools:[{name:"mcp__scene__submit_beat"}],max_tokens:4096});
     const beat=(await answer.json()).content[0].input;
     const saved=await limitBeatRepairs(async b=>b,utterance,undefined,meter,delegate)(beat);
     assert.equal(calls,1);
@@ -2369,6 +2370,33 @@ test("handoffs recover coincident endpoints for loops and hubs at every supporte
     assert.equal(scene.frames.length,n);
     assert.equal(drawingIssue(scene),undefined);
   }
+});
+
+test("handoffs keep a broker's two delivery paths on separate branches",()=>{
+  const actors=Array.from({length:6},(_,i)=>({...relayPlan.actors[i%4],id:"n"+i,label:"Unit "+i}));
+  const beats=[[0,1],[1,2],[1,3],[2,4],[3,5]].map(([a,b])=>({...relayPlan.beats[0],from:"n"+a,to:"n"+b}));
+  const view=signalFilm({...relayPlan,actors,beats});
+  const center=i=>view.frames[0].find(m=>m[1]==="art-unit"+i+"-base").slice(2,4);
+  assert.equal(center(2)[1],center(4)[1]);
+  assert.equal(center(3)[1],center(5)[1]);
+  assert.ok(center(4)[1]-center(5)[1]<-90);
+});
+
+test("handoffs fit overhanging icon strokes and arcs without changing mechanical contact limits",async()=>{
+  const {parsePath}=await import("../services/scene-controller/src/simulation/local-path.ts");
+  const icon="M-4 50A54 54 0 1 1 104 50L50 113Z";
+  assert.throws(()=>parsePath(icon,true));
+  const finishes=new Set();
+  for(const finish of ["etch","wash","stencil"]){
+    const p=structuredClone(relayPlan);
+    p.actors[0].icon=icon;
+    const scene=signalFilm({...p,finish});
+    const base=scene.frames[0].find(m=>m[1]==="art-unit0-wash");
+    finishes.add(JSON.stringify(base));
+    assert.equal(drawingIssue(scene),undefined);
+    assert.match(scene.frames[0].find(m=>m[1]==="art-unit0_p0")[2],/C/);
+  }
+  assert.equal(finishes.size,3);
 });
 
 test("handoffs refuse identity swaps, isolated actors, invalid art and unrelated prompt formats",()=>{

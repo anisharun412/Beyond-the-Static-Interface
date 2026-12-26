@@ -1,14 +1,15 @@
 // SVG 2 Appendix B, endpoint to centre conversion.
 // https://www.w3.org/TR/SVG2/implnote.html#ArcImplementationNotes
 // Lower to at most four cubic segments before any shape or contact checks.
-export function arcCommands(x:number,y:number,args:number[],relative:boolean){
+export function arcCommands(x:number,y:number,args:number[],relative:boolean,fitIcon=false){
   const invalid=()=>new Error("Invalid local contour");
   if(args.length!==7 || !args.every(Number.isFinite))throw invalid();
   let [rx,ry,rotation,large,sweep,u,v]=args;
   if(![0,1].includes(large) || ![0,1].includes(sweep) ||
     rx<0 || ry<0 || rx>100 || ry>100 || Math.abs(rotation)>360)throw invalid();
   if(relative){u+=x;v+=y;}
-  if(u<0 || v<0 || u>100 || v>100)throw invalid();
+  const margin=fitIcon?100:0;
+  if(u< -margin || v< -margin || u>100+margin || v>100+margin)throw invalid();
   if(x===u && y===v)return [];
   if(!rx || !ry)return [{verb:"L",values:[u,v]}];
   const angle=rotation*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
@@ -28,8 +29,8 @@ export function arcCommands(x:number,y:number,args:number[],relative:boolean){
   function point(t:number,d:number){
     const h=rx*(cx+Math.cos(t)-d*Math.sin(t)),j=ry*(cy+Math.sin(t)+d*Math.cos(t));
     return [(x+u)/2+c*h-s*j,(y+v)/2+s*h+c*j].map(z=>{
-      if(!Number.isFinite(z) || z< -1e-6 || z>100.000001)throw invalid();
-      return Math.min(100,Math.max(0,z));
+      if(!Number.isFinite(z) || z< -margin-1e-6 || z>100.000001+margin)throw invalid();
+      return Math.min(100+margin,Math.max(-margin,z));
     });
   }
   return Array.from({length:n},(_,i)=>{

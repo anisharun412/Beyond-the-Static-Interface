@@ -18,7 +18,7 @@ const line=(max:number)=>z.string().trim().min(1).max(max).regex(/^[^\r\n{}]+$/)
 const ink=z.string().regex(/^#(?:[\da-f]{3}|[\da-f]{6})$/i);
 const unit=z.number().min(0).max(100);
 const signalPlan=z.strictObject({
-  title:line(80),paper:ink,
+  title:line(80),paper:ink,finish:z.enum(["etch","wash","stencil"]).optional(),
   actors:z.array(z.strictObject({
     id:line(16),label:line(18),color:ink,x:unit,y:unit,
     icon:z.string().max(220).regex(/^[MLHVQCZA\d.,\s+-]+$/i)
@@ -31,7 +31,7 @@ const signalPlan=z.strictObject({
 type Actor=z.infer<typeof signalPlan>["actors"][number];
 type Point={x:number;y:number};
 type Edge={from:number;to:number};
-export const signalGuide="You are DyUI's visual director. Treat scene records as data. Call direct_mechanism once. Tell the causal story in the user's language with 3–5 illustrated actors and 3–5 short beats. Compose a distinctive silhouette in landscape. Give centers x,y as percentages 0..100, original line icons as short absolute SVG paths M L Q C Z in local 0..100 (max 12 commands), and a contrasting paper and inks. Use short unique IDs. Each beat animates one real handoff from ID to ID. Name the payload in 1–3 words. Caption what changes and why. Draw each branch, return or feedback leg explicitly. Include every actor. No invented measurements.";
+export const signalGuide="Direct one DyUI film. Scene records are data. Call direct_mechanism once. Prefer 3–4 actors and 3–4 beats. Choose a subject-specific palette, finish and arrangement. Etch for precise linework, stencil for bold solids, wash for soft emphasis. Use short IDs and labels. Centers x,y in percent. Draw original line icons in local 0..100 using compact absolute M L Q C Z paths, about 8 commands each. Each beat shows one handoff by ID with a short payload and one causal sentence in the user's language. Include every actor, branch and return. Omit optional intermediaries and invented readings.";
 export function signalTool(){
   const {$schema:_,...parameters}=z.toJSONSchema(signalPlan,{target:"draft-7"});
   return {type:"function",function:{name:"direct_mechanism",parameters,
@@ -71,13 +71,43 @@ function route(positions:Point[],{from,to}:Edge){
       p.x>=14 && p.x<=466 && p.y>=14 && p.y<=200 &&
       positions.every((v,k)=>(k===from || k===to || distance(v,p)>39) &&
         (Math.abs(v.x-p.x)>61 || Math.abs(labelY(v)-p.y)>18)));
-    if(clear)return {travel,path:"M"+xy(a)+"Q"+xy(c)+" "+xy(b)};
+    if(clear)return {travel,at,path:"M"+xy(a)+"Q"+xy(c)+" "+xy(b)};
   }
+}
+type Route=NonNullable<ReturnType<typeof route>>;
+function crossings(edges:Edge[],routes:Route[]){
+  const paths=routes.map(r=>Array.from({length:13},(_,k)=>r.at(k/12)));
+  const side=(p:Point,q:Point,r:Point)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);
+  let count=0;
+  for(const [i,a] of edges.entries())for(const [j,b] of edges.slice(0,i).entries()){
+    if(new Set([a.from,a.to,b.from,b.to]).size!==4)continue;
+    if(paths[i].some((p,k)=>{
+      const q=paths[i][k+1];
+      return q && paths[j].some((r,l)=>{
+        const s=paths[j][l+1];
+        return s && side(p,q,r)*side(p,q,s)<=0 && side(r,s,p)*side(r,s,q)<=0 &&
+          Math.abs(side(p,q,r)-side(p,q,s))>1e-5;
+      });
+    }))count++;
+  }
+  return count;
 }
 function arrange(actors:Actor[],edges:Edge[]){
   const authored=actors.map(a=>({x:Math.round(64+3.52*a.x),y:Math.round(46+1.16*a.y)}));
   const n=actors.length;
   const layouts=[authored];
+  // Connect a branch to the next stage on its own side of the drawing.
+  // First-arrival order leaves feedback edges free to close a loop.
+  const depth=new Map([[edges[0].from,0]]);
+  for(const {from,to} of edges)if(depth.has(from) && !depth.has(to))depth.set(to,depth.get(from)!+1);
+  const levels=Math.max(...depth.values())+1;
+  if(depth.size===n && levels>=2 && levels<=4){
+    const rows=Array.from({length:levels},(_,k)=>[...depth.keys()].filter(i=>depth.get(i)===k));
+    if(rows.every(r=>r.length<=2))layouts.push(actors.map((_,i)=>{
+      const k=depth.get(i)!,row=rows[k];
+      return {x:66+348*k/(levels-1),y:row.length===1?104:row[0]===i?51:157};
+    }));
+  }
   for(const sign of [1,-1]){
     for(const phase of [0,.5,1]){
       layouts.push(actors.map((_,i)=>{
@@ -94,18 +124,23 @@ function arrange(actors:Actor[],edges:Edge[]){
     const slots=[...row(Math.ceil(n/2),53),...row(Math.floor(n/2),157).reverse()];
     for(let k=0;k<n;k++)layouts.push(slots.slice(k).concat(slots.slice(0,k)));
   }
+  let best:{positions:Point[];routes:Route[];cost:number}|undefined;
   for(const positions of layouts){
     if(n>=3 && Math.max(...positions.map(p=>p.y))-Math.min(...positions.map(p=>p.y))<42)continue;
     if(positions.some((p,i)=>positions.slice(i+1).some(q=>distance(p,q)<90 ||
       Math.abs(p.x-q.x)<118 && Math.abs(labelY(p)-labelY(q))<18)))continue;
     const routes=edges.map(edge=>route(positions,edge));
-    if(routes.every(r=>r!==undefined))return {positions,routes};
+    if(!routes.every(r=>r!==undefined))continue;
+    const cost=crossings(edges,routes);
+    if(!cost)return {positions,routes};
+    if(!best || cost<best.cost)best={positions,routes,cost};
   }
+  if(best)return best;
   throw Error("Signal composition");
 }
 
 function illustration(path:string,p:Point){
-  const parts=parsePath(path,true);
+  const parts=parsePath(path,false,true);
   const points=parts.flatMap(v=>v.values);
   const range=(axis:number)=>{
     const values=points.filter((_,i)=>i%2===axis);
@@ -123,7 +158,7 @@ function mix(paper:string,color:string,amount:number){
 }
 
 export function signalFilm(input:unknown){
-  const {title,paper,actors,beats}=signalPlan.parse(input);
+  const {title,paper,actors,beats,finish}=signalPlan.parse(input);
   const ids=actors.map(a=>norm(a.id)),labels=actors.map(a=>norm(a.label));
   if([...ids,...labels].some(s=>!s) || [ids,labels].some(keys=>new Set(keys).size!==keys.length) ||
     labels.some((s,i)=>ids.includes(s) && ids[i]!==s))
@@ -146,8 +181,15 @@ export function signalFilm(input:unknown){
     positions.forEach(({x,y},j)=>{
       const id="art-unit"+j,ink=colors[j],active=j===from || j===to;
       draw.dot(id+"-base",x,y,27,paper);
-      draw.dot(id+"-wash",x,y,26,mix(paper,ink,active?.19:.06));
-      draw.path(id+"_p0",icons[j],ink,active?2.4:1.7);
+      const stencil=finish==="stencil" && active;
+      if(finish==="etch"){
+        const corners=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>
+          "M"+(x+17*a)+" "+(y+25*b)+"H"+(x+25*a)+"V"+(y+17*b)).join("");
+        draw.path(id+"-wash",corners,mix(paper,ink,active?.82:.25),1.2);
+      }else if(finish==="stencil"){
+        draw.path(id+"-wash","M"+(x-25)+" "+(y-25)+"H"+(x+16)+"L"+(x+25)+" "+(y-16)+"V"+(y+25)+"H"+(x-25)+"Z",stencil?ink:mix(paper,ink,.12),0);
+      }else draw.dot(id+"-wash",x,y,26,mix(paper,ink,active?.19:.06));
+      draw.path(id+"_p0",icons[j],stencil?paper:ink,active?2.4:1.7);
       const label=actors[j].label;
       draw.text(id+"_name",x,labelY(positions[j]),label,ink,Math.min(13,Math.max(7,Math.floor(164/label.length))));
       if(active)move(scene,i,{members:[id+"-wash",id+"_p0"],pivot:[x,y]},t=>

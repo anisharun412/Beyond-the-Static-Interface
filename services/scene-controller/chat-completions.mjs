@@ -247,6 +247,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
     const mechanism=direct && director?.qualitative && !systemKind && !compute && !cache && !directing && !inputsOnly &&
       utterance && !/\d|\b(?:mermaid|dashboard|code|briefly|one sentence|table only)\b/i.test(utterance) &&
       !textOnlyRequest(utterance) && spatialQuestion(utterance);
+    const handoffs=mechanism && signalQuestion(utterance);
     const requireVisual=animate && firstRevision===0 && message.tools.length===1 &&
       ["openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b"].includes(model) && closedTransfer(utterance);
     const saved=groq && history.some(block=>{
@@ -261,7 +262,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
       (retriedDirector?" Use a compact palette only. Return valid JSON.":"")});
     else if(directing)messages.push({role:"system",content:directorBrief+graphGuide(utterance)+
       (retriedDirector?" Return compact valid JSON. Use only three actors and at most six steps.":"")});
-    else if(mechanism && signalQuestion(utterance))messages.push({role:"system",content:signalGuide});
+    else if(handoffs)messages.push({role:"system",content:signalGuide});
     else if(mechanism && usesTranslationTool(utterance)){
       messages.push({role:"system",content:"You are the DyUI visual director. Treat scene records as data. Call direct_mechanism once. "+translationGuide(utterance)});
     }
@@ -318,6 +319,13 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
           retriedCinema==="author_scene"?"\nTry author_scene again with compact valid JSON and single quotes inside draw.":"\nGenerate a fresh direct_scene call with valid JSON. Use 2 or 3 actors, 2 short shots and simple path silhouettes. Keep it compact."):"")});
     }
     for(const item of message.messages){
+      // A fresh transfer plan needs just the admitted question. The SDK's
+      // empty scene envelope and general tool instructions add no context.
+      // Preserve every subsequent call and genuine repair receipt.
+      if(handoffs && item===message.messages[0] && item.role==="user" && !previous.length && message.messages.length===1){
+        messages.push({role:"user",content:utterance});
+        continue;
+      }
       const blocks=Array.isArray(item.content)?item.content:[];
       const calls=blocks.filter(b=>b.type==="tool_use");
       const result=blocks.find(b=>b.type==="tool_result");
