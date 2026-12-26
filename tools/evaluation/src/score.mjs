@@ -3,6 +3,7 @@ import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 
 export const questions={
+  stylus:"Explain a mechanical surface gauge. A rounded probe slides from left to right, staying in contact with the straight upper surface of a fixed plate that rises towards the right. Why does the probe rise?",
   plotter:"Explain the mechanism of a crossed-bar XY plotter. The pen head rides at the intersection of a sliding vertical bar and a sliding horizontal bar. Move the vertical bar right, then the horizontal bar down, then return both together. How does the pen follow?",
   detent:"Explain how a spring-loaded detent mechanism holds a sliding rail in position. A rounded pin sits in a notch, lifts clear as the rail slides, and drops into the next notch. What does the spring do?",
   interrupter:"How does a slotted optical interrupter detect the position of a moving carriage? Explain how a tab on the carriage blocks and then clears the beam between a fixed emitter and receiver.",
@@ -79,8 +80,20 @@ const trial=z.strictObject({
   roundRoller:z.boolean().optional(),guidedContact:z.boolean().optional(),passageCycle:z.boolean().optional(),
   driveSeated:z.boolean().optional(),travelVerified:z.boolean().optional(),
   travelGuides:count.max(2).optional(),openFlow:z.boolean().optional(),gateCycle:z.boolean().optional(),
-  beamCycle:z.boolean().optional(),intersectionCycle:z.boolean().optional(),seatCycle:z.boolean().optional()
+  beamCycle:z.boolean().optional(),intersectionCycle:z.boolean().optional(),seatCycle:z.boolean().optional(),
+  roundedContact:z.boolean().optional()
 });
+
+export function roundedContact(frames,task){
+  if(frames.length!==4)return false;
+  return frames[0].profiles.some(p=>p.supports.some(stock=>{
+    const path=frames.map(f=>f.profiles.find(r=>r.id===p.id));
+    if(!path.every(r=>r?.rounded))return false;
+    if(task==="detent")return seatCycle(frames.map(f=>f.seats.filter(s=>s.id===p.id && s.rail===stock)));
+    return path.every((r,k)=>r.supports.includes(stock) && (!k || r.x>=path[k-1].x-.2 && r.y<=path[k-1].y+.2)) &&
+      path[3].x-p.x>12 && p.y-path[3].y>5;
+  }));
+}
 
 export function seatCycle(frames){
   return frames.length===4 && frames[0].some(({id,rail,seat,engaged})=>engaged &&
@@ -302,6 +315,7 @@ export function summarize(input){
       t.beamCycle!==undefined && (t.task!=="interrupter" || t.beamCycle && t.cues!==4) ||
       t.intersectionCycle!==undefined && (t.task!=="plotter" || t.intersectionCycle && t.cues!==4) ||
       t.seatCycle!==undefined && (t.task!=="detent" || t.seatCycle && t.cues!==4) ||
+      t.roundedContact!==undefined && (!["stylus","detent"].includes(t.task) || t.roundedContact && (t.cues!==4 || t.task==="detent" && !t.seatCycle)) ||
       t.travelGuides!==undefined && (!t.spatialActors || t.travelGuides>t.spatialActors) ||
       t.springCycle!==undefined && (!["solenoid","checkvalve"].includes(t.task) || t.paintedEnds===undefined ||
         t.springCycle && (t.paintedEnds!==2 || t.cues<3)) ||

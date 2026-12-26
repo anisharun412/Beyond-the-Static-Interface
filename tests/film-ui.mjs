@@ -11,9 +11,9 @@ import {move} from "../services/scene-controller/src/simulation/art.ts";
 import {cooling,chamberFilm,driveFixture,diagonalBelt,inclineFixture,passageFixture} from "./model-fixtures.mjs";
 import {inspectIncline,inspectPassage,inspectSlide} from "../tools/evaluation/src/contact-probe.mjs";
 import {opposedFilm,slideFixture,seatedValve,shutter,beamFixture} from "./model-fixtures.mjs";
-import {questions,seatCycle} from "../tools/evaluation/src/score.mjs";
+import {questions,seatCycle,roundedContact} from "../tools/evaluation/src/score.mjs";
 import {crossSlide,recessFixture} from "./model-fixtures.mjs";
-import {inspectSeat} from "../tools/evaluation/src/contact-probe.mjs";
+import {inspectSeat,inspectProfile} from "../tools/evaluation/src/contact-probe.mjs";
 
 function namedRecess(){
   const fixture=structuredClone(recessFixture);
@@ -104,6 +104,18 @@ const bundle=await build({
     };
     const axes=${JSON.stringify(spatialFilm(crossSlide))};
     const indexed=${JSON.stringify(spatialFilm(namedRecess(),undefined,questions.detent))};
+    const stylus=${JSON.stringify(spatialFilm({title:"Profile gauge",steps:["Left","Moving","Higher","Right"],rig:{
+      actors:[
+        {id:"plate",box:[80,100,280,90],parts:[{path:"M0 80 L100 0 V100 H0 Z",color:"#aeb"}]},
+        {id:"stylus",box:[100,20,24,50],centers:[[120,40],[180,40],[240,40],[300,40]],
+          parts:[{path:"M0 0 H100 V60 L50 100 L0 60 Z",color:"#df3"}]}
+      ],constraints:[{kind:"surface",actor:"stylus",target:"plate",side:"top",gaps:[0,0,0,0]}]
+    }},undefined,questions.stylus))};
+    window.sampleProfiles=detent=>[0,1,2,3].map(i=>{
+      flushSync(()=>root.render(<StudioView scene={detent?indexed:stylus} index={i} time={1}
+        progress={1} interactive hold={()=>{}}/>));
+      return {profiles:(${inspectProfile.toString()})(i),seats:detent?(${inspectSeat.toString()})(i):[]};
+    });
     window.sampleSeats=()=>[0,1,2,3].map(i=>{
       flushSync(()=>root.render(<StudioView scene={indexed} index={i} time={1}
         progress={1} interactive hold={()=>{}}/>));
@@ -416,6 +428,10 @@ try{
   const positions=await page.evaluate(()=>window.sampleIntersection());
   const seats=await page.evaluate(()=>window.sampleSeats());
   assert.ok(seatCycle(seats),JSON.stringify(seats));
+  for(const task of ["detent","stylus"]){
+    const observations=await page.evaluate(d=>window.sampleProfiles(d),task==="detent");
+    assert.ok(roundedContact(observations,task),JSON.stringify(observations));
+  }
   assert.equal(positions.count,75);
   assert.ok(positions.max<.35,JSON.stringify(positions));
   const sight=await page.evaluate(()=>window.sampleSight());

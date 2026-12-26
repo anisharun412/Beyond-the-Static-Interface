@@ -3,6 +3,52 @@
 // Independent top-face probe for the horizontal detent regression.
 // Sample all filled pin perimeters in the rail's SVG coordinates. Do
 // not trust descriptor positions, generated captions or camera scale.
+// Independent cross-sections of the visible filled silhouette. At four
+// times the inset, a round end is roughly twice as wide. A wedge is
+// four times as wide and a rectangle stays the same width.
+export function inspectProfile(i){
+  const prefix="cue-"+i+"-";
+  const groups=new Map();
+  for(const mark of document.querySelectorAll('[data-region^="'+prefix+'art-"]')){
+    const id=/^(.*)_(?:p\d+|f-[A-Za-z0-9]+)$/.exec(mark.dataset.region.slice(prefix.length))?.[1];
+    const el=mark.querySelector("path");
+    if(!id || !el || getComputedStyle(el).fill==="none")continue;
+    if(!groups.has(id))groups.set(id,[]);
+    groups.get(id).push(el);
+  }
+  const results=[];
+  for(const [id,layers] of groups){
+    const root=layers[0].closest("[data-region]").parentElement.getScreenCTM();
+    const outlines=layers.map(el=>{
+      const matrix=root.inverse().multiply(el.getScreenCTM()),length=el.getTotalLength();
+      return Array.from({length:513},(_,k)=>el.getPointAtLength(length*k/512).matrixTransform(matrix));
+    });
+    const points=outlines.flat(),y=Math.max(...points.map(p=>p.y));
+    const span=xs=>Math.max(...xs)-Math.min(...xs);
+    const width=span(points.map(p=>p.x));
+    if(width<2 || width>span(points.map(p=>p.y))*2)continue;
+    const cut=depth=>{
+      const xs=[],v=y-depth;
+      for(const line of outlines)for(let k=1;k<line.length;k++){
+        const a=line[k-1],b=line[k];
+        if((a.y>v)!==(b.y>v))xs.push(a.x+(v-a.y)*(b.x-a.x)/(b.y-a.y));
+      }
+      return span(xs);
+    };
+    const ratio=cut(width*.1)/cut(width*.025);
+    const x=points.reduce((a,b)=>a.y>b.y?a:b).x;
+    const supports=[];
+    for(const [key,stock] of groups){
+      if(key===id)continue;
+      const p=stock[0],m=p.getScreenCTM().inverse().multiply(root);
+      const hit=dy=>points.some(v=>p.isPointInFill(new DOMPoint(v.x,v.y+dy).matrixTransform(m)));
+      if(hit(.22) && !hit(-.17))supports.push(key);
+    }
+    results.push({id,x,y,rounded:ratio>1.48 && ratio<2.65,supports});
+  }
+  return results;
+}
+
 export function inspectSeat(i){
   const prefix="cue-"+i+"-";
   const marks=[...document.querySelectorAll('[data-region^="'+prefix+'art-"]')];

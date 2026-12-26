@@ -3,7 +3,17 @@ import assert from "node:assert/strict";
 import {evaluationVariant} from "../services/scene-controller/src/turn-policy.ts";
 import {graphScore,coolingScore,readPair,viewScore,filmScore,motionScore,summarize,variants} from "../tools/evaluation/src/score.mjs";
 import {assess} from "../tools/evaluation/src/quiz.mjs";
-import {questions,intersectionCycle,seatCycle} from "../tools/evaluation/src/score.mjs";
+import {questions,intersectionCycle,seatCycle,roundedContact} from "../tools/evaluation/src/score.mjs";
+
+test("a moving profile must stay rounded and in contact on the same support",()=>{
+  const samples=[0,1,2,3].map(i=>({profiles:[{id:"tip",x:i*20,y:90-i*5,rounded:true,supports:["bed"]}]}));
+  assert.ok(roundedContact(samples,"stylus"));
+  for(const change of [{rounded:false},{id:"replacement"},{supports:[]},{supports:["other"]},{y:120}]){
+    const incorrect=structuredClone(samples);
+    Object.assign(incorrect[1].profiles[0],change);
+    assert.ok(!roundedContact(incorrect,"stylus"));
+  }
+});
 
 test("engagement requires one visible tip, clearance and two distinct seats on the same stock",()=>{
   const cycle=[0,0,1,1].map((seat,i)=>[{seat,id:"pin",rail:"rack",engaged:i===0||i===3,clear:i===1||i===2}]);
