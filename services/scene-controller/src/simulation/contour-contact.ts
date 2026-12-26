@@ -27,12 +27,28 @@ function height(e:Edge,x:number,upper:boolean){
   return e.a+(e.b-e.a)*Math.max(0,Math.min(1,(x-e.l)/(e.r-e.l)));
 }
 
+// A filled edge strictly behind a face over its entire projected interval
+// cannot set the contact gap. Both heights are affine, so checking both
+// ends proves this for all x and all rigid translations. Limit the search
+// to early structural faces, regardless of the number of decorative paths.
+function exposed(edges:Edge[],upper:boolean){
+  const faces=edges.slice(0,16).filter(f=>f.r-f.l>=epsilon);
+  const sign=upper?1:-1;
+  return edges.filter(e=>!faces.some(f=>f!==e && f.l<=e.l && f.r>=e.r &&
+    sign*(height(f,e.l,upper)-e.a)>epsilon && sign*(height(f,e.r,upper)-e.b)>epsilon));
+}
+
 // Signed directional separation, including concave faces. For two
 // translating segments the gap is affine over the common tangent
 // interval. Its minimum occurs at an interval end, at a cue boundary
 // or when two projected endpoints exchange order during the sweep.
 export function surfaceGap(actor:Solid,target:Solid,side:Side){
-  const a=edges(actor,side),b=edges(target,side),{n,t,sign}=axes(side);
+  const {n,t,sign}=axes(side);
+  let a=edges(actor,side),b=edges(target,side);
+  if(a.length*b.length>48000){
+    a=exposed(a,true);
+    b=exposed(b,false);
+  }
   if(!a.length || !b.length || a.length*b.length>48000)
     throw Error("Use two filled, simpler contours for surface contact");
   return (i:number,j=i,requireContact=false)=>{

@@ -1494,6 +1494,43 @@ test("a detached detail on a translating guide is reseated before its descendant
   assert.throws(()=>spatialFilm(p,undefined,questions.plotter),RelationError);
 });
 
+test("buried curves do not exhaust the contact budget or hide a protruding edge",async()=>{
+  const {surfaceGap}=await import("../services/scene-controller/src/simulation/contour-contact.ts");
+  const point=(verb,...values)=>({verb,values});
+  const stock={box:[0,50,100,50],boxes:[[0,50,100,50]],parts:[
+    {start:[point("M",0,0),point("L",100,0),point("L",100,100),point("L",0,100),point("Z")]}
+  ]};
+  const tip={box:[25,12.5,50,50],boxes:[[25,12.5,50,50]],parts:[
+    {start:[point("M",0,50),point("Q",50,100,100,50),point("L",100,0),point("L",0,0),point("Z")]}
+  ]};
+  const gap=()=>surfaceGap(tip,stock,"top")(0);
+  assert.equal(gap(),0);
+  // The original 48,000 pair cap is exceeded by the inset ornament alone.
+  for(let i=0;i<4;i++)stock.parts.push({start:[point("M",5,50),
+    ...Array.from({length:4},(_,k)=>point("Q",15+20*k,5,25+20*k,50)),point("Z")]});
+  assert.equal(gap(),0);
+  stock.parts.push({start:[point("M",45,5),point("L",50,-4),point("L",55,5),point("Z")]});
+  assert.equal(gap(),-2);
+  const detailed={...stock,parts:stock.parts.slice(1,5)};
+  assert.throws(()=>surfaceGap(detailed,detailed,"top"),/simpler contours/);
+});
+
+test("engraved plates keep their curves and the same continuous travel as plain ones",()=>{
+  const p={title:"Height",steps:["Rest","Traverse","Rise","Read"],rig:{
+    actors:[
+      {id:"bed",box:[20,100,360,80],parts:[{rect:[0,0,100,100],color:"#678"}]},
+      {id:"probe",box:[90,30,20,40],centers:[[100,50],[170,50],[245,50],[310,50]],parts:[{rect:[0,0,100,100],color:"#acd"}]}
+    ],constraints:[{kind:"surface",actor:"probe",target:"bed",side:"top",gaps:[0,0,0,0]}]}};
+  const plain=spatialFilm(p,undefined,questions.stylus);
+  p.rig.actors[0].parts.push({circle:[50,60,12],color:"#fff"});
+  const engraved=spatialFilm(p,undefined,questions.stylus);
+  for(const [i,frame] of engraved.frames.entries()){
+    assert.ok(frame.some(m=>m[1]==="art-bed_p1"));
+    const tool=f=>f.filter(m=>m[1].startsWith("art-probe_"));
+    assert.deepEqual(tool(frame),tool(plain.frames[i]));
+  }
+});
+
 test("the contact silhouette stays visible on light and dark paper without recoloring inlays",async()=>{
   const {luminance}=await import("@ls/catalog");
   const {silhouetteInk}=await import("../services/scene-controller/src/simulation/visual-critic.ts");
