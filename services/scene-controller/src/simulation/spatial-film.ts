@@ -322,10 +322,13 @@ const detail=z.array(oneOutline).min(1).max(4);
 const fixedActor=actor.pick({id:true,label:true,box:true}).extend({parts:illustratedParts});
 // Keep a single representation of travel in the translation tool. It
 // lowers to the existing rig, including the shared attachment graph.
+// Describe paint once, keeping the exactly-one-shape invariant in
+// outlinePart. Repeating a union per actor made small models mix tags.
+const slidePart=axisPart.omit({hatch:true}).describe("One shape only. Omit stroke for solid material.");
 const slidingStory=story.omit({rig:true}).extend({steps:story.shape.steps.length(4),
   rig:rig.pick({paper:true,shots:true,joints:true}).extend({constraints:relations.optional(),trail:id.optional(),
     actors:z.array(fixedActor.extend({centers:centers.length(4).optional(),follow:id.optional(),
-      parts:z.array(z.union([simpleShapes[0],simpleShapes[1],paint.extend({path})])).min(1).max(8)
+      parts:z.array(slidePart).min(1).max(8)
     })).min(2).max(7)})});
 const sightScene=story.omit({rig:true}).extend({steps:story.shape.steps.length(4),
   rig:rig.pick({paper:true,shots:true}).extend({
@@ -388,12 +391,17 @@ const returnStory=illustratedStory.extend({rig:illustratedRig.omit({suspension:t
   joints:z.array(joint.extend({spring:z.literal(true)})).length(1)
 })});
 export const returnGuide='Design a cutaway showing a fixed wound coil, a moving flange and a shaft entering the bore. Four steps: rest, pull in, hold, power off and return. Use rig.actors in paint order, each with id, box [left,top,width,height] in 480x240 world and 1-4 layered parts using local 0..100 coordinates. Give the flange dock:{"target":"coil","side":"right","gaps":[84,24,24,84]} using the actual housing id. Draw a thin shaft behind it with follow equal to the flange id, extending through the spring into the bore. No to, poses or separate spring actor. Include one rig.joints item {"from":"coil","to":"flange","spring":true,"a":[100,50],"b":[0,50],"color":"#dce9f5"} with actual ids. The facing edges of filled parts determine spring seats. Explain both seats. Choose original proportions, colors, shot sequence and winding artwork.';
-function freeLayout(input:unknown,details:AxisDetails,stop=false){
+function freeLayout(input:unknown,details:AxisDetails,stop=false,prompt=""){
   if(!input || typeof input!=="object" || !("rig" in input))return input;
   const layout={...input.rig as Record<string,unknown>};
   if(layout.trail!=null)details.trail=id.parse(layout.trail);
   delete layout.trail;
-  if(layout.indexing!=null)details.index=indexing.parse(layout.indexing);
+  if(layout.indexing!=null){
+    const spec=indexing.parse(layout.indexing);
+    if(!spec.mount && /\bspring\b/i.test(prompt) && Array.isArray(layout.actors) &&
+      layout.actors.some(a=>a?.id==="mount") && ![spec.actor,spec.target].includes("mount"))spec.mount="mount";
+    details.index=spec;
+  }
   delete layout.indexing;
   if(layout.constraints===null)delete layout.constraints;
   if(layout.constraints!==undefined){
@@ -403,7 +411,22 @@ function freeLayout(input:unknown,details:AxisDetails,stop=false){
       throw Error("Invalid attachment");
   }
   for(const key of ["joints","contact","suspension","shots","paper"])if(layout[key]===null)delete layout[key];
-  if(Array.isArray(layout.actors) && layout.actors.length<=7)layout.actors=layout.actors.map(normalizePiece);
+  if(Array.isArray(layout.actors) && layout.actors.length<=7){
+    layout.actors=layout.actors.map(normalizePiece);
+    if(usesTranslationTool(prompt))for(const a of layout.actors as Record<string,unknown>[]){
+      if(!a || !Array.isArray(a.parts) || a.parts.length>8)continue;
+      // Canonicalize overlong feature labels to the six-character key
+      // budget. prepare() rejects collisions before any frame is drawn.
+      for(const p of a.parts){
+        if(!p || typeof p!=="object")continue;
+        if(typeof p.feature==="string" && /^[a-zA-Z][\w-]{6,31}$/.test(p.feature)){
+          const key=p.feature.replace(/[_-]/g,"");
+          p.feature=key.slice(0,6);
+        }
+        if(typeof p.color==="string" && /^[\da-fA-F]{3}(?:[\da-fA-F]{3})?$/.test(p.color))p.color="#"+p.color;
+      }
+    }
+  }
   const plan=illustratedStory.parse({...input,rig:layout});
   if(details.index){
     const {actor,target,mount}=details.index;
@@ -711,9 +734,17 @@ export function usesTranslationTool(prompt:string){
 }
 export function spatialTool(prompt:string){
   const mode=linearMode(prompt);
+  const moving=slidingStory.shape.rig.shape.actors;
+  const sustained=sustainedContact(prompt) && !!grade(prompt);
+  const ordered=travelOrder(prompt) && /\b(?:intersection|crossing)\b/i.test(prompt);
   const schema=usesTranslationTool(prompt)?indexedRequest(prompt)?
-    slidingStory.extend({rig:slidingStory.shape.rig.pick({paper:true,trail:true}).extend({indexing,
-      actors:z.array(slidingStory.shape.rig.shape.actors.element.omit({centers:true,follow:true})).min(2).max(3)
+    slidingStory.extend({rig:slidingStory.shape.rig.pick({paper:true}).extend({
+      indexing:/\bspring\b/i.test(prompt)?indexing.required({mount:true}):indexing,
+      actors:z.array(moving.element.omit({centers:true,follow:true})).min(2).max(3)
+    })}):ordered || sustained?slidingStory.extend({rig:slidingStory.shape.rig.omit({joints:true}).extend({
+      constraints:ordered?z.array(z.strictObject({kind:z.literal("align"),actor:id,target:id,axis:z.enum(["x","y"])})).length(2):
+        z.array(z.strictObject({kind:z.literal("surface"),actor:id,target:id,side:z.literal("top"),
+          gaps:z.array(z.literal(0)).length(4)})).length(1)
     })}):slidingStory:mode?story.omit({rig:true}).extend({steps:story.shape.steps.length(4),drive:linearSchema(mode,oneOutline)}):
     interruptedPath(prompt)?sightScene:passageQuestion(prompt)?passageScene:inclinedQuestion(prompt)?inclinedScene:
     switching(prompt)?illustratedStory.extend({rig:illustratedRig.required({contact:true})}):
@@ -1427,7 +1458,7 @@ export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;
     input={...proposal,rig};
   }
   if(!baseline && springStop(prompt) && direct)throw Error("Invalid spring stop");
-  const plan=baseline?measuredRig.parse(input):story.parse(direct?compileAxis(input,details,hinged && needsSurface(prompt)):freeLayout(input,details,springStop(prompt)));
+  const plan=baseline?measuredRig.parse(input):story.parse(direct?compileAxis(input,details,hinged && needsSurface(prompt)):freeLayout(input,details,springStop(prompt),prompt));
   const scene=baseline?drawing(baseline.source.title,baseline.source.steps):
     "title" in plan?drawing(plan.title,plan.steps):undefined;
   if(!scene)throw Error("Missing cue sequence");

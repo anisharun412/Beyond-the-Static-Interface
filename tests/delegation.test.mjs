@@ -1236,6 +1236,12 @@ test("translation instructions use one driver field and leave compound mechanism
   assert.ok(!fields(questions.detent).centers);
   const indexed=spatialTool(questions.detent).function.parameters.properties.rig;
   assert.ok(indexed.required.includes("indexing") && indexed.properties.indexing.properties.mount);
+  assert.ok(indexed.properties.indexing.required.includes("mount"));
+  assert.equal(indexed.properties.actors.items.properties.parts.items.anyOf,undefined);
+  const constraints=q=>spatialTool(q).function.parameters.properties.rig.properties.constraints;
+  assert.equal(constraints(questions.plotter).items.properties.kind.const,"align");
+  assert.equal(constraints(questions.stylus).items.properties.kind.const,"surface");
+  assert.equal(constraints(questions.stylus).items.properties.gaps.minItems,4);
   for(const q of [questions.plotter,"Explain a sliding mechanical indicator."]){
     const actor=fields(q);
     assert.equal(actor.centers.minItems,4);
@@ -1243,6 +1249,24 @@ test("translation instructions use one driver field and leave compound mechanism
     assert.ok(!actor.to && !actor.poses && !actor.turn);
   }
   assert.ok(fields("Explain a mechanical linkage with a sliding block and a wheel.").turn);
+});
+
+test("compact translation paint aliases preserve collision and shape rejection",()=>{
+  const p=structuredClone(recessFixture);
+  p.rig.actors[2].id="mount";
+  delete p.rig.joints;
+  const layers=p.rig.actors[0].parts;
+  layers[1].feature="stripe-wide";
+  layers[1].color="3b6c7f";
+  const scene=()=>spatialFilm(p,undefined,questions.detent);
+  const frame=scene().frames[0];
+  assert.ok(frame.some(m=>m[1]==="art-bar_f-stripe" && m[3]==="#3b6c7f"));
+  assert.ok(frame.some(m=>m[1]==="art-joint-0"));
+  layers.push({...layers[1],feature:"stripe-narrow"});
+  assert.throws(scene,RelationError);
+  layers.pop();
+  layers[1].path="M0 0 H100 V100 Z";
+  assert.throws(scene,/Choose one outline/);
 });
 
 test("rounded profile detects pointed and flat tips, repairs the working end once and respects direction",async()=>{

@@ -39,15 +39,16 @@ export function translationGuide(prompt:string){
   const slope=!indexed && sustainedContact(prompt) && grade(prompt);
   return "Author original layered artwork in a 480 by 240 world, y down. Give title, four short explanatory steps, rig.actors in paint order and optional rig.paper. " +
     "Use unique short ids and labels. box=[left,top,width,height]. Each part needs hex color and ONE local shape in 0..100: rect [x,y,width,height], circle [cx,cy,radius], or path using M L Q C Z. Stay inside the box. Give the main parts distinct silhouettes, contrasting edges and material detail. Limit to 12 parts total. "+
-    (indexed?indexGuide+" Use exactly the tip, stock and (if requested) spring mount. No seat labels or extra actors. Describe the tip held clear throughout the slide. ":
+    (indexed?indexGuide+' Actor ids: tip, stock and (for a spring) mount. Example spring binding: "indexing":{"actor":"tip","target":"stock","side":"top","mount":"mount"}. No seat labels, extra actors or motion fields. Keep clear throughout the slide. ':
       "Moving drivers use ONLY centers, four absolute world [cx,cy] pairs including the starting center. Static actors omit centers. A child can follow a parent id for rigid attachment, or align per axis in rig.constraints. "+
       (travelOrder(prompt)?"Keep the travel inside the work area. The controller reveals the path of the crossing. ":
       'For riding or touching surfaces use rig.constraints [{"kind":"surface","actor":"movingId","target":"supportId","side":"top","gaps":[0,0,0,0]}]. Use real ids and one clearance per cue. Zero means touch. Centers specify travel along the surface. The controller fits the other coordinate. ')+
       (/\bspring\b/i.test(prompt)?"Supply one rig.joints entry with from and to actor ids, a and b local points on those hosts, spring:true and a contrasting hex color. Keep a visible gap even at peak compression. Omit any separate coil artwork.":"No joint lines."))+
-    " Choose a visual language for this subject: cutaway with contrasting material hatching, instrument schematic with witness marks, or layered industrial illustration. Use rig.trail with a moving actor id only if a path aids understanding. "+
+    " Choose cutaway, instrument schematic with witness marks, or layered industrial illustration. Use labels under 16 characters. Example solid shape: {\"color\":\"#2c5064\",\"rect\":[0,0,100,100]}. Omit unused fields. "+
+    (indexed?"":"Use rig.trail with a moving actor id only if a path aids understanding. ")+
     (slope?"Use one support and one probe. Give the fixed plate a tall enough box for its full rise. Its first filled path defines the slope. Choose strong contrasting fills, no strokes on contact parts. Use side top, target the plate, actor the probe. Focus on the travel and cause, omit extra mechanisms. ":"")+
     (sustainedContact(prompt)?"Continuous contact requested. Require a surface constraint with four zero gaps. Keep the tip within the support span. ":"")+
-    timingGuide(prompt)+" Name important secondary layers with a unique feature key of 1-6 ASCII letters. Keep the first silhouette unnamed. Tell one causal story. Establish the constraint, reveal what changes, follow the consequence and show the outcome. Use a consistent accent on the interacting surfaces. No invisible forces described as visible arrows.";
+    timingGuide(prompt)+" Optional feature key for a detail: 1-6 letters. Keep main silhouettes unnamed. Establish the constraint, reveal what changes, follow the consequence and show the outcome. Use a consistent accent on interacting surfaces.";
 }
 
 // Independent clocks would tear a shared attachment. Set the drivers'
