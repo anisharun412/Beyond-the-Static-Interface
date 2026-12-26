@@ -1,5 +1,41 @@
 // Runs in the WebView and in the independent Edge playback test. Measure
 // rendered paths after all actor and camera transforms, without plan data.
+// Independent top-face probe for the horizontal detent regression.
+// Sample the primary pin perimeter in the rail's SVG coordinates. Do
+// not trust descriptor positions, generated captions or camera scale.
+export function inspectSeat(i){
+  const prefix="cue-"+i+"-";
+  const marks=[...document.querySelectorAll('[data-region^="'+prefix+'art-"]')];
+  const path=id=>marks.find(m=>m.dataset.region===prefix+id)?.querySelector("path");
+  const rail=marks.find(m=>m.dataset.region.endsWith("_seat0"))?.dataset.region.slice(prefix.length,-6);
+  if(!rail)return [];
+  const stock=path(rail+"_p0"),seats=[0,1].map(k=>path(rail+"_seat"+k));
+  if(!stock || seats.some(p=>!p))return [];
+  const inverse=stock.getScreenCTM().inverse(),top=stock.getBBox().y;
+  const points=(el,count)=>{
+    const length=el.getTotalLength(),m=inverse.multiply(el.getScreenCTM());
+    return Array.from({length:count+1},(_,k)=>el.getPointAtLength(length*k/count).matrixTransform(m));
+  };
+  const grooves=seats.map(s=>points(s,2));
+  if(grooves.some(([a,b,c])=>b.y<=top+1 || Math.abs(a.y-top)>.1 || Math.abs(c.y-top)>.1))return [];
+  const results=[];
+  for(const m of marks){
+    const id=m.dataset.region.slice(prefix.length);
+    if(!id.endsWith("_p0") || id===rail+"_p0")continue;
+    const p=path(id);
+    if(!p || getComputedStyle(p).fill==="none")continue;
+    const outline=points(p,384),bottom=Math.max(...outline.map(v=>v.y));
+    const tip=outline.filter(v=>bottom-v.y<.12);
+    const x=tip.reduce((s,v)=>s+v.x,0)/tip.length;
+    const seat=grooves.findIndex(([l,,r])=>x>l.x && x<r.x);
+    if(seat<0)continue;
+    const through=outline.some(v=>stock.isPointInFill(new DOMPoint(v.x,v.y-.12)));
+    const touches=outline.some(v=>stock.isPointInFill(new DOMPoint(v.x,v.y+.15)));
+    results.push({id,rail,seat,engaged:!through && touches && bottom>top+.45,clear:bottom<top-.5});
+  }
+  return results;
+}
+
 // Measure the rendered solid faces after camera, cue and viewport transforms.
 // Do not use generated labels, expected coordinates or animation metadata.
 export function inspectSlide({i,task}){

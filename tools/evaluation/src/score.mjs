@@ -79,8 +79,14 @@ const trial=z.strictObject({
   roundRoller:z.boolean().optional(),guidedContact:z.boolean().optional(),passageCycle:z.boolean().optional(),
   driveSeated:z.boolean().optional(),travelVerified:z.boolean().optional(),
   travelGuides:count.max(2).optional(),openFlow:z.boolean().optional(),gateCycle:z.boolean().optional(),
-  beamCycle:z.boolean().optional(),intersectionCycle:z.boolean().optional()
+  beamCycle:z.boolean().optional(),intersectionCycle:z.boolean().optional(),seatCycle:z.boolean().optional()
 });
+
+export function seatCycle(frames){
+  return frames.length===4 && frames[0].some(({id,rail,seat,engaged})=>engaged &&
+    frames.every((rows,k)=>rows.some(p=>p.id===id && p.rail===rail &&
+      p.seat===(k<2?seat:1-seat) && (k===0 || k===3?p.engaged:p.clear))));
+}
 
 // Inspect stable primary contours in world space. No actor names, camera
 // shifts, captions or guide arrows can establish a successful traversal.
@@ -289,6 +295,7 @@ export function summarize(input){
       t.gateCycle!==undefined && (t.task!=="slidegate" || t.gateCycle && t.cues!==4) ||
       t.beamCycle!==undefined && (t.task!=="interrupter" || t.beamCycle && t.cues!==4) ||
       t.intersectionCycle!==undefined && (t.task!=="plotter" || t.intersectionCycle && t.cues!==4) ||
+      t.seatCycle!==undefined && (t.task!=="detent" || t.seatCycle && t.cues!==4) ||
       t.travelGuides!==undefined && (!t.spatialActors || t.travelGuides>t.spatialActors) ||
       t.springCycle!==undefined && (!["solenoid","checkvalve"].includes(t.task) || t.paintedEnds===undefined ||
         t.springCycle && (t.paintedEnds!==2 || t.cues<3)) ||

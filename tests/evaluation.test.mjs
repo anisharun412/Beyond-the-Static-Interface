@@ -3,7 +3,17 @@ import assert from "node:assert/strict";
 import {evaluationVariant} from "../services/scene-controller/src/turn-policy.ts";
 import {graphScore,coolingScore,readPair,viewScore,filmScore,motionScore,summarize,variants} from "../tools/evaluation/src/score.mjs";
 import {assess} from "../tools/evaluation/src/quiz.mjs";
-import {questions,intersectionCycle} from "../tools/evaluation/src/score.mjs";
+import {questions,intersectionCycle,seatCycle} from "../tools/evaluation/src/score.mjs";
+
+test("engagement requires one visible tip, clearance and two distinct seats on the same stock",()=>{
+  const cycle=[0,0,1,1].map((seat,i)=>[{seat,id:"pin",rail:"rack",engaged:i===0||i===3,clear:i===1||i===2}]);
+  assert.ok(seatCycle(cycle));
+  for(const [i,bad] of [[3,{seat:0}],[2,{clear:false}],[3,{engaged:false}],[1,{id:"other"}],[2,{rail:"other"}]]){
+    const broken=structuredClone(cycle);
+    Object.assign(broken[i][0],bad);
+    assert.ok(!seatCycle(broken));
+  }
+});
 
 test("a pen follows two bars by identity and returns on the last cue",()=>{
   const frames=[[10,10],[62,10],[62,48],[10,10]].map(([x,y])=>[

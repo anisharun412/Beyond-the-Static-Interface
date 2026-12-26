@@ -1,7 +1,7 @@
 // Opt-in Windows trial. No provider credentials, prompts from the local
 // profile, provider bodies or screenshots are written to the study record.
 import {chromium} from "playwright-core";
-import {inspectIncline,inspectPassage,inspectSlide} from "./contact-probe.mjs";
+import {inspectIncline,inspectPassage,inspectSlide,inspectSeat} from "./contact-probe.mjs";
 import {createServer} from "node:net";
 import {spawn,execFileSync} from "node:child_process";
 import {setTimeout as sleep} from "node:timers/promises";
@@ -9,7 +9,7 @@ import {randomUUID} from "node:crypto";
 import {join} from "node:path";
 import {mkdirSync,readdirSync,writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
-import {questions,variants,graphScore,readPair,viewScore,motionScore,filmScore,intersectionCycle} from "./score.mjs";
+import {questions,variants,graphScore,readPair,viewScore,motionScore,filmScore,intersectionCycle,seatCycle} from "./score.mjs";
 
 const [flag,task,variant]=process.argv.slice(2);
 if(process.platform!=="win32" || flag!=="--live" || !Object.hasOwn(questions,task) || !variants.includes(variant))
@@ -449,6 +449,7 @@ try{
       thermal.push(frame.shade);
       if(task==="wedge")frame.checks.incline=await page.evaluate(inspectIncline,i);
       if(task==="damper")frame.checks.passage=await page.evaluate(inspectPassage,i);
+      if(task==="detent")frame.checks.seats=await page.evaluate(inspectSeat,i);
       if(["gripper","solenoid","press"].includes(task))frame.checks.slide=await page.evaluate(inspectSlide,{i,task});
       physical.push(frame.checks);
       ports.push(frame.ports);
@@ -520,6 +521,7 @@ try{
       }
       if(!qualitative)Object.assign(trial,motionScore(task,geometry,exposed));
       if(task==="plotter")trial.intersectionCycle=intersectionCycle(geometry);
+      if(task==="detent")trial.seatCycle=seatCycle(physical.map(p=>p.seats));
       if(physical[0]?.actors){
         trial.spatialActors=Math.min(...physical.map(p=>p.actors));
         trial.travelGuides=Math.min(...physical.map(p=>p.travelGuides));

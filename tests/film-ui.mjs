@@ -11,8 +11,9 @@ import {move} from "../services/scene-controller/src/simulation/art.ts";
 import {cooling,chamberFilm,driveFixture,diagonalBelt,inclineFixture,passageFixture} from "./model-fixtures.mjs";
 import {inspectIncline,inspectPassage,inspectSlide} from "../tools/evaluation/src/contact-probe.mjs";
 import {opposedFilm,slideFixture,seatedValve,shutter,beamFixture} from "./model-fixtures.mjs";
-import {questions} from "../tools/evaluation/src/score.mjs";
-import {crossSlide} from "./model-fixtures.mjs";
+import {questions,seatCycle} from "../tools/evaluation/src/score.mjs";
+import {crossSlide,recessFixture} from "./model-fixtures.mjs";
+import {inspectSeat} from "../tools/evaluation/src/contact-probe.mjs";
 
 const world=simulateModel({...cooling,art:cooling.art.map(([kind,id,...args])=>[kind,id+"_0",...args])}).views[0];
 for(const frame of world.frames)frame.push(["path","art-guide-pipe","M48 20 L100 20 L100 44 L420 44","#456",10],
@@ -94,6 +95,12 @@ const bundle=await build({
       return samples;
     };
     const axes=${JSON.stringify(spatialFilm(crossSlide))};
+    const indexed=${JSON.stringify(spatialFilm(recessFixture,undefined,questions.detent))};
+    window.sampleSeats=()=>[0,1,2,3].map(i=>{
+      flushSync(()=>root.render(<StudioView scene={indexed} index={i} time={1}
+        progress={1} interactive hold={()=>{}}/>));
+      return (${inspectSeat.toString()})(i);
+    });
     window.sampleIntersection=()=>{
       let max=0,count=0;
       for(let i=1;i<=3;i++)for(let j=0;j<=24;j++){
@@ -399,6 +406,8 @@ try{
   });
   assert.deepEqual(clearLabels,[true,true]);
   const positions=await page.evaluate(()=>window.sampleIntersection());
+  const seats=await page.evaluate(()=>window.sampleSeats());
+  assert.ok(seatCycle(seats),JSON.stringify(seats));
   assert.equal(positions.count,75);
   assert.ok(positions.max<.35,JSON.stringify(positions));
   const sight=await page.evaluate(()=>window.sampleSight());
