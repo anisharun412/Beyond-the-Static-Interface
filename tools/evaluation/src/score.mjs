@@ -3,6 +3,7 @@ import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 
 export const questions={
+  failover:"How do packets travel through a backup router when the link between the client and the server goes down?",
   mesh:"How does an alert travel through a mesh network if a sensor loses its direct link to the gateway?",
   pedal:"How does an electric guitar signal travel through a distortion pedal to a loudspeaker?",
   cdn:"How does a cache miss at a content delivery network edge bring an image from the origin back to a browser?",
@@ -348,7 +349,7 @@ export function summarize(input){
         t.containedProfiles!==undefined && (t.volumeProfiles===undefined || t.containedProfiles>t.volumeProfiles) ||
         t.rollingContacts!==undefined && (t.task!=="cart" || t.rollingContacts>t.moving) ||
         t.routedMarkers!==undefined && (t.task!=="transfer" || t.routedMarkers>t.moving) ||
-      t.courierTravel!==undefined && (t.spatialCamera || !t.playbackVerified || !t.spatialActors || !["cdn","subscribers","servo","digitize","mesh","pedal"].includes(t.task) || t.courierTravel && !t.customMotion) ||
+      t.courierTravel!==undefined && (t.spatialCamera || !t.playbackVerified || !t.spatialActors || !["cdn","subscribers","servo","digitize","mesh","pedal","failover"].includes(t.task) || t.courierTravel && !t.customMotion) ||
       t.moving!==undefined && t.customMotion!==(t.moving>0 || (t.changingPaths??0)>0 || (t.turningAssemblies??0)>0 || !!t.courierTravel) ||
       t.outcome==="scene" && t.sceneMs===null ||
       t.playbackVerified && (t.outcome!=="scene" || t.cues<2) ||

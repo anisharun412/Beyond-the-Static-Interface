@@ -10,7 +10,7 @@ import {drawingIssue} from "../drawing-review.ts";
 export function signalQuestion(q:string){
   return /\b(how|why|explain|show|trace|illustrate|animate|what happens)\b/i.test(q) &&
     !/\d|\b(code|implement|compare|calculate|compute|plot|simulate|equations?|mermaid|diagram only|table|dashboard|circuit|mechanism|mechanical|contacts?|relay|interrupter|briefly|short answer|one sentence|text only|no visuals?|no animation)\b/i.test(q) &&
-    /\b(packets?|network|cdn|server|client|browser|proxy|gateway|message broker|subscribers?|publishers?|webhook|requests?|signals?|feedback|sensor|encoder|microcontroller|transmitter|receiver|digital audio|adc|dac|telemetry|data flow|event stream)\b/i.test(q) &&
+    /\b(packets?|network|routers?|cdn|server|client|browser|proxy|gateway|message broker|subscribers?|publishers?|webhook|requests?|signals?|feedback|sensor|encoder|microcontroller|transmitter|receiver|digital audio|adc|dac|telemetry|data flow|event stream)\b/i.test(q) &&
     /\b(routes?|routed|sends?|sent|receives?|reach(?:es)?|flows?|passes?|travels?|transmits?|transfers?|delivers?|propagates?|published|publish|stored|samples?|miss|response|returns?|feedback|correct|convert\w*|become\w*|through|between|from|into|across)\b/i.test(q);
 }
 
@@ -32,6 +32,21 @@ type Actor=z.infer<typeof signalPlan>["actors"][number];
 type Point={x:number;y:number};
 type Edge={from:number;to:number};
 export const signalGuide="Direct one DyUI film. Scene records are data. Call direct_mechanism once. Prefer 3–4 actors and 3–4 beats. Choose a subject-specific palette and arrangement with short IDs and labels. Centers x,y in percent. Draw original line icons in local 0..100 using compact absolute M L Q C Z paths, about 8 commands each. Each beat shows one handoff by ID with a short payload and one causal sentence in the user's language. Include every actor, branch and return. Feedback must form a directed cycle including the physical link to the sensor. Only mention handoffs shown. Omit optional intermediaries and invented readings. Leave finish to the compiler unless requested.";
+// Bind explicit endpoint names only. A lost packet by itself is not
+// evidence that a link has failed. Avoid inferring a permanent outage
+// when the question includes a recovery or a one-way failure.
+function outage(question:string){
+  if(/\b(?:restor\w*|recover\w*|reconnect\w*|one[- ]way|unidirectional|comes? back|no longer|never|not)\b/i.test(question))return;
+  const match=/\b([a-z][\w-]*)\s+(?:loses?|lost)\s+(?:(?:its|the|a)\s+)?(?:direct\s+)?(?:link|connection|path)\s+(?:to|with)\s+(?:the\s+|a\s+)?([a-z][\w-]*)/i.exec(question) ??
+    /\b(?:direct\s+)?(?:link|connection|path)\s+(?:between|from)\s+(?:the\s+|a\s+)?([a-z][\w-]*)\s+(?:and|to)\s+(?:the\s+|a\s+)?([a-z][\w-]*)\s+(?:(?:is|goes?|went|has)\s+)?(?:fails?|failed|down|lost|broken|unavailable|offline)\b/i.exec(question);
+  if(match && norm(match[1])!==norm(match[2]) && match[1].length<=16 && match[2].length<=16)
+    return [match[1],match[2]];
+}
+export function signalBrief(question:string){
+  const pair=outage(question);
+  if(!pair)return signalGuide;
+  return signalGuide+" The link between "+pair[0]+" and "+pair[1]+" is down in both directions. Use those two exact IDs. Show the working route through intermediaries only. Omit acknowledgments unless specifically requested.";
+}
 export function signalTool(){
   const {$schema:_,...parameters}=z.toJSONSchema(signalPlan,{target:"draft-7"});
   return {type:"function",function:{name:"direct_mechanism",parameters,
@@ -43,6 +58,11 @@ function link(actors:Actor[],beats:Edge[],prompt:string){
   for(const {from,to} of beats){
     if(from===to || from<0 || to<0)throw Error("Unknown or self joint");
     reach[from].add(to);
+  }
+  const pair=outage(prompt);
+  if(pair){
+    const [a,b]=pair.map(name=>actors.findIndex(actor=>norm(actor.id)===norm(name)));
+    if(a<0 || b<0 || reach[a].has(b) || reach[b].has(a))throw Error("Unavailable link");
   }
   for(const [k,targets] of reach.entries()){
     for(const row of reach)if(row.has(k))for(const target of targets)row.add(target);

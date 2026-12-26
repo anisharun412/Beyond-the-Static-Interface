@@ -2413,6 +2413,28 @@ test("handoffs distinguish one-way chains from feedback and refuse a missing ret
   assert.notDeepEqual(locations(loop),ps);
 });
 
+test("handoffs cannot return across a failed connection, even after successful delivery",()=>{
+  for(const [q,start,end] of [[questions.mesh,"sensor","gateway"],[questions.failover,"client","server"]]){
+    assert.ok(signalQuestion(q));
+    const plan=structuredClone(relayPlan);
+    plan.actors[0].id=start;
+    plan.actors[2].id=end;
+    plan.beats[0].from=start;
+    plan.beats[1].to=end;
+    assert.equal(spatialFilm(plan,undefined,q).steps.length,4);
+    const invalid=structuredClone(plan);
+    invalid.actors[0].id="source";
+    invalid.beats[0].from="source";
+    assert.throws(()=>signalFilm(invalid,q),/Unavailable link/);
+    for(const [from,to] of [[start,end],[end,start]]){
+      plan.beats.push({...plan.beats[0],from,to});
+      assert.throws(()=>spatialFilm(plan,undefined,q),/Unavailable link/);
+      assert.doesNotThrow(()=>signalFilm(plan,q+" What happens after recovery?"));
+      plan.beats.pop();
+    }
+  }
+});
+
 test("handoffs refuse identity swaps, isolated actors, invalid art and unrelated prompt formats",()=>{
   for(const change of [p=>p.actors[0].id="N1",p=>p.actors[0].label="n2",p=>p.beats[0].to="n0",p=>p.beats.splice(2),
     p=>p.beats[0].from="missing",p=>p.actors[0].icon="<script>",p=>p.actors[2].icon="M0 0L400 5"]){
