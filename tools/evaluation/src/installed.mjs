@@ -515,11 +515,24 @@ try{
         await btn("Voice on").click();
       }
       phase="resume";
+      const courier=()=>page.evaluate(()=>{
+        const disc=document.querySelector('article .live-stage [data-region$="-disc"][data-region*="-courier-"] circle');
+        if(!disc)return;
+        const p=new DOMPoint(disc.cx.baseVal.value,disc.cy.baseVal.value)
+          .matrixTransform(disc.getScreenCTM()).matrixTransform(disc.ownerSVGElement.getScreenCTM().inverse());
+        return {id:disc.parentElement.dataset.region,x:p.x,y:p.y};
+      });
+      const before=await courier();
       await toggle.click();
       await page.waitForFunction(p=>{
         const stage=document.querySelector("article .live-stage[data-running=true]");
         return stage && stage.dataset.progress!==p;
       },held);
+      if(before){
+        await sleep(850);
+        const after=await courier();
+        trial.courierTravel=before.id===after?.id && Math.hypot(after.x-before.x,after.y-before.y)>1;
+      }
       await page.locator(".cinematic:not([inert]) .cue-list button").last().press("Enter");
       await page.waitForFunction(i=>{
         const stage=document.querySelector("article .live-stage");
@@ -529,7 +542,7 @@ try{
       trial.playbackVerified=true;
     }
     phase="score";
-    const qualitative=["gate","impeller","relay","drawbridge","conveyor","blower","belt","friction","solenoid","damper","wedge","gripper","press","checkvalve","slidegate","interrupter","plotter","detent","stylus"].includes(task);
+    const qualitative=["cdn","subscribers","servo","digitize","gate","impeller","relay","drawbridge","conveyor","blower","belt","friction","solenoid","damper","wedge","gripper","press","checkvalve","slidegate","interrupter","plotter","detent","stylus"].includes(task);
     trial.correct=task==="graph"?graphScore(states):qualitative?null:viewScore(task,samples);
     if(task!=="graph"){
       trial.views=samples[0]?.length??0;
@@ -624,7 +637,7 @@ try{
           trial.bearingAligned=physical.every(p=>p.aligned);
           trial.radialCopies=physical[0].copies;
         }
-        trial.customMotion=trial.changingPaths>0 || (trial.moving??0)>0 || (trial.turningAssemblies??0)>0;
+        trial.customMotion=trial.changingPaths>0 || (trial.moving??0)>0 || (trial.turningAssemblies??0)>0 || !!trial.courierTravel;
       }
       if(physical.length){
         trial.namedBodies=Math.min(...physical.map(p=>p.names));

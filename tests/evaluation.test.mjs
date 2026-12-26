@@ -95,6 +95,13 @@ const trial={id:"first",task:"graph",version:"test",model:"fixture",variant:"dir
   outcome:"scene",elapsedMs:1000,openingMs:null,sceneMs:800,commitMs:770,
   input:100,output:30,calls:1,specialist:"none",customMotion:null,correct:true,cues:3};
 
+test("signal travel requires an observed actor and verified playback",()=>{
+  const run={...trial,task:"servo",correct:null,courierTravel:true,customMotion:true,playbackVerified:true,spatialActors:3};
+  assert.doesNotThrow(()=>summarize({trials:[run]}));
+  for(const change of [{task:"encoder"},{playbackVerified:false},{spatialActors:0},{customMotion:false}])
+    assert.throws(()=>summarize({trials:[{...run,...change}]}));
+});
+
 test("separate one-call scenes from recovered and unmetered outcomes",()=>{
   const group=summarize({trials:[{...trial,httpStatuses:[200]}]}).find(g=>g.trials);
   assert.equal(group.singleCallScenes,1);

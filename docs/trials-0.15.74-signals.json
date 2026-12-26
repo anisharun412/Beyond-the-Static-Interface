@@ -1,0 +1,60 @@
+{
+  "trials": [
+    {
+      "id": "1b67de3b-fc89-47f7-92e8-282ed469185b",
+      "version": "0.15.74",
+      "task": "cdn",
+      "variant": "delegated",
+      "model": "deepseek-v4.1-flash:free",
+      "outcome": "text",
+      "elapsedMs": 40898,
+      "openingMs": null,
+      "sceneMs": null,
+      "commitMs": null,
+      "input": 50046,
+      "output": 4404,
+      "calls": 4,
+      "specialist": "none",
+      "customMotion": null,
+      "correct": null,
+      "cues": 0,
+      "drawingRejections": 0,
+      "modelRejections": 0,
+      "httpStatuses": [
+        200,
+        200,
+        200,
+        200
+      ]
+    },
+    {
+      "id": "f580a3c5-5c36-408e-8a02-c93b780a2658",
+      "version": "0.15.74",
+      "task": "subscribers",
+      "variant": "delegated",
+      "model": "deepseek-v4.1-flash:free",
+      "outcome": "scene",
+      "elapsedMs": 43050,
+      "openingMs": null,
+      "sceneMs": 37592,
+      "commitMs": 35539,
+      "input": 35040,
+      "output": 5060,
+      "calls": 3,
+      "specialist": "none",
+      "customMotion": null,
+      "correct": null,
+      "cues": 4,
+      "drawingRejections": 0,
+      "modelRejections": 0,
+      "httpStatuses": [
+        200,
+        200,
+        200
+      ],
+      "playbackVerified": true,
+      "views": 1,
+      "namedBodies": 0
+    }
+  ]
+}

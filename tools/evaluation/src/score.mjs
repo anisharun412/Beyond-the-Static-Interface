@@ -3,6 +3,10 @@ import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 
 export const questions={
+  cdn:"How does a cache miss at a content delivery network edge bring an image from the origin back to a browser?",
+  subscribers:"How does a message broker route one published event to two independent subscribers?",
+  servo:"How does a microcontroller use feedback from a wheel encoder to correct motor speed?",
+  digitize:"How does a microphone signal become digital audio samples stored in memory?",
   stylus:"Explain a mechanical surface gauge. A rounded probe slides from left to right, staying in contact with the straight upper surface of a fixed plate that rises towards the right. Why does the probe rise?",
   plotter:"Explain the mechanism of a crossed-bar XY plotter. The pen head rides at the intersection of a sliding vertical bar and a sliding horizontal bar. Move the vertical bar right, then the horizontal bar down, then return both together. How does the pen follow?",
   detent:"Explain how a spring-loaded detent mechanism holds a sliding rail in position. A rounded pin sits in a notch, lifts clear as the rail slides, and drops into the next notch. What does the spring do?",
@@ -51,6 +55,7 @@ const trial=z.strictObject({
   recoveredFrom:z.enum(["parts","motion","signal","binding","bounds","layout","static","format"]).optional(),
   shapes:count.optional(),moving:count.optional(),matched:count.optional(),views:count.optional(),
   spatialActors:count.max(7).optional(),changingPaths:count.max(28).optional(),jointContacts:count.max(14).optional(),
+  courierTravel:z.boolean().optional(),
   turningAssemblies:count.max(3).optional(),bearingAligned:z.boolean().optional(),radialCopies:count.max(21).optional(),
   spatialCamera:z.boolean().optional(),
   apertureCycle:z.boolean().optional(),actorInks:count.max(160).optional(),
@@ -341,7 +346,8 @@ export function summarize(input){
         t.containedProfiles!==undefined && (t.volumeProfiles===undefined || t.containedProfiles>t.volumeProfiles) ||
         t.rollingContacts!==undefined && (t.task!=="cart" || t.rollingContacts>t.moving) ||
         t.routedMarkers!==undefined && (t.task!=="transfer" || t.routedMarkers>t.moving) ||
-      t.moving!==undefined && t.customMotion!==(t.moving>0 || (t.changingPaths??0)>0 || (t.turningAssemblies??0)>0) ||
+      t.courierTravel!==undefined && (!t.playbackVerified || !t.spatialActors || !["cdn","subscribers","servo","digitize"].includes(t.task) || t.courierTravel && !t.customMotion) ||
+      t.moving!==undefined && t.customMotion!==(t.moving>0 || (t.changingPaths??0)>0 || (t.turningAssemblies??0)>0 || !!t.courierTravel) ||
       t.outcome==="scene" && t.sceneMs===null ||
       t.playbackVerified && (t.outcome!=="scene" || t.cues<2) ||
       t.uprightMovingLabel && (!t.turningAssemblies || !["gate","drawbridge","conveyor","damper"].includes(t.task)) ||
