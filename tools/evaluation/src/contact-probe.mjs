@@ -41,7 +41,13 @@ export function inspectProfile(i){
       const hit=dy=>points.some(v=>p.isPointInFill(new DOMPoint(v.x,v.y+dy).matrixTransform(m)));
       if(hit(.22) && !hit(-.17))supports.push(key);
     }
-    results.push({id,x,y,rounded:ratio>1.48 && ratio<2.65,supports});
+    const label=document.querySelector('[data-region="'+prefix+id+'_name"] text')?.getBoundingClientRect();
+    const labelClear=!!label && label.width>0 && label.height>0 &&
+      [...groups.values()].flat().every(el=>{
+        const b=el.getBoundingClientRect();
+        return b.left>label.right || b.right<label.left || b.top>label.bottom || b.bottom<label.top;
+      });
+    results.push({id,x,y,rounded:ratio>1.48 && ratio<2.65,supports,labelClear});
   }
   return results;
 }

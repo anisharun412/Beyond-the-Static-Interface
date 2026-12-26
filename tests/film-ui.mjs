@@ -444,6 +444,7 @@ try{
   for(const task of ["detent","stylus"]){
     const observations=await page.evaluate(d=>window.sampleProfiles(d),task==="detent");
     assert.ok(roundedContact(observations,task),JSON.stringify(observations));
+    if(task==="stylus")assert.ok(roundedContact(observations,task,true));
   }
   assert.equal(positions.count,75);
   const clearance=await page.evaluate(()=>window.probeLabels());
