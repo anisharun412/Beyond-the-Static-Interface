@@ -2,6 +2,32 @@
 
 ## Specialist contract and evaluation · Step 33
 
+### Admission and repeated markings · 0.15.74
+
+Before opening a new unselected question, the desktop releases its host lock while a window event, restoration or display acknowledgement is pending. It checks the originating view again after each wait, for at most two seconds. This wait precedes the user-message write and provider request. Selections and continuations keep their original witness requirements. The translation compiler preserves short numeric suffixes on overlong feature names so repeated markings remain distinguishable. It still rejects duplicate identifiers.
+
+### Native display races · 0.15.73
+
+The window callback invalidates the view clock before taking the host lock. If the native writer refuses admission while that clock change is pending, the transaction has rolled back. The foreground submission loop releases the lock and uses the existing bounded display wait. It retries the same candidate locally only through normal turn, revision, focus and view checks. A cancelled or replaced question cannot commit. A successful receipt, a different storage error or an admission refusal with a current clock never takes this path. Storage errors map to fixed explanations that omit SQL, private data and provider payloads.
+
+### Rounded tools · 0.15.72
+
+The [tip profile check](services/scene-controller/src/simulation/tip-profile.ts) can join a separate rounded nose to a rectangular shaft. When the nose crosses the tool axis twice and the axis lies inside the shaft, the compiler extends the shaft into the rear 30% of the nose. It rejects a gap larger than a quarter of the actor length and rechecks the profile after fitting. Other outlines need separate handling. A [WebView probe](tools/evaluation/src/contact-probe.mjs) samples 97 points between 2% and 98% of the upright tool's height at each paused pose. The result concerns the axis of these upright tools. It does not establish connectivity of arbitrary silhouettes, hollow parts or rotating assemblies.
+
+### Contact complexity · 0.15.71
+
+The [surface solver](services/scene-controller/src/simulation/contour-contact.ts) still limits an encounter to 48,000 segment pairs. For a larger input, each body can discard segments strictly behind one of its first 16 filled segments over their complete projected interval. The two lines have affine heights. Strict dominance at both endpoints proves dominance between them, and translation preserves that ordering. The solver only reduces its temporary collision representation. It preserves all painted layers, including inlays, and rejects cases still over budget. Regression tests check a detailed engraved plate, an exposed protrusion and an over-budget pair.
+
+### Visible contact surfaces · 0.15.70
+
+For a single contact pair in a qualitative scene, the controller identifies the exposed layer at the end of the tool. It checks the main fill and that layer against the paper. When the contrast ratio falls below 3 to 1, the [color adjustment](services/scene-controller/src/simulation/visual-critic.ts) mixes the material toward black or white in bounded steps. It makes one decision for every cue. Previously saved artwork keeps its original colors. This check cannot guarantee contrast over every overlapping actor or decoration.
+
+### Worker delivery and composition · 0.15.69
+
+The native [question reader](apps/desktop/src-tauri/src/agent_question.rs) places each complete JSON line or its read error on the same bounded channel. It still requires a newline within 65,536 bytes. Shutdown cannot overwrite the first delivered failure with a trailing read error. The host distinguishes transport, verification and storage failures without displaying provider payloads. Invalid optional accounting emits only a rejection marker. A trial without validated metrics remains unconfirmed. The normal gates for the turn, revision, answer, scene and receipt still apply.
+
+The [optical solver](services/scene-controller/src/simulation/sight-line.ts) derives beam transmission and receiver highlights from the same 13 opacity samples per cue. During the blocked hold it can recast an English crossing verb as a continuing state. The camera follows the blocker and receiver unless the author chooses shots. The [intersection solver](services/scene-controller/src/simulation/scene-relations.ts) can extend a long, fully painted guide at its ends by up to 10% total to fit a short overrun. The correction is constant across frames. The original trajectory, attachment checks and subsequent validation remain in force.
+
 ### Ordered crossing narration · 0.15.68
 
 The [translation controller](services/scene-controller/src/simulation/travel-order.ts) checks explicit two-axis moves followed by a simultaneous return. After solving both guides it compares English direction phrases with the stroke currently on screen. It can correct a one-cue delay, a conflicting direction or an assertion that the diagonal return retraces the two legs. It retains compatible narration. The text check is heuristic and does not cover arbitrary languages or infer every possible paraphrase.

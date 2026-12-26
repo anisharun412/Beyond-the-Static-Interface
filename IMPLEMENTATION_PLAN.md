@@ -163,7 +163,16 @@
 - [x] Compile bounded SVG arcs to cubic segments. Re-seat a misplaced rigid guide detail and verify its child travels with it.
 - [x] Check ordered crossing narration against the solved axes and simultaneous return. Replay the delayed-caption case from 0.15.67 and preserve valid reversed-axis narration.
 - [x] Verify the installed 0.15.68 plotter, gauge, and detent, including speech startup, pause and resume on the detent. Record [all installed outcomes](docs/visual-evaluation.md).
-- [ ] Distinguish local worker failures after provider response from application validation failures. Reproduce the optical-interrupter composition rejections and split circle errors by cause. Retest with held-out subjects.
+- [x] Separate worker frame errors from scene verification and storage failures. Keep optional diagnostic errors independent of answer delivery. Reproduce a blocked-hold composition rejection, synchronize the receiver light and test a small rail overrun.
+- [x] Record the receiver light state and rendered actor ink count in installed trials. Address the low-contrast pin seen in 0.15.69 with a foreground contrast check for single-contact scenes. Test light, dark and midtone grounds without changing internal markings.
+- [x] Reproduce excessive contour complexity using a rounded tool and an engraved plate. Exclude hidden edges from the contact test while retaining visible geometry, exposed protrusions and the pair limit.
+- [x] Reproduce the detached nose on 0.15.71, fit centered rectangular shafts and check rendered axial continuity independently of seating.
+- [x] Route a rolled-back admission during a pending window change through display verification. Distinguish authorization, history, candidate, encoding and database failures without exposing SQL.
+- [x] Add bounded preflight waiting for new unselected questions. Preserve short numeric suffixes on named markings and correct the detent clearance caption when it claims support on the rail.
+- [x] Install and verify 0.15.74 on Windows. All four [DeepSeek scenes](docs/visual-evaluation.md) played, two on the first call. Confirm that the original profile rows and hashes survive the upgrade and new sessions.
+- [ ] Confirm the exact native failure class if the unconfirmed 0.15.72 gauge failure recurs. The old record identifies only the store boundary.
+- [ ] Extend component connectivity checks to nonrectangular, offset and articulated tools. Separate the remaining contact failures by physical cause and repeat with unseen prompts.
+- [ ] Establish the exact causes of the two unconfirmed 0.15.68 trials if they recur. Split circle errors by cause and test new subjects.
 - [ ] Extend verification to other shape attributes and multiple competing contact pairs. Test working-area containment on the plotter in addition to the pen intersection. Measure first-call reliability on more independent subjects before Step 34.
 - [ ] Investigate intermittent QuickJS evaluation failures during paired simulation replay on Windows without relaxing the guest execution budget. See [0.15.61 results](docs/visual-evaluation.md).
 - [ ] Diagnose unconfirmed native turn failures with privacy-safe failure categories and distinguish invalid shape, linkage and narrative repairs in live measurements.

@@ -1,5 +1,25 @@
 # DyUI · Dynamic UI with Agents
 
+## Generating a scene · Step 33 · 0.15.74
+
+Ask an engineering question in **Chat** with the response format set to **Auto**. During a window change, a new question can briefly wait for the view to settle before the app contacts the provider. For a visual explanation, use the bottom playback controls to pause, step through the sequence or enable local narration. [Installed results and limitations](docs/visual-evaluation.md) include the unsuccessful trials.
+
+## Checking the moving pin · Step 33 · 0.15.72
+
+For a newly generated detent, pause on the third cue. The rounded end should move with the shaft, clear of the rail. At the last cue it should settle in the other notch. The [test record](docs/visual-evaluation.md) distinguishes shaft continuity, seat contact and playback. Older scenes keep their original geometry.
+
+## Reading a moving contact · Step 33 · 0.15.70
+
+In **Auto**, try *“Explain how a spring-loaded detent holds a sliding rail in position. A rounded pin sits in a notch, lifts clear as the rail slides, and drops into the next notch. What does the spring do?”*
+
+Pause while the pin is lifted. Its shaft and working end should stay visible against the background. This adjustment applies to newly generated scenes. History preserves the original appearance of each saved scene.
+
+## An optical sensor in motion · Step 33 · 0.15.69
+
+In **Auto**, ask *“How does a slotted optical interrupter detect the position of a moving carriage? Explain how a tab on the carriage blocks and then clears the beam between a fixed emitter and receiver.”*
+
+Watch the receiver as the tab crosses the light path. Step through the blocked hold and retraction. The downstream line and the small light marks at the receiver should disappear together and return when the path clears. The compiler may omit decorative marks to fit a large scene. See the [installed evaluation](docs/visual-evaluation.md) for actual outcomes.
+
 ## Following two moving guides · Step 33 · 0.15.68
 
 In **Auto**, try *“Explain the mechanism of a crossed-bar XY plotter. The pen head rides at the intersection of a sliding vertical bar and a sliding horizontal bar. Move the vertical bar right, then the horizontal bar down, then return both together. How does the pen follow?”*

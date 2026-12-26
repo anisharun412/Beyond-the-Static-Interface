@@ -1,5 +1,68 @@
 # Step 33 · How to compare generated explanations
 
+## Installed Windows verification · 0.15.74
+
+The [final run](trials-0.15.74.json) used the saved DeepSeek V4.1 Flash Free connection in Auto. Each question started in a new chat. All four produced interactive four-cue scenes with verified playback and camera changes. Two succeeded on the first call. All seven measured provider requests returned HTTP 200. The local worker, storage and admission errors from earlier builds did not recur in this run.
+
+| Question | Time to answer | Calls | What was verified |
+|---|---:|---:|---|
+| XY plotter | 40.7 s | 1 | Three actors, two travel guides and a pen that followed the intersection through the return. |
+| Surface gauge | 40.6 s | 2 | One schema rejection. The rounded shaft stayed connected, touched the slope and kept its label clear at all four stops. |
+| Spring detent | 55.7 s | 3 | Two contact rejections. The pin remained connected and changed seats. Narration started in 233 ms. Playback advanced, paused and resumed. |
+| Optical interrupter | 38.3 s | 1 | Four actors. The solid obstruction, transmitted line and aperture light agreed across all four stops. |
+
+Across 0.15.69 through 0.15.74, the six records contain 25 trials including one separate retry. There were 21 scenes, two text fallbacks and two unconfirmed outcomes. Ten scenes used one call. There were 45 confirmed calls plus unknown accounting for two trials. Each run used the same four problems for diagnosis. These are development observations across changing builds. They cannot establish reliability on new subjects, user preference or a causal improvement from any particular change. The drawings show variation in materials, shapes, palettes and camera focus but share a diagrammatic presentation.
+
+The final revision passed 357 repository tests, TypeScript checking, Edge playback and six focused native tests. The full native suite was not run. The release build reported a large JavaScript chunk warning. The installed executable matched the release after accounting for the NSIS marker and all 21 controller resources matched. The installer SHA-256 was `47A17FBBA3A209DCCAC2B44D1614F3B79C0DC3C688275B301F6270F0BA349BE8`.
+
+The original 372 session IDs, heads and drafts, 1,050 chat messages and 388 event hashes were present unchanged after the tests. SQLite integrity and foreign-key checks passed. Testing left 25 additional chats and the final trial selected. The 0.15.73 installer remains available for rollback. Older synthetic scenes retain the geometry they originally committed.
+
+## Save races and a preflight failure · 0.15.73
+
+The [installed run](trials-0.15.73.json) produced two visual responses. The optical scene took one call and 42.5 s. The detent took two calls and 49.1 s. Both played, and the detent passed the independent shaft and seat checks. Narration started in 165 ms. Its third caption implied support from the top of the rail during a visible gap. The gauge fell back to text in 59.6 s after three contact rejections and four calls. The plotter stopped during view settlement after 3.0 s. No provider phase was observed for that trial and its call count is unknown. The storage error from 0.15.72 did not recur in this series. Installer SHA-256 was `83297C7171FFD12AD7D95FD2B9565A0F45394160E8EA774C1D372A4CA9AA4CA3`.
+
+## Shaft continuity and save diagnostics · 0.15.72
+
+The [installed series](trials-0.15.72.json) includes four initial questions and one separately recorded gauge retry. Initial first-call success was 2/4. The detent took 47.2 s on one call. Its visible pin stayed connected during the lift, contact and seat checks passed, and narration started in 281 ms. The interrupter took 50.2 s on one call and passed both light checks. The plotter took 61.1 s on three calls and passed the intersection test after two contact rejections.
+
+The first gauge request reached the provider but ended with the native store error after 50.2 s. It did not yield validated metrics or a scene. Its provider call count is unknown. A new gauge attempt took 48.2 s on one call and passed shaft continuity, rounded contact and label clearance. The original database and foreign keys passed inspection. The generic store error covered multiple causes, including authorization and integrity checks. It did not establish disk failure or corruption.
+
+The installed executable and all 21 controller files matched. The installer SHA-256 was `6737DAFF27C2D2AC9695D30D5F4199039611AECD184CE4F4CA2D7BDFD8DD114F`.
+
+## Engraved surfaces and detached tips · 0.15.71
+
+All [four installed prompts](trials-0.15.71.json) produced interactive four-cue scenes. None succeeded in a single call. All nine requests returned HTTP 200. The gauge needed two contact repairs and passed rounded contact and label clearance after 69.3 s. The plotter passed the intersection check after one contact rejection in 54.7 s. The optical interrupter passed beam and aperture timing after one schema rejection in 50.8 s.
+
+The spring detent needed two calls and 49.1 s. Speech started in 241 ms. The individual contact and seat checks passed, but the screenshot showed a detached nose. In the saved synthetic scene the shaft ended at y = 110.28 and the top of the nose was at y = 117.80. The 7.52-unit gap makes this a visual defect even though playback succeeded. This prompted a separate shaft continuity check. The installer SHA-256 was `88229FFD073D4C4112F39FB68D6C1E77315F6C68DCB7FD3630332CCF9F51EF0D`.
+
+## Contact visibility · 0.15.70
+
+The [second installed series](trials-0.15.70.json) repeated the four questions on the same connection. All nine HTTP requests returned 200. The first scene succeeded without repair only for the optical interrupter. No worker error appeared. The contrast check passed on three synthetic backgrounds. The live detent had a clearly visible light pin against a dark ground. Its rounded end was large relative to the stem. The different generated geometry and background prevent attributing the visible improvement to the color adjustment alone.
+
+| Question | Time to answer | Calls | Result |
+|---|---:|---:|---|
+| Optical interrupter | 44.2 s | 1 | Four cues with matching obstruction, beam and receiver visibility. |
+| Spring detent | 49.0 s | 2 | One contact rejection. Seating and rounded contact passed. Speech started in 304 ms. |
+| XY plotter | 47.7 s | 2 | One contact rejection. The intersection check passed. |
+| Surface gauge | 62.3 s | 4 | Text fallback after one contact and two contour rejections. Visual delivery failed. |
+
+The installed executable and all 21 controller files matched the release. The 0.15.70 installer SHA-256 was `395D65149C81E37321E9B8B91B5D5FC5E22D9A69BB4CEDB40411E15D7434887F`. The test suite ran concurrently with compilation. 353 of 354 tests passed. The QuickJS guest reported an evaluation or budget failure during the paired-history mutation test. The next standalone run passed without a deadline change. The under-load cause remains unconfirmed.
+
+## Worker diagnostics and optical holds · 0.15.69
+
+The [four installed trials](trials-0.15.69.json) used the saved DeepSeek V4.1 Flash Free connection in Auto. Each produced four cues with a moving camera and verified playback. Three succeeded in a single provider call. All seven recorded requests returned HTTP 200. None of these four runs reproduced the unconfirmed worker failure. The earlier diagnostic record cannot identify its root cause.
+
+| Question | Time to answer | Calls | Installed observations |
+|---|---:|---:|---|
+| Optical interrupter | 41.3 s | 1 | The occlusion probe, downstream line and light at the receiver agreed across all four stops. Four bodies used 12 distinct inks. |
+| Spring detent | 44.1 s | 1 | The pin changed seats and passed the rounded contact check. Speech started in 498 ms. The pale pin was difficult to see against the cream ground in the third cue. |
+| XY plotter | 46.9 s | 1 | The pen tracked the intersection and returned diagonally. The plan view used contrasting navy and brown guides. |
+| Surface gauge | 83.7 s | 4 | Two contact rejections preceded a working scene. Rounded contact and probe label clearance passed. |
+
+The ink count measures the minimum number of distinct SVG fill and stroke colors on actor paths across paused cues. It excludes the background and annotations. It cannot establish readability or visual preference. Three scenes shared a warm, pale background. A follow-up build addresses the contrast problem. The optical regression test reproduces one failure mode. No provider body from the earlier failed trials was available to prove that those rejections had the same cause.
+
+All 353 repository tests, type checking, 16 focused evaluation tests, Edge playback and two native tests for the worker reader and turn metrics passed. The release executable and all 21 controller files matched after installation, accounting for the NSIS marker. The upgrade preserved the 372 previous sessions, 1,050 messages and 388 event hashes. The 0.15.69 installer SHA-256 was `9E0253E80423B6FC08A996F9C280BBBDDC605251513CCC347E3CB86E9100C459`.
+
 ## Ordered motion and spoken replay · 0.15.68
 
 The [six installed trials](trials-0.15.68.json) used the saved DeepSeek V4.1 Flash Free connection in Auto. Three produced four-cue scenes, one fell back to text and two ended with a local model process error before the turn metrics arrived. The four metered trials made ten HTTP requests with status 200. The unconfirmed trials have unknown call counts. No metered scene succeeded on the first request.

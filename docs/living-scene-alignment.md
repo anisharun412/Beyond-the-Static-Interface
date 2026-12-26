@@ -1,5 +1,11 @@
 # Living Scene alignment
 
+## Contact, composition and worker delivery · 0.15.69–0.15.74
+
+The [installed evaluation](visual-evaluation.md) covers delivery, selection of visual form, playback, visible contact and first-request success. All four 0.15.74 prompts produced four-cue scenes, with two accepted in one call. An earlier test showed why checking only the working tip is insufficient. It seated correctly despite a gap to its own shaft. The new upright-tool probe checks both.
+
+Step 34 remains pending. The repeated questions exercise a narrow range of technical illustrations. Test unseen subjects, measure first-call outcomes separately from repaired scenes, and review legibility, narration and diversity with people. The original local failures cannot be conclusively attributed to the later display race. Verification of one admission race does not establish the cause of every store failure.
+
 ## Motion and narration review · 0.15.66–0.15.68
 
 The [installed trials](visual-evaluation.md) distinguish geometric correctness from the explanation the user sees. In 0.15.66 the pen followed both bars even while a runner floated off its guide. In 0.15.67 correct travel still had a delayed caption. The latest plotter delivered matching captions and the gauge showed a readable moving name and changing height. A local voice began during the detent replay. The tests cover bounded scene relationships and selected English phrases.
