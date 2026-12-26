@@ -58,7 +58,7 @@ export function signalBrief(question:string){
     /\b(?:feedback|closed[- ]loop)\b/i.test(question)?" Close the requested feedback loop through the sensing and control stages.":" Keep requested branches and returns.";
   const guide=signalGuide+intent+" "+transferRequirements(question)+" Prefer 3 or 4 actors unless more are necessary. Avoid extra connectors. Use a wide technical illustration. Stage equipment by physical position, split branches into tiers or curve around open space. Distinctive silhouettes, compact absolute M L Q C Z paths in 0..100, free finish, contrasting fill for closed shapes, hex colors. Give one actor a working part (path, color and small dx, dy or turn).";
   if(!pair)return guide;
-  return guide+" The link between "+pair[0]+" and "+pair[1]+" is down in both directions. Use those two exact IDs. Show the working route through intermediaries only. Omit acknowledgments unless specifically requested.";
+  return guide+" The link between "+pair[0]+" and "+pair[1]+" stays down in both directions. Use those exact IDs. Show only the working route through intermediaries. Omit effect. The app explains the detour. Omit acknowledgments unless specifically requested.";
 }
 export function signalTool(){
   const {$schema:_,...parameters}=z.toJSONSchema(signalPlan,{target:"draft-7"});
@@ -291,7 +291,8 @@ export function signalFilm(input:unknown,prompt=""){
   let edges=beats.map(b=>({from:resolve(b.from),to:resolve(b.to),bend:b.bend}));
   let cycle=link(actors,edges,prompt);
   checkSubscribers(prompt,actors,edges,beats);
-  const count=prompt?deliveryLength(actors,edges,destination(prompt,outage(prompt))):edges.length;
+  const failed=outage(prompt),goal=destination(prompt,failed);
+  const count=prompt?deliveryLength(actors,edges,goal):edges.length;
   if(count<edges.length){
     beats=beats.slice(0,count);
     const route=edges.slice(0,count);
@@ -306,7 +307,17 @@ export function signalFilm(input:unknown,prompt=""){
   const finish=requested??(actors.some(a=>a.part || a.fill)?"free":beats.some(b=>b.medium==="wave")?"wash":branching?"stencil":cycle?"etch":"wash");
   const colors=actors.map(a=>silhouetteInk(a.color,paper));
   const icons=actors.map((a,i)=>illustration(a,positions[i]));
-  const scene=drawing(title,beats.map((b,i)=>transferCaption(b,actors,edges[i].from,edges[i].to)),paper);
+  // An unavailable edge stays unavailable throughout this explanation.
+  // Its status follows the question, never a provider's optional prose.
+  const captions=beats.map((b,i)=>{
+    const {from,to}=edges[i];
+    const route=transferCaption(failed?{payload:b.payload}:b,actors,from,to);
+    if(!failed || !goal)return route;
+    if(i===0)return route+" The direct link is down, so the signal takes a detour.";
+    if(i===beats.length-1)return route+" The signal reaches its destination through the alternate route.";
+    return route;
+  });
+  const scene=drawing(title,captions,paper);
   const keys=edges.map(e=>e.from+"-"+e.to);
   for(const [i,{from,to}] of edges.entries()){
     const draw=pen(scene.frames[i]),color=colors[from],{medium,payload}=beats[i];

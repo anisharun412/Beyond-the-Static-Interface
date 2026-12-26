@@ -2589,8 +2589,13 @@ test("the mesh stops at the gateway without inventing a second delivery",()=>{
   const p=structuredClone(relayPlan);
   p.actors[0].id="sensor";p.actors[2].id="gateway";
   p.beats[0].from="sensor";p.beats[1].to="gateway";p.beats[3].to="gateway";
+  p.beats[0].caption="The sensor reconnects.";
+  p.beats[1].effect="Gateway ingests the alert after link restoration.";
   const scene=signalFilm(p,questions.mesh);
   assert.equal(scene.steps.length,2);
+  assert.match(scene.steps[0],/direct link is down/);
+  assert.match(scene.steps[1],/alternate route/);
+  assert.doesNotMatch(scene.steps.join(" "),/restoration|reconnects/);
   assert.equal(scene.frames[1].some(m=>m[1]==="art-unit3-base"),false);
   assert.equal(signalFilm(p,questions.mesh+" Show redundant paths.").steps.length,4);
   const reversed=structuredClone(p);
