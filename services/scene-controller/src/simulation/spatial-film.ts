@@ -20,7 +20,7 @@ import {reviewRelations} from "./scene-criticism.ts";
 import {indexedRequest,indexing,indexMotion,type Indexing} from "./indexed-motion.ts";
 import {asksRounded,roundEnd} from "./tip-profile.ts";
 import {grade,straightFace,groundGrade,elevationGuide} from "./straight-face.ts";
-import {travelOrder,orderTravel,checkOrder,translationOnly,sustainedContact} from "./travel-order.ts";
+import {travelOrder,orderTravel,checkOrder,groundCrossing,translationOnly,sustainedContact} from "./travel-order.ts";
 export {springReturn} from "./linear-drive.ts";
 
 const id=z.string().regex(/^[a-zA-Z][\w-]{0,17}$/);
@@ -414,8 +414,18 @@ function freeLayout(input:unknown,details:AxisDetails,stop=false,prompt=""){
   for(const key of ["joints","contact","suspension","shots","paper"])if(layout[key]===null)delete layout[key];
   if(Array.isArray(layout.actors) && layout.actors.length<=7){
     layout.actors=layout.actors.map(normalizePiece);
+    const ordered=travelOrder(prompt),slope=sustainedContact(prompt) && grade(prompt);
     if(usesTranslationTool(prompt))for(const a of layout.actors as Record<string,unknown>[]){
       if(!a || !Array.isArray(a.parts) || a.parts.length>8)continue;
+      // Expand validated endpoints only when the user specifies timing.
+      // The ordinary direction and shared return checks still apply.
+      if(ordered && Array.isArray(a.centers) && a.centers.length===2){
+        const endpoints=z.tuple([centers.element,centers.element]).safeParse(a.centers);
+        if(endpoints.success){
+          const [start,end]=endpoints.data;
+          a.centers=[start,end,end,start];
+        }
+      }
       // Canonicalize overlong feature labels to the six-character key
       // budget. prepare() rejects collisions before any frame is drawn.
       for(const p of a.parts){
@@ -425,6 +435,16 @@ function freeLayout(input:unknown,details:AxisDetails,stop=false,prompt=""){
           p.feature=key.slice(0,6);
         }
         if(typeof p.color==="string" && /^[\da-fA-F]{3}(?:[\da-fA-F]{3})?$/.test(p.color))p.color="#"+p.color;
+        // A circular end centered on the bottom edge of a slender stem
+        // needs an inset of one physical radius. Only fit the named tip.
+        if(slope && asksRounded(prompt) && details.rules?.some(r=>r.kind==="surface" &&
+            r.side==="top" && r.actor===a.id) && !p.stroke && Array.isArray(p.circle)){
+          const disc=axisPart.shape.circle.unwrap().safeParse(p.circle),bounds=box.safeParse(a.box);
+          if(disc.success && bounds.success){
+            const [x,y,r]=disc.data,[,,w,h]=bounds.data;
+            if(y===100 && w<=h && r>0)p.circle=[x,100-r*w/h,r];
+          }
+        }
       }
     }
   }
@@ -1179,6 +1199,7 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
     groundGrade(view.steps,tool,lookup.get(contacts[0].target)!);
   }
   if(order)checkOrder(actors,order);
+  if(order && cross)groundCrossing(view.steps,order,lookup.get(cross.follower)?.label);
   if(opposedQuestion(freePrompt))checkOpposition(lookup,view.steps,/\breleas\w*|reopen\w*/i.test(freePrompt));
   if(hinged)crossingNames(actors,view.steps,axisPrompt??"");
   if(hinged && lookup.has("rider")){

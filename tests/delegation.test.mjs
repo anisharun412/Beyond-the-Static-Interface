@@ -1365,6 +1365,10 @@ test("the working surface of a straight grade must slope in the requested direct
     assert.equal(y>v,direction==="rises");
     assert.equal(left>right,direction==="rises");
   }
+  p.rig.actors[1].parts.push({circle:[50,100,40],color:"#5ac"});
+  const rounded=spatialFilm(p,undefined,questions.stylus);
+  assert.ok(rounded.frames.every(f=>f.some(m=>m[1]==="art-probe_p1")));
+  assert.throws(()=>spatialFilm(p,undefined,questions.stylus.replace("rounded","plain")),/Circle outside box/);
 });
 
 test("grade narration compares actual travel with claimed endpoints and leaves conditional statements intact",async()=>{
@@ -1539,6 +1543,27 @@ test("honor explicit orthogonal order and shared return before resolving childre
   assert.throws(()=>spatialFilm(p,undefined,"Move up, then left, then return both together."),RelationError);
   p.rig.actors.find(a=>a.id==="row").poses=[0,0,0,0];
   assert.throws(()=>spatialFilm(p,undefined,questions.plotter),RelationError);
+});
+
+test("ordered crossing narration follows the solved axes and never retraces a simultaneous return",()=>{
+  const p=structuredClone(crossSlide);
+  for(const a of p.rig.actors)if(a.to){
+    a.centers=[a.box,a.to].map(([x,y,w,h])=>[x+w/2,y+h/2]);
+    delete a.poses;
+    delete a.to;
+  }
+  p.steps=["At rest.","The head is keyed to both rails at their crossing.",
+    "Slide the vertical rail right, carrying the head with it.",
+    "Now slide the horizontal rail down. Return both rails together and retrace the path home."];
+  const view=spatialFilm(p,undefined,questions.plotter);
+  assert.match(view.steps[1],/vertical guide moves right/);
+  assert.match(view.steps[2],/horizontal guide moves down/);
+  assert.match(view.steps[3],/diagonally back/);
+  p.steps=["Begin.","Slide down to set the height.","Slide right with no further change in height.","Both return together."];
+  const reversed=questions.plotter.split("Move")[0]+"Move down, then right, then return both together.";
+  assert.deepEqual(spatialFilm(p,undefined,reversed).steps,p.steps);
+  p.rig.actors[2].centers[1][0]=null;
+  assert.throws(()=>spatialFilm(p,undefined,reversed));
 });
 
 test("a blocking surface intersects the source and receiver path in all four directions",()=>{

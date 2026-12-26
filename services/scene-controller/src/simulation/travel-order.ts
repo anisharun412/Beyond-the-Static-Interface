@@ -18,9 +18,9 @@ export function travelOrder(prompt:string){
 type Order=NonNullable<ReturnType<typeof travelOrder>>;
 export function timingGuide(prompt:string){
   const order=travelOrder(prompt);
-  return order?" Start at rest. Move only the first guide "+order[0].word+
-    ". Hold it still and move the second "+order[1].word+
-    ". Return BOTH to start. Give the shared follower two entries in rig.constraints: "+
+  return order?" Synchronize the four captions. 1: explain the intersection at rest. 2: move only the first guide "+order[0].word+
+    ". 3: hold it still and move the second "+order[1].word+
+    ". 4: both guides return together, tracing a diagonal home. Give the shared follower two entries in rig.constraints: "+
     '{"kind":"align","actor":"child","target":"guideA","axis":"x"} and '+
     '{"kind":"align","actor":"child","target":"guideB","axis":"y"}. Use your real ids. No centers on the follower. Draw the main silhouette first. Extend both guides beyond the full stroke at both ends.':"";
 }
@@ -48,7 +48,7 @@ export function translationGuide(prompt:string){
       (/\bspring\b/i.test(prompt)?"Supply one rig.joints entry with from and to actor ids, a and b local points on those hosts, spring:true and a contrasting hex color. Keep a visible gap even at peak compression. Omit any separate coil artwork.":"No joint lines."))+
     " Pick paper and materials for the subject. Use a consistent accent for cause and effect. A solid layer is {\"color\":\"#46708a\",\"rect\":[0,0,100,100]}. For trim add radius to rect. Use simple shapes for precision, a short custom path for a distinctive silhouette. Keep labels under 16 characters. Omit unused fields. "+
     (indexed?"":"Use rig.trail with a moving actor id only if a path aids understanding. ")+
-    (slope?"Use a fixed plate and labelled follower. Give the plate a full solid rectangle. The controller cuts the slope, seats the follower and shows the height change. Draw a slender detailed stem with a rounded end using rect and circle. No arc syntax needed. Explain the cause without claiming a full span or endpoint. ":"")+
+    (slope?"Use a fixed plate and labelled follower. Give the plate a full solid rectangle. The controller cuts the slope, seats the follower and shows the height change. Draw the detailed stem as a filled rectangle. The controller rounds the working end. Explain the cause without claiming a full span or endpoint. ":"")+
     (sustainedContact(prompt)?"Continuous contact requested. Require a surface constraint with four zero gaps. Keep the tip within the support span. ":"")+
     timingGuide(prompt)+" Optional feature key for a detail: 1-6 letters. Keep main silhouettes unnamed. Establish the constraint, reveal what changes, follow the consequence and show the outcome. Use a consistent accent on interacting surfaces.";
 }
@@ -85,4 +85,25 @@ export function checkOrder(actors:Solid[],order:Order){
     }
     if(!shown)throw new RelationError("Missing movement "+word+" at cue "+(k+2)+". Give the driver real travel.");
   }
+}
+
+// The two moves are orthogonal. A simultaneous return cannot retrace
+// the two legs. Preserve the author's explanation when it fits the cue.
+export function groundCrossing(steps:string[],order:Order,label?:string){
+  const name=label && /^[a-zA-Z][\w -]*$/.test(label)?label:"follower";
+  const subject=/^the /i.test(name)?name:"the "+name;
+  const directions=(line:string)=>[...line.matchAll(/\b(?:slide|shift|move|go|carry|travel|push|pull|drive|drop|rise|advance|draw|run)\w*\b[^,.;:!?]{0,50}?\b(right|left|up|down)(?:wards?)?\b/gi)]
+    .map(m=>m[1].toLowerCase());
+  const lines=steps.map(directions);
+  const delayed=!lines[1].includes(order[0].word) && lines[2].includes(order[0].word) &&
+    lines[3].includes(order[1].word);
+  for(const [k,{axis,word}] of order.entries()){
+    const i=k+1;
+    if(!delayed && !lines[i].some(d=>d!==word))continue;
+    const guide=axis===0?"vertical":"horizontal",held=axis===0?"height":"horizontal position";
+    steps[i]="The "+guide+" guide moves "+word+", carrying "+subject+" with it. The other guide fixes its "+held+".";
+  }
+  if(delayed || /\bretrac\w*|\bsame (?:path|route)\b|\bone at a time\b/i.test(steps[3]) ||
+     lines[3].some(d=>order.some(o=>o.word===d)))
+    steps[3]="Both guides reverse together. Their intersection carries "+subject+" diagonally back to its starting position.";
 }
