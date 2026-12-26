@@ -322,9 +322,13 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
       setDraft(current=>current===draft?"":current);
     }
     setMetrics(undefined);
-    const started = new Channel<string | {metrics:TurnMetrics} | {opening:Opening}>();
+    const started = new Channel<string | {metrics:TurnMetrics} | {opening:Opening} | {metricsRejected:true}>();
     started.onmessage = turn => {
       if(typeof turn!=="string"){
+        if("metricsRejected" in turn){
+          if(questionPending.current===request && !request.cancelled)performance.mark("dyui:metrics-rejected");
+          return;
+        }
         if("opening" in turn){
           if(createItem && !resume && !active && workspace==="chat" && revision===0 &&
              !request.previewing && !committed && !request.cancelled && questionPending.current===request){

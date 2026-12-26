@@ -514,7 +514,11 @@ async fn run_agent(
                     .map_err(|error| match error {
                         host::Error::Provider(message) => message,
                         host::Error::Denied => "The active scene changed during the request. Return to the scene and try again.",
-                        _ => "The local model process could not finish. Please retry or restart DyUI.",
+                        host::Error::Store(_) => "Scene storage failed. Check available disk space and reopen this chat.",
+                        host::Error::Disconnected => "The scene controller disconnected. Reopen this chat to check the last save.",
+                        host::Error::Protocol => "Scene verification failed. Reopen this chat to check the last save.",
+                        host::Error::Io(_) => "The local worker could not access a file or pipe. Restart DyUI.",
+                        host::Error::Json(_) | host::Error::Rejected(_) => "The local worker returned an invalid scene format.",
                     })
             });
         let mut host = state.lock().map_err(|_| "Scene unavailable")?;

@@ -118,10 +118,14 @@ try{
   phase="confirm variant";
   if(metrics?.variant!==variant){
     const diagnostic=await page.evaluate(()=>{
+      if(performance.getEntriesByName("dyui:metrics-rejected").length)return "invalid metrics";
       const notice=document.querySelector("form .agent-answer")?.textContent??"";
       return ["rate limit","refused access","temporarily unavailable","provider rejected","connect to the provider",
         "worker stopped","no text or scene","malformed tool data","ran out of output space","conflicting or parallel tool calls",
         "timed out","not ready","isn't ready","unsupported response","local model process could not finish",
+        "worker pipe failed","worker reply exceeded","worker closed","worker sent an invalid message",
+        "scene storage failed","scene controller disconnected","scene verification failed",
+        "worker could not access","worker returned an invalid scene format",
         "could not start this question","could not save","could not","cancelled","interrupted",
         "return to dyui","restore the window","view to settle","scene changed","view changed","draft again",
         "stopped before contacting","request or output budget","invalid","tool call","failed","unavailable"]

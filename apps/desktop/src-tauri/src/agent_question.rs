@@ -13,6 +13,37 @@ use std::{
     time::{Duration, Instant},
 };
 
+// Send the actual read failure down the same ordered channel as frames.
+// A dead reader must not look like a generic protocol failure, nor should
+// a pipe closing during shutdown replace an already delivered result.
+fn worker_frame(reader: &mut impl BufRead) -> Result<Value> {
+    let mut line = Vec::new();
+    let length = reader.by_ref().take(65537).read_until(b'\n', &mut line)
+        .map_err(|_| Error::Provider("The local worker pipe failed while reading a reply."))?;
+    if length > 65536 {
+        return Err(Error::Provider("The local worker reply exceeded the size limit."));
+    }
+    if !line.ends_with(b"\n") {
+        return Err(Error::Provider("The local worker closed before completing its reply."));
+    }
+    serde_json::from_slice(&line)
+        .map_err(|_| Error::Provider("The local worker sent an invalid message."))
+}
+
+#[test]
+fn worker_frames_are_bounded_ordered_and_complete() {
+    let mut input = &b"{\"kind\":\"progress\"}\r\n{\"kind\":\"answer\"}\n"[..];
+    assert_eq!(worker_frame(&mut input).unwrap()["kind"], "progress");
+    assert_eq!(worker_frame(&mut input).unwrap()["kind"], "answer");
+    assert!(worker_frame(&mut input).is_err());
+    assert!(worker_frame(&mut &b"{}"[..]).is_err());
+    assert!(worker_frame(&mut &b"not-json\n"[..]).is_err());
+    let mut padded = format!("{}{{}}\n", " ".repeat(65533));
+    assert!(worker_frame(&mut padded.as_bytes()).is_ok());
+    padded.insert(0, ' ');
+    assert!(worker_frame(&mut padded.as_bytes()).is_err());
+}
+
 pub struct Question {
     pub session_id: String,
     pub initial_display: Value,
@@ -161,22 +192,12 @@ impl Question {
         let reader = std::thread::spawn(move || {
             let mut reader = BufReader::new(stdout);
             loop {
-                let mut line = Vec::new();
-                let length = reader.by_ref().take(65537).read_until(b'\n', &mut line)?;
-                if length == 0 {
-                    break;
-                }
-                if length > 65536 || !line.ends_with(b"\n") {
-                    return Err(Error::Protocol);
-                }
-                if sender
-                    .send(serde_json::from_slice::<Value>(&line)?)
-                    .is_err()
-                {
+                let frame = worker_frame(&mut reader);
+                let failed = frame.is_err();
+                if sender.send(frame).is_err() || failed {
                     break;
                 }
             }
-            Ok::<_, Error>(())
         });
         let start = Instant::now();
         let mut opened = false;
@@ -204,7 +225,11 @@ impl Question {
                     return Err(Error::Denied);
                 }
                 use std::sync::mpsc::RecvTimeoutError;
-                match frames.recv_timeout(Duration::from_millis(50)) {
+                let next = match frames.recv_timeout(Duration::from_millis(50)) {
+                    Ok(frame) => Ok(frame?),
+                    Err(timeout) => Err(timeout),
+                };
+                match next {
                     Ok(mut frame) if frame["kind"] == "opening" => {
                         if opened || !self.create_note || self.handoff["revision"] != 0 {
                             return Err(Error::Protocol);
@@ -214,8 +239,12 @@ impl Question {
                         progress(json!({"opening":opening}));
                     }
                     Ok(mut frame) if frame["kind"] == "metrics" => {
-                        let metrics = crate::turn_metrics::checked(frame["metrics"].take())?;
-                        progress(json!({"metrics":metrics}));
+                        // Telemetry cannot authorize a change. Reject invalid
+                        // diagnostics independently from the verified answer.
+                        match crate::turn_metrics::checked(frame["metrics"].take()) {
+                            Ok(metrics) => progress(json!({"metrics":metrics})),
+                            Err(_) => progress(json!({"metricsRejected":true})),
+                        }
                     }
                     Ok(frame) if frame["kind"] == "progress" => match frame["phase"].as_str() {
                         Some("request") => progress("provider_request".into()),
@@ -237,7 +266,8 @@ impl Question {
                                     return Err(Error::Provider("The visual reviewer did not respond in time."));
                                 }
                                 match frames.recv_timeout(Duration::from_millis(50)){
-                                    Ok(reply) if reply["kind"]=="verdict"=>return Ok(reply["verdict"].clone()),
+                                    Ok(Ok(reply)) if reply["kind"]=="verdict"=>return Ok(reply["verdict"].clone()),
+                                    Ok(Err(error))=>return Err(error),
                                     Err(RecvTimeoutError::Timeout)=>continue,
                                     _=>return Err(Error::Protocol),
                                 }
@@ -270,7 +300,7 @@ impl Question {
             }
         }
         let status = child.wait()?;
-        reader.join().map_err(|_| Error::Protocol)??;
+        reader.join().map_err(|_| Error::Protocol)?;
         if diagnostics {
             eprintln!(
                 "fixture turn complete, elapsed={}ms, stale={}, success={}, reply={}",
