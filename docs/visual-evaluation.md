@@ -1,5 +1,11 @@
 # Step 33 · How to compare generated explanations
 
+## First branch revision · 0.15.76
+
+The [six Auto trials](trials-0.15.76.json) all played and showed payload movement. CDN, broker, mesh, guitar, motor control and audio sampling took 31.8, 26.9, 39.3, 37.0, 54.3 and 34.6 seconds respectively to appear. Motor control used two calls, with no recorded drawing rejection. The other five used one each. The broker used separate branches. Mesh and guitar were first tried on this version.
+
+Final-frame review exposed a shared etched appearance and repeated diamond arrangements. The mesh caption mentioned an acknowledgment absent from the visible sequence. Motor control showed a correction but omitted the physical coupling between motor and encoder. Neither playback nor a connected graph certifies completeness. This run led to the topology and feedback checks below.
+
 ## New engineering questions · 0.15.74 and 0.15.75
 
 On [0.15.74](trials-0.15.74-signals.json), the CDN miss returned text after four calls and 40.9 s. Broker fan-out became visible after 37.6 s and three calls. These are two additional baseline questions, separate from the earlier mechanical trials.
