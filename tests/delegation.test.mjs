@@ -8,7 +8,7 @@ import {limitBeatRepairs} from "../services/scene-controller/windows-turn.mjs";
 import {spatialFilm,spatialTool,suspensionRig,mechanismIssue,mechanismFeedback} from "../services/scene-controller/src/simulation/spatial-film.ts";
 import {cooling,chamberFilm,driveFixture,inclineFixture,passageFixture} from "./model-fixtures.mjs";
 import {questions} from "../tools/evaluation/src/score.mjs";
-import {opposedFilm,slideFixture,seatedValve,shutter,beamFixture} from "./model-fixtures.mjs";
+import {opposedFilm,slideFixture,seatedValve,shutter,beamFixture,recessFixture} from "./model-fixtures.mjs";
 import {linearMode} from "../services/scene-controller/src/simulation/linear-drive.ts";
 import {connectedFilm} from "../services/scene-controller/src/simulation/connected-film.ts";
 import {polygon,inset,legibleInk,reviewFills} from "../services/scene-controller/src/simulation/visual-critic.ts";
@@ -1240,6 +1240,75 @@ test("translation instructions use one driver field and leave compound mechanism
     assert.ok(!actor.to && !actor.poses && !actor.turn);
   }
   assert.ok(fields("Explain a mechanical linkage with a sliding block and a wheel.").turn);
+});
+
+test("indexing retains named layers across reorder, rejects duplicate ids and missing seats",()=>{
+  const p=structuredClone(recessFixture);
+  const parts=p.rig.actors[0].parts;
+  parts[1].feature="stripe";
+  parts.push({feature:"badge",rect:[60,10,20,25],color:"#fed"});
+  const mark=()=>spatialFilm(p,undefined,questions.detent).frames.map(f=>f.find(m=>m[1]==="art-bar_f-stripe"));
+  const before=mark();
+  assert.ok(before.every(Boolean));
+  [parts[1],parts[2]]=[parts[2],parts[1]];
+  assert.deepEqual(mark(),before);
+  parts[1].feature="stripe";
+  assert.throws(mark,RelationError);
+  parts.pop();
+  delete p.rig.indexing;
+  assert.throws(mark,RelationError);
+});
+
+test("indexing applies to a vertical rack approached from the right",()=>{
+  const p=structuredClone(recessFixture);
+  p.rig.indexing.side="right";
+  p.rig.actors[0].box=[104,10,36,220];
+  p.rig.actors[1].box=[166,110,54,20];
+  p.rig.actors[1].parts[0].path="M0 50 Q0 0 25 0 H100 V100 H25 Q0 100 0 50 Z";
+  p.rig.actors[2].box=[316,85,24,70];
+  const view=spatialFilm(p,undefined,"Explain a spring stop on a vertical rack.");
+  const start=(i,id)=>view.frames[i].find(m=>m[1]==="art-"+id+"_p0")[2].match(/[\d.]+/g).slice(0,2).map(Number);
+  assert.ok(start(1,"tip")[0]>start(0,"tip")[0]);
+  assert.ok(start(2,"bar")[1]<start(1,"bar")[1]);
+  assert.deepEqual(start(0,"tip"),start(3,"tip"));
+});
+
+test("surface constraint detects penetration between valid seats and rejects a flat landing",async()=>{
+  const {spatialSolver}=await import("../services/scene-controller/src/simulation/scene-relations.ts");
+  const body=(id,points,boxes)=>({id,box:boxes[0],boxes,parts:[{start:points.map((values,i)=>({verb:i?"L":"M",values}))}]});
+  const bar=body("bar",[[0,0],[20,0],[25,40],[30,0],[70,0],[75,40],[80,0],[100,0],[100,100],[0,100]],
+    Array.from({length:4},()=>[0,50,100,20]));
+  const tip=body("tip",[[0,0],[100,0],[50,100]],[[23,48,4,10],[23,36,4,10],[73,36,4,10],[73,48,4,10]]);
+  const solve=()=>spatialSolver(new Map([["tip",tip],["bar",bar]]),[
+    {kind:"surface",actor:"tip",target:"bar",side:"top",touch:[1,4]}
+  ],4).solve();
+  solve();
+  tip.boxes[1][1]=tip.boxes[2][1]=48;
+  assert.throws(solve,e=>/penetrates.*cue 3/.test(mechanismFeedback(e)));
+  tip.boxes[1][1]=tip.boxes[2][1]=36;
+  tip.boxes[3][0]=48;
+  assert.throws(solve,e=>/penetrates/.test(mechanismFeedback(e)));
+  tip.boxes[3][1]=34;
+  assert.throws(solve,e=>/misses/.test(mechanismFeedback(e)));
+});
+
+test("indexing preserves local seat identities through reversal, camera and replay",()=>{
+  for(const reverse of [false,true]){
+    const p=structuredClone(recessFixture);
+    p.rig.indexing.reverse=reverse;
+    const film=JSON.parse(JSON.stringify(spatialFilm(p,undefined,questions.detent)));
+    assert.ok(resolveStudio(film));
+    const values=(k,id)=>film.frames[k].find(m=>m[1]==="art-"+id)[2].match(/[\d.]+/g).map(Number);
+    const feature=(k,id)=>values(k,"bar_seat"+id)[2];
+    const x=(values(0,"tip_p0")[0]+values(0,"tip_p0")[2])/2;
+    for(let i=0;i<4;i++){
+      assert.ok(Math.abs(feature(i,Number(reverse)!==Number(i>=2)?1:0)-x)<.03);
+      assert.ok(feature(i,0)<feature(i,1));
+    }
+    assert.ok(values(0,"tip_p0")[1]>values(1,"tip_p0")[1]);
+    assert.deepEqual(values(1,"tip_p0"),values(2,"tip_p0"));
+    assert.deepEqual(values(0,"tip_p0"),values(3,"tip_p0"));
+  }
 });
 
 test("requested crossings use painted centers, propagate to descendants and reject a short guide",()=>{

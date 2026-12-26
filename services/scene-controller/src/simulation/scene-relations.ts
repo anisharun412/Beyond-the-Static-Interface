@@ -1,5 +1,6 @@
 import {z} from "zod";
 import {walkPaint} from "./spatial-constraints.ts";
+import {surfaceGap} from "./contour-contact.ts";
 
 type Box=[number,number,number,number];
 export type Solid=Parameters<typeof walkPaint>[0] & {
@@ -10,6 +11,8 @@ const pair=z.strictObject({actor:ref,target:ref});
 const percent=z.number().min(0).max(100);
 const bound=pair.extend({margin:z.number().min(0).max(240).optional()});
 export const relations=z.array(z.discriminatedUnion("kind",[
+  pair.extend({kind:z.literal("surface"),side:z.enum(["top","bottom","left","right"]),
+    touch:z.array(z.number().int().min(1).max(6)).max(6)}),
   pair.extend({kind:z.literal("align"),axis:z.enum(["x","y"]),self:percent.optional(),at:percent.optional(),
     offsets:z.array(z.number().min(-480).max(480)).min(3).max(6).optional()}),
   bound.extend({kind:z.literal("inside")}),bound.extend({kind:z.literal("avoid")})
@@ -122,7 +125,19 @@ export function spatialSolver(bodies:Map<string,Solid>,rules:Relation[],count:nu
       for(const body of axes[d].keys())resolve(body);
     }
     for(const rule of checks){
-      const a=bodies.get(rule.actor)!,b=bodies.get(rule.target)!,m=rule.margin??0;
+      const a=bodies.get(rule.actor)!,b=bodies.get(rule.target)!;
+      if(rule.kind==="surface"){
+        if(rule.touch.some(cue=>cue>count))throw new RelationError("Use one-based contact cues within the sequence.");
+        const gap=surfaceGap(a,b,rule.side);
+        for(let k=0;k<count;k++){
+          if(gap(Math.max(0,k-1),k)<-.025)
+            throw new RelationError(a.id+" penetrates "+b.id+" approaching cue "+(k+1)+". Lift clear before sliding.");
+          if(rule.touch.includes(k+1) && gap(k)>.025)
+            throw new RelationError(a.id+" misses "+b.id+" at cue "+(k+1)+". Bring filled surfaces together.");
+        }
+        continue;
+      }
+      const m=rule.margin??0;
       for(let k=0;k<count;k++){
         const p=a.boxes[k],q=b.boxes[k],prev=Math.max(0,k-1);
         const invalid=rule.kind==="inside"?

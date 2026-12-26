@@ -135,3 +135,13 @@ export const cooling={
     ["line","indicator",107,"155-gap*1.8",158,"155-gap*1.8","#fff",2]
   ]
 };
+
+export const recessFixture={title:"Two stops",steps:["Held by spring pressure.","Lift the tip clear.",
+  "Advance to the next seat.","Pressure holds the new position."],rig:{
+  indexing:{actor:"tip",target:"bar",side:"top"},
+  actors:[
+    {id:"bar",label:"Slide",box:[80,162,320,44],parts:[{rect:[0,0,100,100],color:"#57728a"},{rect:[10,40,80,12],color:"#9ad"}]},
+    {id:"tip",label:"Tip",box:[228,90,24,50],parts:[{path:"M0 0 H100 V76 Q100 100 50 100 Q0 100 0 76 Z",color:"#fd6"}]},
+    {id:"base",box:[202,24,76,16],parts:[{rect:[0,0,100,100],color:"#abc"}]}
+  ],joints:[{from:"base",to:"tip",a:[50,100],b:[50,0],spring:true,color:"#f76"}]
+}};

@@ -1,4 +1,5 @@
 import {RelationError,type Solid} from "./scene-relations.ts";
+import {indexedRequest,indexGuide} from "./indexed-motion.ts";
 
 // Only infer timing from an explicit two-axis sequence and a shared return.
 // Retain authored timing on all other prompts, including open-ended motion.
@@ -32,9 +33,9 @@ export function translationOnly(prompt:string){
 export function translationGuide(prompt:string){
   return "Author original layered artwork in a 480 by 240 world, y down. Give title, four short explanatory steps, rig.actors in paint order and optional rig.paper. " +
     "Use unique short ids and labels. box=[left,top,width,height]. Each part needs hex color and ONE local shape in 0..100: rect [x,y,width,height], circle [cx,cy,radius], or path using M L Q C Z. Stay inside the box. Give the main parts distinct silhouettes, contrasting edges and material detail. Limit to 12 parts total. "+
-    "Moving drivers use ONLY centers, four absolute world [cx,cy] pairs including the starting center. Static actors omit centers. A child can follow a parent id for rigid attachment, or align per axis in rig.constraints. No other motion fields. "+
+    (indexedRequest(prompt)?indexGuide:"Moving drivers use ONLY centers, four absolute world [cx,cy] pairs including the starting center. Static actors omit centers. A child can follow a parent id for rigid attachment, or align per axis in rig.constraints. No other motion fields. ")+
     (/\bspring\b/i.test(prompt)?"For the spring draw two solid hosts. Supply one rig.joints entry with from and to actor ids, a and b local points on those hosts, spring:true and a contrasting hex color. Keep a visible gap even at peak compression. Omit any separate coil artwork.":"No joint lines.")+
-    timingGuide(prompt);
+    timingGuide(prompt)+" Name important secondary layers with a unique feature key of 1-6 ASCII letters. Keep the first silhouette unnamed. Tell one causal story. Establish the constraint, reveal what changes, follow the consequence and show the outcome. Use a consistent accent on the interacting surfaces. No invisible forces described as visible arrows.";
 }
 
 // Independent clocks would tear a shared attachment. Set the drivers'

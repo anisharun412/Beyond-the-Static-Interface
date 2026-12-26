@@ -15,6 +15,7 @@ import {linearMode,linearLayout,linearSchema,springReturn} from "./linear-drive.
 import {drawSight,interruptedPath,sightGuide,solveSight,type Sight} from "./sight-line.ts";
 import {crossing,relations,RelationError,type Relation} from "./scene-relations.ts";
 import {reviewRelations} from "./scene-criticism.ts";
+import {indexedRequest,indexing,indexMotion,type Indexing} from "./indexed-motion.ts";
 import {travelOrder,orderTravel,checkOrder,translationOnly} from "./travel-order.ts";
 export {springReturn} from "./linear-drive.ts";
 
@@ -27,6 +28,7 @@ const unit=z.number().min(0).max(100);
 const point=z.tuple([unit,unit]);
 const path=z.string().trim().min(1).max(240).regex(/^[MLHVCQZ0-9.,\s+-]+$/i);
 const part=z.strictObject({
+  feature:z.string().regex(/^[A-Za-z][A-Za-z0-9]{0,5}$/).optional(),
   path,color,stroke:z.number().min(0).max(10).optional(),
   morph:path.optional().describe("End contour with the same command sequence and number of points.")
 });
@@ -101,7 +103,7 @@ const crossingScene=hingeScene.omit({surroundings:true}).extend({
 });
 // Make the choice of outline explicit in the provider contract. Keep the
 // local decoder tolerant of equivalent tagged shapes from other clients.
-const paint=axisPart.pick({color:true,stroke:true});
+const paint=axisPart.pick({color:true,stroke:true,feature:true});
 const simpleShapes=[
   paint.extend({rect:axisPart.shape.rect.unwrap()}),
   paint.extend({circle:axisPart.shape.circle.unwrap()}),
@@ -166,7 +168,7 @@ export const axisGuide="Compose one cinematic cutaway. Use 4 short steps and 3-5
 function normalizePart(value:unknown){
   if(!value || typeof value!=="object" || Array.isArray(value))return value;
   const p:Record<string,unknown>={...value};
-  for(const k of ["rect","circle","path","hatch","stroke"])if(p[k]===null)delete p[k];
+  for(const k of ["rect","circle","path","hatch","stroke","feature"])if(p[k]===null)delete p[k];
   const tag=p.type??p.kind??p.shape;
   // Accept an unambiguous SVG line style while keeping fills independent.
   // A filled and stroked outline needs two layers, so leave that case invalid.
@@ -307,6 +309,7 @@ const illustratedStory=story.extend({rig:illustratedRig});
 // Require an actual outline in the provider schema. Decode equivalent
 // spellings separately so strict tagged clients and older rigs still work.
 const freeTool=illustratedStory.extend({rig:illustratedRig.extend({
+  indexing:indexing.optional(),
   constraints:relations.optional(),
   actors:z.array(illustratedRig.shape.actors.element.extend({
     parts:z.array(z.union([...simpleShapes,paint.extend({path,morph:part.shape.morph})])).min(1).max(8)
@@ -385,6 +388,8 @@ export const returnGuide='Design a cutaway showing a fixed wound coil, a moving 
 function freeLayout(input:unknown,details:AxisDetails,stop=false){
   if(!input || typeof input!=="object" || !("rig" in input))return input;
   const layout={...input.rig as Record<string,unknown>};
+  if(layout.indexing!=null)details.index=indexing.parse(layout.indexing);
+  delete layout.indexing;
   if(layout.constraints===null)delete layout.constraints;
   if(layout.constraints!==undefined){
     details.rules=relations.parse(layout.constraints);
@@ -481,6 +486,7 @@ function axisInput(input:unknown,contactRequired:boolean,details:AxisDetails){
   return plan;
 }
 type AxisDetails={
+  index?:Indexing;
   rules?:Relation[];
   sight?:Sight;
   profile?:{axis:number;width:number};
@@ -684,7 +690,8 @@ export function usesTranslationTool(prompt:string){
 }
 export function spatialTool(prompt:string){
   const mode=linearMode(prompt);
-  const schema=usesTranslationTool(prompt)?slidingStory:mode?story.omit({rig:true}).extend({steps:story.shape.steps.length(4),drive:linearSchema(mode,oneOutline)}):
+  const schema=usesTranslationTool(prompt)?indexedRequest(prompt)?
+    slidingStory.extend({rig:slidingStory.shape.rig.extend({indexing})}):slidingStory:mode?story.omit({rig:true}).extend({steps:story.shape.steps.length(4),drive:linearSchema(mode,oneOutline)}):
     interruptedPath(prompt)?sightScene:passageQuestion(prompt)?passageScene:inclinedQuestion(prompt)?inclinedScene:
     switching(prompt)?illustratedStory.extend({rig:illustratedRig.required({contact:true})}):
     hingedQuestion(prompt)?(needsSurface(prompt)?crossingTool:hingeScene):driveKind(prompt)?driveScene:
@@ -734,7 +741,15 @@ function parsePath(d:string,allowRepair=false){
 
 type Box=z.infer<typeof box>;
 type Rig=z.infer<typeof rig>;
+// Names survive insertion and reordering of sibling layers. Retain the
+// original positional ids when loading proposals without a feature key.
+function markId(actor:string,part:{feature?:string},index:number){
+  return "art-"+actor+(part.feature?"_f-"+part.feature:"_p"+index);
+}
 function prepare(a:Rig["actors"][number],n:number,run?:ModelRun,index=0){
+  const keys=a.parts.map((p,i)=>markId(a.id,p,i));
+  if(new Set(keys).size!==keys.length)
+    throw new RelationError("Give each named feature on "+a.id+" its own distinct key.");
   const parts=a.parts.map((p,j)=>{
     const repair=!run && !p.morph;
     try{
@@ -995,7 +1010,7 @@ function crossingNames(actors:Rig["actors"],steps:string[],prompt:string){
     if(steps[i].length>240)throw Error("Conflicting identity");
   }
 }
-function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,resizing,linear,sight,rules}:AxisDetails,run?:ModelRun,axisPrompt?:string,hinged=false,returning=false,freePrompt="",outletSide?:"left"|"right"){
+function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,resizing,linear,sight,rules,index}:AxisDetails,run?:ModelRun,axisPrompt?:string,hinged=false,returning=false,freePrompt="",outletSide?:"left"|"right"){
   const actors=plan.actors.map((a,i)=>prepare(plan.contact?.moving===a.id?
     {...a,poses:plan.contact.closed.map(Number)}:a,view.frames.length,run,i));
   const lookup=new Map(actors.map(a=>[a.id,a]));
@@ -1016,6 +1031,15 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
   const order=!run && !axisPrompt && !ray && !outletSide && !plan.contact && !plan.suspension &&
     !springStop(freePrompt) && travelOrder(freePrompt);
   if(order)orderTravel(actors,view.steps,order);
+  if(!run && usesTranslationTool(freePrompt) && indexedRequest(freePrompt) && !index)
+    throw new RelationError("Give rig.indexing with actor, target and side to track the two different seats.");
+  if(index && (order || plan.suspension || plan.contact || ray || linear || outletSide ||
+    rules?.some(r=>r.kind==="align" && [index.actor,index.target].includes(r.actor))))
+    throw new RelationError("Give indexed travel exclusive control of its two moving parts.");
+  if(index && /\bspring\b/i.test(freePrompt) && !plan.joints?.some(j=>j.spring))
+    throw new RelationError("Join a fixed spring mount to the moving tip with a spring joint.");
+  const engagement=index?indexMotion(index,lookup,plan.joints??[]):undefined;
+  if(index)rules=[...rules??[],{kind:"surface",actor:index.actor,target:index.target,side:index.side,touch:[1,4]}];
   const cross=order && /\b(?:at|on) (?:the )?(?:intersection|crossing)\b/i.test(freePrompt)?
     crossing(lookup,rules??[]):undefined;
   relate(lookup,plan.joints??[],view.steps,cross?.rules??rules);
@@ -1087,7 +1111,7 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
     const radius=Math.max(...a.parts.flatMap(p=>p.start.flatMap(c=>c.values.flatMap((u,i,v)=>
       i%2?[]:[Math.hypot((u-pivot[0])*w/100,(v[i+1]-pivot[1])*h/100)+(p.stroke??0)/2]))));
     if(radius<2)throw Error("Empty rotor");
-    const members=a.parts.map((_,i)=>"art-"+a.id+"_p"+i);
+    const members=a.parts.map((p,i)=>markId(a.id,p,i));
     for(let k=1;k<repeat;k++)members.push("art-"+a.id+"_r"+k);
     if(drive)members.push("art-"+a.id+"_index");
     members.push("art-"+a.id+"_hub");
@@ -1151,7 +1175,7 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
             draw.dot("art-"+a.id+"_rim",...center,round(radius+.8),"#f5fbff");
           }
         }
-        draw.path("art-"+a.id+"_p"+j,d,p.color,p.stroke??0);
+        draw.path(markId(a.id,p,j),d,p.color,p.stroke??0);
         if(j===(repeated.get(a.id)??0) && a.turn?.repeat){
           const [x,y]=at(a,...a.turn.pivot);
           for(let k=1;k<a.turn.repeat;k++){
@@ -1162,6 +1186,13 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
             });
             draw.path("art-"+a.id+"_r"+k,copy,p.color,p.stroke??0);
           }
+        }
+      }
+      if(engagement && engagement.stock===a){
+        for(const [k,seat] of engagement.seats.entries()){
+          const focus=i<2?engagement.first:1-engagement.first;
+          const contour=seat.lip.map(([x,y],j)=>(j?"L":"M")+at(a,x,y).join(" ")).join(" ");
+          draw.path(seat.id,contour,legibleInk(k===focus?"#ffb545":"#778ca5",a.parts[0].color),k===focus?2.4:1);
         }
       }
       if(drive)draw.line("art-"+a.id+"_index",...at(a,50,4),...at(a,50,17),
@@ -1255,7 +1286,7 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
         (belt && !outsideBelt(sweep,actors[0].boxes[0],actors[1].boxes[0])) ||
         poses.some(([x,y],i)=>actors.some(b=>{
           const [, ,bw,bh]=b.boxes[i];
-          if(b!==a && !b.to && bw*bh>5*a.boxes[i][2]*a.boxes[i][3])return false;
+          if(b!==a && !b.to && !b.centers && b!==engagement?.stock && bw*bh>5*a.boxes[i][2]*a.boxes[i][3])return false;
           return overlaps([x-width/2,y-7,width,14],b.boxes[i]);
         })))continue;
       placed.push(sweep);
@@ -1326,7 +1357,7 @@ export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;
     !direct && !baseline && springReturn(prompt),!direct && !baseline?prompt:"",outletSide);
   if(!baseline)for(const frame of scene.frames)for(const mark of frame)
     if(mark[0]==="text")mark[5]=legibleInk(mark[5],scene.background);
-  const shots=design.shots??(design.suspension?scene.frames.map((_,i)=>
+  const shots=details.index?["wide",details.index.actor,"wide",details.index.actor]:design.shots??(design.suspension?scene.frames.map((_,i)=>
     !i || i===scene.frames.length-1?"wide":i===1?design.suspension!.load:design.suspension!.support):undefined);
   const compose=()=>composeFilm(scene,baseline?.run,{shots,spatial:true,hinges},baseline?.paired??false);
   let composed=compose();
