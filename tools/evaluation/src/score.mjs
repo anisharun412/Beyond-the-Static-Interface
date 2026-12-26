@@ -63,7 +63,7 @@ const trial=z.strictObject({
   litSubject:z.boolean().optional(),dischargeProfile:z.boolean().optional(),
   drawingRejections:count.optional(),
   httpStatuses:z.array(z.union([z.literal(0),count.min(100).max(599)])).max(15).optional(),
-  drawingIssues:z.array(z.enum(["schema","contour","rect","circle","outline","path","identity","contact","trajectory","motion","composition","size","validation"])).min(1).max(3).optional(),
+  drawingIssues:z.array(z.enum(["schema","contour","rect","rectschema","rectempty","rectbounds","circle","outline","path","identity","contact","trajectory","motion","composition","size","validation"])).min(1).max(3).optional(),
   modelRejections:count.optional(),namedBodies:count.optional(),
   modelIssues:z.array(z.enum(["description","identity","quantity","caption","check","fields","expression","layout","validation"])).max(3).optional(),
   containedInsets:z.boolean().optional(),sameBeamColor:z.boolean().optional(),

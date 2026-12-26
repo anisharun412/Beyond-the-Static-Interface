@@ -108,6 +108,8 @@ test("drive and spring measurements cannot grant credit to unrelated trials or l
   const drive={...trial,task:"belt",correct:null,customMotion:true,turningAssemblies:2,driveContact:true,driveRatio:true};
   const check=t=>summarize({trials:[t]});
   assert.doesNotThrow(()=>check({...drive,drawingRejections:1,drawingIssues:["contact"]}));
+  for(const issue of ["rect","rectschema","rectbounds","rectempty"])
+    assert.doesNotThrow(()=>check({...drive,drawingRejections:1,drawingIssues:[issue]}));
   assert.throws(()=>check({...drive,drawingRejections:0,drawingIssues:["schema"]}));
   assert.throws(()=>check({...drive,drawingRejections:1,drawingIssues:["private fixture"]}));
   assert.throws(()=>check({...drive,driveRatio:undefined}));

@@ -100,6 +100,9 @@ enum DrawingIssue {
     Schema,
     Contour,
     Rect,
+    RectSchema,
+    RectEmpty,
+    RectBounds,
     Circle,
     Outline,
     Path,
@@ -222,7 +225,9 @@ mod tests {
         assert!(checked(drawing.clone()).is_err());
         drawing["rejections"]["drawing"] = json!(1);
         assert_eq!(checked(drawing.clone()).unwrap(), drawing);
-        for issue in ["rect", "circle", "path", "outline"] {
+        for issue in [
+            "rect", "rectschema", "rectempty", "rectbounds", "circle", "path", "outline",
+        ] {
             drawing["drawingIssues"] = json!([issue]);
             assert_eq!(checked(drawing.clone()).unwrap(), drawing);
         }

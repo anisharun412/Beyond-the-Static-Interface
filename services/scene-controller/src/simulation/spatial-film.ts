@@ -14,6 +14,7 @@ import {relate,opposedQuestion,checkOpposition,seatSpring,springStop,stopGuide} 
 import {linearMode,linearLayout,linearSchema,springReturn} from "./linear-drive.ts";
 import {drawSight,interruptedPath,sightGuide,solveSight,type Sight} from "./sight-line.ts";
 import {crossing,relations,RelationError,type Relation} from "./scene-relations.ts";
+import {normalizeRectangle,rectanglePath} from "./rectangle.ts";
 import {reviewRelations} from "./scene-criticism.ts";
 import {indexedRequest,indexing,indexMotion,type Indexing} from "./indexed-motion.ts";
 import {asksRounded,roundEnd} from "./tip-profile.ts";
@@ -77,7 +78,8 @@ const story=z.strictObject({
 const axisPart=part.omit({morph:true}).extend({
   path:path.optional(),circle:z.tuple([unit,unit,z.number().positive().max(50)]).optional(),
   hatch:z.tuple([unit,unit,unit,unit,z.number().int().min(2).max(9),z.number().min(-50).max(50)]).optional(),
-  rect:z.tuple([unit,unit,unit,unit]).optional()
+  rect:z.tuple([unit,unit,unit,unit]).optional(),
+  radius:z.number().min(0).max(50).optional()
 });
 const axisScene=story.omit({rig:true}).extend({
   actors:z.array(actor.omit({to:true}).extend({
@@ -170,7 +172,7 @@ export const axisGuide="Compose one cinematic cutaway. Use 4 short steps and 3-5
 function normalizePart(value:unknown){
   if(!value || typeof value!=="object" || Array.isArray(value))return value;
   const p:Record<string,unknown>={...value};
-  for(const k of ["rect","circle","path","hatch","stroke","feature"])if(p[k]===null)delete p[k];
+  for(const k of ["rect","circle","path","hatch","stroke","feature","radius"])if(p[k]===null)delete p[k];
   const tag=p.type??p.kind??p.shape;
   // Accept an unambiguous SVG line style while keeping fills independent.
   // A filled and stroked outline needs two layers, so leave that case invalid.
@@ -192,6 +194,7 @@ function normalizePart(value:unknown){
     p[String(tag)]=fields.map(k=>p[k]);
     for(const k of fields)delete p[k];
   }
+  if(p.rect!==undefined)normalizeRectangle(p);
   for(const k of ["type","kind","shape"]){
     const tag=p[k];
     if(typeof tag==="string" && ["rect","circle","path","hatch"].includes(tag) && Object.hasOwn(p,tag))delete p[k];
@@ -264,7 +267,8 @@ function outlineLayers(a:{box:Box;parts:(z.infer<typeof axisPart> & {morph?:stri
     catch(error){throw new ArtworkError(error,index,j);}
   });
 }
-function outlinePart({circle,path,rect,hatch,...ink}:z.infer<typeof axisPart> & {morph?:string},box:Box){
+function outlinePart({circle,path,rect,hatch,radius,...ink}:z.infer<typeof axisPart> & {morph?:string},box:Box){
+  if(radius!==undefined && !rect)throw Error("Radius requires rectangle");
   if([path,rect,circle,hatch].filter(Boolean).length!==1)throw Error("Choose one outline");
   if(path)return {...ink,path};
   if(hatch){
@@ -278,14 +282,7 @@ function outlinePart({circle,path,rect,hatch,...ink}:z.infer<typeof axisPart> & 
     });
     return {...ink,path:line.join(" "),stroke:ink.stroke || 1.25};
   }
-  if(rect){
-    const [x,y,w,h]=rect;
-    // Fit small edge overruns by translation, preserving the authored size.
-    // Large or degenerate outlines still need a new proposal.
-    if(!w || !h || x+w>104 || y+h>104)throw Error("Rectangle outside box");
-    const l=Math.min(x,100-w),t=Math.min(y,100-h);
-    return {...ink,path:"M"+round(l)+" "+round(t)+" H"+round(l+w)+" V"+round(t+h)+" H"+round(l)+" Z"};
-  }
+  if(rect)return {...ink,path:rectanglePath(rect,radius)};
   if(!circle)throw Error("Choose one outline");
   const [cx,cy,r]=circle;
   // Radius is a percentage of the shorter side. The path below lives in
@@ -324,7 +321,10 @@ const fixedActor=actor.pick({id:true,label:true,box:true}).extend({parts:illustr
 // lowers to the existing rig, including the shared attachment graph.
 // Describe paint once, keeping the exactly-one-shape invariant in
 // outlinePart. Repeating a union per actor made small models mix tags.
-const slidePart=axisPart.omit({hatch:true}).describe("One shape only. Omit stroke for solid material.");
+const slidePart=axisPart.omit({hatch:true}).extend({
+  rect:z.array(unit).length(4).optional().describe("Local x,y,width,height. Positive size. x+width and y+height <=100."),
+  radius:axisPart.shape.radius.describe("Optional corner rounding for rect only.")
+}).describe("One shape only. Omit stroke for solid material.");
 const slidingStory=story.omit({rig:true}).extend({steps:story.shape.steps.length(4),
   rig:rig.pick({paper:true,shots:true,joints:true}).extend({constraints:relations.optional(),trail:id.optional(),
     actors:z.array(fixedActor.extend({centers:centers.length(4).optional(),follow:id.optional(),
@@ -436,7 +436,11 @@ function freeLayout(input:unknown,details:AxisDetails,stop=false,prompt=""){
     const badge=/^(?:notch|seat|recess|groove)[ _-]?[ab12]$/i;
     plan.rig.actors=plan.rig.actors.filter(a=>roles.has(a.id) || !(badge.test(a.id) || badge.test(a.label??"")));
     const stock=plan.rig.actors.find(a=>a.id===target);
-    if(stock?.parts[0].rect)stock.parts[0].rect=[0,0,100,100];
+    if(stock?.parts[0].rect){
+      rectanglePath(stock.parts[0].rect);
+      stock.parts[0].rect=[0,0,100,100];
+      delete stock.parts[0].radius;
+    }
     for(const a of plan.rig.actors)for(const p of a.parts.slice(1)){
       if(!p.rect)continue;
       const [x,y,w,h]=p.rect;
@@ -621,11 +625,13 @@ export function mechanismIssue(error:unknown){
   if(error instanceof RelationError)return "contact";
   if(error instanceof z.ZodError){
     const shape=error.issues[0]?.path.find(key=>key==="rect" || key==="circle" || key==="path");
-    return shape??"schema";
+    return shape==="rect"?"rectschema":shape??"schema";
   }
   const message=error instanceof Error?error.message:"";
   if(message==="Circle outside box")return "circle";
-  if(message==="Rectangle outside box")return "rect";
+  if(message==="Empty rectangle")return "rectempty";
+  if(message==="Rectangle outside box")return "rectbounds";
+  if(message==="Radius requires rectangle")return "rectschema";
   if(message==="Choose one outline" || message==="Invalid hatch")return "outline";
   if(/local contour|path command|local coordinates|morph commands/i.test(message))return "path";
   if(/contour|outline|rectangle|circle|coordinates|path command/i.test(message))return "contour";
@@ -645,7 +651,8 @@ export function mechanismFeedback(error:unknown){
         issue.code==="too_small"?" minimum "+String(issue.minimum):"";
       return (issue.path.join(".")||"scene")+" ("+issue.code+limit+")";
     });
-    return "Correct "+details.join(", ")+". Follow the tool schema and keep the other valid layers.";
+    const example=error.issues[0]?.path.includes("rect")?" Use rect [x,y,width,height] in local units, e.g. [5,10,90,80].":"";
+    return "Correct "+details.join(", ")+"."+example+" Follow the tool schema and keep the other valid layers.";
   }
   const reason=error instanceof Error?error.message:"";
   const hints:Record<string,string>={
@@ -665,7 +672,9 @@ export function mechanismFeedback(error:unknown){
     "No blade":"Include a radial path for the blade. A centered disc has no visible rotation.",
     "Choose one outline":"Use exactly one path, rect, hatch or circle per part.",
     "Invalid hatch":"Use hatch [10,10,80,80,6,20] with no morph, or author one path.",
-    "Rectangle outside box":"Use local rect [x,y,width,height] with x+width and y+height at most 100.",
+    "Empty rectangle":"Use positive width and height. Draw a line with a stroked path instead of a zero-width rect.",
+    "Radius requires rectangle":"Only rect can use radius. Put the circle radius in circle [cx,cy,r].",
+    "Rectangle outside box":"Use local rect [x,y,width,height] with x+width and y+height at most 100. A full layer is [0,0,100,100].",
     "Invalid mount":"Place mount only on a stationary actor and use the rotating actor id for its axis.",
     "Circle outside box":"Use local circle [50,50,r] with radius at most 50.",
     "Invalid center path":"Give the translating actor one world center per step and no turn.",

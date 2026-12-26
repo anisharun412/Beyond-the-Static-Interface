@@ -927,10 +927,27 @@ test("small artwork overruns repair locally without moving other paint or relaxi
     assert.ok(Math.abs(span(d.filter((_,j)=>j%2))-span(d.filter((_,j)=>!(j%2))))<.04);
     assert.ok(Math.abs(frame.find(m=>m[1]==="art-joint-0-b")[2]-Math.min(...d.filter((_,j)=>!(j%2))))<.04);
   }
-  for(const [part,code] of [[{rect:[90,0,30,8]},"rect"],[{circle:[2,50,40]},"circle"],
+  for(const [part,code] of [[{rect:[90,0,30,8]},"rectbounds"],[{rect:[0,0,0,80]},"rectempty"],[{circle:[2,50,40]},"circle"],
     [{path:"M0 0 L130 10"},"path"],[{path:"M0 0 H20",rect:[0,0,10,10]},"outline"]]){
     body.parts[1]={color:"#135",...part};
     assert.throws(()=>spatialFilm(fixture),err=>mechanismIssue(err)===code && /part 2 of compiled actor 2/.test(mechanismFeedback(err)));
+  }
+});
+
+test("local rectangles decode complete aliases, preserve rounded corners and reject ambiguous paint",()=>{
+  const p=structuredClone(plungerFixture);
+  const part={rect:[10,20,80,60],color:"#135"};
+  p.rig.actors[1].parts.push(part);
+  const expected=spatialFilm(p);
+  for(const shape of [{x:10,y:20,w:80,h:60},{left:10,top:20,width:80,height:60},"10, 20, 80, 60",["10%","20%",80,60]]){
+    part.rect=shape;
+    assert.deepEqual(spatialFilm(p),expected);
+  }
+  part.radius=8;
+  assert.ok(spatialFilm(p).frames[0].some(m=>m[0]==="path" && m[3]==="#135" && m[2].includes("Q")));
+  for(const shape of [{x:10,y:20,w:80,h:60,extra:3},"10 20 80 60 px",[0,null,100,100],[10,20,80,60,1]]){
+    part.rect=shape;
+    assert.throws(()=>spatialFilm(p),e=>mechanismIssue(e)==="rectschema");
   }
 });
 
