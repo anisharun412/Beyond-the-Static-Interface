@@ -8,6 +8,10 @@ import {questions,intersectionCycle,seatCycle,roundedContact} from "../tools/eva
 test("a moving profile must stay rounded and in contact on the same support",()=>{
   const samples=[0,1,2,3].map(i=>({profiles:[{id:"tip",x:i*20,y:90-i*5,rounded:true,supports:["bed"]}]}));
   assert.ok(roundedContact(samples,"stylus"));
+  for(const frame of samples)frame.profiles[0].continuous=true;
+  assert.ok(roundedContact(samples,"stylus",false,true));
+  samples[2].profiles[0].continuous=false;
+  assert.ok(!roundedContact(samples,"stylus",false,true));
   for(const change of [{rounded:false},{id:"replacement"},{supports:[]},{supports:["other"]},{y:120}]){
     const incorrect=structuredClone(samples);
     Object.assign(incorrect[1].profiles[0],change);

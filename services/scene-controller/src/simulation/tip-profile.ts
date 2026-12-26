@@ -41,11 +41,41 @@ export function profile(body:Solid,side:Side){
 }
 
 type Painted=Omit<Solid,"parts"> & {parts:(Solid["parts"][number] & {color:string;feature?:string})[]};
+
+// A separate rounded nose can have the right curvature and still float
+// off the stem. Extend only the flat end of an axial rectangular stem
+// into the nose. Leave the working apex, paint order and feature IDs fixed.
+function joinNose(body:Painted,side:Side,layer:number,center:number){
+  if(layer===0)return;
+  const {t,n,sign}=axes(side);
+  const shaft=body.parts[0],tip=body.parts[layer];
+  if(shaft.stroke || shaft.start.map(c=>c.verb).join("")!=="MLLLZ")return;
+  const vertices=shaft.start.slice(0,4).map(c=>c.values);
+  const levels=vertices.map(p=>p[n]*sign);
+  const across=vertices.map(p=>p[t]);
+  if(new Set(levels).size!==2 || new Set(across).size!==2 ||
+    vertices.some((p,i)=>p[0]!==vertices[(i+1)%4][0] && p[1]!==vertices[(i+1)%4][1]))return;
+  const axis=center*100/body.box[t+2];
+  const hits:number[]=[];
+  walkPaint({parts:[tip]},(x,y,u,v)=>{
+    const a=[x,y],b=[u,v];
+    if((a[t]>axis)!==(b[t]>axis))
+      hits.push(sign*(a[n]+(axis-a[t])*(b[n]-a[n])/(b[t]-a[t])));
+  });
+  if(hits.length!==2)return;
+  const end=Math.max(...levels),back=Math.min(...hits),front=Math.max(...hits);
+  if(end>back || front<=back)return;
+  if(axis<=Math.min(...across) || axis>=Math.max(...across) || back-end>25)
+    throw new RelationError("Overlap the rounded nose and the centered shaft of "+body.id+".");
+  for(const p of vertices)if(p[n]*sign===end)p[n]=sign*(back+.3*(front-back));
+  if(!profile(body,side).rounded)throw new RelationError("Use a narrower shaft behind the rounded end of "+body.id+".");
+}
+
 // Keep authored inlays and keys. Retract the artwork just enough for a
 // circular end overlapping the original apex. Recheck before seating.
 export function roundEnd(body:Painted,side:Side){
   const {rounded,center,r,layer,bottom}=profile(body,side);
-  if(rounded)return;
+  if(rounded)return joinNose(body,side,layer,center);
   const {t,n,sign}=axes(side),w=body.box[t+2],h=body.box[n+2];
   const span=bottom+(sign<0?h:0);
   const radius=Math.min(r*.92,span*.38);

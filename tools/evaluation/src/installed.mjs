@@ -538,6 +538,7 @@ try{
       if(task==="plotter")trial.intersectionCycle=intersectionCycle(geometry);
       if(task==="detent")trial.seatCycle=seatCycle(physical.map(p=>p.seats));
       if(["stylus","detent"].includes(task))trial.roundedContact=roundedContact(physical,task);
+      if(["stylus","detent"].includes(task))trial.shaftContinuous=roundedContact(physical,task,false,true);
       if(task==="stylus")trial.probeLabelClear=roundedContact(physical,task,true);
       if(physical[0]?.actors){
         trial.spatialActors=Math.min(...physical.map(p=>p.actors));

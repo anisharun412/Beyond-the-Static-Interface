@@ -82,14 +82,14 @@ const trial=z.strictObject({
   driveSeated:z.boolean().optional(),travelVerified:z.boolean().optional(),
   travelGuides:count.max(2).optional(),openFlow:z.boolean().optional(),gateCycle:z.boolean().optional(),
   beamCycle:z.boolean().optional(),intersectionCycle:z.boolean().optional(),seatCycle:z.boolean().optional(),
-  roundedContact:z.boolean().optional(),probeLabelClear:z.boolean().optional()
+  roundedContact:z.boolean().optional(),probeLabelClear:z.boolean().optional(),shaftContinuous:z.boolean().optional()
 });
 
-export function roundedContact(frames,task,requireClearLabel=false){
+export function roundedContact(frames,task,requireClearLabel=false,requireShaft=false){
   if(frames.length!==4)return false;
   return frames[0].profiles.some(p=>p.supports.some(stock=>{
     const path=frames.map(f=>f.profiles.find(r=>r.id===p.id));
-    if(!path.every(r=>r?.rounded && (!requireClearLabel || r.labelClear)))return false;
+    if(!path.every(r=>r?.rounded && (!requireClearLabel || r.labelClear) && (!requireShaft || r.continuous)))return false;
     if(task==="detent")return seatCycle(frames.map(f=>f.seats.filter(s=>s.id===p.id && s.rail===stock)));
     return path.every((r,k)=>r.supports.includes(stock) && (!k || r.x>=path[k-1].x-.2 && r.y<=path[k-1].y+.2)) &&
       path[3].x-p.x>12 && p.y-path[3].y>5;
@@ -319,6 +319,7 @@ export function summarize(input){
       t.intersectionCycle!==undefined && (t.task!=="plotter" || t.intersectionCycle && t.cues!==4) ||
       t.seatCycle!==undefined && (t.task!=="detent" || t.seatCycle && t.cues!==4) ||
       t.probeLabelClear!==undefined && (t.task!=="stylus" || t.probeLabelClear && !t.roundedContact) ||
+      t.shaftContinuous!==undefined && (t.roundedContact===undefined || t.shaftContinuous && !t.roundedContact) ||
       t.roundedContact!==undefined && (!["stylus","detent"].includes(t.task) || t.roundedContact && (t.cues!==4 || t.task==="detent" && !t.seatCycle)) ||
       t.travelGuides!==undefined && (!t.spatialActors || t.travelGuides>t.spatialActors) ||
       t.springCycle!==undefined && (!["solenoid","checkvalve"].includes(t.task) || t.paintedEnds===undefined ||

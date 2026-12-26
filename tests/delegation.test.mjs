@@ -1494,6 +1494,22 @@ test("a detached detail on a translating guide is reseated before its descendant
   assert.throws(()=>spatialFilm(p,undefined,questions.plotter),RelationError);
 });
 
+test("a rounded detent nose stays attached to its own shaft throughout the slide",()=>{
+  const p=structuredClone(recessFixture);
+  p.rig.actors[1].parts=[
+    {rect:[20,0,60,60],feature:"shaft",color:"#d8dee5"},
+    {circle:[50,83,35],feature:"nose",color:"#f0834a"}
+  ];
+  const scene=spatialFilm(p,undefined,questions.detent);
+  for(const frame of scene.frames){
+    const ys=name=>frame.find(m=>m[1]==="art-tip_f-"+name)[2].match(/-?[\d.]+/g).map(Number).filter((_,i)=>i%2);
+    const shaft=Math.max(...ys("shaft")),nose=ys("nose");
+    assert.ok(shaft>Math.min(...nose) && shaft<(Math.min(...nose)+Math.max(...nose))/2);
+  }
+  p.rig.actors[1].parts[0].rect[3]=20;
+  assert.throws(()=>spatialFilm(p,undefined,questions.detent),e=>/Overlap the rounded nose/.test(mechanismFeedback(e)));
+});
+
 test("buried curves do not exhaust the contact budget or hide a protruding edge",async()=>{
   const {surfaceGap}=await import("../services/scene-controller/src/simulation/contour-contact.ts");
   const point=(verb,...values)=>({verb,values});

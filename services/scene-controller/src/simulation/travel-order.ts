@@ -46,7 +46,7 @@ export function translationGuide(prompt:string){
       (ordered?"Use two long guides and a compact follower with a distinctive tip. Put the runners INSIDE the follower as layers. Span each guide with rect [0,0,100,100] regardless of world length. Add a narrow inset stripe to distinguish each axis. No extra moving actors. The controller reveals the path. ":
       'For riding or touching surfaces use rig.constraints [{"kind":"surface","actor":"movingId","target":"supportId","side":"top","gaps":[0,0,0,0]}]. Use real ids and one clearance per cue. Zero means touch. Centers specify travel along the surface. The controller fits the other coordinate. ')+
       (/\bspring\b/i.test(prompt)?"Supply one rig.joints entry with from and to actor ids, a and b local points on those hosts, spring:true and a contrasting hex color. Keep a visible gap even at peak compression. Omit any separate coil artwork.":"No joint lines."))+
-    (indexed?"Stage a section through the latch on a deep blue or graphite ground. Separate cut metal from polished contact faces using ink strokes and a bright edge. ":
+    (indexed?"Stage a section through the latch on a deep blue or graphite ground. Use a single solid stem rect [0,0,100,100] for the tip. The solver rounds its nose when requested. Put trim inside the stem. Use a bright contact edge. ":
       ordered?"Compose a plan view like a plotting instrument on light paper. Use two different guide inks and a saturated nib. ":
       slope?"Compose a side elevation. Contrast a finely detailed measuring tool against a broad silhouette. Use engraved divisions or a shoulder on the stem. ":
       "Choose materials and a viewpoint to reveal what drives the motion. ")+

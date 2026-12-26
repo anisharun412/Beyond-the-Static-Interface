@@ -47,7 +47,14 @@ export function inspectProfile(i){
         const b=el.getBoundingClientRect();
         return b.left>label.right || b.right<label.left || b.top>label.bottom || b.bottom<label.top;
       });
-    results.push({id,x,y,rounded:ratio>1.48 && ratio<2.65,supports,labelClear});
+    // A detached ball can still be round and seated. Check the union of
+    // filled SVG paths along the upright tool axis, independently of the
+    // model's layer names and the controller's collision representation.
+    const top=Math.min(...points.map(p=>p.y));
+    const fills=layers.map(el=>[el,el.getScreenCTM().inverse().multiply(root)]);
+    const continuous=Array.from({length:97},(_,j)=>top+(y-top)*(j+2)/100).every(h=>
+      fills.some(([el,m])=>el.isPointInFill(new DOMPoint(x,h).matrixTransform(m))));
+    results.push({id,x,y,rounded:ratio>1.48 && ratio<2.65,supports,labelClear,continuous});
   }
   return results;
 }
