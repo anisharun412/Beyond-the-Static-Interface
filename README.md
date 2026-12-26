@@ -1,5 +1,11 @@
 # DyUI · Dynamic UI with Agents
 
+## Following contact through motion · Step 33 · 0.15.62
+
+In **Auto**, ask *“Explain how a spring-loaded detent mechanism holds a sliding rail in position. A rounded pin sits in a notch, lifts clear as the rail slides, and drops into the next notch. What does the spring do?”*
+
+Step through the explanation. Watch which groove is highlighted before and after the rail travels. Select a groove to ask a follow-up. See [how the controller checks contact](ARCHITECTURE.md) and the [installed results and limits](docs/visual-evaluation.md).
+
 ## Independent guides and motion review · Step 33 · 0.15.61
 
 In **Auto**, try *“Explain the mechanism of a crossed-bar XY plotter. The pen head rides at the intersection of a sliding vertical bar and a sliding horizontal bar. Move the vertical bar right, then the horizontal bar down, then return both together. How does the pen follow?”*

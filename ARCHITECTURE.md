@@ -2,6 +2,20 @@
 
 ## Specialist contract and evaluation · Step 33
 
+### Directional contact and local features · 0.15.62
+
+An author can declare a rigid part approaching a specific face, for example
+
+```json
+{"kind":"surface","actor":"tip","target":"stock","side":"top","touch":[1,4]}
+```
+
+This entry in `rig.constraints` requires contact at the named one-based cues and forbids penetration throughout the sequence. It permits extra contact at other cues. The [contour check](services/scene-controller/src/simulation/contour-contact.ts) compares filled edges along the face normal wherever their tangent intervals overlap. It evaluates both cue endpoints and times when projected segment endpoints exchange order. Under common rigid translation the separation between those extrema is piecewise linear. The tolerance is 0.025 world units before display fitting. Curves use the existing 64 subdivisions. Decorative strokes are excluded and the budget is 48,000 segment pairs per query. This directional test is conservative for interlocking solids, holes and shapes passing around the back of a surface. It does not cover rotation or deforming material.
+
+An original layer can carry a `feature` key starting with a letter and containing at most six ASCII letters or digits. Keys must be unique per actor. Its compiled mark is `art-<actor>_f-<feature>`, shared by the renderer, cue-scoped selection and replay. Retaining both names preserves identity when the layer order changes. Unnamed layers retain positional ids. There is no matching of renamed features across independent generation turns.
+
+For a two-seat slide, `rig.indexing` takes `actor`, `target`, `side`, optional `pitch` (25–55 percent of stock length, default 40) and optional `reverse`. The [compiler](services/scene-controller/src/simulation/indexed-motion.ts) cuts two V profiles into rectangular stock, fits decoration below the cuts and uses the filled tip perimeter to determine seating depth. It controls both bodies’ trajectories, even if centers were supplied. The sequence establishes the first seat, lifts clear, advances one pitch and engages the other seat. Both selectable lip marks retain their stock-local indices through reversal. The camera alternates wide views with tip details. A single optional return spring uses a fixed support. This is a kinematic explanation with no force or spring-rate calculation. Automatic routing recognizes a narrow set of English requests about a sliding mechanism and the next notch, recess or groove.
+
 ### Painted anchors and engagement · 0.15.61
 
 For the ordered two-axis request below, an explicit follower “at the intersection” or “on the crossing” requires two alignments to distinct guides. The solver centers the first painted outline of each participating body, overriding local anchor percentages and offsets for that pair. It checks that the crossing stays within each guide’s primary span. Child bindings inherit the corrected trajectory. The span check assumes continuous guides. Holes and internal gaps require further tests.

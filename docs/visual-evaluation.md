@@ -1,5 +1,22 @@
 # Step 33 · How to compare generated explanations
 
+## Contour engagement and identity · 0.15.62
+
+Four synthetic prompts went through the installed Windows executable using DeepSeek V4.1 Flash Free. [Recorded trials](trials-0.15.62.json) retain the original measurements. All ten provider requests returned HTTP 200. Three of four submissions produced playable four-cue scenes. No new temporary worker directories remained after exit.
+
+| Trial | Time and calls | Result |
+| --- | --- | --- |
+| Detent 1 | 80.9 s, 3 calls | Repaired contact and contour issues. Playback succeeded. The first probe reported false because the pin had two named layers and no positional layer zero. Replaying this exact saved drawing in Edge with the corrected probe passed all four contact states. |
+| Plotter 1 | 74.6 s, 4 calls | Three rejected drawings, one identity and two contact failures. The app delivered text. This failed the visual task. |
+| Plotter 2 | 38.7 s, 1 call | Playback, right then down travel, intersection and shared return passed. The pen extends beyond the illustrated backing at the bottom of travel. The intersection check does not evaluate work area containment. |
+| Detent 2 | 57.3 s, 2 calls | One schema repair. The installed probe confirmed two different seats on one rail with the same pin, clearance in the two middle poses and contact at both ends. The caption described a rounded tip while the silhouette looked pointed. |
+
+The corrected probe groups named and positional layers by actor. It samples 384 intervals per filled contour, transforms points into the rail coordinate system and tests the rail fill slightly above and below the sampled perimeter. The four observations on the first saved pin were engagement at seat 0, clearance over seat 0, clearance over seat 1 and engagement at seat 1. Unlike the compiler’s continuous directional check, these independent observations apply only to cue poses. Diagnostic actor and path counts from older probes can omit named layers. The trials use known prompts and cannot measure generalization, comprehension or artistic preference.
+
+TypeScript, all 339 repository tests with zero skips, the Edge film suite, production web build and Windows release build passed. Vite reported bundle-size and ignored directive warnings. The browser regression includes a named two-layer pin and the original 75 crossing samples. Native Rust tests, Windows CI and audible narration were not run for this build.
+
+The uncompressed x64 NSIS installer had SHA-256 `B116D42A0D99D23D366E8DFF1344A166535F4CA8BB34C110A8F439A2BBFD8DA9`. The executable matched after the NSIS marker change and all 21 controller resources matched. A backup preceded the upgrade. Integrity and foreign key checks passed after testing. All 346 previous session heads and drafts, 983 messages and 370 event hashes remained intact. Four test chats remain and the final detent chat is active.
+
 ## Painted intersections and seating · 0.15.61
 
 The [two installed trials](trials-0.15.61.json) used DeepSeek V4.1 Flash Free via the saved connection. Both produced four playable cues and left zero new worker directories on exit. The questions were repeats, so these results measure regression behavior only.

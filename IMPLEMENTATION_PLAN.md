@@ -151,7 +151,10 @@
 - [x] Measure two independent axes and a nested attachment in Edge across 75 positions.
 - [x] Identify the case where guide alignment succeeds but the requested trajectory fails. Check the order of explicit cardinal movements and a simultaneous return in both axis orders.
 - [x] Resolve explicitly requested ordered intersections from primary outlines. Reject short guides and check endpoint gaps for two rigid perpendicular movers that must re-engage.
-- [ ] Verify recess depth, clearance and actual notch identity through the entire seating cycle. Recheck with new prompts and compound shapes.
+- [x] Check separation along a declared face across rigid translations, including projected edge crossings between cues. Detect penetration and missing contact.
+- [x] Retain stable local feature ids through layer reorder and replay. Compile two V seats, release, slide and re-engagement. Exercise reversed travel, a vertical rack and an independent SVG probe.
+- [ ] Evaluate other recess profiles and compound materials, rotating contacts, occlusion, and independent prompts beyond the two-seat slide. Check meaning against human judgments.
+- [ ] Verify narrated shape attributes such as a rounded tip. Test working-area containment on the plotter in addition to the pen intersection. Reduce identity and contact rejections before Step 34.
 - [ ] Investigate intermittent QuickJS evaluation failures during paired simulation replay on Windows without relaxing the guest execution budget. See [0.15.61 results](docs/visual-evaluation.md).
 - [ ] Diagnose unconfirmed native turn failures with privacy-safe failure categories and distinguish invalid shape, linkage and narrative repairs in live measurements.
 - [ ] Extend physical checks to concave contact, multi-part occlusion and attachments on independently rotating parents.

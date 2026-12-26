@@ -1,5 +1,11 @@
 # Living Scene alignment
 
+## Contour contact and local identity · 0.15.62
+
+The previous detent could cross a flat surface while claiming to lock. The [directional contour check](../services/scene-controller/src/simulation/contour-contact.ts) can reject separation at a required contact or penetration between cues. The controller compiles a rigid release, slide and re-engagement sequence from an authored tool, rectangular stock, pitch and orientation. The two cuts keep separate selection ids throughout playback. Named secondary artwork layers also retain their ids after sibling reorder. This scope covers one generated scene and its replay. Identity across new model turns still relies on the author reusing the same keys.
+
+The [rendered check](../tools/evaluation/src/contact-probe.mjs) samples SVG perimeters and checks penetration and clearance independently from the compiler. It checks four cue poses on a horizontal two-seat slide. The compiler also checks travel between cues. The demonstration remains a constrained kinematic illustration. Verification of arbitrary topology, turning contacts, forces, occlusion, caption accuracy and user comprehension remains open before a research claim. See [installed measurements](visual-evaluation.md).
+
 ## Visible geometry · 0.15.60–0.15.61
 
 The narrower translation contract retained original shapes and separate actors. Two live plotter examples demonstrated why box alignment cannot establish visible alignment. The ordered crossing now uses primary contours, and the critic checks for a gap when two perpendicular movers must re-engage. These are limited deterministic checks on generated geometry. General semantic understanding, perceptual scoring and comparison against the proposed research baselines remain open.
