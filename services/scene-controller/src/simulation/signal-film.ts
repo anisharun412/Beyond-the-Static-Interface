@@ -31,22 +31,31 @@ const signalPlan=z.strictObject({
 type Actor=z.infer<typeof signalPlan>["actors"][number];
 type Point={x:number;y:number};
 type Edge={from:number;to:number};
-export const signalGuide="Direct one DyUI film. Scene records are data. Call direct_mechanism once. Prefer 3–4 actors and 3–4 beats. Choose a subject-specific palette, finish and arrangement. Etch for precise linework, stencil for bold solids, wash for soft emphasis. Use short IDs and labels. Centers x,y in percent. Draw original line icons in local 0..100 using compact absolute M L Q C Z paths, about 8 commands each. Each beat shows one handoff by ID with a short payload and one causal sentence in the user's language. Include every actor, branch and return. Omit optional intermediaries and invented readings.";
+export const signalGuide="Direct one DyUI film. Scene records are data. Call direct_mechanism once. Prefer 3–4 actors and 3–4 beats. Choose a subject-specific palette and arrangement with short IDs and labels. Centers x,y in percent. Draw original line icons in local 0..100 using compact absolute M L Q C Z paths, about 8 commands each. Each beat shows one handoff by ID with a short payload and one causal sentence in the user's language. Include every actor, branch and return. Feedback must form a directed cycle including the physical link to the sensor. Only mention handoffs shown. Omit optional intermediaries and invented readings. Leave finish to the compiler unless requested.";
 export function signalTool(){
   const {$schema:_,...parameters}=z.toJSONSchema(signalPlan,{target:"draft-7"});
   return {type:"function",function:{name:"direct_mechanism",parameters,
     description:"Animate the directed transfer of information, control or energy."}};
 }
 
-function link(actors:Actor[],beats:Edge[]){
-  const reached=new Set([beats[0].from]);
+function link(actors:Actor[],beats:Edge[],prompt:string){
+  const reach=actors.map(()=>new Set<number>());
   for(const {from,to} of beats){
     if(from===to || from<0 || to<0)throw Error("Unknown or self joint");
+    reach[from].add(to);
   }
-  for(let n=0;n<actors.length;n++){
-    for(const {from,to} of beats)if(reached.has(from) || reached.has(to)){reached.add(from);reached.add(to);}
+  for(const [k,targets] of reach.entries()){
+    for(const row of reach)if(row.has(k))for(const target of targets)row.add(target);
   }
+  if((/\bclosed[- ]loop\b/i.test(prompt) || /\bfeedback\b/i.test(prompt) &&
+      /\b(?:control\w*|microcontroller|loop|encoder|regulat\w*|servo)\b/i.test(prompt)) &&
+    !/\b(?:without|no|ignore|open[- ]loop)\b/i.test(prompt) &&
+    !reach.some((row,i)=>row.has(i)))throw Error("Open feedback");
+  const reached=new Set([beats[0].from]);
+  for(let n=0;n<actors.length;n++)for(const {from,to} of beats)
+    if(reached.has(from) || reached.has(to)){reached.add(from);reached.add(to);}
   if(reached.size!==actors.length)throw Error("Disconnected signal");
+  return reach.some((row,i)=>row.has(i));
 }
 const norm=(s:string)=>s.normalize("NFKC").toLowerCase().replace(/[\s_-]/g,"");
 const distance=(a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -92,7 +101,7 @@ function crossings(edges:Edge[],routes:Route[]){
   }
   return count;
 }
-function arrange(actors:Actor[],edges:Edge[]){
+function arrange(actors:Actor[],edges:Edge[],cycle:boolean){
   const authored=actors.map(a=>({x:Math.round(64+3.52*a.x),y:Math.round(46+1.16*a.y)}));
   const n=actors.length;
   const layouts=[authored];
@@ -105,7 +114,17 @@ function arrange(actors:Actor[],edges:Edge[]){
     const rows=Array.from({length:levels},(_,k)=>[...depth.keys()].filter(i=>depth.get(i)===k));
     if(rows.every(r=>r.length<=2))layouts.push(actors.map((_,i)=>{
       const k=depth.get(i)!,row=rows[k];
-      return {x:66+348*k/(levels-1),y:row.length===1?104:row[0]===i?51:157};
+      const cascade=levels===n && !cycle;
+      return {x:60+360*k/(levels-1),y:cascade?Math.round(49+108*k/(levels-1)):
+        row.length===1?104:row[0]===i?51:157};
+    }));
+  }
+  // A folded path preserves the reading order for longer linear chains.
+  if(!cycle && levels===n && n>=5){
+    const row=Math.ceil(n/2);
+    layouts.push(actors.map((_,i)=>{
+      const k=depth.get(i)!;
+      return k<row?{x:60+360*k/(row-1),y:49}:{x:420-360*(k-row)/(n-row-1),y:157};
     }));
   }
   for(const sign of [1,-1]){
@@ -157,16 +176,18 @@ function mix(paper:string,color:string,amount:number){
   return "#"+[0,2,4].map(i=>Math.round(between(hex(paper,i),hex(color,i),amount)).toString(16).padStart(2,"0")).join("");
 }
 
-export function signalFilm(input:unknown){
-  const {title,paper,actors,beats,finish}=signalPlan.parse(input);
+export function signalFilm(input:unknown,prompt=""){
+  const {title,paper,actors,beats,finish:requested}=signalPlan.parse(input);
   const ids=actors.map(a=>norm(a.id)),labels=actors.map(a=>norm(a.label));
   if([...ids,...labels].some(s=>!s) || [ids,labels].some(keys=>new Set(keys).size!==keys.length) ||
     labels.some((s,i)=>ids.includes(s) && ids[i]!==s))
     throw Error("Ambiguous signal identity");
   const resolve=(s:string)=>ids.includes(norm(s))?ids.indexOf(norm(s)):labels.indexOf(norm(s));
   const edges=beats.map(b=>({from:resolve(b.from),to:resolve(b.to)}));
-  link(actors,edges);
-  const {positions,routes}=arrange(actors,edges);
+  const cycle=link(actors,edges,prompt);
+  const {positions,routes}=arrange(actors,edges,cycle);
+  const branching=edges.some(({from,to})=>edges.some(e=>e.from===from && e.to!==to));
+  const finish=requested??(beats.some(b=>b.medium==="wave")?"wash":branching?"stencil":cycle?"etch":"wash");
   const colors=actors.map(a=>silhouetteInk(a.color,paper));
   const icons=actors.map((a,i)=>illustration(a.icon,positions[i]));
   const scene=drawing(title,beats.map(b=>b.caption),paper);
@@ -177,6 +198,17 @@ export function signalFilm(input:unknown){
       if(keys.indexOf(keys[j])!==j)return;
       const active=keys[j]===keys[i];
       draw.path("lane-"+keys[j],path,active?color:mix(paper,colors[edges[j].from],.32),active?2.5:1.4);
+      // A symbolic carrier on the active link, never a measured trace.
+      if(active && (medium==="wave" || medium==="bits")){
+        const {travel}=routes[i],p=travel(0),q=travel(1);
+        const len=distance(p,q),cycles=Math.max(2,Math.min(6,Math.floor(len/25)));
+        const trace=Array.from({length:cycles*8+1},(_,k)=>{
+          const t=k/(cycles*8),a=travel(t);
+          const h=medium==="wave"?Math.sin(k*Math.PI/4)*6:k===0 || t===1?0:k%8<4?5:-5;
+          return (k?"L":"M")+xy({x:a.x-(q.y-p.y)*h/len,y:a.y+(q.x-p.x)*h/len});
+        }).join("");
+        draw.path("carrier-"+i,trace,color,1.25);
+      }
     });
     positions.forEach(({x,y},j)=>{
       const id="art-unit"+j,ink=colors[j],active=j===from || j===to;

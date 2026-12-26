@@ -682,6 +682,7 @@ export function mechanismFeedback(error:unknown){
   const reason=error instanceof Error?error.message:"";
   const hints:Record<string,string>={
     "Disconnected signal":"Connect every actor to the same system through a beat. Remove unused actors.",
+    "Open feedback":"Close the feedback cycle with directed transfers. Show the physical input to the sensor and the measured return to the controller.",
     "Signal composition":"Simplify to four actors and four transfers with short icons and labels.",
     "Ambiguous signal identity":"Give each actor a unique id and unique label. Use ids for from and to.",
     "Missing opposed contact":"Use two actors docked on opposite sides of one solid target. Match gaps to each step, start open, touch together at zero and reopen for release.",
@@ -1468,7 +1469,7 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
 }
 
 export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;paired:boolean},prompt=""){
-  if(!baseline && signalQuestion(prompt))return signalFilm(input);
+  if(!baseline && signalQuestion(prompt))return signalFilm(input,prompt);
   const mode=!baseline && linearMode(prompt);
   let outletSide:"left"|"right"|undefined;
   if(!baseline && slidingOutlet(prompt) && !mode && !springStop(prompt) &&

@@ -2399,6 +2399,20 @@ test("handoffs fit overhanging icon strokes and arcs without changing mechanical
   assert.equal(finishes.size,3);
 });
 
+test("handoffs distinguish one-way chains from feedback and refuse a missing return",()=>{
+  const plan=structuredClone(relayPlan);
+  plan.beats=plan.beats.slice(0,3).map((b,i)=>({...b,from:"n"+i,to:"n"+(i+1)}));
+  const chain=signalFilm(plan);
+  const locations=s=>s.frames[0].filter(m=>m[1].endsWith("-base")).map(m=>[m[2],m[3]]);
+  const ps=locations(chain);
+  assert.ok(ps.slice(1).every(([x,y],i)=>x>ps[i][0] && y>ps[i][1]));
+  assert.ok(chain.frames[1].some(m=>m[1]==="carrier-1"));
+  assert.throws(()=>spatialFilm(plan,undefined,questions.servo),/Open feedback/);
+  plan.beats.push({...plan.beats[0],from:"n3",to:"n0"});
+  const loop=spatialFilm(plan,undefined,questions.servo);
+  assert.notDeepEqual(locations(loop),ps);
+});
+
 test("handoffs refuse identity swaps, isolated actors, invalid art and unrelated prompt formats",()=>{
   for(const change of [p=>p.actors[0].id="N1",p=>p.actors[0].label="n2",p=>p.beats[0].to="n0",p=>p.beats.splice(2),
     p=>p.beats[0].from="missing",p=>p.actors[0].icon="<script>",p=>p.actors[2].icon="M0 0L400 5"]){
