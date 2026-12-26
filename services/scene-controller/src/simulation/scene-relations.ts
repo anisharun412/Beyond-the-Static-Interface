@@ -5,6 +5,7 @@ import {axes as surfaceAxes,surfaceGap} from "./contour-contact.ts";
 type Box=[number,number,number,number];
 export type Solid=Parameters<typeof walkPaint>[0] & {
   id:string;box:Box;boxes:Box[];turn?:unknown;to?:Box;centers?:number[][];
+  follow?:string;
 };
 const ref=z.string().regex(/^[a-zA-Z][\w-]{0,17}$/);
 const pair=z.strictObject({actor:ref,target:ref});
@@ -74,6 +75,22 @@ export function crossing(bodies:Map<string,Solid>,rules:Relation[]){
     const mid=(body:Solid,axis:Axis)=>{const [l,h]=span(body,axis);return (l+h)/2;};
     anchored.set(link,{...link,self:mid(child,d),at:mid(guide,d),offsets:undefined});
     const [lo,hi]=span(guide,other),anchor=mid(child,other);
+    // A guide's rigid detail may have been placed at a later station
+    // instead of at its initial centre. Reseat detached details on the
+    // narrow axis only. Leave the longitudinal station and descendants
+    // to the existing attachment graph. An unrelated offset is ambiguous.
+    for(const detail of bodies.values()){
+      if(detail.follow!==guide.id || detail===child)continue;
+      const g=guide.boxes[0],b=detail.box;
+      const [from,to]=span(guide,d),[a,z]=span(detail,d);
+      const edge=(pct:number)=>g[d]+g[d+2]*pct/100;
+      if(b[d]+b[d+2]*a/100<=edge(to) && b[d]+b[d+2]*z/100>=edge(from))continue;
+      const station=b[other]+b[other+2]*mid(detail,other)/100;
+      if(station<g[other]+g[other+2]*lo/100 || station>g[other]+g[other+2]*hi/100 ||
+        b[other+2]>g[other+2]/2 || b[d+2]>g[d+2]*4)
+        throw new RelationError("Place "+detail.id+" on its guide "+guide.id+" at the initial cue.");
+      b[d]=edge((from+to)/2)-b[d+2]*(a+z)/200;
+    }
     checks.push(()=>{
       for(const [k,r] of child.boxes.entries()){
         const g=guide.boxes[k],p=r[other]+r[other+2]*anchor/100;

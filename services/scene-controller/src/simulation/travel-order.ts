@@ -37,16 +37,18 @@ export const sustainedContact=(q:string)=>/\b(?:stay(?:s|ing)?|remain(?:s|ing)?|
 export function translationGuide(prompt:string){
   const indexed=indexedRequest(prompt);
   const slope=!indexed && sustainedContact(prompt) && grade(prompt);
+  const ordered=travelOrder(prompt) && /\b(?:intersection|crossing)\b/i.test(prompt);
   return "Author original layered artwork in a 480 by 240 world, y down. Give title, four short explanatory steps, rig.actors in paint order and optional rig.paper. " +
     "Use short distinct ids. Only actor box=[left,top,width,height] and centers use WORLD units. Parts are LOCAL percentages. Each needs hex color and ONE shape: rect [x,y,width,height], circle [cx,cy,radius], or path M L Q C Z. All points in 0..100. For rect use positive sizes, x+width<=100, y+height<=100. Limit to 12 parts total. "+
     (indexed?indexGuide+' Actor ids: tip, stock and (for a spring) mount. Example spring binding: "indexing":{"actor":"tip","target":"stock","side":"top","mount":"mount"}. No seat labels, extra actors or motion fields. Keep clear throughout the slide. ':
-      "Moving drivers use ONLY centers, four absolute world [cx,cy] pairs including the starting center. Static actors omit centers. A child can follow a parent id for rigid attachment, or align per axis in rig.constraints. "+
-      (travelOrder(prompt)?"Use two long guides and a compact follower with a distinctive tip. Span each guide with rect [0,0,100,100] regardless of world length. Add a narrow inset stripe to distinguish each axis. Keep the travel inside the work area. The controller reveals the path. ":
+      "Moving drivers use ONLY centers, four absolute world [cx,cy] pairs including the starting center. Static actors omit centers. "+
+      (ordered || slope?"":"A child can follow a parent id for rigid attachment, or align per axis in rig.constraints. ")+
+      (ordered?"Use two long guides and a compact follower with a distinctive tip. Put the runners INSIDE the follower as layers. Span each guide with rect [0,0,100,100] regardless of world length. Add a narrow inset stripe to distinguish each axis. No extra moving actors. The controller reveals the path. ":
       'For riding or touching surfaces use rig.constraints [{"kind":"surface","actor":"movingId","target":"supportId","side":"top","gaps":[0,0,0,0]}]. Use real ids and one clearance per cue. Zero means touch. Centers specify travel along the surface. The controller fits the other coordinate. ')+
       (/\bspring\b/i.test(prompt)?"Supply one rig.joints entry with from and to actor ids, a and b local points on those hosts, spring:true and a contrasting hex color. Keep a visible gap even at peak compression. Omit any separate coil artwork.":"No joint lines."))+
-    " Compose around what changes. Design a recognizable silhouette with a custom path. Pick a paper color and materials for this subject. Use a contrasting accent to connect cause and effect. Rect may have radius for rounded corners on trim. Keep labels under 16 characters. Omit unused fields. "+
+    " Pick paper and materials for the subject. Use a consistent accent for cause and effect. A solid layer is {\"color\":\"#46708a\",\"rect\":[0,0,100,100]}. For trim add radius to rect. Use simple shapes for precision, a short custom path for a distinctive silhouette. Keep labels under 16 characters. Omit unused fields. "+
     (indexed?"":"Use rig.trail with a moving actor id only if a path aids understanding. ")+
-    (slope?"Use just a fixed plate and a labelled follower. The plate's first filled path defines its slope. Use side top, target the plate, actor the follower. Draw a stem with a polished contact end. The controller shows the height change. Explain it without claiming a full span or endpoint. ":"")+
+    (slope?"Use a fixed plate and labelled follower. Give the plate a full solid rectangle. The controller cuts the slope, seats the follower and shows the height change. Draw a slender detailed stem with a rounded end using rect and circle. No arc syntax needed. Explain the cause without claiming a full span or endpoint. ":"")+
     (sustainedContact(prompt)?"Continuous contact requested. Require a surface constraint with four zero gaps. Keep the tip within the support span. ":"")+
     timingGuide(prompt)+" Optional feature key for a detail: 1-6 letters. Keep main silhouettes unnamed. Establish the constraint, reveal what changes, follow the consequence and show the outcome. Use a consistent accent on interacting surfaces.";
 }

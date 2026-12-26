@@ -951,6 +951,21 @@ test("local rectangles decode complete aliases, preserve rounded corners and rej
   }
 });
 
+test("local arcs compile to bounded cubics including relative endpoints and sweep direction",async()=>{
+  const {arcCommands}=await import("../services/scene-controller/src/simulation/arc.ts");
+  const upper=arcCommands(0,50,[50,50,0,0,1,100,50],false);
+  const lower=arcCommands(0,50,[50,50,0,0,0,100,0],true);
+  assert.equal(upper.length,2);
+  assert.equal(upper[0].verb,"C");
+  assert.ok(upper[0].values[5]<.001 && lower[0].values[5]>99.999);
+  assert.deepEqual(lower.at(-1).values.slice(-2),[100,50]);
+  for(const a of [[20,20,0,0,2,95,50],[70,70,0,1,1,100,50],[0,0,0,0,0,101,50]])
+    assert.throws(()=>arcCommands(0,50,a,false));
+  const p=structuredClone(plungerFixture);
+  p.rig.actors[1].parts.push({path:"M0 50 a50 50 0 0 1 100 0 Z",color:"#a84"});
+  assert.ok(spatialFilm(p).frames[0].some(m=>m[3]==="#a84" && m[2].includes("C")));
+});
+
 test("guided rolling contact stays tangent across mirror, pitch, stroke and size extremes",()=>{
   for(const direction of ["left","right"])for(const run of [125,235])for(const rise of [32,96])for(const radius of [8,19]){
     const scene=spatialFilm({...inclineFixture,incline:{...inclineFixture.incline,direction,run,rise,radius}},undefined,questions.wedge);
@@ -1456,6 +1471,21 @@ test("indexing preserves local seat identities through reversal, camera and repl
     assert.deepEqual(values(1,"tip_p0"),values(2,"tip_p0"));
     assert.deepEqual(values(0,"tip_p0"),values(3,"tip_p0"));
   }
+});
+
+test("a detached detail on a translating guide is reseated before its descendants move",()=>{
+  const p=structuredClone(crossSlide);
+  p.rig.actors.push({id:"runner",box:[230,82,12,18],follow:"col",parts:[{rect:[0,0,100,100],color:"#175"}]},
+    {id:"pin",box:[0,0,4,4],pinTo:{target:"runner",self:[50,50],at:[50,50]},parts:[{rect:[0,0,100,100],color:"#523"}]});
+  for(const frame of spatialFilm(p,undefined,questions.plotter).frames){
+    const center=id=>{
+      const path=frame.find(m=>m[1]==="art-"+id+"_p0")[2].match(/[\d.]+/g).map(Number);
+      return (path[0]+path[2])/2;
+    };
+    for(const id of ["runner","pin"])assert.ok(Math.abs(center(id)-center("col"))<.02);
+  }
+  p.rig.actors.at(-2).box[1]=210;
+  assert.throws(()=>spatialFilm(p,undefined,questions.plotter),RelationError);
 });
 
 test("requested crossings use painted centers, propagate to descendants and reject a short guide",()=>{

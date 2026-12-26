@@ -15,6 +15,7 @@ import {linearMode,linearLayout,linearSchema,springReturn} from "./linear-drive.
 import {drawSight,interruptedPath,sightGuide,solveSight,type Sight} from "./sight-line.ts";
 import {crossing,relations,RelationError,sweptOverlap,type Relation} from "./scene-relations.ts";
 import {normalizeRectangle,rectanglePath} from "./rectangle.ts";
+import {arcCommands} from "./arc.ts";
 import {reviewRelations} from "./scene-criticism.ts";
 import {indexedRequest,indexing,indexMotion,type Indexing} from "./indexed-motion.ts";
 import {asksRounded,roundEnd} from "./tip-profile.ts";
@@ -29,7 +30,7 @@ const size=z.number().min(2).max(600);
 const box=z.tuple([coord,coord,size,size]);
 const unit=z.number().min(0).max(100);
 const point=z.tuple([unit,unit]);
-const path=z.string().trim().min(1).max(240).regex(/^[MLHVCQZ0-9.,\s+-]+$/i);
+const path=z.string().trim().min(1).max(240).regex(/^[MLHVCQAZ0-9.,\s+-]+$/i);
 const part=z.strictObject({
   feature:z.string().regex(/^[A-Za-z][A-Za-z0-9]{0,5}$/).optional(),
   path,color,stroke:z.number().min(0).max(10).optional(),
@@ -750,7 +751,8 @@ export function spatialTool(prompt:string){
     slidingStory.extend({rig:slidingStory.shape.rig.pick({paper:true}).extend({
       indexing:/\bspring\b/i.test(prompt)?indexing.required({mount:true}):indexing,
       actors:z.array(moving.element.omit({centers:true,follow:true})).min(2).max(3)
-    })}):ordered || sustained?slidingStory.extend({rig:slidingStory.shape.rig.omit({joints:true}).extend({
+    })}):ordered || sustained?slidingStory.extend({rig:slidingStory.shape.rig.pick({paper:true,shots:true,trail:true}).extend({
+      actors:z.array(moving.element.omit({follow:true})).min(ordered?3:2).max(ordered?4:2),
       constraints:ordered?z.array(z.strictObject({kind:z.literal("align"),actor:id,target:id,axis:z.enum(["x","y"])})).length(2):
         z.array(z.strictObject({kind:z.literal("surface"),actor:id,target:id,side:z.literal("top"),
           gaps:z.array(z.literal(0)).length(4)})).length(1)
@@ -774,15 +776,24 @@ export function spatialQuestion(text:string){
 // Only numeric shape coordinates reach the renderer. Preserve compatible
 // paths across frames so interpolation cannot swap one part for another.
 function parsePath(d:string,allowRepair=false){
-  const tokens=d.match(/[MLHVCQZ]|[+-]?(?:\d+(?:\.\d+)?|\.\d+)|[^\s,]/gi)??[];
+  const tokens=d.match(/[MLHVCQAZ]|[+-]?(?:\d+(?:\.\d+)?|\.\d+)|[^\s,]/gi)??[];
   if(tokens[0]?.toUpperCase()!=="M" || tokens.length>100 || /\d*\.\d*\.|\.(?!\d)|,\s*(?:,|[a-z]|$)|[a-z]\s*,/i.test(d))throw Error("Invalid local contour");
   const commands:{verb:string;values:number[]}[]=[];
   let i=0,last="",x=0,y=0,sx=0,sy=0,relative=false;
   while(i<tokens.length){
     let verb=tokens[i].toUpperCase();
-    if(/^[MLHVCQZ]$/.test(verb))relative=tokens[i++]!==verb;
+    if(/^[MLHVCQAZ]$/.test(verb))relative=tokens[i++]!==verb;
     else if(last && last!=="Z")verb=last==="M"?"L":last;
     else throw Error("Missing path command");
+    if(verb==="A"){
+      const segments=arcCommands(x,y,tokens.slice(i,i+7).map(Number),relative);
+      for(const segment of segments){
+        x=segment.values.at(-2)!;y=segment.values.at(-1)!;
+        commands.push(segment);
+      }
+      i+=7;last=verb;
+      continue;
+    }
     const count=verb==="Z"?0:verb==="Q"?4:verb==="C"?6:verb==="H" || verb==="V"?1:2;
     const values=tokens.slice(i,i+count).map((v,j)=>Number(v)+(relative?(verb==="V" || j%2?y:x):0));
     const margin=allowRepair && !relative?2:0;
@@ -798,6 +809,7 @@ function parsePath(d:string,allowRepair=false){
     last=verb;
     i+=count;
   }
+  if(commands.reduce((n,c)=>n+c.values.length+1,0)>100)throw Error("Invalid local contour");
   if(!commands.some(c=>!["Z","M"].includes(c.verb)))throw Error("Empty contour");
   return commands;
 }
