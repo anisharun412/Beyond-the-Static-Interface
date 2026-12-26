@@ -1,5 +1,46 @@
 # Step 33 · How to compare generated explanations
 
+## Ordered motion and spoken replay · 0.15.68
+
+The [six installed trials](trials-0.15.68.json) used the saved DeepSeek V4.1 Flash Free connection in Auto. Three produced four-cue scenes, one fell back to text and two ended with a local model process error before the turn metrics arrived. The four metered trials made ten HTTP requests with status 200. The unconfirmed trials have unknown call counts. No metered scene succeeded on the first request.
+
+| Prompt | Time and HTTP calls | Review |
+| --- | --- | --- |
+| XY plotter | 55.1 s, 2 calls | One contact rejection. The intersection and return check passed. Saved captions described rest, rightward travel, downward travel and the diagonal return in order. The three labels were separate at cue three. |
+| Surface gauge | 48.8 s, 2 calls | One circle rejection. The same rounded probe stayed on the rising plate and the probe label cleared filled geometry in all four cues. The orange trace and vertical indicator showed displacement. The caption avoided a false endpoint. |
+| Spring detent | 49.6 s unconfirmed, then 58.6 s and 2 calls | The retry repaired contact and passed both seat and rounded-contact checks. Local narration started after 445 ms. Motion advanced during speech, paused and resumed. Voice was switched back off. |
+| Optical interrupter | 41.6 s unconfirmed, then 66.7 s and 4 calls | Three composition rejections and a text fallback. This failed visual delivery. No speech measurement was possible for this subject. |
+
+On the three repeated questions, first-call success was 1/3 in 0.15.65, 0/3 in 0.15.66, 1/3 in 0.15.67 and 0/3 confirmed on the initial runs in 0.15.68. A separate retry was required to recover the detent on the last build. No consistent first-call improvement has been demonstrated. The scenes still share a schematic appearance. The checks do not establish aesthetic preference or spoken audio quality.
+
+Type checking, 351 repository tests, Edge playback checks and the Windows release build passed. The focused Rust metrics test passed in this series. The full native suite was not rerun. The installed executable matched after the NSIS marker change, and all 21 controller resources matched. The x64 installer SHA-256 was `C36A060F48FBF5C7C4013BBE7E64B937B837C8FF2AE6CDF6A86DF36903EE5177`.
+
+All three upgrades restored the active session before testing. After the twelve trials, the database passed integrity and foreign key checks. The original 360 session heads and drafts, 1,020 messages and 380 event hashes were unchanged. The 12 new test chats remain in the profile.
+
+## Guide attachment and curves · 0.15.67
+
+All [three installed trials](trials-0.15.67.json) played through four cues with six HTTP requests. One succeeded on the first request. No trial proves that the model used a particular path command.
+
+| Prompt | Time and HTTP calls | Review |
+| --- | --- | --- |
+| Surface gauge | 54.1 s, 2 calls | One circle rejection. The same rounded probe rose in contact with the plate and its label cleared the filled artwork at every sampled cue. The final caption described a higher position without claiming full travel. |
+| XY plotter | 48.3 s, 3 calls | One schema and one contact rejection. The head passed the ordered intersection check and the floating runner did not recur. The third caption narrated rightward motion during the downward stroke. The last combined the second motion with the return and claimed the path was retraced. |
+| Spring detent | 35.9 s, 1 call | The rounded end lifted, cleared the rail and seated at the second recess. |
+
+Type checking, all 350 tests, the Edge film suite and the release build passed. The installed executable and 21 controller files matched. The installer SHA-256 was `3D950047468A764B8825733439D3A098D8F0CC0D24AF1DFB92A4BCD548E6D1D8`. Version 0.15.68 includes a regression for the delayed plotter captions and a reversed-axis case.
+
+## Rectangle and motion review · 0.15.66
+
+The [three installed DeepSeek trials](trials-0.15.66.json) took nine HTTP requests, all with status 200. None delivered on the first call. The separate rectangle categories did not recur. This does not identify the exact bad input in 0.15.65.
+
+| Prompt | Time and HTTP calls | Review |
+| --- | --- | --- |
+| XY plotter | 41.8 s, 2 calls | A schema retry produced four playable cues. The pen stayed at the intersection and returned correctly. A separate runner floated away from its guide. Visual review failed. |
+| Surface gauge | 87.5 s, 4 calls | One schema rejection and two path rejections, then text. The redacted record cannot identify the path syntax. |
+| Spring detent | 49.0 s, 3 calls | One schema and one contour rejection. The rounded end cleared the rail and engaged both seats. |
+
+Type checking, 348 repository tests, the Edge film suite, the native turn-metrics test and release build passed. The new Edge fixture checked moving label clearance at 75 positions. The executable and all 21 controller files matched. The installer SHA-256 was `71A1126D8A7BFF9A438E5B9E29D1421CA7830BBAD9B9E8F5D620FD19333919EC`.
+
 ## Simplified translation instructions · 0.15.65
 
 The [installed trials](trials-0.15.65.json) used the saved DeepSeek V4.1 Flash Free connection. All seven requests returned HTTP 200. Two of three prompts produced a playable scene, the same count as 0.15.64. First-call delivery changed from zero to one in three. These are repeated regression prompts with one run per version, too few to estimate general reliability or judge artistic preference.

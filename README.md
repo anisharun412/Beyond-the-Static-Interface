@@ -1,5 +1,11 @@
 # DyUI · Dynamic UI with Agents
 
+## Following two moving guides · Step 33 · 0.15.68
+
+In **Auto**, try *“Explain the mechanism of a crossed-bar XY plotter. The pen head rides at the intersection of a sliding vertical bar and a sliding horizontal bar. Move the vertical bar right, then the horizontal bar down, then return both together. How does the pen follow?”*
+
+Step through the four cues. Look for a horizontal stroke, a vertical stroke and a diagonal return. The [installed trials](docs/visual-evaluation.md) distinguish movement checks from caption review and first-request success. Model output varies between runs.
+
 ## A moving surface gauge · Step 33 · 0.15.65
 
 In **Auto**, try *“Explain a mechanical surface gauge. A rounded probe slides from left to right, staying in contact with the straight upper surface of a fixed plate that rises towards the right. Why does the probe rise?”*

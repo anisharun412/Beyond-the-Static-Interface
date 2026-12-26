@@ -158,7 +158,12 @@
 - [x] Solve clearance along a declared face, carry dependent details, reject loss of support between zero-gap cues and test a rising profile in Edge.
 - [x] Reduce redundant motion fields for two-seat slides and reveal the follower trajectory on ordered crossings.
 - [x] Simplify translation tool inputs and repeat the three installed DeepSeek checks. See [0.15.65 results](docs/visual-evaluation.md).
-- [ ] Separate rectangle schema, empty-size and boundary errors in redacted diagnostics. Recheck plotter delivery and verify narrated endpoints and moving-label clearance on the gauge.
+- [x] Separate rectangle schema, empty-size and boundary errors in redacted diagnostics. Decode explicit local shape aliases and support rounded trim.
+- [x] Ground straight-grade captions against solved motion. Check the moving label at 75 Edge playback samples and preserve the crowded valve and shutter checks.
+- [x] Compile bounded SVG arcs to cubic segments. Re-seat a misplaced rigid guide detail and verify its child travels with it.
+- [x] Check ordered crossing narration against the solved axes and simultaneous return. Replay the delayed-caption case from 0.15.67 and preserve valid reversed-axis narration.
+- [x] Verify the installed 0.15.68 plotter, gauge, and detent, including speech startup, pause and resume on the detent. Record [all installed outcomes](docs/visual-evaluation.md).
+- [ ] Distinguish local worker failures after provider response from application validation failures. Reproduce the optical-interrupter composition rejections and split circle errors by cause. Retest with held-out subjects.
 - [ ] Extend verification to other shape attributes and multiple competing contact pairs. Test working-area containment on the plotter in addition to the pen intersection. Measure first-call reliability on more independent subjects before Step 34.
 - [ ] Investigate intermittent QuickJS evaluation failures during paired simulation replay on Windows without relaxing the guest execution budget. See [0.15.61 results](docs/visual-evaluation.md).
 - [ ] Diagnose unconfirmed native turn failures with privacy-safe failure categories and distinguish invalid shape, linkage and narrative repairs in live measurements.

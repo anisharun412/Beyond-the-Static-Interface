@@ -1,5 +1,10 @@
 # Living Scene alignment
 
+## Motion and narration review · 0.15.66–0.15.68
+
+The [installed trials](visual-evaluation.md) distinguish geometric correctness from the explanation the user sees. In 0.15.66 the pen followed both bars even while a runner floated off its guide. In 0.15.67 correct travel still had a delayed caption. The latest plotter delivered matching captions and the gauge showed a readable moving name and changing height. A local voice began during the detent replay. The tests cover bounded scene relationships and selected English phrases.
+
+Step 34 remains pending. Repeated retries, two unconfirmed local worker failures and the unsuccessful optical-interrupter scene prevent a reliability claim. The same small set of prompts cannot establish visual diversity across engineering subjects.
 ## Shape and contact review · 0.15.63–0.15.65
 
 Version 0.15.65 simplified the translation tool instructions. The detent worked on the first call and the gauge needed one repair. The plotter regressed to text after repeated rectangle errors. Contact alone also missed a caption that placed the probe farther along the plate than the artwork showed. Keep Step 34 open pending broader checks.

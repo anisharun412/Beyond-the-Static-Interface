@@ -2,6 +2,26 @@
 
 ## Specialist contract and evaluation · Step 33
 
+### Ordered crossing narration · 0.15.68
+
+The [translation controller](services/scene-controller/src/simulation/travel-order.ts) checks explicit two-axis moves followed by a simultaneous return. After solving both guides it compares English direction phrases with the stroke currently on screen. It can correct a one-cue delay, a conflicting direction or an assertion that the diagonal return retraces the two legs. It retains compatible narration. The text check is heuristic and does not cover arbitrary languages or infer every possible paraphrase.
+
+For an explicitly ordered return, the decoder can expand a valid pair of driver centers into the four-cue sequence. For an explicitly rounded contact on a straight grade, it can inset a circle centered on the bottom edge by its physical radius. Both changes precede the usual checks for direction, attachment and contact.
+
+### Curved silhouettes and guide details · 0.15.67
+
+The [arc decoder](services/scene-controller/src/simulation/arc.ts) converts local SVG A/a segments to ordinary cubic paths using the [SVG 2 endpoint conversion](https://www.w3.org/TR/SVG2/implnote.html#ArcImplementationNotes). Curve segments span at most a quarter turn each. The same local bounds and expanded path budget apply. This is a cubic approximation. It accepts a bounded subset of SVG arc parameters, with explicit flags and separate numbers.
+
+For a requested crossing the provider authors two guides and a follower, with an optional fourth actor. The prompt puts runner details on the follower. When decoding a rigid detail attached to a guide, the controller can reseat a detached detail on the guide's transverse centerline. It preserves the station along the guide and lets the ordinary attachment solver carry descendants. Large or out-of-span offsets fail validation. This checks the projected primary shapes, without inferring mechanical intent from an arbitrary illustration.
+
+### Local paint, movement and narration · 0.15.66
+
+[Rectangle decoding](services/scene-controller/src/simulation/rectangle.ts) accepts four local coordinates as numbers, decimal or percentage strings, or a complete named rectangle. An array always means left, top, width and height. The parser rejects extra fields and ambiguous sizes. A corner radius creates a closed quadratic outline. The existing four-unit edge allowance still applies to ordinary layers. Empty extents, invalid tuple structure and overflow have distinct redacted diagnostic codes. Older trial files can still contain `rect`.
+
+The layout pass checks moving labels against moving actor boxes on each shared interpolation interval using the existing swept overlap solver. It reserves room for other captions, joints and moving indicators. A label can fit inside a hollow frame or a declared containment region. Contact surfaces remain obstacles. Crowded layouts can still lose an optional label if all candidates fail.
+
+[Straight-grade review](services/scene-controller/src/simulation/straight-face.ts) checks selected English endpoint, full-span and direction statements after solving motion. Corrected sentences feed the shared caption and speech sequence. A vertical dimension line follows the same point on the follower from its initial height when there is space. This comparison conveys displacement without inventing units. Numeric geometry, ambiguous language, compound mechanisms and general speech alignment remain separate problems.
+
 ### Translation tool contract · 0.15.65
 
 To reduce redundant choices, the provider sees one paint object per layer. The decoder independently enforces exactly one shape. For supported ordered crossings it receives two axis bindings. For a supported straight grade it receives a single top-face binding with four zero gaps. Indexed spring requests require a fixed mount id. The general mechanism tool retains the broader relationship vocabulary.
