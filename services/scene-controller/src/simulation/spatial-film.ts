@@ -433,7 +433,10 @@ function freeLayout(input:unknown,details:AxisDetails,stop=false,prompt=""){
         if(!p || typeof p!=="object")continue;
         if(typeof p.feature==="string" && /^[a-zA-Z][\w-]{6,31}$/.test(p.feature)){
           const key=p.feature.replace(/[_-]/g,"");
-          p.feature=key.slice(0,6);
+          // Repeated graduations often share their first six characters.
+          // Preserve short numeric suffixes. True duplicates still fail.
+          const suffix=key.match(/(?<!\d)\d{1,3}$/)?.[0]??"";
+          p.feature=key.length>6?key.slice(0,6-suffix.length)+suffix:key;
         }
         // A circular end centered on the bottom edge of a slender stem
         // needs an inset of one physical radius. Only fit the named tip.
@@ -1161,7 +1164,7 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
     const first=/\b(?:notch|seat|groove|recess) B\b/i.test(view.steps[0])?"B":"A";
     view.steps=view.steps.map(line=>line.replace(names,(word,key:string)=>
       key===key.toUpperCase()?(key===first?"the first seat":"the second seat"):word));
-    if(/\b(?:rides|touches|rests|contacts|pressed|against|rubs)\b/i.test(view.steps[2]))
+    if(/\b(?:rides|riding|touches|rests|contacts|pressed|against|rubs|held (?:up )?on)\b/i.test(view.steps[2]))
       view.steps[2]="With the tip clear of the surface, the slide advances one pitch to align the next seat with the tip.";
   }
   if(contacts.length===1){

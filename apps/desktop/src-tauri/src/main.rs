@@ -482,10 +482,22 @@ async fn run_agent(
             return Err("No connection available. Open Settings and check the saved provider and model.");
         }
         let state = window.state::<std::sync::Mutex<host::SceneHost>>();
-        let question = {
+        let admission_wait = std::time::Instant::now();
+        let question = loop {
             let mut host = state.lock().map_err(|_| "Scene unavailable")?;
             host.check_view(display["epoch"].as_str().unwrap_or(""))
                 .map_err(|_| "View changed")?;
+            // Let an already signalled window event acquire the lock before
+            // admitting the request. Never repeat begin_request or a write.
+            if matches!(host.display_wait(), Some(host::DisplayWait::Window |
+                host::DisplayWait::Settlement | host::DisplayWait::Restore))
+                && reference.is_none() && resume.is_none()
+                && admission_wait.elapsed() < std::time::Duration::from_secs(2)
+            {
+                drop(host);
+                std::thread::sleep(std::time::Duration::from_millis(32));
+                continue;
+            }
             if !host.provider_allowed().map_err(|_| "Could not read project permissions")? {
                 return Err("This project is offline. Allow model requests in Chat history to continue.");
             }
@@ -514,7 +526,7 @@ async fn run_agent(
             if create_note {
                 host.start_scene_stream(&question).map_err(|_|"Scene changed")?;
             }
-            question
+            break question;
         };
         let turn = question.handoff["turn"]
             .as_str()

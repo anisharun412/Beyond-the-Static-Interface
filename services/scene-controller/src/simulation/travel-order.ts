@@ -38,21 +38,25 @@ export function translationGuide(prompt:string){
   const indexed=indexedRequest(prompt);
   const slope=!indexed && sustainedContact(prompt) && grade(prompt);
   const ordered=travelOrder(prompt) && /\b(?:intersection|crossing)\b/i.test(prompt);
+  if(slope && !ordered)return 'Give title, four short explanatory steps and rig. Draw a side elevation in a 480x240 world. Choose contrasting rig.paper, materials and details. '+
+    'Two rig.actors in paint order. First id plate, broad fixed support, NO centers. Second id probe, narrow upright moving tool, give four world centers [x,y] along the support. '+
+    'For both give a short label, box [left,top,width,height], and parts. Begin with a solid rect [0,0,100,100]. Add inset details like depth marks in the upper half. '+
+    'Each part has hex color and one local shape rect [x,y,width,height] or path M L Q C Z within 0..100. Omit feature keys. '+
+    'Use rig.constraints [{"kind":"surface","actor":"probe","target":"plate","side":"top","gaps":[0,0,0,0]}]. '+
+    'The compiler cuts the requested slope, profiles the tip and fits height. Never add a separate tip. Explain the physical constraint without claiming a full traverse.';
   return "Author original layered artwork in a 480 by 240 world, y down. Give title, four short explanatory steps, rig.actors in paint order and optional rig.paper. " +
     "Use short distinct ids. Only actor box=[left,top,width,height] and centers use WORLD units. Parts are LOCAL percentages. Each needs hex color and ONE shape: rect [x,y,width,height], circle [cx,cy,radius], or path M L Q C Z. All points in 0..100. For rect use positive sizes, x+width<=100, y+height<=100. Limit to 12 parts total. "+
     (indexed?indexGuide+' Actor ids: tip, stock and (for a spring) mount. Example spring binding: "indexing":{"actor":"tip","target":"stock","side":"top","mount":"mount"}. No seat labels, extra actors or motion fields. Keep clear throughout the slide. ':
       "Moving drivers use ONLY centers, four absolute world [cx,cy] pairs including the starting center. Static actors omit centers. "+
-      (ordered || slope?"":"A child can follow a parent id for rigid attachment, or align per axis in rig.constraints. ")+
+      (ordered?"":"A child can follow a parent id for rigid attachment, or align per axis in rig.constraints. ")+
       (ordered?"Use two long guides and a compact follower with a distinctive tip. Put the runners INSIDE the follower as layers. Span each guide with rect [0,0,100,100] regardless of world length. Add a narrow inset stripe to distinguish each axis. No extra moving actors. The controller reveals the path. ":
       'For riding or touching surfaces use rig.constraints [{"kind":"surface","actor":"movingId","target":"supportId","side":"top","gaps":[0,0,0,0]}]. Use real ids and one clearance per cue. Zero means touch. Centers specify travel along the surface. The controller fits the other coordinate. ')+
       (/\bspring\b/i.test(prompt)?"Supply one rig.joints entry with from and to actor ids, a and b local points on those hosts, spring:true and a contrasting hex color. Keep a visible gap even at peak compression. Omit any separate coil artwork.":"No joint lines."))+
     (indexed?"Stage a section through the latch on a deep blue or graphite ground. Use a single solid stem rect [0,0,100,100] for the tip. The solver rounds its nose when requested. Put trim inside the stem. Use a bright contact edge. ":
       ordered?"Compose a plan view like a plotting instrument on light paper. Use two different guide inks and a saturated nib. ":
-      slope?"Compose a side elevation. Contrast a finely detailed measuring tool against a broad silhouette. Use engraved divisions or a shoulder on the stem. ":
       "Choose materials and a viewpoint to reveal what drives the motion. ")+
     "Choose rig.paper and contrasting paint. Circle radius is percent of the SHORT side, at most 50. Center circles inside their part, e.g. [50,50,40]. For trim add radius to rect. Use simple shapes for precision, a short custom path for a distinctive silhouette. Keep labels under 16 characters. Omit unused fields. "+
     (indexed?"":"Use rig.trail with a moving actor id only if a path aids understanding. ")+
-    (slope?'Use exactly two actors. Give the broad fixed support id "plate", a filled rect [0,0,100,100] first and NO centers. Name the upright tool "probe", put its label on the actor, use four centers along the plate. Set rig.constraints to [{"kind":"surface","actor":"probe","target":"plate","side":"top","gaps":[0,0,0,0]}]. Draw a single full-height filled stem and inset markings in its upper half. Leave space for the compiler to round the tip, slope the plate and seat the probe. No added ball or separate tip. Explain the cause without claiming a full span or endpoint. ':"")+
     (sustainedContact(prompt)?"Continuous contact requested. Require a surface constraint with four zero gaps. Keep the tip within the support span. ":"")+
     timingGuide(prompt)+" Optional feature key for a detail: 1-6 letters. Keep main silhouettes unnamed. Establish the constraint, reveal what changes, follow the consequence and show the outcome. Use a consistent accent on interacting surfaces.";
 }

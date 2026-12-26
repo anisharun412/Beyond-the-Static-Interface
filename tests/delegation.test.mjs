@@ -1371,6 +1371,13 @@ test("the working surface of a straight grade must slope in the requested direct
   assert.throws(()=>spatialFilm(p,undefined,questions.stylus.replace("rounded","plain")),/Circle outside box/);
   p.rig.actors[1].parts[1].circle[1]=95;
   assert.deepEqual(spatialFilm(p,undefined,questions.stylus),rounded);
+  p.rig.actors[1].parts.push(...[1,2].map(i=>({feature:"graduation-"+i,
+    rect:[20,i*12,25,4],color:"#567"})));
+  const marks=spatialFilm(p,undefined,questions.stylus);
+  for(const frame of marks.frames)for(const i of [1,2])
+    assert.ok(frame.some(m=>m[1]==="art-probe_f-gradu"+i));
+  p.rig.actors[1].parts.at(-1).feature="graduation-1";
+  assert.throws(()=>spatialFilm(p,undefined,questions.stylus),RelationError);
 });
 
 test("grade narration compares actual travel with claimed endpoints and leaves conditional statements intact",async()=>{
