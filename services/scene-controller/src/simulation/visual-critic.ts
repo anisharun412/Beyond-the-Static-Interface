@@ -54,6 +54,24 @@ export function tryInset(points:Point[]){
 }
 
 const light=(hex:string)=>luminance(hex.length===4?hex.replace(/[^#]/g,c=>c+c):hex);
+// Preserve the authored material hue as far as possible. Move toward
+// black or white only when the exposed silhouette merges into the paper.
+export function silhouetteInk(ink:string,paper:string){
+  const ground=light(paper);
+  const contrast=(color:string)=>{
+    const value=light(color);
+    return (Math.max(value,ground)+.05)/(Math.min(value,ground)+.05);
+  };
+  if(contrast(ink)>=3)return ink;
+  const color=ink.length===4?ink.replace(/[^#]/g,c=>c+c):ink;
+  const end=ground>.18?0:255;
+  const rgb=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16));
+  for(let step=1;step<32;step++){
+    const fitted="#"+rgb.map(c=>Math.round(c+(end-c)*step/32).toString(16).padStart(2,"0")).join("");
+    if(contrast(fitted)>=3)return fitted;
+  }
+  return end?"#ffffff":"#000000";
+}
 export function legibleInk(ink:string,ground:string){
   const a=light(ink),b=light(ground);
   return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=3?ink:b>.22?"#081321":"#edfbff";

@@ -9,7 +9,7 @@ import {composeFilm,extent,type Hinge} from "./film-composition.ts";
 import {fallingStream,groundTravel,openStream,travelGuides} from "./motion-story.ts";
 import {slidingOutlet,slideOutlet,outletGuide} from "./relationships.ts";
 import {anchorLayer,constrainFlow,groundRider,hingeBracket,jointAnchor,resolveArrivals,supportBraces,walkPaint} from "./spatial-constraints.ts";
-import {legibleInk} from "./visual-critic.ts";
+import {legibleInk,silhouetteInk} from "./visual-critic.ts";
 import {relate,opposedQuestion,checkOpposition,seatSpring,springStop,stopGuide} from "./relationships.ts";
 import {linearMode,linearLayout,linearSchema,springReturn} from "./linear-drive.ts";
 import {drawSight,interruptedPath,sightGuide,solveSight,type Sight} from "./sight-line.ts";
@@ -18,7 +18,7 @@ import {normalizeRectangle,rectanglePath} from "./rectangle.ts";
 import {arcCommands} from "./arc.ts";
 import {reviewRelations} from "./scene-criticism.ts";
 import {indexedRequest,indexing,indexMotion,type Indexing} from "./indexed-motion.ts";
-import {asksRounded,roundEnd} from "./tip-profile.ts";
+import {asksRounded,roundEnd,profile as tipProfile} from "./tip-profile.ts";
 import {grade,straightFace,groundGrade,elevationGuide} from "./straight-face.ts";
 import {travelOrder,orderTravel,checkOrder,groundCrossing,translationOnly,sustainedContact} from "./travel-order.ts";
 export {springReturn} from "./linear-drive.ts";
@@ -1132,7 +1132,6 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
   if(outletSide)slideOutlet(lookup,outletSide,view.steps);
   const order=!run && !axisPrompt && !ray && !outletSide && !plan.contact && !plan.suspension &&
     !springStop(freePrompt) && travelOrder(freePrompt);
-  if(order)orderTravel(actors,view.steps,order);
   const cross=order && /\b(?:at|on) (?:the )?(?:intersection|crossing)\b/i.test(freePrompt)?
     crossing(lookup,rules??[]):undefined;
   if(cross){
@@ -1141,6 +1140,7 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
     if(head.centers)delete head.centers;
     trail??=head.id;
   }
+  if(order)orderTravel(actors,view.steps,order);
   if(!run && usesTranslationTool(freePrompt) && indexedRequest(freePrompt) && !index)
     throw new RelationError("Give rig.indexing with actor, target and side to track the two different seats.");
   if(index && (order || plan.suspension || plan.contact || ray || linear || outletSide ||
@@ -1186,6 +1186,20 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
       roundEnd(tip,contacts[0].side);
   }
   const engagement=index?indexMotion(index,lookup,plan.joints??[]):undefined;
+  // Fit exposed material once for the entire sequence. Leave internal
+  // paint, markings and measurements alone. A separate nose may be the
+  // only layer that reaches the support.
+  if(!run && contacts.length===1){
+    const pair=contacts[0];
+    const body=lookup.get(pair.actor);
+    if(body && !body.turn && !body.parts.some(p=>p.morph) && body.parts.some(p=>!p.stroke)){
+      const front=tipProfile(body,pair.side).layer;
+      for(const j of new Set([0,front])){
+        const layer=body.parts[j];
+        if(!layer.stroke)layer.color=silhouetteInk(layer.color,view.background);
+      }
+    }
+  }
   if(index)rules=[...rules??[],{kind:"surface",actor:index.actor,target:index.target,side:index.side,touch:[1,4]}];
   relate(lookup,plan.joints??[],view.steps,cross?.rules??rules);
   cross?.verify();

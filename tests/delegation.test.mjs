@@ -1494,6 +1494,26 @@ test("a detached detail on a translating guide is reseated before its descendant
   assert.throws(()=>spatialFilm(p,undefined,questions.plotter),RelationError);
 });
 
+test("the contact silhouette stays visible on light and dark paper without recoloring inlays",async()=>{
+  const {luminance}=await import("@ls/catalog");
+  const {silhouetteInk}=await import("../services/scene-controller/src/simulation/visual-critic.ts");
+  assert.equal(silhouetteInk("#fff","#000"),"#fff");
+  for(const paper of ["#efe4ce","#101320","#797979"]){
+    const p=structuredClone(recessFixture);
+    p.rig.paper=paper;
+    const tip=p.rig.actors[1];
+    tip.parts[0].color=paper;
+    tip.parts.push({rect:[30,5,40,8],color:"#fab"});
+    const scene=spatialFilm(p,undefined,questions.detent);
+    for(const frame of scene.frames){
+      const ink=frame.find(m=>m[1]==="art-tip_p0")[3];
+      const [lo,hi]=[ink,paper].map(luminance).sort((a,b)=>a-b);
+      assert.ok((hi+.05)/(lo+.05)>=3);
+      assert.equal(frame.find(m=>m[1]==="art-tip_p1")[3],"#fab");
+    }
+  }
+});
+
 test("a near miss extends the full rail once without shortening the requested stroke",()=>{
   const p=structuredClone(crossSlide);
   const row=p.rig.actors[2];
