@@ -172,7 +172,12 @@
 - [x] Install and verify 0.15.74 on Windows. All four [DeepSeek scenes](docs/visual-evaluation.md) played, two on the first call. Confirm that the original profile rows and hashes survive the upgrade and new sessions.
 - [x] Add a compact directed transfer plan for qualitative engineering questions. Compile agent artwork into interactive Studio marks. Exercise feedback, fan-out, coincident centers, ambiguous references and the two-to-six actor bounds.
 - [x] Exercise the installed transfer path across seven topics. Add branch placement, feedback cycle checks and explicit failed-link validation. Record [per-build outcomes and exceptions](docs/visual-evaluation.md).
-- [ ] Catch narration that adds unanimated commands or receipts. Verify feedback participants beyond cycle existence. Measure worker startup separately from provider generation and classify retries before claiming a speedup.
+- [x] Compile route narration from verified endpoint references and payloads. Exercise canceled turns, malformed proposals, repair receipts and ambiguous saves. Add optional filled contours, articulated details and route bends.
+- [x] Avoid SDK staging for the bounded, context-free DeepSeek transfer tool. Keep native admission and the normal SDK path for contextual work. Instrument first visible provider contact, rendered route agreement and motion inside an actor.
+- [x] Test unanimated commands, receipts and unsupported display surfaces. Record time to the first provider-contact status separately from first scene time on matched installed prompts.
+- [x] Preserve alignment and ordering in crowded transfer compositions and test mirrored layouts.
+- [ ] Verify free-text effects and feedback participants beyond cycle existence. Instrument process launch and network dispatch directly. Split schema and contact rejections into actionable causes.
+- [ ] Stop one-way explanations at the requested destination. Distinguish justified redundancy from accidental duplicate delivery and ask for a reason before introducing feedback. Cover the [0.15.81 mesh and audio examples](docs/visual-evaluation.md).
 - [ ] Verify the meaning of the messages, return legs and branches independently of render success. Evaluate visual diversity and understanding with people before Step 34.
 - [ ] Confirm the exact native failure class if the unconfirmed 0.15.72 gauge failure recurs. The old record identifies only the store boundary.
 - [ ] Extend component connectivity checks to nonrectangular, offset and articulated tools. Separate the remaining contact failures by physical cause and repeat with unseen prompts.

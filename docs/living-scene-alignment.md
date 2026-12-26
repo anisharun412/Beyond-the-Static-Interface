@@ -1,5 +1,11 @@
 # Living Scene alignment
 
+## Directed narration and composition · 0.15.79–0.15.81
+
+Each new transfer cue uses one resolved edge for the animated route, payload, caption and spoken text. The agent can draw filled silhouettes, articulate a detail and bend paths. The compiler preserves the order of crowded coordinates when it can do so within clearance limits. The [installed trials](visual-evaluation.md) verified 13 route sentences and stored steps in four final scenes. Local speech startup was checked on one. The faster provider path is restricted to fresh DeepSeek transfer questions.
+
+Step 34 remains open. Matching a caption to an edge does not establish why that edge belongs in the explanation. The mesh trial delivered twice and the pedal scene added unsolicited acoustic feedback. Prioritize explicit destination and causal checks, rejection diagnostics and independent recognition tests. The detail marks remain part of one Studio scene. The trial counts cannot establish improved comprehension or general-purpose visual diversity.
+
 ## Engineering transfers · 0.15.75–0.15.78
 
 The agent authors line drawings, identities and directed transfers. The compiler checks references, searches for readable routes, animates the payload and emphasizes the participants. Seeking and replay use persisted Studio tracks. See the [architecture](../ARCHITECTURE.md) for the local geometry exception to A1, the limited scope of endpoint matching and the distinction between selectable marks and independently persistent nodes.

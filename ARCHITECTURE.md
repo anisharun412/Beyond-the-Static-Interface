@@ -2,6 +2,20 @@
 
 ## Specialist contract and evaluation · Step 33
 
+### Transfer startup and narration · 0.15.79–0.15.81
+
+The [Windows turn handler](services/scene-controller/windows-turn.mjs) uses a direct path only for fresh, unselected qualitative transfer questions on the supported DeepSeek adapter. The native host still verifies and starts the provider process. For this one declarative tool, the gateway builds the bounded request itself and skips launching the additional SDK bridge, AppContainer and CLI. It accepts only a single transfer proposal. It cannot execute provider code. Other requests retain the isolated worker, including general agent turns, selected evidence, continuations and existing scenes.
+
+The gateway keeps effort settings, metering, cancellation, the 180-second deadline and the three-proposal limit. It supplies real rejection receipts on repair. It returns the saved captions only after the receipt matches the committed node, ordinal and revision. A missing receipt never triggers a second commit.
+
+In 0.15.79 the Windows host sent both `createNote` and `sceneTurn` for visual questions, which left the optimization inactive. In 0.15.80 the handler checks for the `submitBeat` function supplied for scene turns. The legacy note flag alone cannot authorize a write.
+
+The [transfer caption compiler](services/scene-controller/src/simulation/transfer-caption.ts) uses the resolved path endpoints and visible payload to write the English route sentence. The optional local effect is dropped when it appears to describe another handoff or an unrelated component. This vocabulary check is heuristic. It cannot verify arbitrary natural-language claims. Existing journal entries keep their original captions.
+
+The free finish fits an agent-drawn silhouette and an optional internal detail together. The detail can translate and turn at departure or arrival. The layout search tries signed curvature preferences against actor and label clearance before trying alternate bends. The timeline, displayed captions, voice input to the speech engine and saved answer all consume the same ordered steps. The template for the route sentence currently uses English.
+
+In 0.15.81 the [signal layout search](services/scene-controller/src/simulation/signal-film.ts) tries up to nine placements derived from the agent's coordinates before resorting to a graph layout. Per axis, it can keep the authored values, stretch their range or evenly space distinct values in the same order. It tries the least total squared movement first. The same spacing, label, path and crossing checks apply. A wholly coincident proposal still needs a fallback. Individual contours and moving details belong to the saved Studio object.
+
 ### Directed transfers · 0.15.75–0.15.78
 
 In an empty, unselected conversation on the compatible direct tool path, a qualitative question about the movement of data, signals or control can use [signal-film.ts](services/scene-controller/src/simulation/signal-film.ts). The provider receives one small `direct_mechanism` tool. The proposed plan has a paper color, two to six actors with individual line drawings, and two to six narrated transfers. A transfer names its source, target, payload and medium. The same turn meter, gateway, cancellation, repair budget and native admission checks apply. Explicit numeric, code, text-only and Mermaid requests retain their own routes.

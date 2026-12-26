@@ -1,5 +1,11 @@
 # DyUI · Dynamic UI with Agents
 
+## Follow a transfer · Step 33 · 0.15.81
+
+Start a fresh **Chat** in **Auto** with a compatible DeepSeek connection. Try “How does an alert travel through a mesh network if a sensor loses its direct link to the gateway?” Select a cue, follow the highlighted path, and enable **Voice** for local narration. The caption names the source, payload and destination. The same text is saved in chat. Older scenes retain their original wording.
+
+The optimized path applies to supported fresh transfer questions. Follow-ups, selected content and general agent tasks continue through the SDK. See the [architecture](ARCHITECTURE.md) and [installed verification](docs/visual-evaluation.md).
+
 ## Following a signal · Step 33 · 0.15.78
 
 With your model connected, open **New Chat**, leave the format on **Auto** and ask “How does a message broker route one published event to two independent subscribers?” Watch the highlighted path, pause on the branch you want to inspect, or select a drawing to ask a follow-up. The model can draw original symbols and choose the order of transfers. DyUI lays out the paths and animates the message. These are qualitative explanations. They do not execute the network or measure its performance. See [installed trials](docs/visual-evaluation.md) for coverage and limitations.

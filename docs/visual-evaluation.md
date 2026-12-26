@@ -1,5 +1,30 @@
 # Step 33 · How to compare generated explanations
 
+## Windows transfer trials · 0.15.79–0.15.81
+
+Each run used the installed app with the saved DeepSeek V4.1 Flash Free connection. These are synthetic engineering questions in fresh Auto chats, with no explicit request for animation. The [baseline](trials-0.15.79.json) still launched the SDK worker because Windows also set the legacy note flag. The [corrected build](trials-0.15.80.json) used the bounded transfer tool. On the same four questions the median time from Send to the visible provider-contact status fell from 9.71 s to 1.87 s. Median first scene time went from 45.39 s to 33.84 s. Both builds needed repairs on the pedal example. On 0.15.80 those were classified as schema and contact. The 13 displayed route sentences matched the 13 painted transfers, but both network examples used a very similar diagonal arrangement. This motivated the placement changes in 0.15.81.
+
+The contact measurement includes app work before the UI reports a provider request. It cannot isolate Windows launch time or measure the first byte on the wire. Each build used one trial per question, in sequence. Provider latency, caches, model output and retries vary. The startup change applies only to fresh, unselected, supported DeepSeek transfer questions.
+
+The playback check compares the active SVG path endpoints with component centers, the landed payload with the destination, and the route sentence with the displayed names and payload. It checks movement after resume. The separate internal movement probe compares a child transform over 850 ms in the first cue, so a later arrival can fall outside its window. A voice check measures local speech start and visible playback progress. These checks cannot establish the engineering truth of the whole explanation, the accuracy of every optional effect or perceptual speech synchronization.
+
+### Installed 0.15.81 results
+
+The [four final runs](trials-0.15.81.json) all passed seeking, pause, resume and visible payload travel. A read-only comparison of the four new assistant messages with the corresponding SQLite event payloads also found exact agreement with all 13 ordered steps. Voice started in 409 ms in the mesh trial. No voice timing was collected for the other three.
+
+| Question | Provider status | First scene | HTTP requests | Matched routes | Observation |
+|---|---:|---:|---:|---:|---|
+| Mesh outage | 2.59 s | 31.44 s | 1 | 4/4 | Two vertically separated relays. No failed hop. A route probe followed an initial delivery and the second delivery lacked a clear motivation. |
+| Backup router | 2.25 s | 58.70 s | 2 | 2/2 | Client to backup router to server. No drawing rejection recorded. The first-cue probe did not detect internal motion. |
+| Piezoelectric sensor | 2.26 s | 44.15 s | 2 | 3/3 | One schema repair. Impact, piezo disc, threshold trigger and interrupt. |
+| Guitar pedal | 2.40 s | 39.90 s | 2 | 4/4 | One schema repair. An extra acoustic feedback leg from the speaker to the guitar was animated and narrated, although the question ended at the speaker. |
+
+Median provider status was 2.33 s and median first scene was 42.02 s. All seven requests returned HTTP 200. Only one scene used a single request, down from three in 0.15.80. These runs support an improvement in time to provider contact. They do not demonstrate an improvement in first-request reliability. The relay and router compositions diverged, but the sensor silhouette was ambiguous without its label. Next, validate the requested endpoint and causal purpose of each transfer before spending further calls on visual refinement.
+
+TypeScript, all 371 repository tests and the Edge playback check (42 route samples) passed. The Tauri release used NSIS zlib compression. Vite warned about ignored module directives and a 734 kB JavaScript chunk. The full Rust suite was not rerun. Installed files matched the release after accounting for the NSIS marker, including all 21 controller files. Installer SHA-256 was `66394DA228DC4D64430CA9E548745E764811AF3106FAF7F9EA9E010956B6B560`.
+
+The three upgrades preserved the active chat at installation. Across the 12 live tests the profile grew from 418 to 430 sessions. All original session heads and drafts, 1,180 messages and 429 event hashes remained present. SQLite integrity and foreign keys passed. The final active chat is the pedal test. Reproduce a single trial with `node tools/evaluation/src/installed.mjs --live impact delegated` in a closed, configured Windows installation. This makes real provider requests and creates a chat.
+
 ## Explicit outages · installed Windows 0.15.78
 
 The [three final trials](trials-0.15.78.json) used the saved DeepSeek V4.1 Flash Free connection, one fresh Auto chat per question, with no explicit request for visuals. All three produced a three-cue scene with four components. Seeking, pausing, resuming and visible payload movement passed. All five requests returned HTTP 200.
