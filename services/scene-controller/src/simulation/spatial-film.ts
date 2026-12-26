@@ -684,6 +684,7 @@ export function mechanismFeedback(error:unknown){
     "Disconnected signal":"Connect every actor to the same system through a beat. Remove unused actors.",
     "Open feedback":"Close the feedback cycle with directed transfers. Show the physical input to the sensor and the measured return to the controller.",
     "Unavailable link":"Use the required endpoint IDs. Remove any direct transfer across the failed link in either direction. Include every working intermediate hop.",
+    "Ambiguous transfer payload":"Use just a short noun phrase for the payload. Put endpoints in from and to.",
     "Signal composition":"Simplify to four actors and four transfers with short icons and labels.",
     "Ambiguous signal identity":"Give each actor a unique id and unique label. Use ids for from and to.",
     "Missing opposed contact":"Use two actors docked on opposite sides of one solid target. Match gaps to each step, start open, touch together at zero and reopen for release.",

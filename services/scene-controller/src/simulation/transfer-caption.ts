@@ -1,0 +1,27 @@
+// The path endpoints and visible payload are authoritative. The model can
+// explain a local consequence but cannot narrate a second, unpainted hop.
+type Actor={id:string;label:string};
+type Transfer={payload:string;effect?:string;caption?:string};
+const transport=/\b(?:ack(?:s|nowledg\w*)?|repl(?:y|ies|ied)|respond\w*|response|receipt|return\w*|back|reverse|send\w*|sent|receiv\w*|carr(?:y|ies|ied)|travel\w*|pass(?:es|ed|ing)?|transmi\w*|transfer\w*|forward\w*|deliver\w*|rout\w*|relay\w*|propagat\w*|dispatch\w*|broadcast\w*|push\w*|emit\w*|request\w*|command\w*|from|then|next|afterwards?)\b/i;
+const normalized=(s:string)=>s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
+
+function localEffect(beat:Transfer,actors:Actor[],to:number){
+  const clause=(beat.effect??beat.caption??"").trim().replace(/[.!]+$/,"");
+  if(!clause || clause.length>96 || /[;!?→↔←]|\.\s|->|<-/.test(clause) || transport.test(clause))return "";
+  const words=" "+normalized(clause)+" ";
+  for(const [i,a] of actors.entries()){
+    if(i===to)continue;
+    if([a.label,a.id].some(s=>normalized(s).length>1 && words.includes(" "+normalized(s)+" ")))return "";
+  }
+  return clause+".";
+}
+
+export function transferCaption(beat:Transfer,actors:Actor[],from:number,to:number){
+  const {payload}=beat;
+  if(/[;!?→↔←]|\.\s|->|<-|\b(?:then|sends?|sent|travels?|via|to|from)\b/i.test(payload))
+    throw Error("Ambiguous transfer payload");
+  const source=actors[from].label,target=actors[to].label;
+  const effect=localEffect(beat,actors,to);
+  const route=source+" sends "+payload+" to "+target+".";
+  return effect?route+" "+effect:route;
+}

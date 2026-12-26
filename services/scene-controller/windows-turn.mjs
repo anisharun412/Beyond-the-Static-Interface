@@ -12,6 +12,7 @@ import {cacheScene} from "./src/simulation/cache.ts";
 import {InvalidSimulation,program as simulationProgram} from "@ls/simulation";
 import {textOnlyRequest} from "@ls/protocol";
 import { boundedMessages } from "./provider-gateway.mjs";
+import {signalQuestion} from "./src/simulation/signal-film.ts";
 const trace = debuglog("dyui-turn");
 
 const sampleHints=new Map([
@@ -270,7 +271,49 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter,dele
   };
 }
 
-// One native bridge per turn. The caller owns admission, model selection and
+// Fresh transfers are a single declarative tool with no executable drawing,
+// SDK state, evidence or other tools. Leave all other turns on the bridge.
+export function directTransferEligible({handoff,utterance,delegate,meter,submitBeat,evidence,createNote}){
+  return !!(submitBeat && !createNote && evidence==null && meter?.policy.directScenes &&
+    delegate?.director?.qualitative && handoff.turn && handoff.revision===0 &&
+    !handoff.scope && !handoff.continuation && !handoff.conversation?.length && !handoff.nodes?.length &&
+    signalQuestion(utterance) && !textOnlyRequest(utterance));
+}
+
+async function directTransfer({utterance,model,send,deadline,admitBeat,summary,handoff}){
+  const name="mcp__scene__submit_beat";
+  const messages=[{role:"user",content:utterance}],history=[];
+  for(let attempt=0;attempt<3;attempt++){
+    deadline.throwIfAborted();
+    const request=boundedMessages({model,messages,tools:[{name}],max_tokens:4096},model,false,undefined,history);
+    if(!request || Buffer.byteLength(JSON.stringify(request))>256*1024)throw Error("Unauthorized provider request");
+    const response=await send(request,deadline);
+    const answer=await response.json();
+    deadline.throwIfAborted();
+    const calls=answer.content?.filter(block=>block.type==="tool_use")??[];
+    const call=calls[0],beat=call?.input;
+    if(!response.ok || calls.length!==1 || call.name!==name ||
+      beat?.ops?.length!==1 || beat.ops[0]?.content?.type!=="direct_mechanism" ||
+      Buffer.byteLength(JSON.stringify(beat))>32768)throw Error("Invalid transfer proposal");
+    const receipt=await admitBeat(beat);
+    deadline.throwIfAborted();
+    if(receipt.error===undefined){
+      // Never replay an unconfirmed commit. limitBeatRepairs publishes the
+      // exact saved captions only after matching ordinal, revision and IDs.
+      const text=summary();
+      if(!text)throw Error("Unconfirmed transfer receipt");
+      return {turn:handoff.turn,revision:handoff.revision,text};
+    }
+    const text=JSON.stringify(receipt);
+    history.push({beat,text});
+    messages.push({role:"assistant",content:[call]},
+      {role:"user",content:[{type:"tool_result",tool_use_id:call.id,content:text}]});
+  }
+  return {turn:handoff.turn,revision:handoff.revision,
+    text:"I couldn’t verify the animated transfers after three attempts. No scene was saved. Try a shorter sequence or ask for a text explanation."};
+}
+
+// One native bridge per general turn. The caller owns admission, model selection and
 // the provider credential. The Windows child receives a private environment.
 export async function runWindowsTurn({ executable, resources, handoff, utterance, evidence, createNote = false, submitBeat, completeBeat, model, send, signal, geminiThinking = false, meter, delegate }) {
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(180_000)]);
@@ -289,6 +332,8 @@ export async function runWindowsTurn({ executable, resources, handoff, utterance
     deadline.throwIfAborted();
     return submitBeat(beat);
   },utterance,text=>{simulationAnswer=text;},meter,delegate);
+  if(directTransferEligible({handoff,utterance,delegate,meter,submitBeat,evidence,createNote}))
+    return directTransfer({utterance,model,send,deadline,admitBeat,handoff,summary:()=>simulationAnswer});
   const bridge = spawn(executable, ["--agent-bridge", resources], {
     windowsHide: true, stdio: ["pipe", "pipe", "ignore"], env: { SystemRoot: process.env.SystemRoot,
       TEMP: process.env.TEMP, TMP: process.env.TMP, LOCALAPPDATA: process.env.LOCALAPPDATA,

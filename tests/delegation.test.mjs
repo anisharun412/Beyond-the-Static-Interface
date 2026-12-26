@@ -4,7 +4,7 @@ import {createTurnMeter} from "../services/scene-controller/turn-meter.mjs";
 import {createDelegator} from "../services/scene-controller/delegation.mjs";
 import {drawingArguments} from "../services/scene-controller/src/simulation/specialist-art.ts";
 import {chatCompletions} from "../services/scene-controller/chat-completions.mjs";
-import {limitBeatRepairs} from "../services/scene-controller/windows-turn.mjs";
+import {limitBeatRepairs,runWindowsTurn,directTransferEligible} from "../services/scene-controller/windows-turn.mjs";
 import {spatialFilm,spatialTool,suspensionRig,mechanismIssue,mechanismFeedback} from "../services/scene-controller/src/simulation/spatial-film.ts";
 import {cooling,chamberFilm,driveFixture,inclineFixture,passageFixture} from "./model-fixtures.mjs";
 import {questions} from "../tools/evaluation/src/score.mjs";
@@ -2318,6 +2318,83 @@ const relayPlan={
     from,to,payload:"Item "+i,caption:"Transfer "+i,medium:["bits","wave","pulse","power"][i]
   }))
 };
+function transferRuntime(request,submitBeat){
+  const utterance=questions.subscribers;
+  const {delegate,meter}=init(request,{utterance});
+  const send=chatCompletions(setup.endpoint,setup.key,setup.model,meter.generate,0,utterance,delegate.wantsArt,delegate.director);
+  return {utterance,delegate,meter,send,model:setup.model,submitBeat,handoff:setup.handoff,signal:new AbortController().signal};
+}
+
+test("direct transfer uses the bounded gateway and only finishes with actual saved captions",async()=>{
+  let calls=0,writes=0,saved;
+  const options=transferRuntime((_,opts)=>{
+    const {messages,tools}=JSON.parse(opts.body);
+    assert.deepEqual(tools.map(t=>t.function.name),["direct_mechanism"]);
+    if(calls++===0)return reply("direct_mechanism",{...relayPlan,actors:[]});
+    assert.equal(messages.at(-1).role,"tool");
+    assert.match(messages.at(-1).content,/actors/);
+    assert.equal(messages.at(-2).tool_calls[0].function.name,"direct_mechanism");
+    return reply("direct_mechanism",relayPlan);
+  },async beat=>{
+    writes++;saved=beat.ops[0].content;
+    return {revision:1,beatNo:1,refMap:{lesson:"film"},nodeId:"film"};
+  });
+  assert.ok(directTransferEligible(options));
+  const answer=await runWindowsTurn(options);
+  assert.equal(calls,2);assert.equal(writes,1);
+  assert.equal(saved.type,"spawn_studio");
+  assert.equal(answer.text,saved.steps.join("\n\n"));
+  const {type,...scene}=saved;
+  assert.deepEqual(timeline([{id:"film",stage:resolveStudio(scene)}]).steps.map(c=>c.text),saved.steps);
+  const h=options.handoff;
+  for(const delta of [{submitBeat:undefined},{createNote:true},{evidence:{}},{delegate:undefined},
+    {utterance:questions.subscribers+" Text only."},{utterance:questions.detent},
+    ...[{revision:1},{scope:{}},{continuation:{}},{conversation:[{}]},{nodes:[{}]}].map(x=>({handoff:{...h,...x}}))])
+    assert.equal(directTransferEligible({...options,...delta}),false);
+});
+
+test("direct transfer never replays a lost receipt or writes after cancellation",async()=>{
+  const cancel=new AbortController();
+  let writes=0;
+  const options=transferRuntime(()=>reply("direct_mechanism",relayPlan),async()=>{writes++;return {revision:1};});
+  await assert.rejects(runWindowsTurn(options),/Unconfirmed/);
+  assert.equal(writes,1);
+  const send=async(...args)=>{const response=await options.send(...args);cancel.abort();return response;};
+  await assert.rejects(runWindowsTurn({...options,send,signal:cancel.signal}),{name:"AbortError"});
+  assert.equal(writes,1);
+});
+
+test("a transfer speaks the rendered route and drops invented returns and unrelated actors",()=>{
+  const p=structuredClone(relayPlan);
+  p.beats[0].caption="Origin returns a command via another link.";
+  p.beats[1].caption="The alert arrives; the gateway then passes a command back down to the sensor.";
+  p.beats[2].effect="Sink A is active.";
+  p.beats[3].effect="The local buffer is now empty.";
+  assert.deepEqual(signalFilm(p).steps,[
+    "Origin sends Item 0 to Dispatcher.","Dispatcher sends Item 1 to Sink A.",
+    "Dispatcher sends Item 2 to Sink B.","Sink B sends Item 3 to Dispatcher. The local buffer is now empty."
+  ]);
+  p.beats[1].payload="request then response";
+  assert.throws(()=>signalFilm(p),/payload/);
+});
+
+test("free contours and separately animated parts survive reflow with stable selection IDs",()=>{
+  const p=structuredClone(relayPlan);
+  p.finish="free";
+  p.actors[1].fill="#438";
+  p.actors[1].part={path:"M40 40L60 55",color:"#fff",dx:10,turn:45};
+  p.beats[0].bend=-10;
+  const view=signalFilm(p),key="art-unit1_f-part";
+  assert.equal(drawingIssue(view),undefined);
+  assert.equal(view.frames[0].find(m=>m[1]==="art-unit1-wash")[2],view.frames[0].find(m=>m[1]==="art-unit1_p0")[2]);
+  assert.ok(view.frames.every(frame=>frame.some(m=>m[1]===key)));
+  const first=view.tracks.find(t=>t.frame===0 && t.id===key);
+  assert.equal(first.points[2][2],0);
+  assert.ok(first.points[10][2]>30);
+  assert.equal(first.points[12][2],0);
+  assert.ok(view.tracks.find(t=>t.frame===1 && t.id===key).points[2][2]>30);
+});
+
 test("direct illustrated handoffs use one compact call and preserve distinct selectable artwork",async()=>{
   for(const utterance of [questions.subscribers,questions.servo,questions.cdn,questions.digitize,
     "How do packets travel between routers?"]){
