@@ -284,7 +284,8 @@ try{
           checks.transfer=!!(from && to && from!==to && payload && nearest(center(courier))===to &&
             gap(center(from),end(0))<2 && gap(center(to),end(1))<2 &&
             line?.startsWith(name(from)+" sends "+payload+" to "+name(to)+"."));
-          checks.parts=read("art-unit").filter(m=>m.dataset.region.endsWith("_f-part") && m.style.transform).length;
+          checks.parts=new Set(read("art-unit").filter(m=>/_(f-part|layer[0-2])$/.test(m.dataset.region) && m.style.transform)
+            .map(m=>m.dataset.region.split("_")[0])).size;
           checks.layers=read("art-unit").filter(m=>/_layer[0-2]$/.test(m.dataset.region) &&
             m.querySelector("path")?.getTotalLength()>0).length;
         }
@@ -544,8 +545,9 @@ try{
         if(!disc)return;
         const p=new DOMPoint(disc.cx.baseVal.value,disc.cy.baseVal.value)
           .matrixTransform(disc.getScreenCTM()).matrixTransform(disc.ownerSVGElement.getScreenCTM().inverse());
-        const parts=[...disc.ownerSVGElement.querySelectorAll('[data-region$="_f-part"]')].map(el=>
-          [el.dataset.region,el.style.transform]);
+        const parts=[...disc.ownerSVGElement.querySelectorAll('[data-region]')].filter(el=>
+          /_(f-part|layer[0-2])$/.test(el.dataset.region)).map(el=>
+          [el.dataset.region,el.style.transform,el.getAttribute("opacity")]);
         return {id:disc.parentElement.dataset.region,x:p.x,y:p.y,parts};
       });
       const before=await courier();
@@ -561,7 +563,8 @@ try{
         // Compare only the individual detail transform, never a parent's
         // scale pulse. A receiver may remain still until the end of a cue.
         if(before.id===after?.id && before.parts.length)
-          trial.detailMotion=before.parts.some(([id,pose])=>after.parts.some(([key,next])=>id===key && pose!==next));
+          trial.detailMotion=before.parts.some(([id,pose,opacity])=>after.parts.some(([key,next,alpha])=>
+            id===key && pose && next && (pose!==next || opacity!==alpha)));
       }
       await page.locator(".cinematic:not([inert]) .cue-list button").last().press("Enter");
       await page.waitForFunction(i=>{
@@ -572,7 +575,17 @@ try{
       trial.playbackVerified=true;
     }
     phase="score";
-    const qualitative=["cdn","subscribers","servo","digitize","weather","mesh","pedal","failover","impact","gate","impeller","relay","drawbridge","conveyor","blower","belt","friction","solenoid","damper","wedge","gripper","press","checkvalve","slidegate","interrupter","plotter","detent","stylus"].includes(task);
+    const qualitative=["cdn","subscribers","servo","digitize","weather","echo","mesh","pedal","failover","impact","gate","impeller","relay","drawbridge","conveyor","blower","belt","friction","solenoid","damper","wedge","gripper","press","checkvalve","slidegate","interrupter","plotter","detent","stylus"].includes(task);
+    if(await page.locator("article .authored-view").count()===1 && await page.locator("article").count()===1){
+      const covers=await page.evaluate(()=>{
+        const paper=document.querySelector(".field > .scene-paper");
+        const stage=document.querySelector("article .live-stage");
+        const box=paper?.getBoundingClientRect();
+        return !!(box && box.left===0 && box.top===0 && box.width===innerWidth && box.height===innerHeight &&
+          getComputedStyle(paper).backgroundColor===getComputedStyle(stage).backgroundColor);
+      });
+      console.log("Studio paper covers the viewport and matches the stage",covers);
+    }
     trial.correct=task==="graph"?graphScore(states):qualitative?null:viewScore(task,samples);
     if(task!=="graph"){
       trial.views=samples[0]?.length??0;

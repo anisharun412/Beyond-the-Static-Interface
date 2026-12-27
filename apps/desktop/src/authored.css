@@ -1,4 +1,15 @@
 .live-stage[data-look="studio"] {background-image:none}
+.field > .scene-paper {position:absolute;inset:0;pointer-events:none}
+.field:has(> .scene-paper) .moving > article.node:has(.live-stage[data-look="studio"]) {
+  border-radius:0;box-shadow:none;
+}
+.field:has(> .scene-paper) .live-stage[data-look="studio"] .stage-title {
+  justify-content:center;text-align:center;padding-bottom:2px;
+}
+.field:has(> .scene-paper) .live-stage[data-look="studio"] .stage-title strong {
+  font-size:clamp(17px,1.7cqw,26px);letter-spacing:-.03em;
+}
+.field:has(> .scene-paper) .authored-view {min-width:min(100%,480px);height:100%}
 .live-stage:is([data-look="studio"],[data-look="trace"])::before {display:none}
 .live-stage[data-look="studio"] .stage-area {display:flex;min-height:240px}
 .authored-view {display:block;margin:auto;width:100%;min-width:480px;max-height:100%;min-height:240px;user-select:none}

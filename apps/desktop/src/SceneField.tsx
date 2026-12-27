@@ -319,6 +319,11 @@ export function SceneField({ cinema, onReady, onArrange, target, selection, onSe
   const [hover, setHover] = useState<string>();
   const dragging = useRef<{ x: number; y: number; moved: boolean } | undefined>(undefined);
   const hovered = done && plan?.tracks.find(track => track.item.id === hover)?.item;
+  // Extend a single committed painting behind the shell. Its measured
+  // interaction rectangle and the controller's exclusions stay authoritative.
+  const visibleCards=plan?.tracks.filter(t=>t.verb!=="contract").map(t=>t.item);
+  const solo=visibleCards?.length===1?visibleCards[0]:undefined;
+  const paper=solo?.band==="focus" && solo.kind==="diagram" && solo.stage?.studio?.background;
   async function inspect(card: Card, element: HTMLElement, eventTarget: EventTarget | null,
     modality: "pointer" | "keyboard", select = false) {
     if (target?.historyPosition !== undefined || !plan || plan.generation !== serial.current || layer.current?.inert || document.hidden) return;
@@ -359,6 +364,7 @@ export function SceneField({ cinema, onReady, onArrange, target, selection, onSe
     if (result && (select || !done) && hit.modality !== "text") onSelect(card.id);
   }
   return <>
+    {paper && <div className="scene-paper" aria-hidden="true" style={{backgroundColor:paper}}/>}
     {blocked && <div role="alert" className="restore-alert">Saved scene could not be verified for this window.
       <button type="button" onClick={() => setRestoreAttempt(n => n + 1)}>Retry saved view</button>
       {target?.historyPosition === undefined && <button type="button" onClick={onPreview}>Continue with local notes</button>}
