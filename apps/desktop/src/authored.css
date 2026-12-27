@@ -1,4 +1,12 @@
 .live-stage[data-look="studio"] {background-image:none}
+.authored-view [data-subject=true] > path:first-of-type {
+  paint-order:stroke fill;
+  stroke-width:1.65;
+}
+.authored-view [data-region*="-story-"][role=button]:is(:hover,:focus-visible) > path:first-of-type {
+  stroke:var(--accent,#17a59c);
+  stroke-width:2.2;
+}
 .field > .scene-paper {position:absolute;inset:0;pointer-events:none}
 .field:has(> .scene-paper) .moving > article.node:has(.live-stage[data-look="studio"]) {
   border-radius:0;box-shadow:none;

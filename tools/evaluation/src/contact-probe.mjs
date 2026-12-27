@@ -179,3 +179,43 @@ export function inspectPassage(i){
   return {clear,closed:Math.abs(b.bottom-floor.top)<.35,mounted:Math.abs(y-roof.bottom)<.35,
     side:Math.sign(air[0].left+air[0].width/2-x)};
 }
+
+// Sample the WebView's actual paths, independently of the controller's
+// curve subdivision. Remove just the common camera before comparing faces.
+export function inspectCompression(){
+  const nodes=["upper","pad","lower"].map(id=>document.querySelector('[data-region$="-story-'+id+'"]'));
+  if(nodes.some(n=>!n || Number(n.getAttribute("opacity"))<.4))return null;
+  const world=nodes[1].parentElement.getScreenCTM().inverse();
+  const paths=nodes.map(node=>{
+    const path=node.querySelector("path"),length=path.getTotalLength(),matrix=world.multiply(path.getScreenCTM());
+    const count=Math.ceil(length/.8);
+    return Array.from({length:count+1},(_,i)=>path.getPointAtLength(i*length/count).matrixTransform(matrix));
+  });
+  const mean=(p,k)=>p.reduce((sum,a)=>sum+a[k],0)/p.length;
+  const diff=k=>mean(paths[2],k)-mean(paths[0],k);
+  const normal=Math.abs(diff("y"))>Math.abs(diff("x"))?"y":"x",tangent=normal==="y"?"x":"y";
+  if(diff(normal)<0)paths.reverse();
+  const gap=(a,b)=>{
+    const scan=(points,upper)=>{
+      const face=new Map();
+      for(let i=1;i<points.length;i++){
+        let l=points[i-1],r=points[i];
+        if(l[tangent]>r[tangent])[l,r]=[r,l];
+        if(r[tangent]===l[tangent])continue;
+        for(let k=Math.ceil(8*l[tangent]);k<=8*r[tangent];k++){
+          const v=l[normal]+(r[normal]-l[normal])*(k/8-l[tangent])/(r[tangent]-l[tangent]);
+          face.set(k,(upper?Math.max:Math.min)(face.get(k)??v,v));
+        }
+      }
+      return face;
+    };
+    const first=scan(a,true),second=scan(b,false);
+    let min=Infinity;
+    for(const [x,v] of first)if(second.has(x))min=Math.min(min,second.get(x)-v);
+    return min;
+  };
+  const values=paths[1].map(p=>p[normal]);
+  return {worst:Math.max(Math.abs(gap(paths[0],paths[1])),Math.abs(gap(paths[1],paths[2]))),
+    thickness:Math.max(...values)-Math.min(...values),hatching:nodes.filter(n=>n.querySelector("pattern")).length,
+    label:nodes[1].getAttribute("aria-label"),subject:nodes[1].hasAttribute("data-subject")};
+}

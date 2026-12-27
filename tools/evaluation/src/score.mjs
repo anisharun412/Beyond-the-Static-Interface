@@ -89,6 +89,7 @@ const trial=z.strictObject({
   spatialCamera:z.boolean().optional(),
   storyParts:count.min(3).max(10).optional(),storyViews:count.max(5).optional(),
   storySolids:count.max(10).optional(),storyFormChanges:count.max(10).optional(),
+  twoFaceContact:z.boolean().optional(),compressed:z.boolean().optional(),
   storyPlayed:count.max(5).optional(),storyAnimated:count.max(5).optional(),storyCameraSamples:count.optional(),
   storyZoomPct:count.max(400).optional(),storyReveals:count.max(10).optional(),storyRedraws:count.max(10).optional(),
   apertureCycle:z.boolean().optional(),actorInks:count.max(160).optional(),
@@ -361,6 +362,8 @@ export function summarize(input){
         t.storySolids>t.storyParts || t.storyFormChanges>(t.storyRedraws??0) ||
         t.storyPlayed>t.cues || t.storyAnimated>t.storyPlayed || t.storyReveals>t.storyParts ||
         t.storyRedraws>t.storyParts || t.customMotion!==(t.storyAnimated>0)) ||
+      (t.twoFaceContact!==undefined || t.compressed!==undefined) && (t.task!=="sealStory" || !t.storyParts ||
+        t.compressed===undefined || t.twoFaceContact===undefined || t.compressed && !t.twoFaceContact) ||
       t.actorInks!==undefined && !t.spatialActors ||
       t.intersectionCycle!==undefined && (t.task!=="plotter" || t.intersectionCycle && t.cues!==4) ||
       t.seatCycle!==undefined && (t.task!=="detent" || t.seatCycle && t.cues!==4) ||

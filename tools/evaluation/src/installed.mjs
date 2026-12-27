@@ -1,6 +1,7 @@
 // Opt-in Windows trial. No provider credentials, prompts from the local
 // profile, provider bodies or screenshots are written to the study record.
 import {chromium} from "playwright-core";
+import {inspectCompression} from "./contact-probe.mjs";
 import {inspectIncline,inspectPassage,inspectSlide,inspectSeat,inspectProfile} from "./contact-probe.mjs";
 import {createServer} from "node:net";
 import {spawn,execFileSync} from "node:child_process";
@@ -498,6 +499,7 @@ try{
       geometry.push(frame.art);
       thermal.push(frame.shade);
       if(task==="wedge")frame.checks.incline=await page.evaluate(inspectIncline,i);
+      if(task==="sealStory")frame.checks.compression=await page.evaluate(inspectCompression);
       if(task==="damper")frame.checks.passage=await page.evaluate(inspectPassage,i);
       if(task==="detent")frame.checks.seats=await page.evaluate(inspectSeat,i);
       if(["stylus","detent"].includes(task))frame.checks.profiles=await page.evaluate(inspectProfile,i);
@@ -654,6 +656,13 @@ try{
       if(reel.length && reel.every(Boolean)){
         const base=reel[0].parts;
         trial.storyParts=base.length;
+        if(task==="sealStory"){
+          const samples=physical.map(p=>p.compression);
+          trial.twoFaceContact=samples.length===4 && samples.every(p=>p && p.worst<.35);
+          trial.compressed=!!(trial.twoFaceContact && samples[2].thickness<samples[1].thickness*.91 &&
+            Math.abs(samples[3].thickness-samples[2].thickness)<.1 && samples[2].subject &&
+            /gasket/i.test(samples[2].label) && samples[1].hatching===2);
+        }
         trial.storySolids=base.filter(([id])=>reel.some(f=>f.parts.some(([key,,a,solid])=>
           key===id && a>.5 && solid))).length;
         trial.storyViews=new Set(reel.map(f=>f.view)).size;

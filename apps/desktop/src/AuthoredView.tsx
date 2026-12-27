@@ -30,7 +30,7 @@ function readable(ink:string,paper:string){
 
 // A closed storyboard contour is a material surface, even if its author
 // also specified an edge width. Keep open strokes and older Studio art intact.
-function surface(d:string,color:string,edge:number,id:string){
+function surface(d:string,color:string,edge:number,id:string,hatch:number){
   const shade=(amount:number)=>"#"+[1,3,5].map(offset=>{
     const c=parseInt(rgb(color).slice(offset,offset+2),16);
     return Math.round(c+Math.abs(amount)*((amount>0?255:0)-c)).toString(16).padStart(2,"0");
@@ -43,10 +43,17 @@ function surface(d:string,color:string,edge:number,id:string){
     </linearGradient></defs>
     <path d={d} fill={"url(#"+id+")"} fillRule="evenodd" stroke={shade(-.31)}
       strokeWidth={edge || .45} strokeLinejoin="round"/>
+    {!!hatch && <>
+      <defs><pattern id={id+"-cut"} width="6" height="6" patternUnits="userSpaceOnUse"
+        patternTransform={"rotate("+hatch+")"}>
+        <line x1="0" y1="0" x2="0" y2="6" stroke="#fff" opacity=".48" strokeWidth="1.4"/>
+      </pattern></defs>
+      <path d={d} fill={"url(#"+id+"-cut)"} fillRule="evenodd" pointerEvents="none"/>
+    </>}
   </>;
 }
 
-function shape(m:Mark,paper:string,material?:string){
+function shape(m:Mark,paper:string,material?:string,hatch=0){
   switch(m[0]){
     case "rect":return <rect x={m[2]} y={m[3]} width={m[4]} height={m[5]} fill={m[6]} rx={m[7]}/>;
     case "circle":return <circle cx={m[2]} cy={m[3]} r={m[4]} fill={m[5]}/>;
@@ -55,7 +62,7 @@ function shape(m:Mark,paper:string,material?:string){
       stroke={paper} strokeWidth={Math.max(1,m[6]*.16)} paintOrder="stroke"
       textAnchor="middle" dominantBaseline="central">{m[4]}</text>;
     case "path":return material && m[2].split(/M/i).slice(1).every(s=>/Z\s*$/i.test(s))
-      ?surface(m[2],m[3],m[4],material)
+      ?surface(m[2],m[3],m[4],material,hatch)
       :<path d={m[2]} fill={m[4]?"none":m[3]} stroke={m[4]?m[3]:"none"} strokeWidth={m[4]} strokeLinejoin="round"/>;
   }
 }
@@ -77,6 +84,17 @@ export function StudioView({scene,index,time,progress,interactive,selected,hold}
   layers.sort((a,b)=>Number(a.mark[0]==="text")-Number(b.mark[0]==="text"));
   const story=scene.frames[index].some(m=>m[1].startsWith("take-")) &&
     scene.frames[index].some(m=>m[1].startsWith("story-"));
+  const labels=new Map<string,string>();
+  let subject="";
+  if(story)for(const [i,frame] of scene.frames.entries()){
+    const prefix="subject-"+i+"-";
+    const label=frame.find(m=>m[1].startsWith(prefix));
+    if(label?.[0]!=="text")continue;
+    const key="story-"+label[1].slice(prefix.length);
+    labels.set(key,label[4]);
+    if(i===index)subject=key;
+  }
+  const section=index>0 && labels.has("story-pad") && labels.has("story-upper");
   const painted=layers.map(({mark,opacity,departing},order)=>{
       let paper=scene.background;
       if(mark[0]==="text"){
@@ -97,6 +115,8 @@ export function StudioView({scene,index,time,progress,interactive,selected,hold}
         }
       }
       const id=mark[1],region="cue-"+index+"-"+id;
+      const name=labels.get(id);
+      const hatch=section && id==="story-upper"?38:section && id==="story-lower"?-38:0;
       const points=tracks.get(id);
       const follow=!departing || story && id.startsWith("story-");
       const [x,y,angle,scale,alpha]=points && follow?sampleMotion(points,progress):[0,0,0,1,1];
@@ -109,7 +129,8 @@ export function StudioView({scene,index,time,progress,interactive,selected,hold}
           transform:"translate("+x+"px,"+y+"px) rotate("+angle+"deg) scale("+scale+")"}:undefined}
         pointerEvents={active?"visiblePainted":"none"}
         aria-hidden={departing || undefined} role={active?"button":undefined} tabIndex={active?0:undefined}
-        aria-label={mark[0]==="text"?mark[4]:id.replace(/[_-]+/g," ")}
+        aria-label={mark[0]==="text"?mark[4]:name??id.replace(/[_-]+/g," ")}
+        data-subject={subject===id && !departing || undefined}
         data-region={departing?undefined:region} aria-current={selected===region || undefined}
         onPointerDown={active?hold:undefined} onClick={active?hold:undefined}
         onKeyDown={e=>{
@@ -117,7 +138,8 @@ export function StudioView({scene,index,time,progress,interactive,selected,hold}
             e.preventDefault();e.stopPropagation();hold();
             if(e.key===" ")e.currentTarget.dispatchEvent(new MouseEvent("click",{bubbles:true}));
           }
-        }}>{shape(mark,paper,story && id.startsWith("story-")?paintId+"-surface-"+order:undefined)}</g></g>;
+        }}>{name && <title>{name}</title>}
+        {shape(mark,paper,story && id.startsWith("story-")?paintId+"-surface-"+order:undefined,hatch)}</g></g>;
     });
   // Only the moving world is cropped. Its shot label stays in screen space.
   return <svg className="authored-view" viewBox="0 0 480 240" aria-label={scene.title}

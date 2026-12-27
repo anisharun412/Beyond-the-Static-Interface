@@ -12,7 +12,8 @@ import {cooling,chamberFilm,driveFixture,diagonalBelt,inclineFixture,passageFixt
 import {inspectIncline,inspectPassage,inspectSlide} from "../tools/evaluation/src/contact-probe.mjs";
 import {opposedFilm,slideFixture,seatedValve,shutter,beamFixture} from "./model-fixtures.mjs";
 import {questions,seatCycle,roundedContact} from "../tools/evaluation/src/score.mjs";
-import {crossSlide,recessFixture,cutawayStory} from "./model-fixtures.mjs";
+import {crossSlide,recessFixture,cutawayStory,compressedJoint} from "./model-fixtures.mjs";
+import {inspectCompression} from "../tools/evaluation/src/contact-probe.mjs";
 import {inspectSeat,inspectProfile} from "../tools/evaluation/src/contact-probe.mjs";
 
 function namedRecess(){
@@ -91,6 +92,11 @@ const bundle=await build({
       });
     };
     const sight=${JSON.stringify(spatialFilm(beamFixture,undefined,questions.interrupter))};
+    window.compressionAt=(i,p)=>{
+      const scene=${JSON.stringify(spatialFilm(compressedJoint,undefined,questions.sealStory))};
+      flushSync(()=>root.render(<StudioView scene={scene} index={i} time={1}
+        progress={p} interactive hold={()=>{}}/>));
+    };
     window.sampleStory=(i,p)=>{
       const scene=${JSON.stringify(spatialFilm(cutawayStory,undefined,questions.speakerStory))};
       flushSync(()=>root.render(<StudioView scene={scene} index={i} time={1}
@@ -500,6 +506,17 @@ try{
   assert.ok((await storyAt(3)).width>close.width);
   assert.equal((await storyAt(4)).path,close.path);
   assert.deepEqual(await storyAt(2),close);
+  const thickness=[];
+  for(let j=0;j<=24;j++){
+    await page.evaluate(t=>window.compressionAt(2,t),j/24);
+    const result=await page.evaluate(inspectCompression);
+    assert.ok(result.worst<.35 && result.hatching===2 && result.subject,JSON.stringify(result));
+    assert.equal(result.label,"Rubber gasket");
+    thickness.push(result.thickness);
+  }
+  assert.ok(thickness.at(-1)<.8*thickness[0] && thickness.every((v,i)=>!i || v<=thickness[i-1]+.02));
+  await page.evaluate(()=>document.querySelector('[data-region$="-story-lower"]').style.transform="translateY(45px)");
+  assert.ok((await page.evaluate(inspectCompression)).worst>44);
   const lensStats=await page.evaluate(()=>window.sampleRelay());
   assert.ok(lensStats.maxGap<.1 && lensStats.poses>10 && lensStats.moves>5 &&
     lensStats.views===50 && lensStats.captions===1,JSON.stringify(lensStats));
