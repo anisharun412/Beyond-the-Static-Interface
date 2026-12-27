@@ -486,6 +486,8 @@ export function signalFilm(input:unknown,prompt=""){
   const finish=requested??(actors.some(a=>a.part || a.fill || a.layers)?"free":beats.some(b=>b.medium==="wave")?"wash":branching?"stencil":cycle?"etch":"wash");
   const colors=actors.map(a=>silhouetteInk(a.color,paper));
   const icons=actors.map((a,i)=>illustration(a,positions[i]));
+  const pickup=(i:number)=>/\bpiezo(?:electric)?\b/i.test(actors[i].label+" "+actors[i].id) &&
+    /\b(?:knock|impact|tap|shock)\b/i.test(prompt);
   // An unavailable edge stays unavailable throughout this explanation.
   // Its status follows the question, never a provider's optional prose.
   const captions=beats.map((b,i)=>{
@@ -493,6 +495,9 @@ export function signalFilm(input:unknown,prompt=""){
     if(reflectedRange(prompt) && i===beats.length-1)
       return transferCaption({payload:b.payload},actors,from,to)+" The pulse travels out and back. Half the round-trip time multiplied by sound speed gives the distance.";
     const route=transferCaption(failed?{payload:b.payload}:b,actors,from,to);
+    if(pickup(from) && /\b(?:charge|voltage|pulse|signal)\b/i.test(b.payload) &&
+      !/\b(?:stress|strain|deform\w*|flex\w*|bend\w*)\b/i.test(route))
+      return transferCaption({payload:b.payload},actors,from,to)+" The impact stresses the piezoelectric material. Its changing polarization produces charge on the electrodes and a voltage across them.";
     if(study?.mode==="clip" && i===study.limiter && !/flatten|peaks|threshold/i.test(route))
       return transferCaption({payload:b.payload},actors,from,to)+" In this example the pedal boosts the input and limits its peaks, changing the shape of the wave and its tone.";
     if(requiresFeedback(prompt) && /\bmotor speed\b/i.test(prompt) &&
@@ -517,9 +522,10 @@ export function signalFilm(input:unknown,prompt=""){
     const draw=pen(scene.frames[i]),color=colors[from],{medium,payload}=beats[i];
     // When a common shaft is explicitly depicted, the pickup disk cannot
     // wait for an arrow to arrive before rotating with its driver.
-    const shaft=/\b(?:shaft rotation|shaft motion|wheel rotation|rotating shaft)\b/i.test(payload) &&
-      actors[from].part?.drive==="spin" && actors[to].part?.drive==="spin" &&
-      !/\b(?:gear\w*|slip\w*|belt\w*)\b/i.test(prompt);
+    const shaft=/\b(?:shaft rotation|shaft motion|wheel rotation|rotating shaft|rotary motion)\b/i.test(payload) &&
+      !/\b(?:gear\w*|slip\w*|belt\w*|linear encoder)\b/i.test(prompt) &&
+      (actors[from].part?.drive==="spin" && actors[to].part?.drive==="spin" ||
+        /\bencoder\b/i.test(actors[to].label) && /\b(?:wheel|motor|rotor|shaft)\b/i.test(actors[from].label));
     if(setting?.length)paintWorld(scene,i,setting,c=>mix(paper,c,study?.17:.39));
     if(study)instrument(scene,i,study,color,mix(paper,color,.42));
     routes.forEach(({path},j)=>{
@@ -562,10 +568,19 @@ export function signalFilm(input:unknown,prompt=""){
       }else draw.dot(id+"-wash",x,y,26,mix(paper,ink,active?.19:.06));
       draw.path(id+"_p0",icons[j].outline,stencil?paper:ink,active?2.4:1.7);
       const members=[id+"-wash",id+"_p0"];
+      // A stress impulse can be visible even if the author only animated
+      // the downstream circuit. Show damped displacement of the substrate.
+      if(active && pickup(j) && (j===from || /\b(?:force|shock|impact|knock|pressure)\b/i.test(payload))){
+        for(const key of members)move(scene,i,{id:key},t=>{
+          const u=j===from?t:Math.max(0,(t-.55)/.45);
+          if(t===1 || u===0)return [0,0];
+          return [0,Math.sin(4*Math.PI*u)*Math.exp(-4*u)*(large?9:5)];
+        });
+      }
       for(const [k,layer] of icons[j].layers.entries()){
         const key=id+"_layer"+k;
         draw.path(key,layer.path,silhouetteInk(layer.color,stencil?ink:face),layer.solid?0:1.7);
-        if(active && layer.drive)move(scene,i,{id:key},t=>drivenPose(layer.drive!,t,j===to,icons[j].scale));
+        if(active && layer.drive)move(scene,i,{id:key},t=>drivenPose(layer.drive!,t,j===to && !(shaft && layer.drive==="spin"),icons[j].scale));
         members.push(key);
       }
       const detail=icons[j].detail,part=actors[j].part;
@@ -573,7 +588,21 @@ export function signalFilm(input:unknown,prompt=""){
         const key=id+"_f-part";
         draw.path(key,detail,silhouetteInk(part.color,stencil?ink:face),2.4);
         members.push(key);
-        if(active)articulate(scene,i,key,part,icons[j].scale,j===to && !shaft);
+        if(active)articulate(scene,i,key,part,icons[j].scale,j===to && !(shaft && part.drive==="spin"));
+      }
+      // A blinking read head is distinct from the wheel it observes. Keep
+      // authored artwork intact and show a rotating index on an unmarked hub.
+      if(active && shaft && (part?.drive!=="spin" || part.poses) &&
+        !icons[j].layers.some(l=>l.drive==="spin") && !part?.poses?.some(p=>p[2]!==0)){
+        const key=id+"_index",r=large?26:12;
+        const radial=(a:number,d:number)=>xy({x:x+Math.cos(a)*d,y:y+Math.sin(a)*d});
+        const slots=Array.from({length:8},(_,n)=>{
+          const a=n*Math.PI/4;
+          return "M"+radial(a,r*.64)+"L"+radial(a,r);
+        }).join("");
+        draw.path(key,slots+"M"+x+" "+y+"V"+(y-r),silhouetteInk(ink,stencil?ink:face),large?3:1.5);
+        move(scene,i,{id:key},t=>drivenPose("spin",t,false,1));
+        members.push(key);
       }
       const label=actors[j].label;
       draw.text(id+"_name",x,labelY(positions[j]),label,ink,study?8:Math.min(13,Math.max(7,Math.floor(164/label.length))));

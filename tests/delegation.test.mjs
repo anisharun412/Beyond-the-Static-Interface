@@ -2501,8 +2501,35 @@ test("a rotating shaft carries its pickup in phase while a delayed signal does n
   const [a,b]=angles(signalFilm(p));
   assert.ok(a.includes(360));
   assert.deepEqual(a,b);
+  p.actors[0].label="Motor wheel";
+  p.actors[1].label="Encoder";
+  p.actors[1].part={drive:"blink",path:"M40 15H60V30H40Z",color:"#ff3"};
+  p.beats[1].from="n1";
+  const tracks=signalFilm(p).tracks.filter(t=>t.frame===0);
+  assert.deepEqual(tracks.find(t=>t.id==="art-unit1_index").points.map(p=>p[2]),a);
+  assert.ok(tracks.find(t=>t.id==="art-unit1_f-part").points.some(p=>p[4]<1));
+  delete p.actors[1].part;
   p.beats[0].payload="Delayed trigger";
   assert.notDeepEqual(angles(signalFilm(p))[1],a);
+  assert.ok(!signalFilm(p).tracks.some(t=>t.id?.endsWith("_index")));
+});
+
+test("a piezoelectric impact displaces the sensing substrate before the circuit responds",()=>{
+  const p=subscriptionPlan();
+  p.actors[0].label="Piezoelectric disc";
+  p.actors[1].label="Comparator";
+  p.actors[2].label="Microcontroller";
+  p.actors.pop();
+  p.beats=p.beats.slice(0,2);
+  p.beats[0].payload="Voltage pulse";
+  p.beats[1].from="n1";
+  const scene=signalFilm(p,questions.impact);
+  assert.match(scene.steps[0],/stresses the piezoelectric/);
+  const shake=scene.tracks.find(t=>t.id==="art-unit0_p0");
+  assert.ok(shake.points[1][1]>shake.points[7][1]);
+  assert.deepEqual(shake.points,scene.tracks.find(t=>t.id==="art-unit0-wash").points);
+  assert.equal(shake.points[12][1],0);
+  assert.ok(!signalFilm(p).tracks.some(t=>t.id==="art-unit0_p0"));
 });
 
 test("a clipping demonstration limits only the output of a matching effect",()=>{
