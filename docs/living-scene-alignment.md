@@ -1,5 +1,15 @@
 # Living Scene alignment
 
+## Subject identity across shots · 0.15.100–0.15.101
+
+The focused surface keeps its outline over the fill. This preserved the visible boundaries of the iris leaves. A blade assembly with a generic or misleading name can receive a clearer label without changing its saved part ID. The speaker close-up considers the combined bounds of the winding and cone. Their coupled movement is sampled on the existing playback clock. The paired subject tests cover particular mechanism roles, and [the trial log](visual-evaluation.md) distinguishes what was observed from general claims about recognizability.
+
+## Contact during a change of shape · 0.15.99
+
+The director supplies the outlines, material appearance and purpose of a clamped joint. The controller seats both faces against the flexible layer and derives the central captions from that operation. The compressed state persists into the outcome. Face details move with each support. The renderer exposes the focused part by name and hatches the rigid section inside its outline.
+
+The [contact checks](visual-evaluation.md) cover signed distance along a common axis on subdivided outlines. They detect a missing contact or penetration at the facing surfaces. They cannot predict pressure distribution or prove a seal. Matching a requested subject to an authored region also leaves an open research question. Can a viewer recognize the object and explain the motion with the labels hidden?
+
 ## Continuous objects and changing views · 0.15.96–0.15.98
 
 The director can now choose a sequence of views of the same illustrated subject. Part IDs survive within the Studio program. The controller chooses camera limits and samples movement. The renderer clips the world separately from captions and exposes part regions for interaction. A profile and its primary projection can use different contours while sharing one identity. Each saved scene retains the frames and tracks needed for replay.

@@ -2,6 +2,16 @@
 
 ## Specialist contract and evaluation · Step 33
 
+### Two-sided compression · 0.15.99
+
+For qualifying flat joints the direct mechanism tool requests three original filled contours, optional face details, material colors, labels and two explanatory sentences. The [compression solver](services/scene-controller/src/simulation/compression.ts) owns the visible seating and squeezing motion. This keeps numerical simulations, rotary couplings and other specialized mechanisms on their existing routes. The four displayed states compile into ordinary Studio frames and preserve their region identifiers.
+
+The solver works in drawing coordinates after path normalization. It projects subdivided edges onto the tangent to the contact plane, compares only overlapping intervals and finds signed clearance along the normal. It recenters the flexible layer, translates both rigid supports to the layer and fits them again at several candidate thicknesses. It rejects intersecting supports, unsupported open or degenerate contours, missing overlaps, excessive geometry and out-of-frame repairs.
+
+Tangential coordinates remain fixed. For each overlapping pair of line segments the gap varies linearly in the common interpolation parameter. The minimum across all pairs is concave. The two endpoints bound penetration, and the midpoint residual bounds interior separation with a rounding allowance. This argument applies to the subdivided drawing and the common tween, with no independent rigid movement superimposed. Curved paths use bounded subdivision. Neither material stress nor leakage is computed.
+
+The author describes the assembly and its purpose. The controller narrates contact and compression from the solved geometry and screens a limited set of unsupported claims. The renderer draws hatching inside the same paths. The optional evaluation probe independently samples actual SVG paths after removing the shared camera and records only outcome flags.
+
 ### Cold window admission · 0.15.98
 
 For a new unscoped question, the Windows host can stage the private runtime before admission. If staging was needed it releases the host lock once, allowing queued window events to invalidate the previous display. It checks the original view, permissions and settlement again before calling the admission function. No request or durable message is retried. Scoped questions and continuations retain their original witness requirements.

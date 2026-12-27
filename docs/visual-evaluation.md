@@ -1,5 +1,45 @@
 # Step 33 · How to compare generated explanations
 
+## Installed Windows 0.15.101 · final contact and motion retest
+
+Three fresh Auto chats used the saved DeepSeek V4.1 Flash Free connection. The [trial records](trials-0.15.101.json) show 14,894 input tokens, 10,049 output tokens and seven successful HTTP requests. All turns followed the direct director path without specialist delegation. Playback visited every cue. Pause, seek and resume passed, and each saved assistant reply matched its caption sequence. Only the speaker was tested with local speech enabled. Voice startup measures the start event, with no judgment of pronunciation or synchronization by a listener.
+
+| Subject | First scene | Calls | Inspection |
+|---|---:|---:|---|
+| Speaker | 36.01 s | 1 | Four cues. Voice started in 433 ms. The winding, cone and dust cap had identical horizontal displacement at all 13 motion samples in each of the last two shots. The controller fitted the connecting strip. A separately authored former is covered by a regression test. |
+| Iris | 71.82 s | 4 | Five cues after two composition rejections and one tool argument retry. Seven blade seams were visible. The opening had 35 distinct areas and never increased over 61 samples from 40% through the end of the close-up. |
+| Gasket | 36.55 s | 2 | Four cues after a schema repair. Both rendered contacts and the compression check passed. Thickness fell from 45 to 33.3 drawing units and held. The minimum clearance at each face was zero at all 201 sampled positions on the saved paths. |
+
+The same three prompts used eight, six, five and seven calls respectively on 0.15.98 through 0.15.101. First-call deliveries were zero, one, one and one. These are repeated development examples. The results do not demonstrate reliable first-call delivery on unfamiliar subjects. The speaker remains a schematic, with a stationary pole drawn behind the moving strip. The iris uses interpolated leaves. Neither is a verified physical model. Recognition without labels and explanations of previously unseen devices still require independent evaluation before release.
+
+The final release build produced the Windows x64 NSIS installer with SHA-256 `EFDD448AE000BB81A908768C7EAB33B6F8E6E7A2B72B96D780549D63F2B7CC13`. Each upgrade checked the installed application and 21 controller files against the build. After nine synthetic chats the database retained all 515 original session IDs with their heads and drafts, 1,461 original messages and 519 original event hashes. Integrity and foreign key checks passed. The final gasket chat was left active.
+
+The first full test run during compilation hit three component execution budget failures. Running `npm test` after packaging passed all 411 tests with unchanged budgets. Type checking, film and Chromium scene checks passed. Native Rust tests were not rerun during this change.
+
+## Installed Windows 0.15.100 · motion and recognition
+
+The [second set of trials](trials-0.15.100.json) used five calls for the same three questions. The speaker took one call (46.69 s to first scene) and voice started in 498 ms. The iris needed a composition repair (48.60 s) and the gasket needed a path repair (56.49 s). Playback and pause, seek and resume passed for all three. All three stored answers matched the captions. Generation times here include local load from other work and should not be treated as benchmark timings.
+
+The speaker close-up now included the authored former, cone, winding and dust cap. Those four parts moved horizontally together. In the final shot the coil and cone moved vertically and the other two stopped. The presence of an authored former had disabled the shared-axis rule. The follow-up regression includes both this case and an automatically fitted former.
+
+Seven iris seams were visible after the paint order change. Across 61 samples of the latter part of the close-up the central opening decreased monotonically with 35 distinct areas. The provider called the blade assembly “Iris housing”. The subsequent fix uses the blade geometry to disambiguate the label. The gasket again passed independent contact checks in the installed app, with zero residual over 201 samples on the saved paths and thickness decreasing from 45 to 33.3 drawing units.
+
+## Installed Windows 0.15.99 · fitting the flexible layer
+
+The same three prompts in new Auto chats used DeepSeek V4.1 Flash Free via the direct director. The [trial records](trials-0.15.99.json) show six provider calls. Each explanation visited all four cues, passed pause, seek and resume, and stored a reply identical to its captions. Only the gasket passed on the first call.
+
+| Subject | First scene | Calls | Inspection |
+|---|---:|---:|---|
+| Gasket | 43.27 s | 1 | Both rigid faces hatched. The gasket thinned and held its final shape. Local speech started in 270 ms. |
+| Loudspeaker | 85.84 s | 3 | Rejected path and composition. The accepted cone and coil shared displacement, but a gap remained, the coil was cropped, and the vibration axis changed between shots. |
+| Iris | 40.38 s | 2 | Rejected composition. The hole narrowed, but fill obscured the seven individual seams. The lever remained static while the caption implied motion. |
+
+In the 0.15.98 illustration the upper support penetrated by 9.79 drawing units and the lower support missed by 45. Fitting the original curved outlines reduced the largest absolute residual to 0.00436 over 201 evenly spaced interpolation samples. A separate Chromium test samples 25 positions and detects an intentional 45-unit displacement.
+
+For the fresh 0.15.99 gasket the installed WebView independently measured both opposing surfaces at all four settled cues within 0.35 units. Recomputing the two minimum clearances on the saved contours at 201 samples returned zero throughout the change from 45 to 33.3 units of thickness. The support rims touch the gasket. The middle is recessed. This illustrates contact and compression, with no measurement of contact area, stress or leak rate.
+
+The upgrade retained the active chat, 515 original session IDs with their heads and drafts, 1,461 message rows and 519 event hashes. SQLite integrity and foreign keys passed. The [recorded defects](explanation-director.md) informed the follow-up build.
+
 ## Installed Windows 0.15.98 · changing projections
 
 Three fresh Auto chats used the saved DeepSeek V4.1 Flash Free connection. The [trial records](trials-0.15.98.json) show eight provider calls, 20,960 input tokens and 10,757 output tokens. Each turn used the direct director route with no specialist. None passed on the first proposal. All three ultimately displayed one illustration, visited all four cues during replay and passed pause, seek and resume. The saved replies matched the captions. No broad reliability claim follows from these three trials.

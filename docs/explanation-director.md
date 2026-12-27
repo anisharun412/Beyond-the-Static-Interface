@@ -1,5 +1,17 @@
 # Explanation Director
 
+## Keeping a coupled assembly visible · 0.15.100–0.15.101
+
+For a vibrating loudspeaker cutaway with a separate winding and diaphragm, keep both parts on the same centerline. For compatible closed contours the controller measures facing surfaces at the sides and middle of a short strip. It can extend the winding with an illustrative former to meet the cone. The close-up frames the pair. In 0.15.101 an existing former and dust cap share the same displacement along the dominant axis of the assembly. An authored former takes precedence over the generated strip. The repair skips reshaping and exploded sequences. It cannot establish suspension or magnetic field accuracy.
+
+For the iris, make the opening and its direction explicit. The host can replace an inconsistent action or an unsupported lever description with the visible change in aperture. Focused fills are painted before their outlines to preserve shared blade edges.
+
+## Making contact visible · 0.15.99
+
+For a flat gasket or a compliant layer between opposing supports, draw each solid as one closed contour. The host aligns the parts, fits the thinner form, carries details with their parent, and keeps the compressed shape for the outcome. The diagram uses hatching for sectioned support material. Compression is illustrative. A drawing with contact at two points cannot establish a fluid-tight seal.
+
+For other storyboard illustrations, part references can use unambiguous case variants. A duplicated attachment or self-reference is removed. Unknown references still require repair. The active subject is associated with its label for hover and keyboard inspection. Iris questions that explicitly ask for blades require a leaf assembly and a changing opening. A request about a vibrating speaker cone requires a separate cone or diaphragm. Eligible close-ups couple the coil with the cone. These checks use structural roles and language clues. A human recognition study remains necessary.
+
 ## Return from a side view · 0.15.98
 
 When the previous shot is a profile, the player finds the most recent primary projection by part ID. It spends the first 42% of the shape transition returning to that projection. The remaining interval changes the visible geometry. Seeking directly to any sample uses the same calculation as playback and drawing review. A change in aperture size keeps the outer rim stationary. The narration filter removes trailing construction ratios in recognized opening phrases.

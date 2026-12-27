@@ -193,8 +193,10 @@
 - [x] Distinguish camera motion from independent motion during installed evaluation. Add a hard-clipping example and synchronized rotation for an explicitly shared shaft.
 - [x] Extend the director to keep illustrated parts across close-ups, cross-sections, shape changes, separated assemblies and alternate projections. Verify transitions, hidden-layer hit behavior and repeatable seeking in the browser.
 - [x] Test the installed storyboard across three builds with the saved DeepSeek connection. Record the [viewpoint, shape and motion results](docs/visual-evaluation.md) separately from physical correctness.
-- [ ] Apply contour contact checks to named opposing supports in storyboard illustrations. Reproduce the observed 45-unit gap, verify continuous contact during deformation, and reject unsupported claims of sealing.
-- [ ] Separate storyboard rejection categories beyond generic validation, improve first-call delivery, and repeat cold-window admission checks under focus changes before Step 34.
+- [x] Reproduce the 45-unit gap on the original curved flanges, seat both faces and verify the compression tween in controller and browser tests. Filter known unsupported sealing claims. See the [scope of the solver](ARCHITECTURE.md).
+- [x] Distinguish storyboard rejection categories and simplify the first proposal for clamped layers. Check for explicit blade and diaphragm subjects and keep close-up actions attached to them.
+- [x] Keep primary vibration on one axis, preserve the moving assembly in its close-up and keep the seams between iris blades visible. Cover both generated and separately authored coil formers in regression tests.
+- [ ] Extend contact checks beyond planar compression. Test sliding and rotating contact independently and measure first-call delivery on held-out prompts. Repeat cold-window admission checks under focus changes before Step 34.
 - [ ] Compare free-form creative direction beyond device transfers. Verify recognizable shapes without labels, causal explanations without stock substitutions and useful shot choices on unseen prompts before Step 34.
 - [ ] Compare recognition with labels hidden, motion accuracy against component behavior and first-call delivery on matched repeated prompts. Measure treatment separately from prompt difficulty.
 - [ ] Extend state coverage to simultaneous channels, arbitrary quantities and missing annotations. Measure first-request reliability over repeated trials and test recognition of layered artwork without labels.

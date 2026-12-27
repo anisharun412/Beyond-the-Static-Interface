@@ -1,5 +1,9 @@
 # DyUI · Dynamic UI with Agents
 
+## Contact and compression · Step 33 · 0.15.99–0.15.101
+
+In a fresh **Auto** chat try “How does a rubber gasket deform under pressure to stop a leak? Show its changing shape in cross-section.” Watch the support faces move inward, then pause and inspect the gasket. The example illustrates a clamped joint. It cannot predict sealing pressure. See the [director guide](docs/explanation-director.md) and [installed results](docs/visual-evaluation.md).
+
 ## Changing viewpoints · Step 33 · 0.15.98
 
 Try a fresh **Auto** chat with “How does a loudspeaker turn electrical energy into sound? Show the inside in cross-section and a close-up of the vibrating cone.” Use the timeline to revisit the exterior, then select an exposed part to pause. For a change of shape, ask how a rubber gasket deforms under pressure. The [director guide](docs/explanation-director.md) describes the views and the limits of these illustrations.
