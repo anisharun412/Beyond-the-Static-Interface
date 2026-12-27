@@ -665,6 +665,7 @@ export function mechanismIssue(error:unknown){
   if(message==="Signal preflight")return "preflight";
   if(message==="Signal size")return "size";
   if(message==="Open fill")return "outline";
+  if(message==="Use a pickup contour")return "illustration";
   if(["Missing state","State mismatch","Inconsistent payload","Ambiguous transfer payload"].includes(message))return "payload";
   if(["Wrong origin","Missing destination","Missing intermediate","Unexpected detour","Premature transfer","Open feedback",
     "Incomplete fan-out","Invalid dependency","Missing independent inputs","Unavailable link","Disconnected signal"].includes(message))return "causality";
@@ -707,6 +708,7 @@ export function mechanismFeedback(error:unknown){
     "Missing independent inputs":"Send two distinct sources to one combining actor, then deliver its output.",
     "Signal size":"Shorten paths. Keep one detail layer on each actor and at most one moving part. Keep the causal route.",
     "Open fill":"Close every subpath of the filled detail with Z or omit solid for linework.",
+    "Use a pickup contour":"Draw the pickup under the guitar strings with an original coil and pole pieces. Do not substitute a microphone.",
     "Signal placement":"Separate actor positions and give the signal room to travel around labels.",
     "Signal preflight":"Simplify overlong paths and labels. Keep icon details inside the silhouette.",
     "Wrong origin":"Start the first beat at the specified source ID.",
@@ -807,7 +809,7 @@ export function usesTranslationTool(prompt:string){
     !springReturn(prompt) && !springStop(prompt) && !slidingOutlet(prompt);
 }
 export function spatialTool(prompt:string){
-  if(signalQuestion(prompt))return signalTool();
+  if(signalQuestion(prompt))return signalTool(prompt);
   const mode=linearMode(prompt);
   const moving=slidingStory.shape.rig.shape.actors;
   const sustained=sustainedContact(prompt) && !!grade(prompt);

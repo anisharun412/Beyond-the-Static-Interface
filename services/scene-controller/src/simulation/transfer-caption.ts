@@ -49,9 +49,12 @@ export function transferCaption(beat:Transfer,actors:Actor[],from:number,to:numb
   const effect=localEffect(beat,actors,to);
   const route=source+" sends "+payload+" to "+target+".";
   if((!effect && /\b(?:ADC|analog.to.digital|quantizer)\b/i.test(target) &&
-    /\b(?:analog|voltage)\b/i.test(payload)) || /\bsampling\b.*\bquanti[sz]es\b/i.test(effect))
+    /\b(?:analog|voltage|audio|volts)\b/i.test(payload)) || /\bsampling\b.*\bquanti[sz]es\b/i.test(effect))
     return route+" Sampling captures the input at intervals. Quantization maps each sample to a discrete level.";
   if(!effect && /\bencoder\b/i.test(target) && /\b(?:rotation|rotating|spin|motion)\b/i.test(payload))
     return route+" The encoder converts motion into a signal that represents position or movement.";
+  if(!effect && /\b(?:loud)?speaker\b/i.test(target) && /\b(?:amplifier|amp)\b/i.test(source) &&
+    /\b(?:current|audio|power)\b/i.test(payload))
+    return route+" In a moving-coil speaker the current moves the cone, creating pressure waves in the air.";
   return effect?route+" "+effect:route;
 }

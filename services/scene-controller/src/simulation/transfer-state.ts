@@ -8,6 +8,7 @@ type Step={
 };
 type Edge={from:number;to:number};
 type Actor={id:string;label:string};
+export const control=/controller|control unit|\b(?:mcu|plc|pid)\b/i;
 const normalize=(s:string)=>s.normalize("NFKC").toLowerCase().replace(/[\s_-]+/g,"");
 
 // Recognize only unambiguous unit claims. Never infer physical equality from
@@ -78,7 +79,6 @@ export function verifyTransfers(actors:Actor[],edges:Edge[],steps:Step[],feedbac
   // measured return to be causally downstream of the control action.
   if(feedback){
     const roles=actors.map(a=>a.id+" "+a.label);
-    const control=/controller|control unit|\b(?:mcu|plc|pid)\b/i;
     const sensor=/sensor|encoder|detector|transducer|tachometer/i;
     const controls=roles.flatMap((s,i)=>control.test(s)?[i]:[]);
     const sensors=roles.flatMap((s,i)=>sensor.test(s)?[i]:[]);

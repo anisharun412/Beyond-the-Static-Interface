@@ -2428,6 +2428,36 @@ test("optional linework accepts empty layers and null fill but surfaces malforme
   assert.doesNotThrow(()=>signalFilm(p));
 });
 
+test("a focal actor grows with its working parts while keeping curved routes and labels attached",()=>{
+  const p=subscriptionPlan();
+  p.actors[1].icon="rotor";
+  p.subject="n1";
+  p.scenery=[{path:"M-5 70Q36 41 108 69V100H0Z",color:"#634"}];
+  for(const x of [5,95]){
+    p.actors[1].x=x;
+    const scene=signalFilm(p,questions.subscribers);
+    assert.equal(drawingIssue(scene),undefined);
+    for(const frame of scene.frames){
+      const body=frame.find(m=>m[1]==="art-unit1-base");
+      assert.equal(body[4],62);
+      assert.equal(body[2]<240,x<50);
+      assert.ok(frame.find(m=>m[1]==="art-unit1_name")[3]>body[3]+body[4]);
+      assert.ok(frame.find(m=>m[1]==="scenery-0")[2].startsWith("M0 "));
+    }
+  }
+  p.subject="wrong";
+  assert.throws(()=>signalFilm(p),/Invalid transfer endpoint/);
+});
+
+test("the director offers original pickup art without a microphone shortcut",()=>{
+  const actor=q=>spatialTool(q).function.parameters.properties.actors.items.properties;
+  assert.doesNotMatch(JSON.stringify(actor(questions.pedal).icon),/microphone/);
+  assert.match(JSON.stringify(actor(questions.digitize).icon),/microphone/);
+  const p=subscriptionPlan();
+  Object.assign(p.actors[0],{icon:"microphone",label:"Pickup"});
+  assert.throws(()=>signalFilm(p,questions.pedal),/pickup contour/);
+});
+
 test("camera follows a free-form world, leaving the caption and authored timing independent",()=>{
   const p=subscriptionPlan();
   p.scenery=[
@@ -2482,6 +2512,7 @@ test("a clipping demonstration limits only the output of a matching effect",()=>
   p.beats=p.beats.slice(0,2);
   p.beats[1].from="n1";
   const v=signalFilm(p,questions.pedal);
+  assert.match(v.steps[1],/limits its peaks/);
   const trace=i=>v.frames[i].find(m=>m[1]==="clipped");
   assert.equal(trace(0),undefined);
   const levels=Array.from(trace(1)[2].matchAll(/[ML]\d+ (\d+)/g),m=>Number(m[1]));

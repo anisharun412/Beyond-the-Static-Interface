@@ -24,9 +24,18 @@ export function paintWorld(scene:Studio,i:number,layers:z.infer<typeof scenery>[
     if(l.beat && l.beat>scene.steps.length)throw Error("Invalid scenery beat");
     const id="scenery-"+k;
     const commands=parsePath(l.path,false,true);
+    // Ambient contours often overshoot the canvas. Fit their entire control
+    // hull, without independently clipping curve handles or actor geometry.
+    const values=commands.flatMap(c=>c.values);
+    const bounds=[0,1].map(axis=>{
+      const coords=values.filter((_,j)=>j%2===axis);
+      const min=Math.min(0,...coords),max=Math.max(100,...coords);
+      if(min< -25 || max>125)throw Error("Use 0..100 local coordinates");
+      return {min,span:max-min};
+    });
     const path=commands.map(({verb,values})=>verb+values.map((v,j)=>{
-      if(v<0 || v>100)throw Error("Use 0..100 local coordinates");
-      return Math.round(v*(j%2?2.07:4.8));
+      const {min,span}=bounds[j%2];
+      return Math.round((v-min)*(j%2?207:480)/span);
     }).join(" ")).join("");
     const open=commands.at(-1)?.verb!=="Z" || commands.some((c,n)=>n && c.verb==="M" && commands[n-1].verb!=="Z");
     const width=l.stroke || (open?1.8:0);
@@ -55,7 +64,7 @@ export function directCamera(scene:Studio,i:number,mode:z.infer<typeof lens>,fro
     left=Math.min(left,x-w);right=Math.max(right,x+w);
     top=Math.min(top,y-h);bottom=Math.max(bottom,y+h);
   }
-  for(const a of actors)if(a[0]==="circle")include(a[2],a[3],29,29);
+  for(const a of actors)if(a[0]==="circle")include(a[2],a[3],a[4]+2,a[4]+2);
   for(const a of names)if(a[0]==="text")
     include(a[2],a[3],Array.from(a[4]).reduce((w,c)=>w+(c.charCodeAt(0)>127?1:.58),0)*a[6]/2+1,a[6]*.6);
   const ceiling=bench?113:1,floor=207,cy=(ceiling+floor)/2;
