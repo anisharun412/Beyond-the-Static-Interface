@@ -2428,6 +2428,68 @@ test("optional linework accepts empty layers and null fill but surfaces malforme
   assert.doesNotThrow(()=>signalFilm(p));
 });
 
+test("camera follows a free-form world, leaving the caption and authored timing independent",()=>{
+  const p=subscriptionPlan();
+  p.scenery=[
+    {path:"M0 80Q17 50 60 70L100 60V100H0Z",color:"#095",motion:"rise",beat:2},
+    {path:"M33 40Q60 10 97 35",color:"#ffa",motion:"drift",stroke:2}
+  ];
+  p.beats.forEach((b,i)=>b.camera=["follow","reveal","wide"][i]);
+  const view=signalFilm(p,questions.subscribers);
+  assert.equal(drawingIssue(view),undefined);
+  assert.deepEqual(view,signalFilm(p,questions.subscribers));
+  const camera=i=>view.tracks.find(t=>t.frame===i && t.members?.includes("art-unit0-base"));
+  assert.ok(camera(0).members.includes("art-unit2_name") && camera(0).members.includes("scenery-1"));
+  assert.ok(!camera(0).members.some(id=>id.startsWith("payload-")));
+  assert.equal(camera(2),undefined);
+  assert.deepEqual(camera(1).points[0],camera(0).points.at(-1));
+  assert.ok(camera(1).points[6][3]<.9);
+  assert.equal(view.tracks.filter(t=>t.id==="scenery-0").length,1);
+  assert.ok(view.tracks.some(t=>t.frame===1 && t.id==="scenery-0"));
+  assert.ok(view.frames[0].some(m=>m[1]==="scenery-0" && m[2].includes("480")));
+  const fixed=signalFilm({...p,beats:p.beats.map(b=>({...b,camera:"wide"}))},questions.subscribers);
+  for(let i=0;i<2;i++){
+    const find=s=>s.tracks.find(t=>t.frame===i && t.members?.includes("courier-"+i));
+    const a=find(fixed),b=find(view),c=camera(i);
+    for(let j=0;j<=12;j++)for(let k=0;k<2;k++){
+      const world=a.pivot[k]+a.points[j][k];
+      const expected=c.pivot[k]+c.points[j][k]+(world-c.pivot[k])*c.points[j][3];
+      assert.ok(Math.abs(expected-b.pivot[k]-b.points[j][k])<.011);
+    }
+  }
+  for(const path of ["<script>","M2 7L800 0","M5 5"]){
+    assert.throws(()=>signalFilm({...p,scenery:[{path,color:"#ffe"}]}));
+  }
+  assert.throws(()=>signalFilm({...p,scenery:[{...p.scenery[0],beat:4}]}));
+});
+
+test("a rotating shaft carries its pickup in phase while a delayed signal does not",()=>{
+  const p=subscriptionPlan();
+  p.actors[0].icon="rotor";p.actors[1].icon="encoder";
+  const angles=s=>s.tracks.filter(t=>t.frame===0 && t.id?.endsWith("_f-part")).map(t=>t.points.map(p=>p[2]));
+  p.beats[0].payload="Shaft rotation";
+  const [a,b]=angles(signalFilm(p));
+  assert.ok(a.includes(360));
+  assert.deepEqual(a,b);
+  p.beats[0].payload="Delayed trigger";
+  assert.notDeepEqual(angles(signalFilm(p))[1],a);
+});
+
+test("a clipping demonstration limits only the output of a matching effect",()=>{
+  const p=subscriptionPlan();
+  p.actors.pop();
+  p.actors.forEach((a,i)=>a.label=["Guitar","Distortion pedal","Loudspeaker"][i]);
+  p.beats=p.beats.slice(0,2);
+  p.beats[1].from="n1";
+  const v=signalFilm(p,questions.pedal);
+  const trace=i=>v.frames[i].find(m=>m[1]==="clipped");
+  assert.equal(trace(0),undefined);
+  const levels=Array.from(trace(1)[2].matchAll(/[ML]\d+ (\d+)/g),m=>Number(m[1]));
+  assert.equal(Math.min(...levels),39);
+  assert.equal(Math.max(...levels),83);
+  assert.ok(!signalFilm(p,questions.pedal+" Bypass the pedal.").frames.flat().some(m=>m[1]==="clipped"));
+});
+
 test("director exposes free contours and working constructions on one timeline",()=>{
   const kinds=["rotor","encoder","diaphragm","microphone","scope","sampler","register","chip","probe","dial","radio"];
   for(const [i,kind] of kinds.entries()){

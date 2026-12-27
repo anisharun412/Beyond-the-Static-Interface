@@ -21,6 +21,10 @@ export function studyFor(question:string,actors:Actor[],edges:Edge[]){
   const positions=actors.map((_,i)=>({x:Math.round(240+width*(order.indexOf(i)-(actors.length-1)/2)),y:148}));
   if(reflectedRange(question))
     return {positions,mode:"echo" as const};
+  const limiter=order.findIndex(i=>/\b(?:distortion|pedal|clipper|limiter)\b/i.test(actors[i].label+" "+actors[i].id));
+  if(limiter>0 && limiter<order.length-1 && /\b(?:distortion pedal|hard clipping)\b/i.test(question) &&
+    !/\b(?:without|bypass\w*|soft|no|avoid\w*)\b/i.test(question))
+    return {positions,mode:"clip" as const,limiter};
   const adc=order.findIndex(i=>/\b(?:adc|sampler|quantizer|digitizer|analog.to.digital)\b/i.test(actors[i].label+" "+actors[i].id));
   if(adc>0 && adc<order.length-1 && /\b(?:microphone|audio|analog)\b/i.test(question) &&
     /\b(?:digital|sampling|samples|digitiz\w*)\b/i.test(question))
@@ -37,8 +41,9 @@ export function instrument(scene:Studio,i:number,study:Study,color:string,muted:
   const wave=(n:number)=>Math.sin(n*Math.PI/3)*25+Math.sin(n*Math.PI/2)*7;
   const echo=(n:number)=>Math.sin(n*Math.PI*2)*(Math.exp(-((n-1)**2)*2)*32+Math.exp(-((n-9)**2)*2)*17);
   const delay=study.mode==="echo";
-  const sampled=!delay && i>=study.adc-1;
-  const digital=!delay && i>=study.adc;
+  const sampled=study.mode==="sample" && i>=study.adc-1;
+  const digital=study.mode==="sample" && i>=study.adc;
+  const clipped=study.mode==="clip" && i>=study.limiter;
   const signal=delay?echo:wave;
   const y=(n:number)=>baseline-Math.round(digital?Math.round(signal(n)/8)*8:signal(n));
   const n=delay?72:48;
@@ -47,7 +52,17 @@ export function instrument(scene:Studio,i:number,study:Study,color:string,muted:
     const u=k*12/n;
     return (k?"L":"M")+Math.round(at(u))+" "+(baseline-Math.round(signal(u)));
   }).join("");
-  draw.path("signal-trace",curve,sampled?muted:color,sampled?1:1.8);
+  draw.path("signal-trace",curve,sampled || clipped?muted:color,sampled || clipped?1:1.8);
+  if(clipped){
+    // A worked example, not an assumption about the hardware's actual gain.
+    const peaks=Array.from({length:n+1},(_,k)=>{
+      const u=k*12/n;
+      return (k?"L":"M")+Math.round(at(u))+" "+(baseline-Math.round(Math.max(-22,Math.min(22,2*wave(u)))));
+    });
+    draw.line("upper",42,baseline-22,438,baseline-22,muted,.75);
+    draw.line("lower",42,baseline+22,438,baseline+22,muted,.75);
+    draw.path("clipped",peaks.join(""),color,2);
+  }
   if(sampled){
     const stems=Array.from({length:13},(_,j)=>"M"+at(j)+" "+baseline+"V"+y(j));
     draw.path("samples",stems.join(""),color,1.4);
@@ -62,7 +77,8 @@ export function instrument(scene:Studio,i:number,study:Study,color:string,muted:
     draw.line("scan",339,27,339,91,color,1.5);
     move(scene,i,{id:"scan"},t=>[at(1+8*t)-339,0]);
   }else{
-    draw.text("legend-"+i,240,11,digital?"Illustrative quantized levels":sampled?"Sample at equal intervals":"Illustrative analog waveform",color,10);
+    draw.text("legend-"+i,240,11,clipped?"Example · gain and hard clipping flatten peaks":
+      digital?"Illustrative quantized levels":sampled?"Sample at equal intervals":"Illustrative analog waveform",color,10);
     draw.line("scan",438,24,438,98,color,1.5);
     move(scene,i,{id:"scan"},t=>[at(t*12)-438,0]);
   }

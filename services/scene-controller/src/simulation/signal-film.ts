@@ -9,6 +9,7 @@ import {checkReadout,checkSubscribers,deliveryLength,destination,transferRequire
 import {verifyTransfers} from "./transfer-state.ts";
 import {buildPart,construction,drive,drivenPose} from "./working-parts.ts";
 import {instrument,reflectedRange,studyFor} from "./signal-study.ts";
+import {directCamera,lens,paintWorld,scenery} from "./signal-direction.ts";
 
 // Qualitative hand-offs only. Preserve the explicit simulation, mechanical
 // contact, code and formatting routes even if they mention a signal.
@@ -30,6 +31,7 @@ const component=z.strictObject({
   poses:z.array(z.tuple([z.number().min(-50).max(50),z.number().min(-50).max(50),z.number().min(-360).max(360)])).min(1).max(5).optional()
 });
 const transfer=z.strictObject({
+  camera:lens.optional(),
   uses:z.array(z.number().int().min(1).max(5)).max(5).optional(),
   state:line(32).optional(),operation:z.enum(["forward","convert","combine"]).optional(),
   from:line(20),to:line(20),payload:line(30),effect:line(128).optional(),
@@ -38,6 +40,7 @@ const transfer=z.strictObject({
 const layer=z.strictObject({path:stroke,color:ink,solid:z.boolean().optional(),drive:drive.optional()});
 const signalPlan=z.strictObject({
   title:line(80),paper:ink,finish:z.enum(["free","etch","wash","stencil"]).optional(),
+  scenery:z.array(scenery).max(4).optional(),
   framing:z.enum(["cutaway","trace","ensemble"]).optional(),
   actors:z.array(z.strictObject({
     id:line(20),label:line(20),color:ink,x:unit,y:unit,
@@ -65,19 +68,20 @@ function requiresMerge(question:string){
 }
 function directIllustration(question:string){
   const direction=requiresFeedback(question)?
-    "Stage a cutaway loop around the controlled process. For speed control use rotor and encoder. Explain how measured error changes the drive.":
+    "Stage a cutaway loop around the controlled process. Paint the physical assembly behind the working parts, e.g. a chassis and wheel rim. Explain how measured error changes the drive.":
     requiresMerge(question)?
     "Compose converging instruments with separate input readings. Explain which physical rule combines them and what the output means."+
       (/\bdew point\b/i.test(question)?" Explain how humidity and temperature determine vapor pressure, then identify the saturation temperature.":""):
     /\b(?:audio|microphone|guitar|loudspeaker|analog|digital samples)\b/i.test(question)?
-    "Use a recording bench composition. Show vibration, signal shape and sampling only where relevant. Use scope for analog traces and sampler for quantization.":
+    "Make the sound visible. Show vibration, signal shape and sampling only where relevant. For quantization identify the ADC. Aim the tip of an amplifier toward its output.":
     /\b(?:link|network|packets?|router|broker)\b/i.test(question)?
     "Think like a network engineer. Stage endpoints and branching decisions in distinct spatial tiers. Show buffers, switching or radio activity at the relevant devices.":
     "Choose an original viewpoint and teach the change of state through working surfaces, cross-sections or a physical analogy.";
   return [
-    "Direct one edge-to-edge scene. "+direction,
-    "Choose framing: cutaway for internal workings, trace for a route, ensemble for simultaneous instruments. Design paper, hex inks, finish and spatial arrangement to suit the subject. Animate the working parts of at least two actors. The app handles travel.",
-    "Each actor needs id,label,x,y,color,icon. Give icon your own absolute M L Q C Z path in 0..100 or a fitting animated construction: "+construction.options.join(", ")+". Constructions already move, omit part and layers unless customizing. Example: {\"id\":\"r\",\"label\":\"Rotor\",\"x\":42,\"y\":55,\"color\":\"#ea834f\",\"icon\":\"rotor\"}.",
+    "Think as a film director. Design one edge-to-edge illustration before placing actors. "+direction,
+    "Draw 2–3 original scenery layers for the setting, not icons, arrows or labels. Each has path (absolute M L Q C Z, x and y 0..100 across the WHOLE wide scene), color, stroke (0 fills closed paths), optional motion drift, rise or pulse and optional beat (1-based motion cue). Use bold silhouettes, a distinctive paper color and depth. Avoid generic beige diagrams.",
+    "Choose camera per beat: follow the cause, push toward a receiver, reveal the whole assembly, wide for a still hold. Vary shots to suit the action. Choose framing: cutaway for internal workings, trace for a route, ensemble for simultaneous instruments. Animate at least two working parts. The app handles travel.",
+    "Each actor needs id,label,x,y,color,icon. Draw distinctive local icon contours with absolute M L Q C Z in 0..100. For common moving details you may use "+construction.options.join(", ")+". These already move. Keep wire format compact.",
     "Add optional layers of path and color for detail. Close each solid subpath with Z. Max 220 chars per path. Animate any layer or part via drive: "+drive.options.join(", ")+". Or give part your own poses [[dx,dy,degrees],...] between rests. Use one motion per part.",
     "Explain WHY in effect at each transformation. Identify the local physical or logical change. Avoid restating the route. Optional state IDs stay unchanged across forwarding. The compiler connects dependencies."
   ].join(" ");
@@ -341,6 +345,7 @@ function mix(paper:string,color:string,amount:number){
 // Some tool adapters materialize every optional field as null. Normalize
 // absent decoration locally while keeping required fields and unknown keys strict.
 const compatible=signalPlan.extend({
+  scenery:signalPlan.shape.scenery.nullable(),
   framing:signalPlan.shape.framing.nullable(),
   finish:signalPlan.shape.finish.nullable(),
   actors:z.array(signalPlan.shape.actors.element.extend({
@@ -352,6 +357,7 @@ const compatible=signalPlan.extend({
     }).nullish()
   })).min(2).max(6),
   beats:z.array(transfer.extend({
+    camera:lens.nullish(),
     uses:transfer.shape.uses.nullable(),state:transfer.shape.state.nullable(),operation:transfer.shape.operation.nullable(),
     bend:transfer.shape.bend.nullable(),effect:transfer.shape.effect.nullable(),caption:line(210).nullish()
   })).min(2).max(6)
@@ -382,7 +388,7 @@ export function normalizeSignalArt(input:unknown):unknown{
 }
 
 export function signalFilm(input:unknown,prompt=""){
-  const {title,paper,actors:units,beats:hops,finish:requested,framing}=compatible.parse(input);
+  const {title,paper,actors:units,beats:hops,finish:requested,framing,scenery:setting}=compatible.parse(input);
   let actors:Actor[]=units.map(({fill,part,layers,...a})=>{
     const kind=construction.safeParse(a.icon);
     const built=kind.success?buildPart(kind.data,a.color):undefined;
@@ -453,9 +459,16 @@ export function signalFilm(input:unknown,prompt=""){
     return route;
   });
   const scene=drawing(title,captions,paper);
+  const cinematic=!!(prompt || setting?.length || beats.some(b=>b.camera));
   const keys=edges.map(e=>e.from+"-"+e.to);
   for(const [i,{from,to}] of edges.entries()){
     const draw=pen(scene.frames[i]),color=colors[from],{medium,payload}=beats[i];
+    // When a common shaft is explicitly depicted, the pickup disk cannot
+    // wait for an arrow to arrive before rotating with its driver.
+    const shaft=/\b(?:shaft rotation|shaft motion|wheel rotation|rotating shaft)\b/i.test(payload) &&
+      actors[from].part?.drive==="spin" && actors[to].part?.drive==="spin" &&
+      !/\b(?:gear\w*|slip\w*|belt\w*)\b/i.test(prompt);
+    if(setting?.length)paintWorld(scene,i,setting,c=>mix(paper,c,study?.17:.39));
     if(study)instrument(scene,i,study,color,mix(paper,color,.42));
     routes.forEach(({path},j)=>{
       if(keys.indexOf(keys[j])!==j)return;
@@ -507,10 +520,11 @@ export function signalFilm(input:unknown,prompt=""){
         const key=id+"_f-part";
         draw.path(key,detail,silhouetteInk(part.color,stencil?ink:face),2.4);
         members.push(key);
-        if(active)articulate(scene,i,key,part,icons[j].scale,j===to);
+        if(active)articulate(scene,i,key,part,icons[j].scale,j===to && !shaft);
       }
       const label=actors[j].label;
       draw.text(id+"_name",x,labelY(positions[j]),label,ink,study?8:Math.min(13,Math.max(7,Math.floor(164/label.length))));
+      if(cinematic)return;
       if(active && shot==="cutaway"){
         // Inspect the sender before departure and the receiver on arrival.
         // The outer edge stays below the label and clear of the payload.
@@ -532,7 +546,7 @@ export function signalFilm(input:unknown,prompt=""){
     };
     // Sample the actual curved route behind the payload. Taper and fade
     // both echoes so a paused arrival shows just one delivered signal.
-    for(const delay of directed?[]:[2,1]){
+    for(const delay of directed || cinematic?[]:[2,1]){
       const key="wake-"+i+"-"+delay;
       draw.dot(key,x,y,delay===1?7:4,color);
       move(scene,i,{id:key},t=>{
@@ -540,14 +554,22 @@ export function signalFilm(input:unknown,prompt=""){
         return [pt.x-x,pt.y-y,0,1,Math.min(1,t*4,(1-t)*4)*(delay===1?.55:.30)];
       });
     }
-    draw.dot(id+"-disc",x,y,directed?5:12,color);
-    draw.path(id,directed?"M"+g(-2,0)+"L"+g(2,0):glyphs[medium],paper,directed?1.4:2.4);
+    draw.dot(id+"-disc",x,y,cinematic?2:directed?5:12,color);
+    const motif={
+      wave:"M"+g(-7,-5)+"Q"+g(-1,0)+" "+g(-7,5)+"M"+g(-2,-8)+"Q"+g(6,0)+" "+g(-2,8)+"M"+g(3,-10)+"Q"+g(14,0)+" "+g(3,10),
+      power:glyphs.power,
+      bits:[-8,-3,3,8].map((n,j)=>"M"+g(n,j%2?-6:-3)+"L"+g(n,j%2?6:3)).join(""),
+      pulse:"M"+g(-10,0)+"L"+g(-5,0)+"L"+g(-2,-8)+"L"+g(2,8)+"L"+g(5,0)+"L"+g(10,0)
+    };
+    draw.path(id,cinematic?motif[medium]:directed?"M"+g(-2,0)+"L"+g(2,0):glyphs[medium],cinematic?color:paper,cinematic?2:directed?1.4:2.4);
     const start=travel(0),heading=Math.atan2(y-start.y,x-start.x);
     move(scene,i,{members:[id+"-disc",id],pivot:[x,y]},t=>{
       const p=travel(t),q=travel(t+.001);
       const delta=Math.atan2(q.y-p.y,q.x-p.x)-heading;
       const turn=heading+Math.atan2(Math.sin(delta),Math.cos(delta));
-      return [p.x-x,p.y-y,turn*180/Math.PI];
+      const envelope=medium==="wave"?.52+.58*t:medium==="pulse"?.8+.2*Math.cos(t*Math.PI*6):
+        medium==="power"?.85+.14*Math.sin(t*Math.PI*8):.87;
+      return [p.x-x,p.y-y,turn*180/Math.PI,cinematic?envelope:1];
     });
     draw.line("accent",159,224,174,224,color,3);
     draw.text("payload-"+i,249,224,payload,color,Math.min(13,Math.floor(230/payload.length)));
@@ -560,10 +582,24 @@ export function signalFilm(input:unknown,prompt=""){
     scene.frames=scene.frames.map(frame=>frame.filter(m=>!m[1].startsWith(prefix)));
     if(scene.tracks)scene.tracks=scene.tracks.filter(t=>!("id" in t && t.id.startsWith(prefix)));
   }
-  if(shot==="cutaway" && (bytes()>24576 || (scene.tracks?.length??0)>48))
+  if(!cinematic && shot==="cutaway" && (bytes()>24576 || (scene.tracks?.length??0)>48))
     scene.tracks=scene.tracks?.filter(t=>"id" in t || !t.members[0].startsWith("art-unit"));
   if(bytes()>24576)throw Error("Signal size");
   const result=checkStudio(scene);
   if("error" in result || drawingIssue(result.data))throw Error("Signal preflight");
+  if(cinematic){
+    // A camera move is optional. Validate in isolation so an oversized or
+    // unsafe shot falls back to wide without losing the action or artwork.
+    const cameras=structuredClone(result.data);
+    for(const [i,{from,to}] of edges.entries()){
+      const mode=beats[i].camera??(i===0?"follow":i===beats.length-1?"reveal":"push");
+      const previous=structuredClone(cameras.tracks);
+      directCamera(cameras,i,mode,positions[from],positions[to],!!study);
+      if((cameras.tracks?.length??0)>48 || new TextEncoder().encode(JSON.stringify(cameras)).length>24576)
+        cameras.tracks=previous;
+    }
+    const checked=checkStudio(cameras);
+    if("data" in checked && !drawingIssue(checked.data))return checked.data;
+  }
   return result.data;
 }
