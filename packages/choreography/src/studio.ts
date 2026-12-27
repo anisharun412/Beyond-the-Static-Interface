@@ -41,6 +41,24 @@ function blendPath(a:string,b:string,t:number){
   return parts.join(" ");
 }
 
+function profile(frame:Shape[]){
+  return frame.some(m=>m[0]==="text" && m[1].startsWith("take-") && /\/\s*Profile$/.test(String(m[4])));
+}
+
+// First return to the previous front projection, then perform any newly
+// requested transformation. A direct dissolve would hide the actual action.
+export function sampleStudio<T extends Shape>(frames:T[][],index:number,progress:number){
+  const frame=frames[index],before=frames[index-1]??[];
+  if(index>1 && progress<1 && profile(before) && !profile(frame) && frame.some(m=>m[1].startsWith("story-"))){
+    let prior=index-2;
+    while(prior>0 && profile(frames[prior]))prior--;
+    const original=new Map(frames[prior].map(m=>[m[1],m]));
+    const front=frame.map(m=>m[1].startsWith("story-")?original.get(m[1])??m:m);
+    return progress<.42?sampleDrawing(before,front,progress/.42):sampleDrawing(front,frame,(progress-.42)/.58);
+  }
+  return sampleDrawing(before,frame,progress);
+}
+
 export function sampleDrawing<T extends Shape>(before:T[],after:T[],progress:number) {
   const p=Math.max(0,Math.min(1,progress));
   const t=p*p*(3-2*p);

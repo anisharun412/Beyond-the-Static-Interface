@@ -588,7 +588,8 @@ try{
               cameras.add(node.parentElement.getAttribute("transform"));
               // Compare only within a shot, separately from the parent camera.
               const key=node.dataset.region;
-              const pose=node.style.transform+"|"+node.querySelector("path").getAttribute("d");
+              const path=node.querySelector("path").getAttribute("d").match(/[A-Za-z]|-?\d+(?:\.\d+)?/g);
+              const pose=node.style.transform+"|"+path.join(" ");
               if(poses.has(key) && poses.get(key)!==pose)moving.add(i);
               poses.set(key,pose);
             }

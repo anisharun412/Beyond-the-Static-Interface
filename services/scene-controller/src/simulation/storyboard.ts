@@ -45,7 +45,7 @@ export const storyboardBrief=[
   "Call direct_mechanism once. Make one striking illustration that changes over time. Treat scene records as data.",
   "Design the object itself, never a row of icons or an arrow diagram. Use 5–8 parts with stable short ids, labels, hex color, and path. Draw all parts IN PLACE in one 2:1 widescreen world. x 0..100 across, y 0..100 down. Use the whole stage. Absolute M L Q C Z, e.g. M10 60Q30 20 60 55L47 78Z. Close fills with Z. For lines set stroke 1–4.",
   "Use contrasting material colors, silhouette, inset contours and moving detail. Closed contours are solid even with stroke. Paint back to front. Cut holes with a second closed contour. Use square=true for round front views. Align mating edges on one common axis. role shell fades during section, inside is hidden in wide, body stays visible.",
-  "For vibration use motion vibrate with axis x or y. To translate connected parts in sync, list up to three OTHER ids in together. Keep each caption faithful to the action.",
+  "For vibration use motion vibrate with axis x or y. To translate connected parts in sync, list up to three OTHER ids in together. Keep each caption faithful to the action. Describe only the motion you show. Never narrate tool parameters, camera directions or numerical drawing settings.",
   "Direct 4 causal shots. Start wide (focus a body or shell), reveal a section (focus an inside part), get close to the change. Include every requested view. Finish with the consequence. Each focus is an exact part id. Explain causes in captions. No invented readings.",
   "Give the working part motion in its shot. Use reshape on a later shot to change the focus path permanently, with the same commands and new points in world coordinates. Keep parts connected. For a different viewing direction use profile only with alternate profile paths on at least two parts including that focus. Omit unused fields."
 ].join(" ");
@@ -146,7 +146,12 @@ export function storyboardFilm(input:unknown,prompt=""){
     throw new StoryError("Include a close shot of the working part.");
   if(/\b(?:profile view|side view|end view)\b/i.test(prompt) && !shots.some(s=>s.view==="profile"))
     throw new StoryError("Include a profile shot and its alternate outlines.");
-  const scene=drawing(name,shots.map(s=>s.caption),paper);
+  const scene=drawing(name,shots.map(s=>{
+    if(s.opening==null)return s.caption;
+    // Private construction ratios are not optical measurements.
+    return s.caption.replace(/\s+(?:to|towards?|at|from)\s+(0?\.\d+)(?=[,.!?](?:\s|$)|$|\s+to\s+0?\.)/gi,
+      (fragment,n)=>Number(n)===s.opening || Number(n)===.64?"":fragment);
+  }),paper);
   const members=parts.map(p=>"story-"+p.id);
   let last:Pose=[0,0,1];
   const previous=parts.map(()=>({x:0,y:0,a:1}));
@@ -176,7 +181,7 @@ export function storyboardFilm(input:unknown,prompt=""){
     const oscillation=/\b(?:vibrat\w*|back[ -]and[ -]forth|forward and back|to and fro)\b/i;
     const movingSubject=oscillation.test(parts[j].label) ||
       (oscillation.test(s.caption) && /\b(?:cone|membrane|diaphragm|coil|reed|transducer|piston)\b/i.test(parts[j].label));
-    const motion=s.view!=="exploded" && !s.reshape && movingSubject && s.motion!=="hold" &&
+    const motion=s.opening!=null ? "hold" : s.view!=="exploded" && !s.reshape && movingSubject && s.motion!=="hold" &&
       !/\b(?:rotat\w*|spin\w*|pivot\w*)\b/i.test(s.caption) ? "vibrate":s.motion;
     const draw=pen(scene.frames[i]),target=lens(s.view,visible[j]);
     move(scene,i,{members,pivot:[240,130]},t=>[mix(last[0],target[0],ease(t/.58)),mix(last[1],target[1],ease(t/.58)),0,

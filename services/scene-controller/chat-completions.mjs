@@ -268,7 +268,8 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
       (/\b(?:iris|aperture|diaphragm shutter)\b/i.test(utterance)?" For an iris, use square=true. Author a single body for the blade assembly with leaves:7 and a circular envelope path. The host draws the leaves and hole. Do not cover it with glass, a pivot or opening disk. In close focus the blades and set opening:0.22 (starts at 0.64). Show blades pivoting in their plane.":"")+
       (/\b(?:speaker|loudspeaker|microphone)\b/i.test(utterance)?" Use a symmetrical side cutaway. Connect cone and coil at their common edge. Vibrate along the driver axis with attached parts together.":"")+
       (/\b(?:profile view|side view|end view)\b/i.test(utterance)?" Required profile shot: redraw the same object from the requested angle in parts[].profile. Include the working parts.":"")+
-      (/\b(?:deform\w*|changing shape|change[sd]? shape)\b/i.test(utterance)?" Required deformation: use reshape in a section or close shot.":"")+
+      (/\b(?:deform\w*|changing shape|change[sd]? shape)\b/i.test(utterance)?" Required deformation: use reshape in a section or close shot. Keep supports still and show the deforming surface touching them.":"")+
+      (/\b(?:gasket|seal)\b/i.test(utterance)?" Distinguish the clamping load from fluid pressure. Never describe fluid pressure tightening bolts or a guaranteed seal.":"")+
       (retryCause?" Keep the scene compact with short contours and four shots. Return valid tool arguments.":"")});
     else if(handoffs)messages.push({role:"system",content:signalBrief(utterance)+
       (retryCause?" Keep the same causality. Return compact valid tool arguments with short paths. Omit optional prose.":"")});

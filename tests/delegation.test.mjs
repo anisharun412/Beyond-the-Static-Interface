@@ -2726,6 +2726,7 @@ test("signal payloads distinguish pressure, voltage and charge and omit unbound 
 });
 
 import {cutawayStory} from "./model-fixtures.mjs";
+import {sampleStudio} from "@ls/choreography";
 
 test("the director admits interior stories through the real single-call tool and studio contract",async()=>{
   let saved,calls=0;
@@ -2787,6 +2788,18 @@ test("a radial assembly changes the hole while retaining each leaf and the outer
   assert.deepEqual(leaves(2).map(s=>s.split("L")[0]),leaves(1).map(s=>s.split("L")[0]));
   assert.notDeepEqual(leaves(1),leaves(2));
   assert.deepEqual(leaves(2),leaves(4));
+  const swapped=structuredClone(p);
+  [swapped.shots[2],swapped.shots[3]]=[swapped.shots[3],swapped.shots[2]];
+  Object.assign(swapped.shots[3],{motion:"rotate",caption:"The opening narrows toward 0.22."});
+  const replay=spatialFilm(swapped,undefined,questions.apertureStory);
+  assert.equal(replay.steps[3],"The opening narrows.");
+  const at=t=>sampleStudio(replay.frames,3,t).find(l=>l.mark[1]==="story-coil" && !l.departing).mark[2];
+  const tokens=path=>path.match(/[A-Z]|-?\d+(?:\.\d+)?/g);
+  assert.deepEqual(tokens(at(.42)),tokens(scene.frames[1][1][2]));
+  assert.notDeepEqual(tokens(at(.72)),tokens(at(.42)));
+  assert.notDeepEqual(tokens(at(.72)),tokens(at(1)));
+  assert.equal(at(1),scene.frames[2][1][2]);
+  assert.ok(!replay.tracks.some(t=>t.frame===3 && t.id==="story-coil" && t.points.some(point=>point[2]!==0)));
   p.shots[2].focus="case";
   assert.throws(()=>spatialFilm(p,undefined,questions.apertureStory),/opening/);
 });
