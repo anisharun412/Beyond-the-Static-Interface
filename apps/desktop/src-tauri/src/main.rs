@@ -482,7 +482,8 @@ async fn run_agent(
             return Err("No connection available. Open Settings and check the saved provider and model.");
         }
         let state = window.state::<std::sync::Mutex<host::SceneHost>>();
-        let admission_wait = std::time::Instant::now();
+        let mut admission_wait = std::time::Instant::now();
+        let mut prepared = false;
         let question = loop {
             let mut host = state.lock().map_err(|_| "Scene unavailable")?;
             host.check_view(display["epoch"].as_str().unwrap_or(""))
@@ -500,6 +501,18 @@ async fn run_agent(
             }
             if !host.provider_allowed().map_err(|_| "Could not read project permissions")? {
                 return Err("This project is offline. Allow model requests in Chat history to continue.");
+            }
+            // Staging the private runtime can take longer than the window
+            // settlement budget. No handoff, message or request exists yet.
+            // Release the lock once and recheck the original view and policy.
+            if !prepared && reference.is_none() && resume.is_none() && host.display_wait().is_none()
+                && host.stage_admission_runtime().map_err(|_| "Could not prepare the local agent runtime.")?
+            {
+                prepared = true;
+                drop(host);
+                admission_wait = std::time::Instant::now();
+                std::thread::sleep(std::time::Duration::from_millis(32));
+                continue;
             }
             let question = host
                 .begin_request(&display, reference.as_ref(), create_note,resume.as_deref())

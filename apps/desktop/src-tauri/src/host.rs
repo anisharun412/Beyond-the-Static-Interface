@@ -1557,10 +1557,17 @@ impl SceneHost {
     }
 
     #[cfg(windows)]
-    fn exchange_agent(&mut self, handoff: &Value) -> Result<Value> {
-        if self.agent.is_none() {
-            self.agent = Some(crate::agent_process::Runtime::stage(&self.resources)?);
+    pub(crate) fn stage_admission_runtime(&mut self) -> Result<bool> {
+        if self.agent.is_some() {
+            return Ok(false);
         }
+        self.agent = Some(crate::agent_process::Runtime::stage(&self.resources)?);
+        Ok(true)
+    }
+
+    #[cfg(windows)]
+    fn exchange_agent(&mut self, handoff: &Value) -> Result<Value> {
+        self.stage_admission_runtime()?;
         self.agent.as_ref().ok_or(Error::Denied)?.exchange(handoff)
     }
 

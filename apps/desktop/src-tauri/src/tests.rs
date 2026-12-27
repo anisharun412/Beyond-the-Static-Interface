@@ -1147,6 +1147,28 @@ fn explicit_note_turn_commits_one_valid_proposal_and_recovers_it_on_reopen() {
     assert_eq!(added["causeOf"], receipt["nodeId"]);
 }
 
+#[cfg(windows)]
+#[test]
+fn cold_preparation_preserves_window_invalidation_before_the_first_question() {
+    use crate::host::DisplayWait;
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+    host.viewport(true);
+    host.focus(true);
+    assert!(host.stage_admission_runtime().unwrap());
+    let generation = host.view_clock().invalidate();
+    assert_eq!(host.display_wait(), Some(DisplayWait::Window));
+    assert!(!host.stage_admission_runtime().unwrap());
+    assert!(host.begin_question(&display(), None, true).is_err());
+    host.observe_focus_change(generation, false);
+    assert_eq!(host.display_wait(), Some(DisplayWait::Focus));
+    host.observe_focus_change(host.view_clock().invalidate(), true);
+    assert_eq!(host.display_wait(), None);
+    let q = host.begin_question(&display(), None, true).unwrap();
+    assert_eq!(q.handoff["revision"], 0);
+    assert!(host.finish_request(&q.cancel_token));
+}
+
 #[test]
 fn successive_sdk_beats_wait_for_the_display_and_cancel_on_switch() {
     use crate::host::DisplayWait;
