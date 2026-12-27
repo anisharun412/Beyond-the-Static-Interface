@@ -189,6 +189,9 @@
 - [x] Compile illustrative sampling and reflected-echo studies in a single scene. Verify sample spacing, quantization and sweep limits. Keep the general layout for ineligible chains.
 - [x] Reproduce the missed display destination, the outgoing and returning acoustic pulse and unsolicited weather readings. Preserve the failed trials and cover them with regressions.
 - [x] Repair unambiguous presentation shorthand locally. Test open linework, malformed and ambiguous actors, sampling versus quantization and speed feedback.
+- [x] Let the director choose original scene-wide artwork, a focal device and camera movement per transfer. Compile these on the existing playback clock and check moving labels and endpoints in Chromium.
+- [x] Distinguish camera motion from independent motion during installed evaluation. Add a hard-clipping example and synchronized rotation for an explicitly shared shaft.
+- [ ] Compare free-form creative direction beyond device transfers. Verify recognizable shapes without labels, causal explanations without stock substitutions and useful shot choices on unseen prompts before Step 34.
 - [ ] Compare recognition with labels hidden, motion accuracy against component behavior and first-call delivery on matched repeated prompts. Measure treatment separately from prompt difficulty.
 - [ ] Extend state coverage to simultaneous channels, arbitrary quantities and missing annotations. Measure first-request reliability over repeated trials and test recognition of layered artwork without labels.
 - [ ] Verify the meaning of the messages, return legs and branches independently of render success. Evaluate visual diversity and understanding with people before Step 34.

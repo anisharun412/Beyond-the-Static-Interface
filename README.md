@@ -1,5 +1,9 @@
 # DyUI · Dynamic UI with Agents
 
+## Cinematic composition · Step 33 · 0.15.95
+
+Start a fresh **Auto** chat with a connected provider. Try “How does a piezoelectric sensor turn a knock into an interrupt that wakes a microcontroller?” or “How does an electric guitar signal travel through a distortion pedal to a loudspeaker?” The director can compose a setting, select a focal device and move the camera during a transfer. Pause to inspect a working part. Use the timeline to replay a step without another provider call. [Director guide](docs/explanation-director.md) · [Installed trials](docs/visual-evaluation.md)
+
 ## Working parts on one stage · Step 33 · 0.15.92
 
 In a new Auto chat, try “How does a microphone signal become digital audio samples stored in memory?” Select a part to pause and explore it. A single Studio illustration extends its background to the edges of the app. The timeline and composer remain accessible. See [how the director works](docs/explanation-director.md) and [installed results](docs/visual-evaluation.md).

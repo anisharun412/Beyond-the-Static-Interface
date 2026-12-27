@@ -1,5 +1,24 @@
 # Explanation Director
 
+## Motion tied to a mechanism · 0.15.95
+
+For an explicitly rotating shaft between a motor or wheel and an encoder, the controller can add a rotating index when only a blinking detector was drawn. The read head retains its independent timing. Gear, belt and slip questions are excluded from this inferred coupling. A piezoelectric pickup in an impact question can show a damped displacement of its substrate and an explanation of stress and charge. These are illustrative movements. Neither rotation speed nor displacement is measured. The detector checks known words and actor roles, so the rule does not cover every description of the same mechanism.
+
+## Art direction on the direct transfer path · 0.15.93–0.15.94
+
+The direct tool for qualitative engineering questions has its own [direction brief](../services/scene-controller/src/simulation/signal-film.ts). Changes to the general agent prompt alone cannot change this route. The director chooses the setting, local artwork, the focal actor and a camera instruction for each transfer in the same proposal. No extra planning call is required.
+
+| Input | What the controller does |
+|---|---|
+| `scenery` | Accepts up to four original vector paths behind the actors. Coordinates span the whole illustration in percentages. Open paths stay linework. A motion of drift, rise or pulse can be limited to one numbered beat. |
+| `subject` | Resolves a stable actor ID. On scenes of up to five actors, the layout solver tries to enlarge it on the requested side, routes the supporting cast around it and rejects placements without a clear lane. Measurement studies keep their instrument space. |
+| `beats[].camera` | Accepts wide, follow, push and reveal. Each moving shot starts and ends at the shared establishing frame. A push targets the receiver, a follow shifts emphasis along the transfer and a reveal pulls back. |
+| `actors[].icon` | Always permits original local contours. The live schema offers only drawing aids suggested by the question. Persisted drawings retain the paths that were admitted at creation. |
+
+The [camera compiler](../services/scene-controller/src/simulation/signal-direction.ts) reserves the space used by captions and instruments. It fits a shared camera to all foreground actors and their labels, then composes the same transform into the signal track. A shot can remain wide when a move would be unsafe or would exceed the existing 24 KiB or track limit. A new scene can use original local geometry while global screen layout, validation and storage stay with the host.
+
+Try “How does an electric guitar signal travel through a distortion pedal to a loudspeaker?” The graph shows one illustrative hard-clipping example when the chain identifies a distortion stage. An explicit bypass or soft clipping request does not enable that illustration. No audio recording is analyzed. The device diagram and example waveform share playback and seeking.
+
 ## Local explanation checks · 0.15.92
 
 On a verified speed feedback loop, a direct encoder-to-controller transfer can explain how pulse rate informs speed correction when an effect omits the target. A caption attributing quantization to sampling gets a distinction between reading times and discrete levels. These are targeted language checks. They do not verify every claim in a generated explanation. The [architecture notes](../ARCHITECTURE.md) describe how provider drawing shorthand is handled before scene validation.

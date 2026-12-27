@@ -1,5 +1,11 @@
 # Living Scene alignment
 
+## Scene-wide art direction · 0.15.93–0.15.94
+
+The transfer director may now propose original setting layers, a focal device and a camera intention per step. The controller owns their validated movement. The shared camera excludes the evidence strip and player. A signal's own movement is measured after removing the world transform. The browser regression samples fifty positions during two shots, checking lane endpoints, labels, interaction roles and the caption baseline. The [installed evaluation](visual-evaluation.md) reports what actually appeared.
+
+Authored paths inside a bounded illustration remain an explicit relaxation of geometry-free agent direction. The surrounding scene still uses the host solver. This capability does not replace the entire application with an unrestricted model-generated surface. Direction on this route still uses a causal chain of devices. Full-screen free composition across unrelated domains and semantic recognition of arbitrary drawings remain research questions.
+
 ## Directing working parts · 0.15.88–0.15.92
 
 The director can concentrate on the active pair, keep the whole route visible or show instruments together. An author may design a new contour and a sequence of local poses. The host validates and samples these poses and adds them to the same tracks used by pause, seeking, reduced motion and replay. Component details have selectable identities within their Studio scene. They are not separate database nodes. The [director guide](explanation-director.md) explains what is chosen by the agent and what is constructed locally.

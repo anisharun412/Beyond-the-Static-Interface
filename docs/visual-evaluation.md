@@ -1,5 +1,33 @@
 # Step 33 · How to compare generated explanations
 
+## Installed Windows 0.15.95 · targeted retest
+
+All [three Auto trials](trials-0.15.95.json) used the saved DeepSeek V4.1 Flash Free connection. The direct route used five requests with 13,244 reported input tokens and 6,012 output tokens. Each scene had three proposed scenery layers and one live view. In each first replay cue the shared camera, signal travel in world coordinates and independent part movement were detected. Playback passed pause, seek and resume. Ten transfers matched their displayed captions, and the saved replies matched their step text.
+
+| Question | First scene | Calls | Installed observation |
+|---|---:|---:|---|
+| Motor speed feedback | 65.40 s | 2 | Malformed arguments required a retry. Both motor and encoder rotated during the torque transfer. Local speech began in 322 ms. |
+| Knock sensor | 34.55 s | 1 | The piezoelectric disc moved under impact and the explanation connected flexure to charge separation. |
+| Guitar pedal | 70.68 s | 2 | An identity retry preceded a successful clipping view and a moving speaker cone. |
+
+The motor trial used a torque payload. It demonstrates simultaneous movement, not a measurement of phase locking. A deterministic shaft test verifies equal angular samples for an explicit direct drive. The guitar narration imprecisely suggested that the pickup itself was shaken. The relevant motion is the vibrating string changing magnetic flux through the pickup coil. Counting correct endpoints does not validate this explanation. Repeated device layouts, weak subject recognition, first-call errors and long waits remain open before Step 34.
+
+The three builds combined added 13 synthetic chats and used 23 requests. Comparing with the backup before 0.15.93 found all 492 original session heads and drafts, 1,395 messages and 497 event hashes unchanged. SQLite integrity and foreign keys passed. Tests left the final synthetic chat selected. The last installer and 21 controller files were checked against the local build. TypeScript, 401 automated tests, the Chromium film suite and scene smoke test passed. This was a targeted upgrade test, without a fresh Windows image or new Rust test run.
+
+## Installed Windows 0.15.94 · focal mechanisms
+
+The [matched repeat](trials-0.15.94.json) produced five playable scenes in nine calls. All five showed camera movement and local detail in the first cue, with three vector setting layers each. All 16 delivery captions matched the rendered transfers and the five saved answers matched their steps. The motor took 25.42 seconds on one call. Guitar took 43.22 seconds with an illustration retry, knock sensing 38.36 seconds with a causality retry, mesh 42.16 seconds with a path retry and microphone 42.21 seconds with a motion retry. The provider reported 26,268 input and 13,659 output tokens. Local speech started in 232 ms for motor feedback.
+
+The enlarged motor and piezo disc were visible on opposite sides of their respective canvases. The pedal view showed a custom pickup, pedal and amplifier and explained clipping. Sampling and quantization were distinguished. The MCU caption explained correcting the error. First-call acceptance fell from three of five to one of five even though total calls stayed at nine. A single trial per prompt cannot establish a trend.
+
+Track inspection exposed two misses that a general motion score would conceal. The encoder flashed while its caption mentioned a moving disc. The piezoelectric disc stayed still while another device moved. These were retained in the measurements and reproduced in the next revision.
+
+## Installed Windows 0.15.93 · first camera trials
+
+All [five fresh Auto questions](trials-0.15.93.json) produced playable scenes in nine requests. The motor, guitar and microphone examples took one call each. The knock sensor needed two path repairs. Mesh routing retried for malformed arguments and a motion field. The five scenes showed three scenery layers each. The first replay cue of each showed a common moving transform on all actor bases and the active lane, separate from the moving signal and local parts. All 18 transfers matched the displayed captions. Local speech started in 137 ms on the motor scene.
+
+The guitar drawing substituted a microphone for a pickup. The motor scene labelled its microcontroller MCU and ended with a revised output without explaining the comparison. The settings often consisted of wavy bands behind equal-size outlined shapes. This prompted the narrower construction suggestions, explicit pickup check, shared controller vocabulary and focal composition in 0.15.94.
+
 ## Installed Windows 0.15.92 · direction and first-call acceptance
 
 The [five Auto trials](trials-0.15.92.json) used DeepSeek V4.1 Flash Free through the installed app. All used the direct path with no specialist request. The run consumed eight calls with 18,149 reported input tokens and 10,934 output tokens.

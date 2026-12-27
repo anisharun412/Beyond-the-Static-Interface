@@ -2,6 +2,12 @@
 
 ## Specialist contract and evaluation · Step 33
 
+### World artwork and camera ownership · 0.15.93–0.15.94
+
+The transfer director describes scenery and a per-beat camera intention. The controller parses bounded vector data, lays out the active mechanism and compiles the camera into existing Studio group tracks. A signal already has a group for position and orientation, so its local transform is composed with the camera at the same 13 samples. The renderer interpolates these saved numbers alongside independent layer tracks. The sampler and evidence overlays are outside the moving group. Pause, reduced motion, selection and restore continue through the original player.
+
+The new [director contract](docs/explanation-director.md) is scoped to qualitative engineering transfers. The numerical solver and mechanical contact routes retain their separate contracts. No change to persisted schema, database migrations, renderer privileges or dependencies is required.
+
 ### Cosmetic repair at the provider boundary · 0.15.92
 
 For a qualitative transfer, the controller normalizes decimal percentage centers, hex ink notation and construction name casing. An open filled layer becomes linework along the same points. Closing it automatically could invent a surface. The original proposal stays intact. The strict scene parser checks the normalized copy, including unknown keys, actor identity, input order, path geometry and bounds. This pass cannot infer an absent device, replace arbitrary paths or recover invalid JSON.
