@@ -2764,6 +2764,33 @@ test("interior stories reject invisible subjects, fictitious viewpoints and abse
   }
 });
 
+test("a vibrating subject and its attached parts reverse together even if the proposal calls for a spin",()=>{
+  const p=structuredClone(cutawayStory);
+  Object.assign(p.shots[1],{motion:"rotate",caption:"The coil vibrates back and forth.",axis:"x",together:["cone"]});
+  const scene=spatialFilm(p,undefined,questions.speakerStory);
+  const track=id=>scene.tracks.find(t=>t.frame===1 && t.id==="story-"+id).points;
+  const x=track("coil").map(p=>p[0]);
+  assert.deepEqual(x,track("cone").map(p=>p[0]));
+  assert.ok(Math.min(...x)<0 && Math.max(...x)>0 && track("coil").every(p=>p[1]===0 && p[2]===0));
+  p.shots[1].together=["ghost"];
+  assert.throws(()=>spatialFilm(p,undefined,questions.speakerStory),/other existing part/);
+});
+
+test("a radial assembly changes the hole while retaining each leaf and the outer rim",()=>{
+  const p=structuredClone(cutawayStory);
+  Object.assign(p.parts[1],{path:"M20 20H80V80H20Z",leaves:7,label:"Blade assembly"});
+  delete p.shots[2].reshape;
+  p.shots[2].opening=.22;
+  const scene=spatialFilm(p,undefined,questions.apertureStory);
+  const leaves=i=>scene.frames[i][1][2].split("M").slice(1);
+  assert.equal(leaves(2).length,7);
+  assert.deepEqual(leaves(2).map(s=>s.split("L")[0]),leaves(1).map(s=>s.split("L")[0]));
+  assert.notDeepEqual(leaves(1),leaves(2));
+  assert.deepEqual(leaves(2),leaves(4));
+  p.shots[2].focus="case";
+  assert.throws(()=>spatialFilm(p,undefined,questions.apertureStory),/opening/);
+});
+
 function transferRuntime(request,submitBeat,utterance=questions.subscribers){
   const {delegate,meter}=init(request,{utterance});
   const send=chatCompletions(setup.endpoint,setup.key,setup.model,meter.generate,0,utterance,delegate.wantsArt,delegate.director);

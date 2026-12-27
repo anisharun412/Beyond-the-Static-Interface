@@ -1,3 +1,4 @@
+import {useId} from "react";
 import {drawingTime,sampleDrawing,sampleMotion} from "@ls/choreography";
 import {luminance,type Mark,type Studio,type Trace} from "@ls/catalog";
 import "./authored.css";
@@ -27,7 +28,25 @@ function readable(ink:string,paper:string){
   return base>.179?"#000":"#fff";
 }
 
-function shape(m:Mark,paper:string){
+// A closed storyboard contour is a material surface, even if its author
+// also specified an edge width. Keep open strokes and older Studio art intact.
+function surface(d:string,color:string,edge:number,id:string){
+  const shade=(amount:number)=>"#"+[1,3,5].map(offset=>{
+    const c=parseInt(rgb(color).slice(offset,offset+2),16);
+    return Math.round(c+Math.abs(amount)*((amount>0?255:0)-c)).toString(16).padStart(2,"0");
+  }).join("");
+  return <>
+    <defs><linearGradient id={id} x1="0%" y1="0%" x2="28%" y2="100%">
+      <stop offset="0%" stopColor={shade(.28)}/>
+      <stop offset="42%" stopColor={color}/>
+      <stop offset="100%" stopColor={shade(-.27)}/>
+    </linearGradient></defs>
+    <path d={d} fill={"url(#"+id+")"} fillRule="evenodd" stroke={shade(-.31)}
+      strokeWidth={edge || .45} strokeLinejoin="round"/>
+  </>;
+}
+
+function shape(m:Mark,paper:string,material?:string){
   switch(m[0]){
     case "rect":return <rect x={m[2]} y={m[3]} width={m[4]} height={m[5]} fill={m[6]} rx={m[7]}/>;
     case "circle":return <circle cx={m[2]} cy={m[3]} r={m[4]} fill={m[5]}/>;
@@ -35,10 +54,13 @@ function shape(m:Mark,paper:string){
     case "text":return <text x={m[2]} y={m[3]} fill={readable(m[5],paper)} fontSize={m[6]}
       stroke={paper} strokeWidth={Math.max(1,m[6]*.16)} paintOrder="stroke"
       textAnchor="middle" dominantBaseline="central">{m[4]}</text>;
-    case "path":return <path d={m[2]} fill={m[4]?"none":m[3]} stroke={m[4]?m[3]:"none"} strokeWidth={m[4]} strokeLinejoin="round"/>;
+    case "path":return material && m[2].split(/M/i).slice(1).every(s=>/Z\s*$/i.test(s))
+      ?surface(m[2],m[3],m[4],material)
+      :<path d={m[2]} fill={m[4]?"none":m[3]} stroke={m[4]?m[3]:"none"} strokeWidth={m[4]} strokeLinejoin="round"/>;
   }
 }
 export function StudioView({scene,index,time,progress,interactive,selected,hold}:Controls & {scene:Studio;time:number;progress:number}){
+  const paintId=useId();
   const tracks=new Map<string,number[][]>();
   const groups=new Map<string,{transform:string;alpha:number}>();
   for(const track of scene.tracks??[]){
@@ -95,7 +117,7 @@ export function StudioView({scene,index,time,progress,interactive,selected,hold}
             e.preventDefault();e.stopPropagation();hold();
             if(e.key===" ")e.currentTarget.dispatchEvent(new MouseEvent("click",{bubbles:true}));
           }
-        }}>{shape(mark,paper)}</g></g>;
+        }}>{shape(mark,paper,story && id.startsWith("story-")?paintId+"-surface-"+order:undefined)}</g></g>;
     });
   // Only the moving world is cropped. Its shot label stays in screen space.
   return <svg className="authored-view" viewBox="0 0 480 240" aria-label={scene.title}

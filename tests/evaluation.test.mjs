@@ -95,6 +95,18 @@ const trial={id:"first",task:"graph",version:"test",model:"fixture",variant:"dir
   outcome:"scene",elapsedMs:1000,openingMs:null,sceneMs:800,commitMs:770,
   input:100,output:30,calls:1,specialist:"none",customMotion:null,correct:true,cues:3};
 
+test("storyboard coverage distinguishes playback, magnification and actual changes to parts",()=>{
+  const observed={...trial,task:"sealStory",correct:null,customMotion:false,spatialCamera:true,
+    playbackVerified:true,storyParts:5,storyViews:3,storyPlayed:3,storyAnimated:0,storyRedraws:2,
+    storyFormChanges:1,storySolids:4,storyZoomPct:245};
+  const check=change=>summarize({trials:[{...observed,...change}]});
+  assert.doesNotThrow(()=>check({}));
+  assert.doesNotThrow(()=>check({storyAnimated:1,customMotion:true}));
+  for(const change of [{customMotion:true},{storyAnimated:4},{storyViews:4},{storySolids:6},
+    {storyFormChanges:3},{storyPlayed:undefined},{storyParts:undefined},{playbackVerified:false}])
+    assert.throws(()=>check(change));
+});
+
 test("camera credit on a transfer requires an observed shared transform",()=>{
   const record={...trial,task:"servo",correct:null,playbackVerified:true,spatialActors:4,
     courierTravel:true,customMotion:true,spatialCamera:true,sceneryLayers:2};

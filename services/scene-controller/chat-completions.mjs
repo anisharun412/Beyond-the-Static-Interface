@@ -265,6 +265,8 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
     else if(directing)messages.push({role:"system",content:directorBrief+graphGuide(utterance)+
       (retriedDirector?" Return compact valid JSON. Use only three actors and at most six steps.":"")});
     else if(story)messages.push({role:"system",content:storyboardBrief+
+      (/\b(?:iris|aperture|diaphragm shutter)\b/i.test(utterance)?" For an iris, use square=true. Author a single body for the blade assembly with leaves:7 and a circular envelope path. The host draws the leaves and hole. Do not cover it with glass, a pivot or opening disk. In close focus the blades and set opening:0.22 (starts at 0.64). Show blades pivoting in their plane.":"")+
+      (/\b(?:speaker|loudspeaker|microphone)\b/i.test(utterance)?" Use a symmetrical side cutaway. Connect cone and coil at their common edge. Vibrate along the driver axis with attached parts together.":"")+
       (/\b(?:profile view|side view|end view)\b/i.test(utterance)?" Required profile shot: redraw the same object from the requested angle in parts[].profile. Include the working parts.":"")+
       (/\b(?:deform\w*|changing shape|change[sd]? shape)\b/i.test(utterance)?" Required deformation: use reshape in a section or close shot.":"")+
       (retryCause?" Keep the scene compact with short contours and four shots. Return valid tool arguments.":"")});

@@ -219,7 +219,8 @@ try{
           const zoom=world.ownerSVGElement.getScreenCTM().inverse().multiply(world.getScreenCTM()).a;
           checks.story={view:read("take-")[0]?.textContent?.split("/").at(-1)?.trim(),zoom,
             parts:story.map(el=>[el.dataset.region.slice(("cue-"+i+"-").length),
-              el.querySelector("path")?.getAttribute("d"),Number(el.getAttribute("opacity"))])};
+              el.querySelector("path")?.getAttribute("d"),Number(el.getAttribute("opacity")),
+              !!el.querySelector("linearGradient") && getComputedStyle(el.querySelector("path")).fill!=="none"])};
         }
         const ports=[];
         let sloped=0;
@@ -652,12 +653,16 @@ try{
       if(reel.length && reel.every(Boolean)){
         const base=reel[0].parts;
         trial.storyParts=base.length;
+        trial.storySolids=base.filter(([id])=>reel.some(f=>f.parts.some(([key,,a,solid])=>
+          key===id && a>.5 && solid))).length;
         trial.storyViews=new Set(reel.map(f=>f.view)).size;
         trial.storyZoomPct=Math.round(Math.max(...reel.map(f=>f.zoom))*100);
         trial.spatialCamera=new Set(reel.map(f=>f.zoom)).size>1;
         trial.storyReveals=base.filter(([id,,alpha])=>alpha===0 && reel.some(f=>f.view==="Cross-section" &&
           f.parts.some(([key,,a])=>id===key && a>.5))).length;
         trial.storyRedraws=base.filter(([id,d])=>reel.some(f=>
+          f.parts.some(([key,path,a])=>id===key && path!==d && a>.5))).length;
+        trial.storyFormChanges=base.filter(([id,d])=>reel.some(f=>f.view!=="Profile" &&
           f.parts.some(([key,path,a])=>id===key && path!==d && a>.5))).length;
       }
       if(physical[0]?.actors){

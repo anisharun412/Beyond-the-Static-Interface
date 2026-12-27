@@ -98,7 +98,9 @@ const bundle=await build({
       const get=id=>document.querySelector('[data-region="cue-'+i+'-'+id+'"]');
       const coil=get("story-coil"),clip=coil.ownerSVGElement;
       const scale=clip.getScreenCTM().inverse().multiply(coil.parentElement.getScreenCTM()).a;
+      const gradient=coil.querySelector("linearGradient");
       return {scale,clip:clip.getAttribute("overflow"),active:coil.getAttribute("role"),
+        filled:!!gradient && coil.querySelector("path").getAttribute("fill")==="url(#"+gradient.id+")",
         shell:get("story-case").getAttribute("pointer-events"),pose:coil.style.transform,
         header:get("take-"+i).ownerSVGElement===clip.ownerSVGElement,
         width:coil.getBBox().width,path:coil.querySelector("path").getAttribute("d")};
@@ -487,6 +489,7 @@ try{
   const wide=await storyAt(0),section=await storyAt(1),close=await storyAt(2);
   assert.equal(wide.active,null);
   assert.equal(section.active,"button");
+  assert.ok(section.filled && close.filled);
   assert.equal(section.shell,"none");
   assert.notEqual((await storyAt(1,.45)).pose,section.pose);
   assert.ok(close.header && close.clip==="hidden" && close.scale>3);

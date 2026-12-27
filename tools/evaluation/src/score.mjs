@@ -88,6 +88,7 @@ const trial=z.strictObject({
   turningAssemblies:count.max(3).optional(),bearingAligned:z.boolean().optional(),radialCopies:count.max(21).optional(),
   spatialCamera:z.boolean().optional(),
   storyParts:count.min(3).max(10).optional(),storyViews:count.max(5).optional(),
+  storySolids:count.max(10).optional(),storyFormChanges:count.max(10).optional(),
   storyPlayed:count.max(5).optional(),storyAnimated:count.max(5).optional(),storyCameraSamples:count.optional(),
   storyZoomPct:count.max(400).optional(),storyReveals:count.max(10).optional(),storyRedraws:count.max(10).optional(),
   apertureCycle:z.boolean().optional(),actorInks:count.max(160).optional(),
@@ -355,7 +356,9 @@ export function summarize(input){
       t.gateCycle!==undefined && (t.task!=="slidegate" || t.gateCycle && t.cues!==4) ||
       t.beamCycle!==undefined && (t.task!=="interrupter" || t.beamCycle && t.cues!==4) ||
       t.apertureCycle!==undefined && (t.beamCycle===undefined || t.apertureCycle && t.cues!==4) ||
-      t.storyParts!==undefined && (!t.playbackVerified || !t.storyViews || t.storyViews>t.cues ||
+      Object.keys(t).some(k=>k.startsWith("story")) && (!t.storyParts || !t.playbackVerified ||
+        !t.storyViews || t.storyViews>t.cues || t.storyPlayed===undefined || t.storyAnimated===undefined ||
+        t.storySolids>t.storyParts || t.storyFormChanges>(t.storyRedraws??0) ||
         t.storyPlayed>t.cues || t.storyAnimated>t.storyPlayed || t.storyReveals>t.storyParts ||
         t.storyRedraws>t.storyParts || t.customMotion!==(t.storyAnimated>0)) ||
       t.actorInks!==undefined && !t.spatialActors ||

@@ -149,7 +149,7 @@ export const cutawayStory={
   title:"Inside a speaker",paper:"#152337",
   parts:[
     {id:"case",role:"shell",label:"Enclosure",color:"#4b6c93",path:"M10 20H90V80H10Z",profile:"M30 20H70V80H30Z"},
-    {id:"coil",role:"inside",label:"Voice coil",color:"#fca350",path:"M42 45H50V55H42Z",profile:"M44 40H56V60H44Z"},
+    {id:"coil",role:"inside",label:"Voice coil",color:"#fca350",stroke:1,path:"M42 45H50V55H42Z",profile:"M44 40H56V60H44Z"},
     {id:"cone",role:"body",label:"Cone",color:"#7ebdea",path:"M50 45L90 12V88L50 55Z"}
   ],
   shots:[

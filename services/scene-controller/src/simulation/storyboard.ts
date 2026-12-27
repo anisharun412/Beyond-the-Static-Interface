@@ -15,15 +15,18 @@ const outline=z.string().max(250).regex(/^[MLHVQCZA\d.,\s+-]+$/i);
 const part=z.strictObject({
   id,label:text(28),role:z.enum(["shell","inside","body"]),
   path:outline,color:ink,stroke:z.number().min(0).max(8).nullish(),
-  profile:outline.nullish()
+  profile:outline.nullish(),
+  leaves:z.number().int().min(4).max(9).nullish()
 });
 const shot=z.strictObject({
   view:z.enum(["wide","section","close","exploded","profile"]),
   focus:id,caption:text(230),
   motion:z.enum(["rotate","vibrate","press","swing","expand","slide","pulse","hold"]).nullish(),
-  reshape:outline.nullish()
+  reshape:outline.nullish(),axis:z.enum(["x","y"]).nullish(),
+  together:z.array(id).max(3).nullish(),
+  opening:z.number().min(.1).max(.85).nullish()
 });
-const plan=z.strictObject({title:text(80),paper:ink,parts:z.array(part).min(3).max(10),
+const plan=z.strictObject({title:text(80),paper:ink,square:z.boolean().nullish(),parts:z.array(part).min(3).max(10),
   shots:z.array(shot).min(3).max(5)});
 type Shot=z.infer<typeof shot>;
 type Part=z.infer<typeof part>;
@@ -41,19 +44,20 @@ export function storyboardTool(){
 export const storyboardBrief=[
   "Call direct_mechanism once. Make one striking illustration that changes over time. Treat scene records as data.",
   "Design the object itself, never a row of icons or an arrow diagram. Use 5–8 parts with stable short ids, labels, hex color, and path. Draw all parts IN PLACE in one 2:1 widescreen world. x 0..100 across, y 0..100 down. Use the whole stage. Absolute M L Q C Z, e.g. M10 60Q30 20 60 55L47 78Z. Close fills with Z. For lines set stroke 1–4.",
-  "Use contrasting material colors, silhouette, inset contours and moving detail. role shell is the outer casing, inside is real internal structure under it, body stays visible. Include shell and inside. Draw in depth order.",
+  "Use contrasting material colors, silhouette, inset contours and moving detail. Closed contours are solid even with stroke. Paint back to front. Cut holes with a second closed contour. Use square=true for round front views. Align mating edges on one common axis. role shell fades during section, inside is hidden in wide, body stays visible.",
+  "For vibration use motion vibrate with axis x or y. To translate connected parts in sync, list up to three OTHER ids in together. Keep each caption faithful to the action.",
   "Direct 4 causal shots. Start wide (focus a body or shell), reveal a section (focus an inside part), get close to the change. Include every requested view. Finish with the consequence. Each focus is an exact part id. Explain causes in captions. No invented readings.",
   "Give the working part motion in its shot. Use reshape on a later shot to change the focus path permanently, with the same commands and new points in world coordinates. Keep parts connected. For a different viewing direction use profile only with alternate profile paths on at least two parts including that focus. Omit unused fields."
 ].join(" ");
 
 export class StoryError extends Error {}
-function shape(path:string){
+function shape(path:string,square=false){
   const commands=parsePath(path,false,true);
   const points=commands.flatMap(c=>c.values);
   if(points.some(v=>v< -5 || v>105))throw new StoryError("Keep the entire drawing inside the shared 0..100 coordinate space.");
   const xs:number[]=[],ys:number[]=[];
   const d=commands.map(({verb,values})=>verb+values.map((n,j)=>{
-    const v=Math.round(j%2?37+1.87*n:22+4.36*n);
+    const v=Math.round(j%2?37+1.87*n:square?240+1.87*(n-50):22+4.36*n);
     (j%2?ys:xs).push(v);
     return v;
   }).join(" ")).join("");
@@ -78,14 +82,15 @@ function offset(view:Shot["view"],s:Shape,index:number):Pose{
   const angle=Math.hypot(s.x-240,s.y-130)<12?index*2.4:Math.atan2(s.y-130,s.x-240);
   return [Math.cos(angle)*44,Math.sin(angle)*22,0];
 }
-function gesture(m:Shot["motion"],s:Shape,u:number):Pose{
+function gesture(m:Shot["motion"],s:Shape,u:number,axis:Shot["axis"]):Pose{
   const pulse=Math.sin(Math.PI*u)**2;
+  const travel=(n:number):Pose=>(axis??(m==="slide"?"x":"y"))==="x"?[n,0,0]:[0,n,0];
   switch(m){
     case "rotate":return [0,0,360*u];
-    case "vibrate":return [0,Math.sin(6*Math.PI*u)*Math.min(7,1+s.h*.12),0];
-    case "press":return [0,Math.min(13,3+s.h*.2)*pulse,0];
+    case "vibrate":return travel(Math.sin(6*Math.PI*u)*Math.min(7,2+s.h*.12));
+    case "press":return travel(Math.min(13,3+s.h*.2)*pulse);
     case "swing":return [0,0,24*pulse];
-    case "slide":return [Math.min(22,6+s.w*.2)*pulse,0,0];
+    case "slide":return travel(Math.min(22,6+s.w*.2)*pulse);
     default:return [0,0,0];
   }
 }
@@ -95,12 +100,25 @@ function alpha(p:Part,view:Shot["view"],focus:string,profile:boolean){
   if(p.role==="shell" && view!=="exploded" && p.id!==focus)return .1;
   return view==="close" && p.id!==focus?.47:1;
 }
+// The artist supplies the envelope. Each leaf keeps the same vertex order
+// across apertures, leaving a real hole rather than a disk over the blades.
+function aperture(a:Shape,count:number,opening:number){
+  const r=Math.min(a.w,a.h)/2,step=2*Math.PI/count;
+  if(r<12)throw new StoryError("Give the leaves a larger circular envelope.");
+  const at=(theta:number,k:number)=>Math.round(a.x+r*k*Math.cos(theta))+" "+Math.round(a.y+r*k*Math.sin(theta));
+  return Array.from({length:count},(_,i)=>{
+    const t=step*i,bend=(1-opening)*step*.83;
+    return "M"+at(t,1)+"Q"+at(t+step/2,1/Math.cos(step/2))+ " "+at(t+step,1)+
+      "L"+at(t+step+bend,opening)+"L"+at(t+bend,opening)+"Z";
+  }).join("");
+}
+
 function checkParts(parts:Part[],shapes:Shape[],shots:Shot[]){
   if(new Set(parts.map(p=>p.id.toLowerCase())).size!==parts.length)
     throw new StoryError("Keep part ids unique, including case variants.");
   if(shots[0].view!=="wide" || !shots.some(s=>s.view==="close" || s.view==="section"))
     throw new StoryError("Open wide, then show the working detail in section or close-up.");
-  if(!shots.slice(1).some(s=>s.reshape || s.motion && s.motion!=="hold" && s.motion!=="pulse"))
+  if(!shots.slice(1).some(s=>s.reshape || s.opening!=null || s.motion && s.motion!=="hold" && s.motion!=="pulse"))
     throw new StoryError("Show a working part changing shape or moving in a later shot.");
   if(shots.some(s=>s.view==="section")){
     const shells=shapes.filter((_,i)=>parts[i].role==="shell");
@@ -110,10 +128,11 @@ function checkParts(parts:Part[],shapes:Shape[],shots:Shot[]){
 }
 
 export function storyboardFilm(input:unknown,prompt=""){
-  const {title:name,paper,parts,shots}=plan.parse(input);
+  const {title:name,paper,parts,shots,square}=plan.parse(input);
   if([name,...shots.map(s=>s.caption),...parts.map(p=>p.label)].some(hasReading))
     throw new StoryError("Use qualitative explanations without invented measurements.");
-  const original=parts.map(p=>shape(p.path));
+  const proportional=!!square || parts.some(p=>p.leaves);
+  const original=parts.map(p=>shape(p.path,proportional));
   const shapes=original.slice();
   const profiles=parts.map(p=>p.profile?shape(p.profile):undefined);
   checkParts(parts,shapes,shots);
@@ -131,41 +150,56 @@ export function storyboardFilm(input:unknown,prompt=""){
   const members=parts.map(p=>"story-"+p.id);
   let last:Pose=[0,0,1];
   const previous=parts.map(()=>({x:0,y:0,a:1}));
+  const openings=parts.map(()=>.64);
   for(const [i,s] of shots.entries()){
     const j=parts.findIndex(p=>p.id===s.focus);
     if(j<0)throw new StoryError("Every focus must match an existing part id exactly.");
+    if(s.together?.some(id=>id===s.focus || !parts.some(p=>p.id===id)))
+      throw new StoryError("Use only other existing part ids in together.");
+    if(s.opening!=null){
+      if(!parts[j].leaves || s.view==="profile" || s.reshape || openings[j]===s.opening)
+        throw new StoryError("Use opening only to resize the focused leaf assembly in front view without reshape.");
+      openings[j]=s.opening;
+    }
     if(s.view==="profile" && (!profiles[j] || profiles.filter(Boolean).length<2 ||
       !profiles.some((p,k)=>p && p.d!==original[k].d && p.d!==shapes[k].d)))
       throw new StoryError("Supply alternate profile paths for the focus and supporting parts, or choose another view.");
     if(s.view==="wide" && parts[j].role==="inside" || s.view==="section" && parts[j].role==="shell")
       throw new StoryError("Focus on the exterior in wide and the exposed interior in section.");
     if(s.reshape){
-      const next=shape(s.reshape);
+      const next=shape(s.reshape,proportional);
       if(!i || s.view==="profile" || next.d===shapes[j].d)
         throw new StoryError("Use reshape on a later non-profile shot only and actually change the geometry.");
       shapes[j]=next;
     }
     const visible=shapes.map((a,k)=>s.view==="profile"?profiles[k]??a:a);
+    const oscillation=/\b(?:vibrat\w*|back[ -]and[ -]forth|forward and back|to and fro)\b/i;
+    const movingSubject=oscillation.test(parts[j].label) ||
+      (oscillation.test(s.caption) && /\b(?:cone|membrane|diaphragm|coil|reed|transducer|piston)\b/i.test(parts[j].label));
+    const motion=s.view!=="exploded" && !s.reshape && movingSubject && s.motion!=="hold" &&
+      !/\b(?:rotat\w*|spin\w*|pivot\w*)\b/i.test(s.caption) ? "vibrate":s.motion;
     const draw=pen(scene.frames[i]),target=lens(s.view,visible[j]);
     move(scene,i,{members,pivot:[240,130]},t=>[mix(last[0],target[0],ease(t/.58)),mix(last[1],target[1],ease(t/.58)),0,
       mix(last[2],target[2],ease(t/.58))]);
     last=target;
     for(const [k,p] of parts.entries()){
-      const key=members[k],a=visible[k],active=j===k;
-      const width=p.stroke || (a.closed?0:1.7);
-      draw.path(key,a.d,width?silhouetteInk(p.color,paper):p.color,width?Math.max(.25,width):0);
+      const key=members[k],a=visible[k];
+      const active=j===k || (s.together?.includes(p.id) && ["vibrate","press","slide"].includes(motion??""));
+      const leaves=s.view!=="profile" && p.leaves;
+      const width=leaves ? .9 : p.stroke || (a.closed?0:1.7);
+      draw.path(key,leaves?aperture(a,leaves,openings[k]):a.d,silhouetteInk(p.color,paper),width?Math.max(.25,width):0);
       const [x,y]=offset(s.view,a,k),was=previous[k];
       const onScreen=Math.abs((a.x+x-240)*target[2]+target[0])<240+a.w*target[2]/2 &&
         Math.abs((a.y+y-130)*target[2]+target[1])<104+a.h*target[2]/2;
       const opacity=onScreen?alpha(p,s.view,s.focus,!!profiles[k]):0;
       if(!i)was.a=opacity;
-      if(was.a!==1 || opacity!==1 || x || y || was.x || was.y || active && s.motion && s.motion!=="hold"){
+      if(was.a!==1 || opacity!==1 || x || y || was.x || was.y || active && motion && motion!=="hold"){
         move(scene,i,{id:key},t=>{
           const u=ease(t/.52),v=ease((t-.16)/.84);
-          const [dx,dy,turn]=gesture(active?s.motion:null,a,v);
+          const [dx,dy,turn]=gesture(active?motion:null,visible[j],v,s.axis);
           const pulse=active?Math.sin(Math.PI*v)**2:0;
           return [mix(was.x,x,u)+dx,mix(was.y,y,u)+dy,turn,
-            s.motion==="expand"?1+pulse*.16:1,mix(was.a,opacity,u)*(s.motion==="pulse"?1-.65*pulse:1)];
+            motion==="expand"?1+pulse*.16:1,mix(was.a,opacity,u)*(motion==="pulse"?1-.65*pulse:1)];
         });
       }
       previous[k]={x,y,a:opacity};
