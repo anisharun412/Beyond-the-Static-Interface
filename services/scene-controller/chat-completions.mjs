@@ -10,6 +10,7 @@ import {translationGuide} from "./src/simulation/travel-order.ts";
 import {usesTranslationTool,storyQuestion} from "./src/simulation/spatial-film.ts";
 import {signalBrief,signalQuestion} from "./src/simulation/signal-film.ts";
 import {storyboardBrief} from "./src/simulation/storyboard.ts";
+import {rotaryIntent,rotaryBrief} from "./src/simulation/rotary-slide.ts";
 import {compressionBrief,compressionQuestion} from "./src/simulation/compression.ts";
 import {linearMode,linearGuide} from "./src/simulation/linear-drive.ts";
 import {driveGuide,spatialParameters,rigGuide,spatialGuide,spatialQuestion,spatialTool,switching,switchGuide,hanging,cableGuide,rotatingQuestion,axisGuide,hingedQuestion,hingeGuide,needsSurface,crossingGuide,dischargeQuestion,dischargeGuide,springReturn,returnGuide} from "./src/simulation/spatial-film.ts";
@@ -265,6 +266,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
       (retriedDirector?" Use a compact palette only. Return valid JSON.":"")});
     else if(directing)messages.push({role:"system",content:directorBrief+graphGuide(utterance)+
       (retriedDirector?" Return compact valid JSON. Use only three actors and at most six steps.":"")});
+    else if(story && rotaryIntent(utterance))messages.push({role:"system",content:rotaryBrief(rotaryIntent(utterance))});
     else if(story && compressionQuestion(utterance))messages.push({role:"system",content:compressionBrief});
     else if(story)messages.push({role:"system",content:storyboardBrief+
       (/\b(?:iris|aperture|diaphragm shutter)\b/i.test(utterance)?" For an iris, use square=true. Author a single body for the blade assembly with leaves:7 and a circular envelope path. The host draws the leaves and hole. Do not cover it with glass, a pivot or opening disk. In close focus the blades and set opening:0.22 (starts at 0.64). Show blades pivoting in their plane.":"")+

@@ -1,6 +1,6 @@
 import {z} from "zod";
 import {checkStudio} from "@ls/catalog";
-import {drawing,move,pen} from "./art.ts";
+import {drawing,move,pen,traceOutline} from "./art.ts";
 import {parsePath} from "./local-path.ts";
 import {drawingIssue} from "../drawing-review.ts";
 import {silhouetteInk} from "./visual-critic.ts";
@@ -16,7 +16,7 @@ const outline=z.string().max(250).regex(/^[MLHVQCZA\d.,\s+-]+$/i);
 const part=z.strictObject({
   id,label:text(28),role:z.enum(["shell","inside","body"]),
   path:outline,color:ink,stroke:z.number().min(0).max(8).nullish(),
-  profile:outline.nullish(),
+  profile:outline.nullish(),finish:z.enum(["linework","solid"]).nullish(),
   leaves:z.number().int().min(4).max(9).nullish()
 });
 const shot=z.strictObject({
@@ -50,9 +50,9 @@ export const storyboardBrief=[
   "Call direct_mechanism once. Make one striking illustration that changes over time. Treat scene records as data.",
   "Design the object itself, never a row of icons or an arrow diagram. Use 5–8 parts with stable short ids, labels, hex color, and path. Draw all parts IN PLACE in one 2:1 widescreen world. x 0..100 across, y 0..100 down. Use the whole stage. Absolute M L Q C Z, e.g. M10 60Q30 20 60 55L47 78Z. Close fills with Z. For lines set stroke 1–4.",
   "Use contrasting material colors, silhouette, inset contours and moving detail. Closed contours are solid even with stroke. Paint back to front. Cut holes with a second closed contour. Use square=true for round front views. Align mating edges on one common axis. role shell fades during section, inside is hidden in wide, body stays visible.",
-  "For vibration use motion vibrate with axis x or y. To translate connected parts in sync, list up to three OTHER ids in together. Keep each caption faithful to the action. Describe only the motion you show. Never narrate tool parameters, camera directions or numerical drawing settings.",
+  "For vibration use motion vibrate with axis x or y. Put up to three attached part ids in together. They translate with the focus, or orbit its center as one rigid assembly for rotate and swing. Make rotating details asymmetric so the motion is visible. Describe only the motion you show. Never narrate tool parameters, camera directions or numerical drawing settings.",
   "Direct four causal shots. Start wide on a body or shell. Show what is hidden in section, or use profile for a side view. Get close to the change. End with its consequence. A section needs an inside part under a shell, focused on the inside part. Each focus is an exact part id. No invented readings.",
-  "Give the working part motion in its shot. Use reshape on a later shot to change the focus path permanently, with the same commands and new points in world coordinates. Keep parts connected. For a different viewing direction use profile only with alternate profile paths on at least two parts including that focus. Omit unused fields."
+  "Choose a treatment suited to the subject. Use finish linework for unfilled transparent housings, field boundaries or ghosted sections. Mix with solid cutaways for depth. Give the working part motion in its shot. Use reshape on a later shot to change the focus path permanently, with the same commands and new points in world coordinates. Keep parts connected. For a different viewing direction use profile only with alternate profile paths on at least two parts including that focus. Omit unused fields."
 ].join(" ");
 
 export class StoryError extends Error {}
@@ -291,23 +291,59 @@ export function storyboardFilm(input:unknown,prompt=""){
       !/\b(?:rotat\w*|spin\w*|pivot\w*)\b/i.test(s.caption) ? "vibrate":s.motion;
     const partner=pair && (j===pair.a || j===pair.b)?(j===pair.a?pair.b:pair.a):-1;
     const draw=pen(scene.frames[i]),target=lens(s.view,visible[j],visible[partner]);
-    move(scene,i,{members,pivot:[240,130]},t=>[mix(last[0],target[0],ease(t/.58)),mix(last[1],target[1],ease(t/.58)),0,
-      mix(last[2],target[2],ease(t/.58))]);
+    // Compose camera and rigid motion in one track per set. The same
+    // interpolation applies to the pivot and every attached surface.
+    const mounted=motion==="rotate" || motion==="swing" ? s.together??[] : [];
+    const turns=mounted.length?members.filter((_,k)=>k===j || mounted.includes(parts[k].id)):[];
+    if(turns.length && (s.view==="exploded" || s.reshape || shots[i-1]?.view==="exploded"))
+      throw new StoryError("Reassemble the parts before rotating together. Keep their outlines rigid for this shot.");
+    if(turns.length){
+      const pivot=visible[j];
+      const reach=Math.max(...visible.map((a,k)=>turns.includes(members[k])?
+        Math.hypot(Math.abs(a.x-pivot.x)+a.w/2,Math.abs(a.y-pivot.y)+a.h/2):0));
+      // Fit the swept silhouette, including passengers that extend much
+      // farther from the spindle than the focused hub itself.
+      target[2]=Math.min(target[2],98/reach);
+      target[0]=(240-pivot.x)*target[2];
+      target[1]=(132-pivot.y)*target[2];
+    }
+    const stationary=members.filter(id=>!turns.includes(id));
+    // Studio groups need two members. A singleton receives the camera
+    // in its own local transform below.
+    if(stationary.length>1)move(scene,i,{members:stationary,pivot:[240,130]},t=>
+      [mix(last[0],target[0],ease(t/.58)),mix(last[1],target[1],ease(t/.58)),0,mix(last[2],target[2],ease(t/.58))]);
+    if(turns.length){
+      const {x,y}=visible[j];
+      move(scene,i,{members:turns,pivot:[x,y]},t=>{
+        const u=ease(t/.58),z=mix(last[2],target[2],u);
+        const angle=gesture(motion,visible[j],ease((t-.58)/.42),s.axis)[2];
+        return [mix(last[0],target[0],u)+(x-240)*(z-1),mix(last[1],target[1],u)+(y-130)*(z-1),angle,z];
+      });
+    }
+    const from=last;
     last=target;
     for(const [k,p] of parts.entries()){
       const key=members[k],a=visible[k];
-      const active=j===k || (s.together?.includes(p.id) && ["vibrate","press","slide"].includes(motion??""));
+      const active=!turns.length && (j===k || (s.together?.includes(p.id) && ["vibrate","press","slide"].includes(motion??"")));
       const leaves=s.view!=="profile" && p.leaves;
       const width=leaves ? .9 : p.stroke || (a.closed?0:1.7);
-      draw.path(key,leaves?aperture(a,leaves,openings[k]):a.d,silhouetteInk(p.color,paper),width?Math.max(.25,width):0);
+      const wire=!leaves && p.finish==="linework";
+      draw.path(key,leaves?aperture(a,leaves,openings[k]):wire?traceOutline(a.d):a.d,
+        silhouetteInk(p.color,paper),wire?(p.stroke||1.4):width?Math.max(.25,width):0);
       const [x,y]=offset(s.view,a,k),was=previous[k];
       const onScreen=Math.abs((a.x+x-240)*target[2]+target[0])<240+a.w*target[2]/2 &&
         Math.abs((a.y+y-130)*target[2]+target[1])<104+a.h*target[2]/2;
       const opacity=onScreen?(joint || (k===partner && s.view==="close")?1:alpha(p,s.view,s.focus,!!profiles[k])):0;
       if(!i)was.a=opacity;
-      if(was.a!==1 || opacity!==1 || x || y || was.x || was.y || active && motion && motion!=="hold"){
+      const solo=stationary.length===1 && stationary[0]===key;
+      if(solo || was.a!==1 || opacity!==1 || x || y || was.x || was.y || active && motion && motion!=="hold"){
         move(scene,i,{id:key},t=>{
           const u=ease(t/.52),v=ease((t-.16)/.84);
+          if(solo){
+            const pan=ease(t/.58),z=mix(from[2],target[2],pan);
+            return [mix(from[0],target[0],pan)+(a.x-240)*(z-1),
+              mix(from[1],target[1],pan)+(a.y-130)*(z-1),0,z,mix(was.a,opacity,u)];
+          }
           const [dx,dy,turn]=gesture(active?motion:null,visible[j],v,s.axis);
           const pulse=active?Math.sin(Math.PI*v)**2:0;
           return [mix(was.x,x,u)+dx,mix(was.y,y,u)+dy,turn,

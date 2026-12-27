@@ -3,6 +3,11 @@ import type {XY} from "@ls/simulation";
 
 export const ink="#eaf2ff",muted="#a5b7d2",grid="#304360",panel="#182c46",warm="#ffc16d",dark="#0a1629";
 export const round=(x:number)=>Math.round(x*100)/100;
+// The player fills closed material contours. Return to each subpath's
+// start explicitly for unfilled construction lines and wire cutaways.
+export function traceOutline(d:string){
+  return d.replace(/M([\d.+-]+ [\d.+-]+)([^MZ]*)Z/g,"M$1$2L$1");
+}
 export function drawing(title:string,steps:string[],background=dark):Studio{
   return {title,background,steps,frames:steps.map(()=>[])};
 }

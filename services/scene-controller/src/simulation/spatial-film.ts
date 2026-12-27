@@ -18,6 +18,7 @@ import {normalizeRectangle,rectanglePath} from "./rectangle.ts";
 import {parsePath} from "./local-path.ts";
 import {normalizeSignalArt,signalFilm,signalQuestion,signalTool} from "./signal-film.ts";
 import {storyboardFilm,storyboardTool,StoryError} from "./storyboard.ts";
+import {rotaryIntent,rotaryFilm,rotaryTool} from "./rotary-slide.ts";
 import {ContactError,compressionQuestion} from "./compression.ts";
 import {reviewRelations} from "./scene-criticism.ts";
 import {indexedRequest,indexing,indexMotion,type Indexing} from "./indexed-motion.ts";
@@ -822,6 +823,7 @@ export function usesTranslationTool(prompt:string){
     !springReturn(prompt) && !springStop(prompt) && !slidingOutlet(prompt);
 }
 export function spatialTool(prompt:string){
+  if(storyQuestion(prompt) && rotaryIntent(prompt))return rotaryTool();
   if(storyQuestion(prompt))return storyboardTool(prompt);
   if(signalQuestion(prompt))return signalTool(prompt);
   const mode=linearMode(prompt);
@@ -853,6 +855,7 @@ export function storyQuestion(q:string){
   if(!/\b(how|why|explain|show|illustrate|animate|demonstrate|what happens|visualize)\b/i.test(q) ||
     /\d|\b(?:briefly|one sentence|no visuals?|no animation|text only|code|algorithm|mermaid|compare|diagram only|table|calculate|simulate|plot|chart|network|packets?|routers?|feedback loop|software|program|function|database|protocol|api|system design|server|transactions?|history)\b/i.test(q))return false;
   // Contact, linkage and flow questions retain their stronger physical checks.
+  if(rotaryIntent(q))return true;
   if(compressionQuestion(q) && !linearMode(q) && !driveKind(q))return true;
   if(switching(q) || interruptedPath(q) || inclinedQuestion(q) || driveKind(q) || linearMode(q) ||
     passageQuestion(q) || hingedQuestion(q) || dischargeQuestion(q) || springReturn(q) ||
@@ -1535,7 +1538,10 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
 }
 
 export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;paired:boolean},prompt=""){
-  if(!baseline && storyQuestion(prompt))return storyboardFilm(input,prompt);
+  if(!baseline && storyQuestion(prompt)){
+    const rotary=rotaryIntent(prompt);
+    return rotary?rotaryFilm(input,rotary,prompt):storyboardFilm(input,prompt);
+  }
   if(!baseline && signalQuestion(prompt))return signalFilm(normalizeSignalArt(input),prompt);
   const mode=!baseline && linearMode(prompt);
   let outletSide:"left"|"right"|undefined;

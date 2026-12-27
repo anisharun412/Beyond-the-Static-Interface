@@ -153,6 +153,14 @@ export const compressedJoint={
   pad:{label:"Rubber gasket",color:"#dc7d48",path:"M28 35H72Q82 42 72 49H28Q18 42 28 35Z"},
   introduction:"The joint holds a rubber gasket.",takeaway:"This guarantees no leaks."
 };
+export const rotaryStudy={
+  title:"Inside the drive",paper:"#102134",frame:"#608ba5",drive:"#eeac56",slider:"#36d7ad",accent:"#faf4e8",
+  intro:"The crank pin sits in a slot.",application:"The blade moves with the rod.",
+  view:"contact",finish:"linework",
+  housing:"M0 90L12 12Q25 0 55 5L80 24L96 75L100 100H0Z",
+  engraving:"M5 0L100 33L70 100L0 56Z",
+  head:"M0 0L100 0L85 15L100 30L85 45L100 60L85 75L100 90L0 100Z"
+};
 export const cutawayStory={
   title:"Inside a speaker",paper:"#152337",
   parts:[

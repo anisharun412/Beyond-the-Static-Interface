@@ -2725,7 +2725,70 @@ test("signal payloads distinguish pressure, voltage and charge and omit unbound 
   assert.equal(signalFilm(p).steps[1],"Preamp + LPF sends Item 1 to Sink A.");
 });
 
-import {cutawayStory,compressedJoint} from "./model-fixtures.mjs";
+import {cutawayStory,compressedJoint,rotaryStudy} from "./model-fixtures.mjs";
+import {rotaryIntent,slidePose} from "../services/scene-controller/src/simulation/rotary-slide.ts";
+
+test("rotating attachments inherit the shaft pivot through the camera without a second spin",()=>{
+  const p=structuredClone(cutawayStory);
+  p.shots=p.shots.slice(0,3);
+  p.shots[2]={view:"close",focus:"cone",motion:"rotate",caption:"The attached face turns.",together:["COIL"]};
+  p.parts[0].finish="linework";
+  const scene=spatialFilm(p,undefined,"Show a motor in cross-section.");
+  const t=scene.tracks.filter(t=>t.frame===2);
+  const g=t.find(t=>t.members?.includes("story-cone"));
+  assert.deepEqual(g.members,["story-coil","story-cone"]);
+  assert.equal(g.points.at(-1)[2],360);
+  assert.ok(!scene.frames[2][0][2].includes("Z") && scene.frames[2][0][4]>0);
+  assert.ok(g.points.at(-1)[3]<1);
+  assert.ok(t.filter(t=>t.id).every(t=>t.points.every(p=>p[2]===0)));
+  p.shots[2].together=["absent"];
+  assert.throws(()=>spatialFilm(p,undefined,"Show a motor in cross-section."),/other existing/);
+});
+
+test("rotary inputs drive one reversible projection without moving the slide along the free axis",()=>{
+  for(const [q,kind] of [[questions.camStory,"eccentric"],[questions.yokeStory,"yoke"]]){
+    assert.equal(rotaryIntent(q),kind);
+    const scene=spatialFilm(rotaryStudy,undefined,q);
+    const track=(i,id)=>scene.tracks.find(t=>t.frame===i && t.id==="story-"+id).points;
+    for(let i=1;i<=4;i++){
+      for(const id of ["head","rod","shoe",kind==="yoke"?"pin":"disk"])
+        assert.deepEqual(track(i,id)[0],track(i-1,id).at(-1));
+      assert.deepEqual(track(i,"head"),track(i,"shoe"));
+      assert.deepEqual(track(i,"rod"),track(i,"shoe"));
+      for(const t of [0,.21,.5,.73,1]){
+        const s=slidePose(kind,i,t);
+        assert.equal(s.dx,kind==="yoke"?s.x:0);
+        assert.equal(s.dy,kind==="yoke"?0:s.y);
+      }
+    }
+    const variant=spatialFilm({...rotaryStudy,stroke:"short",finish:"solid",view:"overview"},undefined,q);
+    assert.notDeepEqual(variant.tracks,scene.tracks);
+    assert.throws(()=>spatialFilm({...rotaryStudy,head:"M0 0L10 10Z"},undefined,q),/mounting/);
+  }
+  for(const q of ["A roller follows a circular cam","Compare two Scotch yokes","camera lens","Calculate a cam profile","A Scotch yoke with 10 cm throw"])
+    assert.equal(rotaryIntent(q),undefined);
+});
+
+test("the direct tool carries original mounted artwork into one committed mechanism",async()=>{
+  for(const q of [questions.camStory,questions.yokeStory]){
+    let calls=0,saved;
+    const options=transferRuntime((_,opts)=>{
+      const {messages,tools}=JSON.parse(opts.body);
+      assert.ok(tools[0].function.parameters.properties.engraving);
+      assert.match(messages[0].content,/housing/);
+      calls++;
+      return reply("direct_mechanism",rotaryStudy);
+    },async beat=>{
+      saved=beat.ops[0].content;
+      return {revision:1,beatNo:1,refMap:{lesson:"film"},nodeId:"film"};
+    },q);
+    assert.ok(directTransferEligible(options));
+    const answer=await runWindowsTurn(options);
+    assert.equal(calls,1);
+    assert.equal(answer.text,saved.steps.join("\n\n"));
+    assert.equal(saved.steps.length,5);
+  }
+});
 import {contour,fitCompression,clearance} from "../services/scene-controller/src/simulation/compression.ts";
 import {shape} from "../services/scene-controller/src/simulation/storyboard.ts";
 import {sampleStudio} from "@ls/choreography";

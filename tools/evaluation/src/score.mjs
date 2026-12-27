@@ -28,6 +28,9 @@ export const questions={
   speakerStory:"How does a loudspeaker turn electrical energy into sound? Show the inside in cross-section and a close-up of the vibrating cone.",
   apertureStory:"How does a camera iris work? Show the blades from the front, then a side view in profile, and a close-up as the opening changes.",
   sealStory:"How does a rubber gasket deform under pressure to stop a leak? Show its changing shape in cross-section.",
+  camStory:"How does a rotating eccentric circular cam lift a flat-faced follower on a stamping machine? Explain how contact is maintained on the way back.",
+  yokeStory:"How does a Scotch yoke turn a rotating crank pin into straight motion for a reciprocating saw? Show what slides in the slot and what moves with the blade.",
+  spindleStory:"How does an optical encoder measure a motor's rotation? Show the interior in cross-section, then a close-up of the slotted disc and its attached timing mark turning together past a fixed sensor.",
   digitize:"How does a microphone signal become digital audio samples stored in memory?",
   weather:"How do signals from independent temperature and humidity sensors combine to produce a dew point estimate on a weather station display?",
   echo:"How does the echo from an ultrasonic parking sensor become a distance reading on a display?",
@@ -89,7 +92,7 @@ const trial=z.strictObject({
   spatialCamera:z.boolean().optional(),
   storyParts:count.min(3).max(10).optional(),storyViews:count.max(5).optional(),
   storySolids:count.max(10).optional(),storyFormChanges:count.max(10).optional(),
-  twoFaceContact:z.boolean().optional(),compressed:z.boolean().optional(),
+  twoFaceContact:z.boolean().optional(),compressed:z.boolean().optional(),rotaryCycle:z.boolean().optional(),
   storyPlayed:count.max(5).optional(),storyAnimated:count.max(5).optional(),storyCameraSamples:count.optional(),
   storyZoomPct:count.max(400).optional(),storyReveals:count.max(10).optional(),storyRedraws:count.max(10).optional(),
   apertureCycle:z.boolean().optional(),actorInks:count.max(160).optional(),
@@ -365,6 +368,8 @@ export function summarize(input){
       (t.twoFaceContact!==undefined || t.compressed!==undefined) && (t.task!=="sealStory" || !t.storyParts ||
         t.compressed===undefined || t.twoFaceContact===undefined || t.compressed && !t.twoFaceContact) ||
       t.actorInks!==undefined && !t.spatialActors ||
+      t.rotaryCycle!==undefined && (!["camStory","yokeStory"].includes(t.task) || !t.storyParts ||
+        t.rotaryCycle && (t.cues!==5 || t.storyPlayed!==5 || t.storyAnimated<4)) ||
       t.intersectionCycle!==undefined && (t.task!=="plotter" || t.intersectionCycle && t.cues!==4) ||
       t.seatCycle!==undefined && (t.task!=="detent" || t.seatCycle && t.cues!==4) ||
       t.probeLabelClear!==undefined && (t.task!=="stylus" || t.probeLabelClear && !t.roundedContact) ||

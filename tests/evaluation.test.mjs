@@ -105,6 +105,8 @@ test("storyboard coverage distinguishes playback, magnification and actual chang
   assert.doesNotThrow(()=>check({twoFaceContact:true,compressed:true}));
   assert.throws(()=>check({twoFaceContact:false,compressed:true}));
   assert.throws(()=>check({twoFaceContact:true,compressed:true,task:"speakerStory"}));
+  assert.throws(()=>check({rotaryCycle:true}));
+  assert.throws(()=>check({task:"camStory",rotaryCycle:true}));
   for(const change of [{customMotion:true},{storyAnimated:4},{storyViews:4},{storySolids:6},
     {storyFormChanges:3},{storyPlayed:undefined},{storyParts:undefined},{playbackVerified:false}])
     assert.throws(()=>check(change));
