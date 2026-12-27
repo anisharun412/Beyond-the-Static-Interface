@@ -1,5 +1,15 @@
 # Explanation Director
 
+## Rotating attachments and sliding contact · 0.15.102–0.15.103
+
+For an optical encoder, draw the disc and its index mark as separate parts in one coordinate system. Put the disc in focus with `motion: "rotate"` and include the index ID in `together`. Keep the sensor outside that list. For a swinging part, use `swing` with the same attachment rule. Finish any exploded view or contour change before turning the assembly. The pivot is the center of the focused contour's control bounds. A large off-center attachment reduces the available magnification.
+
+Use `finish: "linework"` for construction lines, transparent covers and inspection cutaways. A closed contour is traced back to its starting point so the renderer leaves the interior transparent. Solid parts retain their material fill. This choice is independent of the stroke color.
+
+For a Scotch yoke or a circular eccentric cam with a flat follower, use separate local contours for the housing, working head and rotor detail. The compiler fits each to its mount. The working head must have solid material where the rod enters. The moving pin, slot, cam and flat face are constrained by the declared mechanism. An idealized stroke cannot demonstrate real clamping force, cutting performance or cam contact at arbitrary speeds.
+
+Supply each rotary contour as 3–24 ordered coordinate pairs in its own 0–100 square. Keep the outer perimeter simple. The host closes it. The five material fields use hex colors. For an encoder close-up, identify the disc and the detector separately. The controller can add a missing index and switches to a face-on view to make the slot crossings visible. The illustrated slot count carries no measurement claim.
+
 ## Keeping a coupled assembly visible · 0.15.100–0.15.101
 
 For a vibrating loudspeaker cutaway with a separate winding and diaphragm, keep both parts on the same centerline. For compatible closed contours the controller measures facing surfaces at the sides and middle of a short strip. It can extend the winding with an illustrative former to meet the cone. The close-up frames the pair. In 0.15.101 an existing former and dust cap share the same displacement along the dominant axis of the assembly. An authored former takes precedence over the generated strip. The repair skips reshaping and exploded sequences. It cannot establish suspension or magnetic field accuracy.

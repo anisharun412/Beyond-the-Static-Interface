@@ -1,5 +1,30 @@
 # Step 33 · How to compare generated explanations
 
+## Installed Windows 0.15.103 · rotary and optical retest
+
+The [four Auto trials](trials-0.15.103.json) used the saved DeepSeek V4.1 Flash Free connection. All four routed through the director without a specialist. These are repeated development prompts. They measure delivery on these examples only.
+
+| Fresh chat | Provider calls | Time to visible scene | Observed result |
+| --- | ---: | ---: | --- |
+| Scotch yoke | 1 | 30.48 s | Five cues, sliding pin, blade seated on the rod |
+| Eccentric cam | 3 | No scene | Three path rejections, text after 46.34 s |
+| Optical encoder | 1 | 46.98 s | Four cues, fixed sensor and attached index |
+| Eccentric cam, fresh retry | 2 | 55.77 s | One schema rejection, then five cues and a spoken replay start |
+
+The installed player passed pause, seek and resume checks on all three delivered scenes. Their saved assistant messages matched the captions. At all five stops on each mechanical scene the rendered contact and both rod joints passed the SVG fill probes. The yoke moved 48 scene units horizontally while the pin slid vertically. The cam lifted the follower by 24 units while the tangent point moved sideways.
+
+For a separate Edge replay, the local test substituted the three saved Studio records for the fixtures in [film-ui](../tests/film-ui.mjs). Across 97 positions per mechanism, both the contact probe and the attachment probe passed every time. Displacing the shoe or working head broke the corresponding check. Across 181 samples of the encoder close-up the fixed reader saw 20 transitions through ten illustrative slots. The index radius and reader position stayed within 0.04 units of their starting values.
+
+The cam showed a solid stepped housing and the yoke used open linework. Both still use the same five-cue framing. The blade looks stylized and the cam narration assumes a return spring that is outside the drawing. This geometric check cannot establish force closure, real-world clearances or unaided recognition. Rejected artwork is excluded from telemetry, so the specific cause of the first cam failure is unresolved.
+
+Type checking, all 416 Node tests, Edge film checks, Chromium scene smoke and the Windows release build passed. The installer used local NSIS zlib compression. The installed binary matched after accounting for Tauri's bundle marker and all 21 controller files matched. Both upgrades preserved the active session before testing. After seven synthetic chats across both builds, the original 524 session heads and drafts, 1,488 messages and 528 event hashes matched the pre-upgrade backup. SQLite integrity and foreign key checks passed. The native Rust suite was not rerun.
+
+## Installed Windows 0.15.102 · first rotary trials
+
+All three [installed trials](trials-0.15.102.json) ran as fresh Auto chats through the saved DeepSeek V4.1 Flash Free connection. Both new rotary questions exhausted three attempts with two schema rejections and a path rejection. Neither produced a scene. The provider returned HTTP 200 each time. The trial record contains rejection categories, so the exact rejected values remain unknown. The next version describes material colors explicitly and requests small polygons as coordinate pairs.
+
+The optical encoder produced a scene after two calls (61.45 s). Playback visited all four cues. Manual inspection failed the result. The close-up was edge-on, there was no distinct index, and the last rotation included the fixed sensor. The saved reply agreed with the captions but contradicted the motion. The follow-up test exercises this incorrect grouping and requires the sensor to stay outside it.
+
 ## Installed Windows 0.15.101 · final contact and motion retest
 
 Three fresh Auto chats used the saved DeepSeek V4.1 Flash Free connection. The [trial records](trials-0.15.101.json) show 14,894 input tokens, 10,049 output tokens and seven successful HTTP requests. All turns followed the direct director path without specialist delegation. Playback visited every cue. Pause, seek and resume passed, and each saved assistant reply matched its caption sequence. Only the speaker was tested with local speech enabled. Voice startup measures the start event, with no judgment of pronunciation or synchronization by a listener.

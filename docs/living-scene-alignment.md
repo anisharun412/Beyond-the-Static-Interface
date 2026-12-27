@@ -1,5 +1,11 @@
 # Living Scene alignment
 
+## Attached components and sliding interfaces · 0.15.102–0.15.103
+
+The director can keep a group together about a shared pivot while leaving a reader stationary. The controller also supports two ideal rotary-to-linear contacts. The pin can slide in the slot while driving the yoke. The eccentric disk can slide under a loaded flat follower. The working end, rod and carriage retain separate identities while sharing one motion track per part on the player clock. Local contour authorship and camera choices remain separate from host control of contact geometry.
+
+The [installed trials and replay measurements](visual-evaluation.md) cover these examples. One cam run failed. Unseen subjects, recognition without captions, the range of compositions and repeatable first-call delivery still need evaluation before Step 34.
+
 ## Subject identity across shots · 0.15.100–0.15.101
 
 The focused surface keeps its outline over the fill. This preserved the visible boundaries of the iris leaves. A blade assembly with a generic or misleading name can receive a clearer label without changing its saved part ID. The speaker close-up considers the combined bounds of the winding and cone. Their coupled movement is sampled on the existing playback clock. The paired subject tests cover particular mechanism roles, and [the trial log](visual-evaluation.md) distinguishes what was observed from general claims about recognizability.

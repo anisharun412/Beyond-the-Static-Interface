@@ -1,0 +1,111 @@
+{
+  "trials": [
+    {
+      "id": "0a104c14-0ee6-43f3-ad4d-53ff087300f9",
+      "version": "0.15.102",
+      "task": "spindleStory",
+      "variant": "delegated",
+      "model": "deepseek-v4.1-flash:free",
+      "outcome": "scene",
+      "elapsedMs": 62574,
+      "openingMs": null,
+      "sceneMs": 61448,
+      "commitMs": 56510,
+      "input": 4174,
+      "output": 1862,
+      "calls": 2,
+      "specialist": "none",
+      "customMotion": true,
+      "correct": null,
+      "cues": 4,
+      "providerContactMs": 3398,
+      "drawingRejections": 1,
+      "modelRejections": 0,
+      "drawingIssues": [
+        "composition"
+      ],
+      "httpStatuses": [
+        200,
+        200
+      ],
+      "storyPlayed": 4,
+      "storyAnimated": 2,
+      "storyCameraSamples": 269,
+      "playbackVerified": true,
+      "views": 1,
+      "storyParts": 8,
+      "storySolids": 8,
+      "storyViews": 3,
+      "storyZoomPct": 164,
+      "spatialCamera": true,
+      "storyReveals": 5,
+      "storyRedraws": 0,
+      "storyFormChanges": 0,
+      "namedBodies": 0
+    },
+    {
+      "id": "1e977192-80c0-47fd-b70e-2cefb9d7f3c1",
+      "version": "0.15.102",
+      "task": "camStory",
+      "variant": "delegated",
+      "model": "deepseek-v4.1-flash:free",
+      "outcome": "text",
+      "elapsedMs": 36739,
+      "openingMs": null,
+      "sceneMs": null,
+      "commitMs": null,
+      "input": 4707,
+      "output": 1377,
+      "calls": 3,
+      "specialist": "none",
+      "customMotion": null,
+      "correct": null,
+      "cues": 0,
+      "providerContactMs": 3989,
+      "drawingRejections": 3,
+      "modelRejections": 0,
+      "drawingIssues": [
+        "schema",
+        "schema",
+        "path"
+      ],
+      "httpStatuses": [
+        200,
+        200,
+        200
+      ]
+    },
+    {
+      "id": "6b6ed8dd-693a-4476-9c13-301b4bfb87de",
+      "version": "0.15.102",
+      "task": "yokeStory",
+      "variant": "delegated",
+      "model": "deepseek-v4.1-flash:free",
+      "outcome": "text",
+      "elapsedMs": 53458,
+      "openingMs": null,
+      "sceneMs": null,
+      "commitMs": null,
+      "input": 4740,
+      "output": 2031,
+      "calls": 3,
+      "specialist": "none",
+      "customMotion": null,
+      "correct": null,
+      "cues": 0,
+      "providerContactMs": 3227,
+      "drawingRejections": 3,
+      "modelRejections": 0,
+      "drawingIssues": [
+        "schema",
+        "schema",
+        "path"
+      ],
+      "httpStatuses": [
+        200,
+        200,
+        200
+      ]
+    }
+  ]
+}

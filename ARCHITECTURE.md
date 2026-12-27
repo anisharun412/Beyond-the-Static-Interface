@@ -2,6 +2,16 @@
 
 ## Specialist contract and evaluation · Step 33
 
+### Rotary contact and attached surfaces · 0.15.102–0.15.103
+
+The director can attach existing parts to a rotating focus with `together`. The storyboard compiler partitions the scene into the turning assembly and stationary observers. It composes the camera with a rotation around the focus center. A passenger shares the pivot, so a marking on a disc follows the disc through a turn. A swept-radius bound limits magnification. Studio still stores at most one group and one local track per mark per cue. New drawings use existing primitives and old scenes keep their saved transforms.
+
+The [rotary slider](services/scene-controller/src/simulation/rotary-slide.ts) implements two constrained projections for qualitative mechanism questions. A crank pin moves in a vertical slot, or an eccentric circular cam moves against a flat follower. Each quarter turn has 13 samples. The normal coordinate is shared by the journal, shoe, rod and output tool. Interpolation preserves the normal displacement between samples. Tangential displacement is free. The sampled circular path is polygonal between knots, and the disk outline is a cubic approximation. This model assumes contact, a return load for the cam, ideal guides and negligible clearance. It does not compute forces, wear, friction, or separation at speed.
+
+The agent chooses the housing, working end, rotor detail, finish, colors, stroke, camera emphasis and application. The compiler measures the working contour on the attachment axis and seats it on the rod. A malformed mounting face is rejected before commit. The mechanism owns its motion-specific captions. The generic storyboard remains available for other subjects, and the direct tool still routes numerical, roller and comparison requests outside this projection.
+
+After the first installed trial, the rotary tool switched its three art fields to bounded arrays of coordinate pairs. Existing local vector paths remain readable. A separate storyboard repair recognizes a request for a slotted encoder close-up. It reuses the proposed disc and detector IDs, reprojects them with an illustrative ten-slot rim and carries the index around the shaft. The artist supplies the earlier views. The close-up isolates the working surfaces and keeps the optical reader stationary. Slot count is illustrative, with no calibration or electrical pulse simulation.
+
 ### Two-sided compression · 0.15.99
 
 For qualifying flat joints the direct mechanism tool requests three original filled contours, optional face details, material colors, labels and two explanatory sentences. The [compression solver](services/scene-controller/src/simulation/compression.ts) owns the visible seating and squeezing motion. This keeps numerical simulations, rotary couplings and other specialized mechanisms on their existing routes. The four displayed states compile into ordinary Studio frames and preserve their region identifiers.

@@ -1,5 +1,9 @@
 # DyUI · Dynamic UI with Agents
 
+## Rotating and sliding assemblies · Step 33 · 0.15.103
+
+In **Auto**, ask “How does a Scotch yoke turn a rotating crank pin into straight motion for a reciprocating saw?” Follow the pin inside the slot. Pause at either stroke reversal and compare the blade and the rod. For a different contact, ask “How does an eccentric circular cam lift a flat-faced follower?” These are illustrative mechanisms with ideal contact. See the [director guide](docs/explanation-director.md) and [test evidence](docs/visual-evaluation.md).
+
 ## Contact and compression · Step 33 · 0.15.99–0.15.101
 
 In a fresh **Auto** chat try “How does a rubber gasket deform under pressure to stop a leak? Show its changing shape in cross-section.” Watch the support faces move inward, then pause and inspect the gasket. The example illustrates a clamped joint. It cannot predict sealing pressure. See the [director guide](docs/explanation-director.md) and [installed results](docs/visual-evaluation.md).
