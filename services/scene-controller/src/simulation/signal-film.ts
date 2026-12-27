@@ -5,10 +5,10 @@ import {parsePath} from "./local-path.ts";
 import {silhouetteInk} from "./visual-critic.ts";
 import {drawingIssue} from "../drawing-review.ts";
 import {transferCaption} from "./transfer-caption.ts";
-import {checkSubscribers,deliveryLength,destination,transferRequirements} from "./transfer-intent.ts";
+import {checkReadout,checkSubscribers,deliveryLength,destination,transferRequirements} from "./transfer-intent.ts";
 import {verifyTransfers} from "./transfer-state.ts";
 import {buildPart,construction,drive,drivenPose} from "./working-parts.ts";
-import {instrument,studyFor} from "./signal-study.ts";
+import {instrument,reflectedRange,studyFor} from "./signal-study.ts";
 
 // Qualitative hand-offs only. Preserve the explicit simulation, mechanical
 // contact, code and formatting routes even if they mention a signal.
@@ -84,7 +84,7 @@ function directIllustration(question:string){
 }
 export function signalBrief(question:string){
   const pair=outage(question);
-  const goal=destination(question,pair);
+  const goal=reflectedRange(question)?undefined:destination(question,pair);
   const intent=requiresMerge(question)?" Show two separate sources feeding the same processor. Only then send the combined result to the destination. Use four actors and three beats.":
     goal?" Draw one continuous chain"+(goal.source?" starting at "+goal.source:"")+
     " ending at "+goal.target+". Use that destination name as its label or ID. Stop on first delivery. Each to becomes the next from.":
@@ -373,7 +373,7 @@ export function signalFilm(input:unknown,prompt=""){
   let edges=beats.map(b=>({from:resolve(b.from),to:resolve(b.to),bend:b.bend}));
   let cycle=link(actors,edges,prompt);
   checkSubscribers(prompt,actors,edges,beats);
-  const failed=outage(prompt),goal=requiresMerge(prompt)?undefined:destination(prompt,failed);
+  const failed=outage(prompt),goal=requiresMerge(prompt) || reflectedRange(prompt)?undefined:destination(prompt,failed);
   const count=prompt?deliveryLength(actors,edges,goal):edges.length;
   if(count<edges.length){
     beats=beats.slice(0,count);
@@ -383,6 +383,14 @@ export function signalFilm(input:unknown,prompt=""){
     actors=retained.map(i=>actors[i]);
     edges=route.map(e=>({...e,from:retained.indexOf(e.from),to:retained.indexOf(e.to)}));
     cycle=link(actors,edges,prompt);
+  }
+  checkReadout(prompt,actors,edges);
+  if(reflectedRange(prompt) && !/\d/.test(prompt)){
+    beats=beats.map(b=>{
+      const payload=b.payload.replace(/^\d+(?:\.\d+)?\s*[kmg]?hz\b\s*/i,"").trim();
+      if(!payload)throw Error("Inconsistent payload");
+      return {...b,payload};
+    });
   }
   verifyTransfers(actors,edges,beats,requiresFeedback(prompt)?prompt:undefined,requiresMerge(prompt));
   const candidate=studyFor(prompt,actors,edges);
@@ -402,7 +410,7 @@ export function signalFilm(input:unknown,prompt=""){
   // Its status follows the question, never a provider's optional prose.
   const captions=beats.map((b,i)=>{
     const {from,to}=edges[i];
-    if(study?.mode==="echo" && i===beats.length-1)
+    if(reflectedRange(prompt) && i===beats.length-1)
       return transferCaption({payload:b.payload},actors,from,to)+" The pulse travels out and back. Half the round-trip time multiplied by sound speed gives the distance.";
     const route=transferCaption(failed?{payload:b.payload}:b,actors,from,to);
     if(!failed || !goal)return route;

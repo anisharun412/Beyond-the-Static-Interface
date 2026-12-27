@@ -4,18 +4,22 @@ import {move,pen} from "./art.ts";
 type Actor={label:string;id:string};
 type Edge={from:number;to:number};
 
-// An instrument needs an ordered chain and space for its legends. Branches
-// and returns keep the director's free layout and dependency checks.
+export function reflectedRange(question:string){
+  return /\bultrasonic\b/i.test(question) && /\becho\b/i.test(question) && /\bdistance\b/i.test(question) &&
+    !/\bone[- ]way|bistatic|without\b/i.test(question);
+}
+
+// Put the reflector beside the transducer in A → B → A → C.
+// Transfer IDs and the order of the actual events remain unchanged.
 export function studyFor(question:string,actors:Actor[],edges:Edge[]){
-  if(actors.length>5 || edges.length!==actors.length-1 ||
-    edges.some((e,i)=>i>0 && edges[i-1].to!==e.from) ||
-    new Set([...edges.map(e=>e.from),edges.at(-1)!.to]).size!==actors.length)return;
+  if(actors.length>5 || edges.some((e,i)=>i>0 && edges[i-1].to!==e.from))return;
   const order=[edges[0].from,...edges.map(e=>e.to)];
+  if(reflectedRange(question) && order[0]===order[2])order.shift();
+  if(order.length!==actors.length || new Set(order).size!==actors.length)return;
   const width=actors.length===5?88:104;
   if(actors.some(a=>Array.from(a.label).reduce((n,c)=>n+(c.charCodeAt(0)>127?1:.56),0)*8>width-3))return;
   const positions=actors.map((_,i)=>({x:Math.round(240+width*(order.indexOf(i)-(actors.length-1)/2)),y:148}));
-  if(/\bultrasonic\b/i.test(question) && /\becho\b/i.test(question) && /\bdistance\b/i.test(question) &&
-    !/\bone[- ]way|bistatic|without\b/i.test(question))
+  if(reflectedRange(question))
     return {positions,mode:"echo" as const};
   const adc=order.findIndex(i=>/\b(?:adc|sampler|quantizer|digitizer|analog.to.digital)\b/i.test(actors[i].label+" "+actors[i].id));
   if(adc>0 && adc<order.length-1 && /\b(?:microphone|audio|analog)\b/i.test(question) &&

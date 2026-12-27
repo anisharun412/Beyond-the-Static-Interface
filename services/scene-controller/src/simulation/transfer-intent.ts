@@ -1,6 +1,16 @@
 type Actor={id:string;label:string};
 type Edge={from:number;to:number};
 type Destination={source?:string;target:string};
+function requestedReadout(q:string){
+  return /\b(?:on|onto|at|to)\s+(?:a |the |an )?(?:[\w-]+\s+){0,2}(?:display|screen|readout)[?.!]*$/i.test(q) &&
+    !/\b(?:without|no|instead of|ignore|remove)\b/i.test(q);
+}
+export function checkReadout(q:string,actors:Actor[],edges:Edge[]){
+  if(!requestedReadout(q))return;
+  const target=actors[edges.at(-1)!.to];
+  if(!/\b(?:display|screen|readout|lcd|oled|monitor)\b/i.test(target.label.replaceAll("_"," ")))
+    throw Error("Missing destination");
+}
 const key=(s:string)=>s.toLowerCase().replace(/[\s_-]+/g,"");
 
 // A publish/subscribe explanation has a different goal from a single path.
@@ -16,11 +26,13 @@ function subscriberCount(prompt:string){
 export function transferRequirements(prompt:string){
   const count=subscriberCount(prompt);
   const hints:string[]=[];
+  if(requestedReadout(prompt))
+    hints.push("The last beat MUST deliver the computed result to a separate actor labeled Display. Use id display. End there.");
   if(/\bultrasonic\b/i.test(prompt) && /\becho\b/i.test(prompt) && /\bdistance\b/i.test(prompt))
-    hints.push("Follow the received echo through timing to the distance display. Explain round-trip time for a reflected pulse. Use no invented readings or guarantees of perfect detection.");
+    hints.push("Start with the returning echo. Focus on the receiver, timer, distance calculation and readout. No numeric carrier frequencies. Explain why the round-trip time is halved.");
   if(count)hints.push("Show a publisher handing the event to a broker and one event copy from that broker to each of "+
     count+" distinct subscribers. Name each subscriber in its label. Payload on each delivery: Event copy. No extra hops for bindings or routing keys.");
-  if(/\bmicrophone\b/i.test(prompt))hints.push("Pressure moves the microphone diaphragm. Its output to an analog preamp is an electrical audio voltage. Do not invent sampling rates or bit depths.");
+  if(/\bmicrophone\b/i.test(prompt))hints.push("Use microphone for a capsule icon. Pressure moves its diaphragm. Its output to an analog preamp is an electrical audio voltage. Do not invent sampling rates or bit depths.");
   if(/\bpiezo\w*\b/i.test(prompt))hints.push("Distinguish charge from voltage. Describe a charge pulse or voltage pulse without giving unprovided measurements.");
   return hints.join(" ");
 }

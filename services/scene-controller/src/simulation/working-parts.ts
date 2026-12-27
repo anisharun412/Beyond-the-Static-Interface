@@ -2,7 +2,7 @@ import {z} from "zod";
 
 // Local construction aids. The director may replace every contour, add
 // independently driven layers, or omit these aids entirely.
-export const construction=z.enum(["rotor","encoder","diaphragm","scope","sampler","register","chip","probe","dial","radio"]);
+export const construction=z.enum(["rotor","encoder","diaphragm","microphone","scope","sampler","register","chip","probe","dial","radio"]);
 export const drive=z.enum(["spin","vibrate","scan","breathe","blink","swing","lift","slide"]);
 type Drive=z.infer<typeof drive>;
 export function buildPart(kind:z.infer<typeof construction>,ink:string){
@@ -17,6 +17,9 @@ export function buildPart(kind:z.infer<typeof construction>,ink:string){
   const bezel="M6 14H94V77H6ZM32 88H68M50 77V88";
   const pins=repeat(5,i=>"M"+(22+i*14)+" 3V14M"+(22+i*14)+" 86V97");
   switch(kind){
+    case "microphone":return {icon:"M32 22A18 18 0 0 1 68 22V49A18 18 0 0 1 32 49Z",
+      layers:[line("M22 42V49A28 28 0 0 0 78 49V42M50 77V96M32 96H68"),line("M33 22H42M33 30H42M33 38H42M58 22H67M58 30H67M58 38H67")],
+      part:detail("M46 47Q50 56 54 47","vibrate")};
     case "encoder":
     case "rotor":{
       const slots=kind==="encoder";

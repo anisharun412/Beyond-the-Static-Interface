@@ -2330,6 +2330,7 @@ test("provider gets automatic dependencies and a merge must use independent sour
   const fields=tool.function.parameters.properties.beats.items.properties;
   assert.ok(fields.state && !fields.operation && !fields.uses);
   const p=subscriptionPlan();
+  p.actors[3].label="Station Display";
   assert.throws(()=>signalFilm(p,questions.weather),/Missing independent inputs/);
   p.beats.forEach((b,i)=>{b.from=["n0","n1","n2"][i];b.to=["n2","n2","n3"][i];});
   assert.equal(signalFilm(p,questions.weather).steps.length,3);
@@ -2409,7 +2410,7 @@ test("optional linework accepts empty layers and null fill but surfaces malforme
 });
 
 test("director exposes free contours and working constructions on one timeline",()=>{
-  const kinds=["rotor","encoder","diaphragm","scope","sampler","register","chip","probe","dial","radio"];
+  const kinds=["rotor","encoder","diaphragm","microphone","scope","sampler","register","chip","probe","dial","radio"];
   for(const [i,kind] of kinds.entries()){
     const p=subscriptionPlan();
     p.actors[0].icon=kind;
@@ -2495,6 +2496,20 @@ test("ultrasonic sweep spans the transmit and return and explains the round trip
   assert.equal(probe.points.at(-1)[0],0);
   assert.equal(drawingIssue(view),undefined);
   assert.ok(!signalFilm(p,questions.echo+" Consider one-way timing.").frames.flat().some(m=>m[1]==="scan"));
+});
+
+test("an acoustic round trip still terminates at the named readout",()=>{
+  const p=subscriptionPlan();
+  p.actors.forEach((a,i)=>{a.label=["Transducer","Obstacle","Echo Timer","Display"][i];});
+  p.beats=[[0,1],[1,0],[0,2],[2,3]].map(([a,b],i)=>({from:"n"+a,to:"n"+b,
+    payload:["40 kHz burst","reflected pulse","time interval","range"][i],medium:"pulse"}));
+  const view=signalFilm(p,questions.echo);
+  assert.equal(view.steps.length,4);
+  assert.ok(view.frames.every(f=>f.some(m=>m[1]==="signal-trace")));
+  assert.doesNotMatch(JSON.stringify(view),/kHz/);
+  assert.match(view.steps[3],/to Display\. The pulse travels out and back/);
+  p.beats.push({from:"n3",to:"n2",payload:"range",medium:"bits"});
+  assert.throws(()=>signalFilm(p,questions.echo),/Missing destination/);
 });
 
 test("multiple authored layers travel with the actor and survive validation",()=>{
