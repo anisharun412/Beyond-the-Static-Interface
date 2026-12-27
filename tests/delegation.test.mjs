@@ -2325,6 +2325,23 @@ function subscriptionPlan(){
   return p;
 }
 
+test("provider shorthand preserves linework and still rejects identity and geometry errors",()=>{
+  const p=subscriptionPlan();
+  const a=p.actors[1];
+  Object.assign(a,{x:50,color:"#e43",icon:"chip",layers:[{path:"M10 30H80",color:"#fff",solid:false}]});
+  const expected=signalFilm(p,questions.subscribers);
+  Object.assign(a,{x:"50%",color:"e43",icon:"Chip"});
+  a.layers[0].solid=true;
+  const compile=()=>spatialFilm(p,undefined,questions.subscribers);
+  assert.deepEqual(compile(),expected);
+  assert.equal(a.layers[0].solid,true);
+  for(const bad of [{x:"101%"},{icon:"<script>"},{extra:null},{id:p.actors[0].id},{icon:"M0 10L500 0"}]){
+    const copy=structuredClone(p);
+    Object.assign(copy.actors[1],bad);
+    assert.throws(()=>spatialFilm(copy,undefined,questions.subscribers));
+  }
+});
+
 test("provider gets automatic dependencies and a merge must use independent sources",()=>{
   const tool=spatialTool(questions.weather);
   const fields=tool.function.parameters.properties.beats.items.properties;
@@ -2387,6 +2404,8 @@ test("explicit feedback participants cannot be replaced with an anonymous cycle"
   assert.doesNotThrow(()=>signalFilm(p,questions.servo));
   p.actors[1].label="Motor";
   assert.doesNotThrow(()=>signalFilm(p,questions.servo));
+  p.beats[3].effect="Pulse counts give speed";
+  assert.match(signalFilm(p,questions.servo).steps[3],/compares it with the target/);
   p.actors[1].label="Encoder";
   p.actors[3].label="Motor";
   assert.throws(()=>signalFilm(p,questions.servo),/Open feedback/);
@@ -2469,6 +2488,8 @@ test("a sampled waveform uses the same signal before and after quantization",()=
   p.actors.forEach((a,i)=>{a.label=["Mic","Preamp","ADC","Memory"][i];a.icon=["diaphragm","scope","sampler","register"][i];});
   p.beats.forEach((b,i)=>{b.from="n"+i;b.to="n"+(i+1);b.payload=["analog voltage","amplified voltage","PCM samples"][i];});
   const view=signalFilm(p,questions.digitize);
+  p.beats[2].effect="Sampling at set intervals quantizes each level, writing a value into memory.";
+  assert.match(signalFilm(p,questions.digitize).steps[2],/intervals\. Quantization maps/);
   const path=(i,id)=>view.frames[i].find(m=>m[1]===id)?.[2];
   assert.equal(path(0,"samples"),undefined);
   const levels=i=>[...path(i,"samples").matchAll(/V(\d+)/g)].map(m=>61-Number(m[1]));

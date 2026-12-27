@@ -16,7 +16,7 @@ import {drawSight,interruptedPath,sightGuide,solveSight,type Sight} from "./sigh
 import {crossing,relations,RelationError,sweptOverlap,type Relation} from "./scene-relations.ts";
 import {normalizeRectangle,rectanglePath} from "./rectangle.ts";
 import {parsePath} from "./local-path.ts";
-import {signalFilm,signalQuestion,signalTool} from "./signal-film.ts";
+import {normalizeSignalArt,signalFilm,signalQuestion,signalTool} from "./signal-film.ts";
 import {reviewRelations} from "./scene-criticism.ts";
 import {indexedRequest,indexing,indexMotion,type Indexing} from "./indexed-motion.ts";
 import {asksRounded,roundEnd,profile as tipProfile} from "./tip-profile.ts";
@@ -1505,7 +1505,7 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
 }
 
 export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;paired:boolean},prompt=""){
-  if(!baseline && signalQuestion(prompt))return signalFilm(input,prompt);
+  if(!baseline && signalQuestion(prompt))return signalFilm(normalizeSignalArt(input),prompt);
   const mode=!baseline && linearMode(prompt);
   let outletSide:"left"|"right"|undefined;
   if(!baseline && slidingOutlet(prompt) && !mode && !springStop(prompt) &&

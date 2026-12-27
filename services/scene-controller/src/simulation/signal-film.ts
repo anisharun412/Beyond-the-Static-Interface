@@ -77,7 +77,7 @@ function directIllustration(question:string){
   return [
     "Direct one edge-to-edge scene. "+direction,
     "Choose framing: cutaway for internal workings, trace for a route, ensemble for simultaneous instruments. Design paper, hex inks, finish and spatial arrangement to suit the subject. Animate the working parts of at least two actors. The app handles travel.",
-    "icon can be your own absolute M L Q C Z path in 0..100 or one compact animated construction: "+construction.options.join(", ")+". Use a construction only if it fits. Custom icons can be any shape.",
+    "Each actor needs id,label,x,y,color,icon. Give icon your own absolute M L Q C Z path in 0..100 or a fitting animated construction: "+construction.options.join(", ")+". Constructions already move, omit part and layers unless customizing. Example: {\"id\":\"r\",\"label\":\"Rotor\",\"x\":42,\"y\":55,\"color\":\"#ea834f\",\"icon\":\"rotor\"}.",
     "Add optional layers of path and color for detail. Close each solid subpath with Z. Max 220 chars per path. Animate any layer or part via drive: "+drive.options.join(", ")+". Or give part your own poses [[dx,dy,degrees],...] between rests. Use one motion per part.",
     "Explain WHY in effect at each transformation. Identify the local physical or logical change. Avoid restating the route. Optional state IDs stay unchanged across forwarding. The compiler connects dependencies."
   ].join(" ");
@@ -254,13 +254,16 @@ function arrange(actors:Actor[],edges:Edge[],cycle:boolean){
   throw Error("Signal placement");
 }
 
+function openContour(commands:ReturnType<typeof parsePath>){
+  return commands.at(-1)?.verb!=="Z" ||
+    commands.some((c,i)=>i>0 && c.verb==="M" && commands[i-1].verb!=="Z");
+}
 function illustration(actor:Actor,p:Point){
   const parts=parsePath(actor.icon,false,true);
   const detail=actor.part && parsePath(actor.part.path,false,true);
   const layers=(actor.layers??[]).map(layer=>{
     const commands=parsePath(layer.path,false,true);
-    if(layer.solid && (commands.at(-1)?.verb!=="Z" ||
-      commands.some((c,i)=>i>0 && c.verb==="M" && commands[i-1].verb!=="Z")))throw Error("Open fill");
+    if(layer.solid && openContour(commands))throw Error("Open fill");
     return {...layer,commands};
   });
   const points=parts.concat(detail??[],...layers.map(l=>l.commands)).flatMap(v=>v.values);
@@ -354,6 +357,30 @@ const compatible=signalPlan.extend({
   })).min(2).max(6)
 });
 
+// Only the provider boundary accepts presentation shorthand. Keep identifiers,
+// signals, motion and every unknown field for the strict parser below.
+export function normalizeSignalArt(input:unknown):unknown{
+  const record=(v:unknown):v is Record<string,unknown>=>!!v && typeof v==="object" && !Array.isArray(v);
+  if(!record(input) || !Array.isArray(input.actors) || input.actors.length>6)return input;
+  const color=(v:unknown)=>typeof v==="string" && /^#?(?:[\da-f]{3}|[\da-f]{6})$/i.test(v.trim())
+    ?"#"+v.trim().replace(/^#/,""):v;
+  const center=(v:unknown)=>typeof v==="string" && /^\d{1,3}(?:\.\d+)?%?$/.test(v)?Number(v.replace(/%$/,"")):v;
+  return {...input,paper:color(input.paper),actors:input.actors.map(a=>{
+    if(!record(a))return a;
+    const kind=typeof a.icon==="string"?construction.safeParse(a.icon.trim().toLowerCase()):undefined;
+    const layers=Array.isArray(a.layers) && a.layers.length<=3?a.layers.map(l=>{
+      if(!record(l))return l;
+      // Keep the exact contour as linework. Closing it could invent a face.
+      const outline=l.solid===true && stroke.safeParse(l.path).success &&
+        openContour(parsePath(String(l.path),false,true));
+      return {...l,color:color(l.color),solid:outline?false:l.solid};
+    }):a.layers;
+    return {...a,icon:kind?.success?kind.data:a.icon,x:center(a.x),y:center(a.y),
+      color:color(a.color),fill:color(a.fill),layers,
+      part:record(a.part)?{...a.part,color:color(a.part.color)}:a.part};
+  })};
+}
+
 export function signalFilm(input:unknown,prompt=""){
   const {title,paper,actors:units,beats:hops,finish:requested,framing}=compatible.parse(input);
   let actors:Actor[]=units.map(({fill,part,layers,...a})=>{
@@ -410,6 +437,10 @@ export function signalFilm(input:unknown,prompt=""){
     if(reflectedRange(prompt) && i===beats.length-1)
       return transferCaption({payload:b.payload},actors,from,to)+" The pulse travels out and back. Half the round-trip time multiplied by sound speed gives the distance.";
     const route=transferCaption(failed?{payload:b.payload}:b,actors,from,to);
+    if(requiresFeedback(prompt) && /\bmotor speed\b/i.test(prompt) &&
+      /\bencoder\b/i.test(actors[from].label) && /\b(?:micro)?controller\b/i.test(actors[to].label) &&
+      !/\b(?:error|setpoint|target|desired)\b/i.test(route))
+      return transferCaption({payload:b.payload},actors,from,to)+" Pulse rate indicates speed. The controller compares it with the target and adjusts the drive to reduce the error.";
     if(requiresMerge(prompt) && /\bdew[ -]?point\b/i.test(prompt) && i===beats.length-1 &&
       /\bdew[ -]?point\b/i.test(b.payload) && !/vapo[u]?r pressure|saturat/i.test(route)){
       const received=edges.flatMap((e,k)=>e.to===from?[actors[e.from].label+" "+beats[k].payload]:[]);
