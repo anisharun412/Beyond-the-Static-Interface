@@ -46,7 +46,7 @@ const encoder=spatialFilm({
     {view:"section",focus:"reader",caption:"The reader faces the rim."},
     {view:"close",focus:"disc",caption:"The mark turns with the disc.",motion:"rotate",together:["index"]}
   ]
-},undefined,questions.spindleStory);
+},undefined,"Show a motor in cross-section with a close-up of the disc.");
 const data=resolveStudio(scene);
 const relay=spatialFilm({title:"Sound pickup",paper:"#111827",
   scenery:[{path:"M0 90Q32 46 100 90L100 98H0Z",color:"#508",motion:"rise"}],

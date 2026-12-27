@@ -2769,6 +2769,31 @@ test("rotary inputs drive one reversible projection without moving the slide alo
     assert.equal(rotaryIntent(q),undefined);
 });
 
+test("an edge-on encoder gets a face-on slotted disc, attached index and stationary detector",()=>{
+  const p=structuredClone(cutawayStory);
+  Object.assign(p.parts[1],{id:"sensor",label:"Fixed sensor"});
+  Object.assign(p.parts[2],{id:"disc",label:"Slotted wheel",path:"M48 12H52V88H48Z"});
+  p.shots[1].focus="sensor";
+  p.shots.splice(2,3,...["close","wide"].map(view=>({view,focus:"sensor",motion:"rotate",together:["disc"],caption:"The sensor rotates."})));
+  const scene=spatialFilm(p,undefined,questions.spindleStory);
+  for(const i of [2,3]){
+    const turn=scene.tracks.find(t=>t.frame===i && t.members && t.points.at(-1)[2]===360);
+    assert.deepEqual(turn.members,["story-disc","story-index-stripe"]);
+    assert.equal(scene.frames[i].find(m=>m[1]==="story-disc")[2].split("Z").length,12);
+    assert.doesNotMatch(scene.steps[i],/sensor rotates/);
+  }
+  assert.throws(()=>spatialFilm(p,undefined,"Show an encoder in cross-section."),/fixed components/);
+});
+
+test("coordinate polygons support irregular tooling while refusing invalid numbers and degenerate mounts",()=>{
+  const polygon=[[0,0],[50,10],[100,0],[94,65],[50,100],[0,80]];
+  const p={...rotaryStudy,engraving:polygon,head:polygon,housing:polygon};
+  const q=questions.camStory;
+  assert.equal(spatialTool(q).function.parameters.properties.head.type,"array");
+  assert.equal(spatialFilm(p,undefined,q).steps.length,5);
+  assert.throws(()=>spatialFilm({...p,head:[[0,1],[1,2],[Infinity,5]]},undefined,q));
+});
+
 test("the direct tool carries original mounted artwork into one committed mechanism",async()=>{
   for(const q of [questions.camStory,questions.yokeStory]){
     let calls=0,saved;
@@ -2777,7 +2802,8 @@ test("the direct tool carries original mounted artwork into one committed mechan
       assert.ok(tools[0].function.parameters.properties.engraving);
       assert.match(messages[0].content,/housing/);
       calls++;
-      return reply("direct_mechanism",rotaryStudy);
+      const vertices=[[0,0],[100,0],[87,55],[100,100],[0,100]];
+      return reply("direct_mechanism",{...rotaryStudy,head:vertices,housing:vertices,engraving:vertices});
     },async beat=>{
       saved=beat.ops[0].content;
       return {revision:1,beatNo:1,refMap:{lesson:"film"},nodeId:"film"};

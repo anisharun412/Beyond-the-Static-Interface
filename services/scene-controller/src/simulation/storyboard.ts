@@ -3,7 +3,7 @@ import {checkStudio} from "@ls/catalog";
 import {drawing,move,pen,traceOutline} from "./art.ts";
 import {parsePath} from "./local-path.ts";
 import {drawingIssue} from "../drawing-review.ts";
-import {silhouetteInk} from "./visual-critic.ts";
+import {legibleInk,silhouetteInk} from "./visual-critic.ts";
 import {hasReading} from "./transfer-caption.ts";
 import {compressionQuestion,contour,fitCompression,fitFormer,transformContour} from "./compression.ts";
 
@@ -167,12 +167,61 @@ function jointStory(input:unknown,prompt:string){
   return {title,paper,parts,shots,square:false,frames};
 }
 
+// A side section can identify a thin disc but cannot show an index
+// travelling around the shaft. Reproject only the inspection shots.
+function slottedProjection(parts:Part[],shots:Shot[],prompt:string,paper:string){
+  if(!/\bencoder\b/i.test(prompt) || !/\bslotted\b/i.test(prompt) ||
+    !/\bclose[ -]?up\b/i.test(prompt) || /\b(?:profile view|exploded|side view|absolute encoder)\b/i.test(prompt))return;
+  const find=(re:RegExp)=>parts.find(p=>re.test(p.id+" "+p.label));
+  const sensor=find(/\b(?:sensor|detector|photodiode|reader)\b/i);
+  const disc=parts.find(p=>p!==sensor && /\b(?:disc|disk|wheel|rotor)\b/i.test(p.id+" "+p.label) &&
+    !/\b(?:guard|housing|cover|mark)\b/i.test(p.label));
+  const first=shots.findIndex(s=>s.view==="close");
+  if(!disc || !sensor || first<1)throw new StoryError("Give the disc and optical sensor separate part ids and include a close shot.");
+  if(parts.length>=10 && !find(/\b(?:index|mark|stripe)\b/i))
+    throw new StoryError("Reserve a part for the rotating timing mark. Use nine or fewer other parts.");
+  const discInk=silhouetteInk(disc.color,paper);
+  const index=parts.find(p=>p!==sensor && p!==disc && /\b(?:index|mark|stripe)\b/i.test(p.id+" "+p.label));
+  const marker=index??{id:"index-stripe",role:"inside" as const,label:"Timing mark",color:sensor.color,path:"M49 48H51V52H49Z"};
+  if(!index)parts.push(marker);
+  const ink=legibleInk(marker.color,discInk);
+  // Retain the artist's step order, IDs and palette. Only the close-up
+  // has a calibrated face. Other shots keep their original contours.
+  const poses=new Map<string,Shape>();
+  let rim="M90 50C90 72 72 90 50 90C28 90 10 72 10 50C10 28 28 10 50 10C72 10 90 28 90 50Z";
+  const at=(r:number,t:number)=>Math.round(50+r*Math.cos(t))+" "+Math.round(50+r*Math.sin(t));
+  for(let i=0;i<10;i++){
+    const t=i*Math.PI/5;
+    rim+="M"+at(24,t-.14)+"L"+at(36,t-.14)+"L"+at(36,t+.14)+"L"+at(24,t+.14)+"Z";
+  }
+  poses.set(disc.id,shape(rim,true));
+  poses.set(marker.id,shape("M48 28L50 23L52 28V44H48Z",true));
+  poses.set(sensor.id,shape("M77 46H96V54H77ZM84 48H94V52H84Z",true));
+  for(const [i,s] of shots.entries()){
+    if(i<first){
+      if(s.view==="section"){
+        s.motion="hold";
+        s.caption="The shaft carries the slotted disc. The optical reader stays fixed to the housing.";
+      }
+      continue;
+    }
+    Object.assign(s,{view:"close",motion:"rotate",focus:disc.id,together:[marker.id],reshape:null,opening:null,
+      caption:i===first?"Follow the index mark around the shaft. Each slot lets light reach the fixed detector as it passes.":
+        "The solid sectors block the light between slots. Counting the resulting pulses tracks rotation. Their rate indicates speed."});
+  }
+  return {first,poses,disc,sensor,marker,ink,added:!index};
+}
+
 function identifyParts(parts:Part[],shots:Shot[],prompt:string,shapes:Shape[]){
   const names=new Map(parts.map(p=>[p.id.toLowerCase(),p.id]));
   const resolve=(id:string)=>names.get(id.toLowerCase())??id;
   for(const shot of shots){
     shot.focus=resolve(shot.focus);
     if(shot.together)shot.together=[...new Set(shot.together.map(resolve))].filter(id=>id!==shot.focus);
+    if(shot.motion && shot.motion!=="hold" && shot.motion!=="pulse" && shot.view!=="exploded" &&
+      parts.some(p=>/\b(?:fixed|stationary|immobile)\b/i.test(p.label) &&
+        (p.id===shot.focus || shot.together?.includes(p.id))))
+      throw new StoryError("Keep fixed components stationary. Focus motion on the moving part and attach only its passengers.");
   }
   if(/\b(?:camera iris|iris diaphragm|aperture blades)\b/i.test(prompt) && /\bblades?\b/i.test(prompt)){
     const blades=parts.filter(p=>p.leaves);
@@ -234,6 +283,7 @@ function identifyParts(parts:Part[],shots:Shot[],prompt:string,shapes:Shape[]){
 export function storyboardFilm(input:unknown,prompt=""){
   const joint=compressionQuestion(prompt)?jointStory(input,prompt):undefined;
   const {title:name,paper,parts,shots,square}=joint??plan.parse(input);
+  const inspection=joint?undefined:slottedProjection(parts,shots,prompt,paper);
   if([name,...shots.map(s=>s.caption),...parts.map(p=>p.label)].some(hasReading))
     throw new StoryError("Use qualitative explanations without invented measurements.");
   const proportional=!!square || parts.some(p=>p.leaves);
@@ -283,7 +333,8 @@ export function storyboardFilm(input:unknown,prompt=""){
         throw new StoryError("Use reshape on a later non-profile shot only and actually change the geometry.");
       shapes[j]=next;
     }
-    const visible=joint?joint.frames[Number(i>=2)]:shapes.map((a,k)=>s.view==="profile"?profiles[k]??a:a);
+    const face=inspection && i>=inspection.first?inspection:undefined;
+    const visible=joint?joint.frames[Number(i>=2)]:shapes.map((a,k)=>face?.poses.get(parts[k].id)??(s.view==="profile"?profiles[k]??a:a));
     const oscillation=/\b(?:vibrat\w*|back[ -]and[ -]forth|forward and back|to and fro)\b/i;
     const movingSubject=oscillation.test(parts[j].label) ||
       (oscillation.test(s.caption) && /\b(?:cone|membrane|diaphragm|coil|reed|transducer|piston)\b/i.test(parts[j].label));
@@ -299,7 +350,7 @@ export function storyboardFilm(input:unknown,prompt=""){
       throw new StoryError("Reassemble the parts before rotating together. Keep their outlines rigid for this shot.");
     if(turns.length){
       const pivot=visible[j];
-      const reach=Math.max(...visible.map((a,k)=>turns.includes(members[k])?
+      const reach=face?Math.max(pivot.w,pivot.h)/2:Math.max(...visible.map((a,k)=>turns.includes(members[k])?
         Math.hypot(Math.abs(a.x-pivot.x)+a.w/2,Math.abs(a.y-pivot.y)+a.h/2):0));
       // Fit the swept silhouette, including passengers that extend much
       // farther from the spindle than the focused hub itself.
@@ -327,13 +378,15 @@ export function storyboardFilm(input:unknown,prompt=""){
       const active=!turns.length && (j===k || (s.together?.includes(p.id) && ["vibrate","press","slide"].includes(motion??"")));
       const leaves=s.view!=="profile" && p.leaves;
       const width=leaves ? .9 : p.stroke || (a.closed?0:1.7);
-      const wire=!leaves && p.finish==="linework";
+      const wire=!face && !leaves && p.finish==="linework";
+      const material=face && p===face.marker?face.ink:silhouetteInk(p.color,paper);
       draw.path(key,leaves?aperture(a,leaves,openings[k]):wire?traceOutline(a.d):a.d,
-        silhouetteInk(p.color,paper),wire?(p.stroke||1.4):width?Math.max(.25,width):0);
+        material,face?.poses.has(p.id) ? .55 : wire?(p.stroke||1.4):width?Math.max(.25,width):0);
       const [x,y]=offset(s.view,a,k),was=previous[k];
       const onScreen=Math.abs((a.x+x-240)*target[2]+target[0])<240+a.w*target[2]/2 &&
         Math.abs((a.y+y-130)*target[2]+target[1])<104+a.h*target[2]/2;
-      const opacity=onScreen?(joint || (k===partner && s.view==="close")?1:alpha(p,s.view,s.focus,!!profiles[k])):0;
+      const opacity=face?Number(face.poses.has(p.id)):inspection?.added && p===inspection.marker?0:
+        onScreen?(joint || (k===partner && s.view==="close")?1:alpha(p,s.view,s.focus,!!profiles[k])):0;
       if(!i)was.a=opacity;
       const solo=stationary.length===1 && stationary[0]===key;
       if(solo || was.a!==1 || opacity!==1 || x || y || was.x || was.y || active && motion && motion!=="hold"){
@@ -351,6 +404,12 @@ export function storyboardFilm(input:unknown,prompt=""){
         });
       }
       previous[k]={x,y,a:opacity};
+    }
+    if(face){
+      const layer=(id:string)=>scene.frames[i].find(m=>m[1]==="story-"+id)!;
+      const front=[layer(face.sensor.id),layer(face.disc.id),layer(face.marker.id)];
+      const marks=scene.frames[i];
+      marks.splice(0,marks.length,...marks.filter(m=>!front.includes(m)),...front);
     }
     const accent=silhouetteInk(parts[j].color,paper);
     draw.text("take-"+i,65,13,"0"+(i+1)+"   /   "+title[s.view],accent,9);
