@@ -95,6 +95,14 @@ const trial={id:"first",task:"graph",version:"test",model:"fixture",variant:"dir
   outcome:"scene",elapsedMs:1000,openingMs:null,sceneMs:800,commitMs:770,
   input:100,output:30,calls:1,specialist:"none",customMotion:null,correct:true,cues:3};
 
+test("camera credit on a transfer requires an observed shared transform",()=>{
+  const record={...trial,task:"servo",correct:null,playbackVerified:true,spatialActors:4,
+    courierTravel:true,customMotion:true,spatialCamera:true,sceneryLayers:2};
+  assert.throws(()=>summarize({trials:[record]}));
+  assert.doesNotThrow(()=>summarize({trials:[{...record,sharedLens:true}]}));
+  assert.throws(()=>summarize({trials:[{...record,sharedLens:true,sceneryLayers:5}]}));
+});
+
 test("one-way trials require a single unbroken painted path with no redelivery",()=>{
   const check=(...edges)=>singleDelivery(edges.map(edge=>({edge,transfer:true})));
   assert.ok(check([2,0],[0,3],[3,1]));

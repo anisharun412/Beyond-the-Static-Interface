@@ -34,6 +34,14 @@ for(const [i,frame] of world.frames.entries()){
 const scene=composeFilm(world,executeModel(cooling),{shots:["wide","core","probe","wide"]},true);
 assert.ok(scene);
 const data=resolveStudio(scene);
+const relay=spatialFilm({title:"Sound pickup",paper:"#111827",
+  scenery:[{path:"M0 90Q32 46 100 90L100 98H0Z",color:"#508",motion:"rise"}],
+  actors:["Microphone","Preamp","Monitor"].map((label,i)=>({
+    id:"n"+i,label,icon:["microphone","chip","scope"][i],color:"#fc6",x:15+35*i,y:i===1?25:70
+  })),
+  beats:[{from:"n0",to:"n1",payload:"audio voltage",medium:"wave",camera:"follow"},
+    {from:"n1",to:"n2",payload:"amplified voltage",medium:"wave",camera:"reveal"}]
+},undefined,"How does a microphone signal travel through a preamp?");
 const suspension=resolveStudio(spatialFilm({title:"Moving assembly",steps:["At rest","Rise","Hold","Lower"],
   rig:{suspension:{support:"support",load:"load"},actors:[
     {id:"wheel",box:[15,70,64,64],turn:{pivot:[50,50],angles:[0,90,90,20],repeat:5},
@@ -83,6 +91,31 @@ const bundle=await build({
       });
     };
     const sight=${JSON.stringify(spatialFilm(beamFixture,undefined,questions.interrupter))};
+    window.sampleRelay=()=>{
+      const scene=${JSON.stringify(relay)};
+      const poses=new Set(),moves=new Set(),captions=new Set();
+      let maxGap=0,views=0;
+      for(let i=0;i<2;i++)for(let j=0;j<=24;j++){
+        flushSync(()=>root.render(<StudioView scene={scene} index={i} time={1}
+          progress={j/24} interactive hold={()=>{}}/>));
+        const key=id=>document.querySelector('[data-region="cue-'+i+'-'+id+'"]');
+        const device=key("art-unit"+i+"-base");
+        const lane=key("lane-"+i+"-"+(i+1)).querySelector("path");
+        const box=device.querySelector("circle").getBoundingClientRect();
+        const start=lane.getPointAtLength(0).matrixTransform(lane.getScreenCTM());
+        maxGap=Math.max(maxGap,Math.hypot(start.x-box.left-box.width/2,start.y-box.top-box.height/2));
+        poses.add(device.parentElement.getAttribute("transform"));
+        moves.add(key("scenery-0").style.transform);
+        captions.add(key("payload-"+i).querySelector("text").getScreenCTM().f);
+        const bounds=lane.ownerSVGElement.getBoundingClientRect();
+        const visible=[...lane.ownerSVGElement.querySelectorAll("text")].every(el=>{
+          const b=el.getBoundingClientRect();
+          return b.top>=bounds.top && b.bottom<=bounds.bottom && b.left>=bounds.left && b.right<=bounds.right;
+        });
+        if(visible && key("art-unit0_f-part").getAttribute("role")==="button")views++;
+      }
+      return {maxGap,views,poses:poses.size,moves:moves.size,captions:captions.size};
+    };
     window.sampleSight=()=>{
       const samples=[];
       for(let i=1;i<=3;i++)for(let j=0;j<=24;j++){
@@ -438,6 +471,9 @@ try{
     }).every(Boolean));
   });
   assert.deepEqual(clearLabels,[true,true]);
+  const lensStats=await page.evaluate(()=>window.sampleRelay());
+  assert.ok(lensStats.maxGap<.1 && lensStats.poses>10 && lensStats.moves>5 &&
+    lensStats.views===50 && lensStats.captions===1,JSON.stringify(lensStats));
   const positions=await page.evaluate(()=>window.sampleIntersection());
   const seats=await page.evaluate(()=>window.sampleSeats());
   assert.ok(seatCycle(seats),JSON.stringify(seats));

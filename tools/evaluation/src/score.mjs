@@ -68,6 +68,7 @@ const trial=z.strictObject({
   elapsedMs:count,openingMs:time,sceneMs:time,commitMs:time,
   providerContactMs:count.optional(),matchedTransfers:count.max(6).optional(),articulatedParts:count.max(6).optional(),
   detailMotion:z.boolean().optional(),
+  sharedLens:z.boolean().optional(),sceneryLayers:count.max(4).optional(),
   illustrationLayers:count.max(18).optional(),
   singleDelivery:z.boolean().optional(),
   input:count.nullable(),output:count.nullable(),calls:count.nullable(),
@@ -374,7 +375,8 @@ export function summarize(input){
         t.containedProfiles!==undefined && (t.volumeProfiles===undefined || t.containedProfiles>t.volumeProfiles) ||
         t.rollingContacts!==undefined && (t.task!=="cart" || t.rollingContacts>t.moving) ||
         t.routedMarkers!==undefined && (t.task!=="transfer" || t.routedMarkers>t.moving) ||
-      t.courierTravel!==undefined && (t.spatialCamera || !t.playbackVerified || !t.spatialActors || !["cdn","subscribers","servo","digitize","weather","echo","mesh","pedal","failover","impact"].includes(t.task) || t.courierTravel && !t.customMotion) ||
+      (t.sharedLens!==undefined || t.sceneryLayers!==undefined) && t.courierTravel===undefined ||
+      t.courierTravel!==undefined && (!!t.spatialCamera!==!!t.sharedLens || !t.playbackVerified || !t.spatialActors || !["cdn","subscribers","servo","digitize","weather","echo","mesh","pedal","failover","impact"].includes(t.task) || t.courierTravel && !t.customMotion) ||
       t.moving!==undefined && t.customMotion!==(t.moving>0 || (t.changingPaths??0)>0 || (t.turningAssemblies??0)>0 || !!t.courierTravel) ||
       t.outcome==="scene" && t.sceneMs===null ||
       t.playbackVerified && (t.outcome!=="scene" || t.cues<2) ||

@@ -543,12 +543,20 @@ try{
       const courier=()=>page.evaluate(()=>{
         const disc=document.querySelector('article .live-stage [data-region$="-disc"][data-region*="-courier-"] circle');
         if(!disc)return;
+        // Measure delivery in actor space, independent of camera motion.
+        const svg=disc.ownerSVGElement;
+        const actors=[...svg.querySelectorAll('[data-region*="-art-unit"][data-region$="-base"]')];
+        const lane=svg.querySelector('[data-region*="-lane-"]');
+        const world=lane?.parentElement;
+        const camera=world?.getAttribute("transform");
+        const shared=camera && actors.length>=2 && actors.every(a=>a.parentElement.getAttribute("transform")===camera);
         const p=new DOMPoint(disc.cx.baseVal.value,disc.cy.baseVal.value)
-          .matrixTransform(disc.getScreenCTM()).matrixTransform(disc.ownerSVGElement.getScreenCTM().inverse());
+          .matrixTransform(disc.getScreenCTM()).matrixTransform((shared?world:svg).getScreenCTM().inverse());
         const parts=[...disc.ownerSVGElement.querySelectorAll('[data-region]')].filter(el=>
           /_(f-part|layer[0-2])$/.test(el.dataset.region)).map(el=>
           [el.dataset.region,el.style.transform,el.getAttribute("opacity")]);
-        return {id:disc.parentElement.dataset.region,x:p.x,y:p.y,parts};
+        return {id:disc.parentElement.dataset.region,x:p.x,y:p.y,parts,camera:shared?camera:null,
+          scenery:svg.querySelectorAll('[data-region*="-scenery-"] path').length};
       });
       const before=await courier();
       await toggle.click();
@@ -559,6 +567,10 @@ try{
       if(before){
         await sleep(850);
         const after=await courier();
+        trial.sharedLens=!!(before.id===after?.id && before.camera && after.camera && before.camera!==after.camera);
+        trial.sceneryLayers=before.scenery;
+        if(process.env.DYUI_CAPTURE_SCENE==="1")
+          await page.locator("section.field").screenshot({path:"target/"+trial.id+"-motion.png",timeout:5000});
         trial.courierTravel=before.id===after?.id && Math.hypot(after.x-before.x,after.y-before.y)>1;
         // Compare only the individual detail transform, never a parent's
         // scale pulse. A receiver may remain still until the end of a cue.
@@ -643,9 +655,9 @@ try{
           trial.springCycle=spans.length>=3 && spans.every(n=>n>0) && trial.paintedEnds===2 &&
             Math.abs(spans.at(-1)-spans[0])<.2 && Math.min(...spans)<spans[0]-.5;
         }
-        // A transfer emphasizes its endpoints with local group transforms.
-        // Those groups never move the camera.
-        trial.spatialCamera=trial.courierTravel===undefined && new Set(physical.map(p=>p.camera)).size>1;
+        // Endpoint pulses do not count. Transfers need an observed shared
+        // world transform on the actors AND the lane during one cue.
+        trial.spatialCamera=trial.courierTravel===undefined?new Set(physical.map(p=>p.camera)).size>1:trial.sharedLens===true;
         if(task==="lift"){
           trial.surfaceContacts=Math.min(...physical.map(p=>p.surfaceContacts));
           trial.suspended=physical.length===4 && physical.every((p,i)=>p.contacts>=2 &&
