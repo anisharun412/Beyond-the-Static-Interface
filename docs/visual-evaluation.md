@@ -1,5 +1,28 @@
 # Step 33 · How to compare generated explanations
 
+## Installed Windows 0.15.85 and 0.15.86 · diagnosing failed proposals
+
+Fresh Auto chats used the saved DeepSeek V4.1 Flash Free connection. Each row is one prompt on an installed build. A first-call success requires a scene after just one provider call. A text fallback counts as a missed scene. Retry counts include provider calls that returned HTTP 200 with unusable arguments. A rejected drawing triggers another proposal within the existing budget. The recordings distinguish these cases.
+
+The [first seven trials](trials-0.15.85.json) requested explicit dependencies and operations from the model. Only the mesh, impact and subscriber questions produced scenes. None succeeded on the first call. There were 21 calls and 16 drawing rejections. Two automatic retries were attributed to unreadable arguments. Weather, servo, digitization and pedal ended in text.
+
+In [0.15.86](trials-0.15.86.json) the compiler resolved dependencies itself. Six of the same seven prompts yielded scenes, four on the first call. Including a backup routing question, the total was seven scenes in eight trials, 14 calls and six drawing rejections. These are small sequential samples. Model variation, server load and concurrent changes to drawing size recovery prevent attribution to a single change.
+
+| 0.15.86 question | First scene | Calls | Extra layers | Result |
+|---|---:|---:|---:|---|
+| Dew point | 39.30 s | 2 | 9 | Two sensors fed one processor before it sent the result to the display. One payload rejection. |
+| Motor feedback | — | 3 | — | Text after two illustration errors and one causal rejection. |
+| Mesh outage | 33.63 s | 1 | 7 | Two working relays. Local speech started in 308 ms. |
+| Guitar pedal | 34.87 s | 1 | 7 | Pickup, pedal, amplifier and speaker. |
+| Audio storage | 32.68 s | 1 | 8 | ADC, sample buffer and memory. |
+| Piezoelectric impact | 35.57 s | 1 | 10 | Charge, voltage and an interrupt edge. |
+| Publisher and subscribers | 50.18 s | 2 | 3 | One automatic argument retry. Both subscribers received a copy. |
+| Backup router | 44.50 s | 3 | 6 | Illustration and causal rejections preceded a working detour. |
+
+All seven delivered scenes passed the pause, seek, resume and moving-payload checks. All 21 route sentences matched the displayed paths and payloads. All seven stored replies matched their ordered Studio steps in read-only SQLite checks. The five single deliveries passed continuity. The subscriber scene had a moving part but no motion was detected in the initial detail sample. Layer counts measure extra path marks shared across frames. They cannot establish recognizability or aesthetic quality.
+
+In the weather capture the two incoming lanes were clear, but the title called the processor a mixer and the captions did not explain the dew point calculation. The mesh payload changed its wording on the final hop. Agreement between a saved caption and the rendered scene cannot establish scientific accuracy or equivalent meaning across paraphrases.
+
 ## Installed Windows 0.15.84 · delivery, branching and playback
 
 The [six live trials](trials-0.15.84.json) used DeepSeek V4.1 Flash Free in fresh Auto chats. All six scenes played and passed seek, pause, resume and payload-motion checks. All 18 route sentences matched their painted paths and payloads. A read-only SQLite comparison found exact agreement between all six assistant replies and their ordered Studio steps. All five one-way paths passed the independent continuity check. The subscriber example was reviewed as a branch.
