@@ -143,6 +143,7 @@ try{
   trial.modelRejections=metrics.rejections.model;
   if(metrics.modelIssues)trial.modelIssues=metrics.modelIssues;
   if(metrics.drawingIssues)trial.drawingIssues=metrics.drawingIssues;
+  if(metrics.attempts.some(a=>a.retryCause))trial.retryCauses=metrics.attempts.map(a=>a.retryCause??null);
   if(specialist)trial.specialistRole=specialist.specialist;
   if(specialist?.recoveredFrom)trial.recoveredFrom=specialist.recoveredFrom;
   if(specialist?.primaryIssue)trial.primaryIssue=specialist.primaryIssue;
@@ -284,6 +285,8 @@ try{
             gap(center(from),end(0))<2 && gap(center(to),end(1))<2 &&
             line?.startsWith(name(from)+" sends "+payload+" to "+name(to)+"."));
           checks.parts=read("art-unit").filter(m=>m.dataset.region.endsWith("_f-part") && m.style.transform).length;
+          checks.layers=read("art-unit").filter(m=>/_layer[0-2]$/.test(m.dataset.region) &&
+            m.querySelector("path")?.getTotalLength()>0).length;
         }
         // Summarize actual vector layers without saving any artwork or
         // colors. These counts describe variety, not aesthetic quality.
@@ -569,7 +572,7 @@ try{
       trial.playbackVerified=true;
     }
     phase="score";
-    const qualitative=["cdn","subscribers","servo","digitize","mesh","pedal","failover","impact","gate","impeller","relay","drawbridge","conveyor","blower","belt","friction","solenoid","damper","wedge","gripper","press","checkvalve","slidegate","interrupter","plotter","detent","stylus"].includes(task);
+    const qualitative=["cdn","subscribers","servo","digitize","weather","mesh","pedal","failover","impact","gate","impeller","relay","drawbridge","conveyor","blower","belt","friction","solenoid","damper","wedge","gripper","press","checkvalve","slidegate","interrupter","plotter","detent","stylus"].includes(task);
     trial.correct=task==="graph"?graphScore(states):qualitative?null:viewScore(task,samples);
     if(task!=="graph"){
       trial.views=samples[0]?.length??0;
@@ -589,6 +592,7 @@ try{
           if(["mesh","failover","pedal","impact","digitize"].includes(task))
             trial.singleDelivery=singleDelivery(physical);
           trial.articulatedParts=Math.max(...physical.map(p=>p.parts??0));
+          trial.illustrationLayers=Math.min(...physical.map(p=>p.layers??0));
         }
         if(trial.spatialActors)trial.actorInks=Math.min(...physical.map(p=>p.actorInks));
         if(task==="interrupter" && physical.some(p=>p.apertureLit!==undefined))

@@ -26,6 +26,7 @@ export const questions={
   subscribers:"How does a message broker route one published event to two independent subscribers?",
   servo:"How does a microcontroller use feedback from a wheel encoder to correct motor speed?",
   digitize:"How does a microphone signal become digital audio samples stored in memory?",
+  weather:"How do signals from independent temperature and humidity sensors combine to produce a dew point estimate on a weather station display?",
   stylus:"Explain a mechanical surface gauge. A rounded probe slides from left to right, staying in contact with the straight upper surface of a fixed plate that rises towards the right. Why does the probe rise?",
   plotter:"Explain the mechanism of a crossed-bar XY plotter. The pen head rides at the intersection of a sliding vertical bar and a sliding horizontal bar. Move the vertical bar right, then the horizontal bar down, then return both together. How does the pen follow?",
   detent:"Explain how a spring-loaded detent mechanism holds a sliding rail in position. A rounded pin sits in a notch, lifts clear as the rail slides, and drops into the next notch. What does the spring do?",
@@ -66,6 +67,7 @@ const trial=z.strictObject({
   elapsedMs:count,openingMs:time,sceneMs:time,commitMs:time,
   providerContactMs:count.optional(),matchedTransfers:count.max(6).optional(),articulatedParts:count.max(6).optional(),
   detailMotion:z.boolean().optional(),
+  illustrationLayers:count.max(18).optional(),
   singleDelivery:z.boolean().optional(),
   input:count.nullable(),output:count.nullable(),calls:count.nullable(),
   specialist:z.enum(["accepted","fallback","none","unknown"]),
@@ -91,7 +93,8 @@ const trial=z.strictObject({
   litSubject:z.boolean().optional(),dischargeProfile:z.boolean().optional(),
   drawingRejections:count.optional(),
   httpStatuses:z.array(z.union([z.literal(0),count.min(100).max(599)])).max(15).optional(),
-  drawingIssues:z.array(z.enum(["schema","contour","rect","rectschema","rectempty","rectbounds","circle","outline","path","identity","contact","trajectory","motion","composition","size","validation"])).min(1).max(3).optional(),
+  retryCauses:z.array(z.enum(["length","arguments","format","unknown"]).nullable()).min(2).max(15).optional(),
+  drawingIssues:z.array(z.enum(["schema","contour","rect","rectschema","rectempty","rectbounds","circle","outline","path","identity","contact","trajectory","motion","composition","size","validation","causality","payload","placement","preflight","illustration","beatfields","actorfields"])).min(1).max(3).optional(),
   modelRejections:count.optional(),namedBodies:count.optional(),
   modelIssues:z.array(z.enum(["description","identity","quantity","caption","check","fields","expression","layout","validation"])).max(3).optional(),
   containedInsets:z.boolean().optional(),sameBeamColor:z.boolean().optional(),
@@ -322,6 +325,8 @@ export function summarize(input){
   for(const t of trials){
     if(ids.has(t.id))throw Error("Duplicate trial ID");
     if(t.httpStatuses && t.httpStatuses.length!==t.calls)throw Error("Missing request status");
+    if(t.retryCauses && (t.retryCauses.length!==t.calls || t.retryCauses[0]!==null ||
+      !t.retryCauses.some(Boolean)))throw Error("Invalid retry attribution");
     if(t.version!==trials[0].version || t.model!==trials[0].model)throw Error("Separate models and versions");
     if(t.specialistRole && !["accepted","fallback"].includes(t.specialist) ||
       t.integrated && (t.views!==1 || t.outcome!=="scene" || t.task==="graph") ||
@@ -368,7 +373,7 @@ export function summarize(input){
         t.containedProfiles!==undefined && (t.volumeProfiles===undefined || t.containedProfiles>t.volumeProfiles) ||
         t.rollingContacts!==undefined && (t.task!=="cart" || t.rollingContacts>t.moving) ||
         t.routedMarkers!==undefined && (t.task!=="transfer" || t.routedMarkers>t.moving) ||
-      t.courierTravel!==undefined && (t.spatialCamera || !t.playbackVerified || !t.spatialActors || !["cdn","subscribers","servo","digitize","mesh","pedal","failover","impact"].includes(t.task) || t.courierTravel && !t.customMotion) ||
+      t.courierTravel!==undefined && (t.spatialCamera || !t.playbackVerified || !t.spatialActors || !["cdn","subscribers","servo","digitize","weather","mesh","pedal","failover","impact"].includes(t.task) || t.courierTravel && !t.customMotion) ||
       t.moving!==undefined && t.customMotion!==(t.moving>0 || (t.changingPaths??0)>0 || (t.turningAssemblies??0)>0 || !!t.courierTravel) ||
       t.outcome==="scene" && t.sceneMs===null ||
       t.playbackVerified && (t.outcome!=="scene" || t.cues<2) ||
@@ -383,6 +388,7 @@ export function summarize(input){
       t.matchedTransfers!==undefined && (!t.spatialActors || t.matchedTransfers>t.cues ||
         t.articulatedParts===undefined || t.articulatedParts>t.spatialActors) ||
       t.articulatedParts!==undefined && t.matchedTransfers===undefined ||
+      t.illustrationLayers!==undefined && (t.matchedTransfers===undefined || t.illustrationLayers>3*t.spatialActors) ||
       t.singleDelivery!==undefined && (t.matchedTransfers===undefined ||
         !["mesh","failover","pedal","impact","digitize"].includes(t.task) ||
         t.singleDelivery && (t.matchedTransfers!==t.cues || t.spatialActors!==t.cues+1)) ||

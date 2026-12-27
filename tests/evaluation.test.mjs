@@ -107,6 +107,7 @@ test("signal travel requires an observed actor and verified playback",()=>{
   const painted={...trial,task:"mesh",correct:null,spatialActors:3,matchedTransfers:3,articulatedParts:1,providerContactMs:100};
   assert.doesNotThrow(()=>summarize({trials:[painted]}));
   assert.throws(()=>summarize({trials:[{...painted,singleDelivery:true}]}));
+  assert.throws(()=>summarize({trials:[{...painted,illustrationLayers:10}]}));
   assert.throws(()=>summarize({trials:[{...painted,detailMotion:true}]}));
   for(const change of [{providerContactMs:1300},{matchedTransfers:4},{articulatedParts:4},{articulatedParts:undefined}])
     assert.throws(()=>summarize({trials:[{...painted,...change}]}));
@@ -117,6 +118,10 @@ test("signal travel requires an observed actor and verified playback",()=>{
 });
 
 test("separate one-call scenes from recovered and unmetered outcomes",()=>{
+  const retry={...trial,calls:2,retryCauses:[null,"arguments"]};
+  assert.doesNotThrow(()=>summarize({trials:[retry]}));
+  for(const retryCauses of [["length",null],[null,"secret"],[null,null],[null,"format",null]])
+    assert.throws(()=>summarize({trials:[{...retry,retryCauses}]}));
   const group=summarize({trials:[{...trial,httpStatuses:[200]}]}).find(g=>g.trials);
   assert.equal(group.singleCallScenes,1);
   assert.equal(group.callsKnown,1);
