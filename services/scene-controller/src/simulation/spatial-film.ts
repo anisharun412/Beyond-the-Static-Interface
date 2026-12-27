@@ -659,10 +659,11 @@ export function mechanismIssue(error:unknown){
   if(message==="Invalid transfer endpoint")return "identity";
   if(message==="Signal placement")return "placement";
   if(message==="Signal preflight")return "preflight";
+  if(message==="Signal size")return "size";
   if(message==="Open fill")return "illustration";
   if(["Missing state","State mismatch","Inconsistent payload","Ambiguous transfer payload"].includes(message))return "payload";
   if(["Wrong origin","Missing destination","Missing intermediate","Unexpected detour","Premature transfer","Open feedback",
-    "Incomplete fan-out","Invalid dependency","Unavailable link","Disconnected signal"].includes(message))return "causality";
+    "Incomplete fan-out","Invalid dependency","Missing independent inputs","Unavailable link","Disconnected signal"].includes(message))return "causality";
   if(message==="Circle outside box")return "circle";
   if(message==="Empty rectangle")return "rectempty";
   if(message==="Rectangle outside box")return "rectbounds";
@@ -695,7 +696,9 @@ export function mechanismFeedback(error:unknown){
     "Invalid transfer endpoint":"Use two distinct existing actor IDs in each transfer.",
     "Missing state":"Use a short meaningful state name.",
     "State mismatch":"Keep a forwarded state and physical quantity unchanged. For a real transformation choose convert and a distinct output state.",
-    "Invalid dependency":"Use only earlier 1-based beat numbers received by this sender. Use the latest input per sender, one input for forward and at least two for combine.",
+    "Invalid dependency":"Show the incoming transfers to the sender before its output. Omit explicit dependency indices.",
+    "Missing independent inputs":"Send two distinct sources to one combining actor, then deliver its output.",
+    "Signal size":"Shorten paths. Keep one detail layer on each actor and at most one moving part. Keep the causal route.",
     "Open fill":"Close each filled detail path with Z or use solid false for linework.",
     "Signal placement":"Separate actor positions and give the signal room to travel around labels.",
     "Signal preflight":"Simplify overlong paths and labels. Keep icon details inside the silhouette.",

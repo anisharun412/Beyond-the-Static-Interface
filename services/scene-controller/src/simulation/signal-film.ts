@@ -54,19 +54,26 @@ function outage(question:string){
   if(match && norm(match[1])!==norm(match[2]) && match[1].length<=16 && match[2].length<=16)
     return [match[1],match[2]];
 }
+function requiresMerge(question:string){
+  return /\bindependent\b/i.test(question) && /\b(?:combin\w*|merge\w*|fusion|fuse\w*)\b/i.test(question);
+}
 export function signalBrief(question:string){
   const pair=outage(question);
   const goal=destination(question,pair);
-  const intent=goal?" Draw one continuous chain"+(goal.source?" starting at "+goal.source:"")+
+  const intent=requiresMerge(question)?" Show two separate sources feeding the same processor. Only then send the combined result to the destination. Use four actors and three beats.":
+    goal?" Draw one continuous chain"+(goal.source?" starting at "+goal.source:"")+
     " ending at "+goal.target+". Use that destination name as its label or ID. Stop on first delivery. Each to becomes the next from.":
     /\b(?:feedback|closed[- ]loop)\b/i.test(question)?" Close the requested feedback loop through the sensing and control stages.":" Keep requested branches and returns.";
   const guide=signalGuide+intent+" "+transferRequirements(question)+" Prefer 3 or 4 actors unless more are necessary. Avoid extra connectors. Use a wide technical illustration. Stage equipment by physical position, split branches into tiers or curve around open space. Distinctive silhouettes, compact absolute M L Q C Z paths in 0..100, free finish, contrasting fill for closed shapes, hex colors. Give one actor a working part (path, color and small dx, dy or turn).";
-  const brief=guide+" Give the main object 1-3 contrasting layers for openings, controls or internal features. Each layer has path and color, solid true only for a closed fill. Avoid featureless rectangles. Give payloads short state IDs. Keep the state for forward, change it for convert. Optional uses lists 1-based earlier beats received by the sender. Independent sources start with uses []. Combine requires at least two inputs. Omit operation on sources.";
+  const brief=guide+" Give the main object 1-3 contrasting layers for openings, controls or internal features. Each layer has path and color, solid true only for a closed fill. Avoid featureless rectangles. State is an optional short ID for what travels. Preserve it across forwarding and change it for transformations. Send all inputs to a combining actor before its output. The compiler connects dependencies.";
   if(!pair)return brief;
   return brief+" The link between "+pair[0]+" and "+pair[1]+" stays down in both directions. Use those exact IDs. Show only the working route through intermediaries. Omit effect. The app explains the detour. Omit acknowledgments unless specifically requested.";
 }
 export function signalTool(){
-  const {$schema:_,...parameters}=z.toJSONSchema(signalPlan,{target:"draft-7"});
+  // Agent plans use automatic wiring. Internal callers can also supply
+  // explicit dependencies, which must pass the same inbox checks.
+  const automatic=signalPlan.extend({beats:z.array(transfer.omit({uses:true,operation:true})).min(2).max(6)});
+  const {$schema:_,...parameters}=z.toJSONSchema(automatic,{target:"draft-7"});
   return {type:"function",function:{name:"direct_mechanism",parameters,
     description:"Animate the directed transfer of information, control or energy."}};
 }
@@ -306,7 +313,7 @@ export function signalFilm(input:unknown,prompt=""){
   let edges=beats.map(b=>({from:resolve(b.from),to:resolve(b.to),bend:b.bend}));
   let cycle=link(actors,edges,prompt);
   checkSubscribers(prompt,actors,edges,beats);
-  const failed=outage(prompt),goal=destination(prompt,failed);
+  const failed=outage(prompt),goal=requiresMerge(prompt)?undefined:destination(prompt,failed);
   const count=prompt?deliveryLength(actors,edges,goal):edges.length;
   if(count<edges.length){
     beats=beats.slice(0,count);
@@ -317,7 +324,7 @@ export function signalFilm(input:unknown,prompt=""){
     edges=route.map(e=>({...e,from:retained.indexOf(e.from),to:retained.indexOf(e.to)}));
     cycle=link(actors,edges,prompt);
   }
-  verifyTransfers(actors,edges,beats,requiresFeedback(prompt));
+  verifyTransfers(actors,edges,beats,requiresFeedback(prompt),requiresMerge(prompt));
   const {positions,routes}=arrange(actors,edges,cycle);
   const branching=edges.some(({from,to})=>edges.some(e=>e.from===from && e.to!==to));
   const finish=requested??(actors.some(a=>a.part || a.fill || a.layers)?"free":beats.some(b=>b.medium==="wave")?"wash":branching?"stencil":cycle?"etch":"wash");
@@ -423,6 +430,15 @@ export function signalFilm(input:unknown,prompt=""){
     draw.line("accent",159,224,174,224,color,3);
     draw.text("payload-"+i,249,224,payload,color,Math.min(13,Math.floor(230/payload.length)));
   }
+  // Remove compiler-generated decorations before asking for another model
+  // pass. Preserve authored artwork, motion, identities and causal order.
+  const bytes=()=>new TextEncoder().encode(JSON.stringify(scene)).length;
+  for(const prefix of ["wake-","carrier-"]){
+    if(bytes()<=24576)break;
+    scene.frames=scene.frames.map(frame=>frame.filter(m=>!m[1].startsWith(prefix)));
+    if(scene.tracks)scene.tracks=scene.tracks.filter(t=>!("id" in t && t.id.startsWith(prefix)));
+  }
+  if(bytes()>24576)throw Error("Signal size");
   const result=checkStudio(scene);
   if("error" in result || drawingIssue(result.data))throw Error("Signal preflight");
   return result.data;

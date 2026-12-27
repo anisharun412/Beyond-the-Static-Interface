@@ -2325,6 +2325,16 @@ function subscriptionPlan(){
   return p;
 }
 
+test("provider gets automatic dependencies and a merge must use independent sources",()=>{
+  const tool=spatialTool(questions.weather);
+  const fields=tool.function.parameters.properties.beats.items.properties;
+  assert.ok(fields.state && !fields.operation && !fields.uses);
+  const p=subscriptionPlan();
+  assert.throws(()=>signalFilm(p,questions.weather),/Missing independent inputs/);
+  p.beats.forEach((b,i)=>{b.from=["n0","n1","n2"][i];b.to=["n2","n2","n3"][i];});
+  assert.equal(signalFilm(p,questions.weather).steps.length,3);
+});
+
 test("arbitrary source states combine only after both latest inputs arrive",()=>{
   const p=structuredClone(relayPlan);
   p.actors.forEach((a,i)=>{a.label=["Humidity","Temperature","Estimator","Recorder"][i];});

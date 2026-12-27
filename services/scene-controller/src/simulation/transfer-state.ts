@@ -32,7 +32,7 @@ function dimension(payload:string){
   return words.length===1?words[0][0]:units.length===1?units[0][0]:undefined;
 }
 
-export function verifyTransfers(actors:Actor[],edges:Edge[],steps:Step[],feedback=false){
+export function verifyTransfers(actors:Actor[],edges:Edge[],steps:Step[],feedback=false,merge=false){
   const inbox=actors.map(()=>new Map<number,number>());
   const dimensions=steps.map(s=>dimension(s.payload));
   const states=steps.map(s=>s.state?normalize(s.state):undefined);
@@ -41,10 +41,12 @@ export function verifyTransfers(actors:Actor[],edges:Edge[],steps:Step[],feedbac
   // let an unrelated sensor on one branch validate a loop on the other.
   const paths:number[][][]=[];
   for(const [i,{from,to}] of edges.entries()){
-    const {uses,operation}=steps[i];
+    const {uses}=steps[i];
     const received=inbox[from];
     // The most recent signal from a given sender supersedes older values.
     const dependencies=uses?.map(n=>n-1)??[...received.values()];
+    const operation=steps[i].operation??(dependencies.length>1?"combine":
+      dependencies.length && states[i] && states[dependencies[0]]===states[i]?"forward":undefined);
     if(new Set(dependencies).size!==dependencies.length ||
       dependencies.some(j=>j>=i || j<0 || edges[j].to!==from || received.get(edges[j].from)!==j))
       throw Error("Invalid dependency");
@@ -70,6 +72,8 @@ export function verifyTransfers(actors:Actor[],edges:Edge[],steps:Step[],feedbac
     paths.push(dependencies.length?dependencies.flatMap(j=>paths[j].map(p=>[...p,to])):[[from,to]]);
     inbox[to].set(from,i);
   }
+  if(merge && !paths.some(routes=>new Set(routes.map(path=>path[0])).size>=2))
+    throw Error("Missing independent inputs");
   // A disconnected side cycle cannot establish feedback. Require the
   // measured return to be causally downstream of the control action.
   if(feedback){
