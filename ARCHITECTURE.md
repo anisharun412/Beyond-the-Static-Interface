@@ -2,6 +2,22 @@
 
 ## Specialist contract and evaluation · Step 33
 
+### State dependencies, illustrations and retries · 0.15.85–0.15.87
+
+The [transfer-state verifier](services/scene-controller/src/simulation/transfer-state.ts) runs on the retained ordered graph before layout. It is shared by qualitative transfer scenes. The agent may give a payload a short `state` identifier such as `temperature`. In 0.15.86 the model supplies the ordered edges. The compiler connects the latest value per sender and identifies forwarding and merges. A component with no input can start independently if it is a source in the graph. The first sender can initiate a feedback loop. The internal API supports explicit one-based dependency indices in `uses` and an `operation`. The live tool omits both fields after the 0.15.85 trials showed repeated invalid references.
+
+The verifier rejects repeated dependencies, stale references, future inputs and inputs delivered to a different component. Forwarding requires a single input and preserves known state and dimension. Conversion changes an explicitly supplied state identity. Combining needs at least two distinct current inputs. A limited vocabulary recognizes common electrical and mechanical quantities and units. Feedback checks trace actual causal paths. A sensor on a separate input branch cannot close the controller's loop. Roles are identified from actor names and IDs. One input per sender is retained, so independent simultaneous channels from the same sender require separate actors.
+
+In 0.15.87 a feedback question that names a recognized controller or sensor requires that role in the diagram. If the diagram includes a recognized controlled process such as a pump or motor, the path from control to measurement must pass through one such process. A loop can start at the sensor. The verifier checks order relative to the controller in that case. This is role-level matching. It cannot identify every device or distinguish two equally plausible devices in the same role.
+
+State and operation annotations are optional for compatibility. This verifier checks internal consistency of what is declared. It cannot prove the physics of an arbitrary conversion, check all natural-language claims or derive a missing equation. The numerical simulation path and its validation are unchanged. Validated plans compile to ordinary Studio frames and tracks. No migration or new code execution capability is required.
+
+An actor can include up to three original `layers` in the same local coordinate system as its icon and moving part. All contribute to the fit. Closed paths marked solid receive a fill. Layer marks have stable actor-relative IDs and follow the actor transform. Each moving part retains its own motion. Extra layers are part of the parent scene, so they cannot be independently persisted or moved between chats.
+
+The Studio size limit is 24 KiB. If a candidate exceeds the limit, the compiler removes generated trails first, then optional wave decoration if needed. It checks size again and rejects a scene that still exceeds the limit. This keeps authored detail intact without expanding the storage contract.
+
+The chat adapter passes retry causes as local accounting metadata. The meter records only allowlisted values on a repeated generation within a single request. The native host rejects unknown categories, first-attempt attribution and retry metadata on specialists or reviews. Settings distinguishes these retries from proposal rejections, where validation initiated another logical request. The latter can include drawing, actor, transfer, causality, payload, placement or final preflight failures. Recorded categories contain no API keys, model arguments, raw errors or prompt text.
+
 ### Causal transfer order · 0.15.82–0.15.84
 
 The director and compiler share [transfer intent](services/scene-controller/src/simulation/transfer-intent.ts). The director requests the shortest sufficient explanation and the local compiler checks the order. Every sender after the first must have received an input. A recognized one-way destination requires a continuous chain without revisits. For explicit outages, the full proposal must respect both unavailable directions before any trimming. The compiler retains the complete prefix through first delivery, removes unused trailing actors, remaps indices and checks connectivity again. It never builds a shortcut between nonadjacent transfers. Broken chains and missing destinations yield specific repair hints.

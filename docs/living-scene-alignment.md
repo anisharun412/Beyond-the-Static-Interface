@@ -1,5 +1,11 @@
 # Living Scene alignment
 
+## Causal handoffs and layered objects · 0.15.85–0.15.87
+
+The author chooses objects, paths, internal features, semantic states and the order of transfers. The compiler resolves dependencies, keeps the latest input from each sender, fits the artwork and checks the resulting motion plan before admission. The same committed cue drives the displayed handoff and narration. Decorative effects can yield space to authored detail. Existing scenes require no migration. See the [implementation boundaries](../ARCHITECTURE.md) and [installed trials](visual-evaluation.md).
+
+The first live experiment exposed a cost to asking the agent for dependency indices. The second left that bookkeeping to the compiler. The third checks feedback roles and separates failure reports for a path, a moving part and an open fill. These changes apply to qualitative transfer scenes. Recognition of objects without labels, physical correctness of free-text claims and consistency across repeated unfamiliar prompts remain open research questions. Step 34 stays pending.
+
 ## One-way delivery and branches · 0.15.82–0.15.84
 
 The compiler now checks sender readiness and ends recognized one-way explanations on first delivery. The agent still draws the components and shapes the route. Completed lanes and future lanes carry different visual emphasis. An animated trail follows each carrier and fades at the endpoints. The [installed review](visual-evaluation.md) shows 18 matching transfers across six scenes, including both broker deliveries. It also covers the earlier semantic errors and failed provider request.

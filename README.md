@@ -1,5 +1,11 @@
 # DyUI · Dynamic UI with Agents
 
+## Multiple inputs and feedback · Step 33 · 0.15.87
+
+In a new **Auto** chat, try “How do signals from independent temperature and humidity sensors combine to produce a dew point estimate on a weather station display?” For a return path, try “How does a microcontroller use feedback from a wheel encoder to correct motor speed?”
+
+Open **Settings → Last request details** to see provider calls, automatic retry causes and rejected proposals. An automatic retry repeats a provider request. A rejected scene can require a new proposal even if the provider returned HTTP 200. See [the validation rules](ARCHITECTURE.md) and [installed tests](docs/visual-evaluation.md).
+
 ## One-way explanations and branches · Step 33 · 0.15.84
 
 In a fresh **Auto** chat, ask “How does an electric guitar signal travel through a distortion pedal to a loudspeaker?” Follow the moving signal. The bright lane is active, earlier lanes stay visible and future lanes are faint. Pause on a delivery to inspect the destination. Ask explicitly for feedback, alternate paths or a return trip to see those parts of a process.

@@ -1,5 +1,39 @@
 # Step 33 · How to compare generated explanations
 
+## Installed Windows 0.15.87 · feedback and repair
+
+The new prompt asks for a control action, a physical change, a measurement and its return to the same controller. The verifier checks named roles and ordering where recognized. A missing optional fill flag now defaults to a stroke. Filled subpaths must each close. Settings distinguishes motion, outline and path failures, and the repair instructions no longer suggest a field removed from the live schema.
+
+The [three targeted retests](trials-0.15.87.json) used the same installed Auto chat workflow and saved DeepSeek V4.1 Flash Free connection. All three delivered, one on the first call. These were selected for diagnosis. The other five questions were last tested on 0.15.86.
+
+| Question | First scene | Calls | Extra layers | Observed result |
+|---|---:|---:|---:|---|
+| Motor feedback | 52.33 s | 2 | 6 | One outline rejection. The controller drove the motor through a driver. Shaft rotation reached the encoder and its reading returned to the controller. |
+| Dew point | 37.98 s | 1 | 6 | Temperature and relative humidity arrived separately before the estimate reached the display. |
+| Backup router | 41.38 s | 2 | 8 | One causal rejection. The packet detoured through the main and backup routers. The unavailable direct link stayed down. |
+
+The three scenes contained 10 handoffs and 20 extra illustration layers. All 10 route sentences matched rendered endpoints and payloads. Stored assistant replies matched each scene's ordered steps. Playback checks passed, including pause, seek, resume and motion of both the payload and a component detail. The motor scene started a local spoken replay in 534 ms. This measures startup only.
+
+The motor capture showed a readable loop. The motor and encoder remain abstract without their labels. The agent described an edge count per tick without establishing which component performs the counting. The dew point result still omits the calculation. These are qualitative explanations. No participant study or independent physics evaluation was performed. First-call reliability, semantic detail and object recognition remain Step 33 work.
+
+The Windows x64 NSIS installer used zlib compression. SHA-256 was `66A8C4CCF4310FA41C82B28062E348E51AC9A7ABE3F57B28A163A783DD842B29`. Installed bytes matched the release with the expected NSIS bundle marker. All 21 packaged controller files matched. Read-only comparisons before and after the upgrade checked 464 session heads and drafts, 1,311 messages and 469 event hashes. The active session was restored. SQLite integrity and foreign-key checks passed.
+
+Across all three builds, 18 new test chats used 40 provider calls. At the end, all 449 original session heads and drafts, 1,271 messages and 459 event hashes from the 0.15.84 backup were still present. The test chats remain in local history with the last trial selected. No API key, raw tool arguments or private conversations appear in the trial files.
+
+TypeScript, 386 automated JavaScript tests, the Edge scene smoke test and the film check with 43 route samples passed. The release build passed with a Vite bundle size warning. After disk space became available the native suite completed with 56 passed and zero failures. Its two opt-in live tests stayed ignored by default. The installed trials above exercised the saved provider separately.
+
+Reproduce the offline checks on Windows from the repository root with the installed project dependencies.
+
+```powershell
+npm.cmd run typecheck
+npm.cmd test
+npm.cmd run build
+npm.cmd run test:scene-ui
+npm.cmd run test:film
+cargo +stable test --locked -p dyui-desktop -- --test-threads=1
+node tools/evaluation/src/score.mjs docs/trials-0.15.87.json
+```
+
 ## Installed Windows 0.15.85 and 0.15.86 · diagnosing failed proposals
 
 Fresh Auto chats used the saved DeepSeek V4.1 Flash Free connection. Each row is one prompt on an installed build. A first-call success requires a scene after just one provider call. A text fallback counts as a missed scene. Retry counts include provider calls that returned HTTP 200 with unusable arguments. A rejected drawing triggers another proposal within the existing budget. The recordings distinguish these cases.
