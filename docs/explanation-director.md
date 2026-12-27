@@ -1,4 +1,38 @@
-# Explanation Director · 0.11.2
+# Explanation Director
+
+## Local explanation checks · 0.15.92
+
+On a verified speed feedback loop, a direct encoder-to-controller transfer can explain how pulse rate informs speed correction when an effect omits the target. A caption attributing quantization to sampling gets a distinction between reading times and discrete levels. These are targeted language checks. They do not verify every claim in a generated explanation. The [architecture notes](../ARCHITECTURE.md) describe how provider drawing shorthand is handled before scene validation.
+
+## Signal studies · 0.15.89
+
+The [study compiler](../services/scene-controller/src/simulation/signal-study.ts) can use the upper part of one Studio canvas for an illustrative measurement. The lower part retains the ordered devices and their animated parts. Sampling derives the analog trace and discrete values from one local function. A second view of time delay within an echo explanation uses the distance relation for a reflected pulse. Neither view represents sensor data.
+
+The controller uses these layouts for short linear chains with sufficient label clearance and recognized intent. An audio chain needs an identifiable intermediate converter. Version 0.15.90 also supports an initial outgoing pulse that returns to the same transducer. Other branches, returns and crowded chains keep their general layout. These two subject-specific aids supplement the director's free drawing tools. The director does not yet create arbitrary numerical instruments through this fast path.
+
+## Engineering direction · Step 33 · 0.15.88
+
+There are three instruction paths relevant to this change. The general agent receives [visual direction](../services/agent-runtime/src/visual-direction.ts). The algorithm director asks for changes to the objects being reasoned about and reserves transfers for values that move. On eligible fresh DeepSeek signal questions, the [compact director](../services/scene-controller/src/simulation/signal-film.ts) sends the subject-specific direction and tool schema directly. Changing only the general instructions would have left this third path untouched.
+
+An author can stage a cutaway with just the current connection, keep a route visible with a symbolic waveform, or keep several instruments in view as an ensemble. The author selects the paper, accent colors, subject contours, positioning, bends, transformations and narration. The local solver can adjust placement to keep lanes and labels clear. The director asks for an explanation of each transformation. Two narrowly matched caption fallbacks cover analog sampling and rotary sensing when no usable effect arrives.
+
+For original artwork, supply an absolute path as the icon, optional layers, and a moving part. Up to five local poses are interpolated between resting poses. Each entry is horizontal translation, vertical translation and rotation in degrees. A layer can have its own drive. For example, a curved shutter can translate and turn while a separate sensor lights up.
+
+```json
+{
+  "id": "aperture", "label": "Optical gate", "x": 44, "y": 62,
+  "color": "#c26321", "icon": "M8 15H92V85H8ZM24 30H76V70H24Z",
+  "layers": [{"path": "M65 40V60", "color": "#148370", "drive": "blink"}],
+  "part": {
+    "path": "M35 20Q60 50 35 80", "color": "#954622",
+    "poses": [[8, 0, 10], [16, -4, 20], [8, 0, 10]]
+  }
+}
+```
+
+Eleven optional [construction aids](../services/scene-controller/src/simulation/working-parts.ts) reduce repeated coordinate generation, including a microphone capsule added in 0.15.90. They expand into ordinary paths locally. Their default part and layers can be replaced by the agent. Custom geometry has the same selection and replay behavior. Motion is illustrative. A rotor turning once per cue gives no speed measurement.
+
+## Algorithm director · 0.11.2
 
 ## What the user sees
 

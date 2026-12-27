@@ -1,5 +1,11 @@
 # Living Scene alignment
 
+## Directing working parts · 0.15.88–0.15.92
+
+The director can concentrate on the active pair, keep the whole route visible or show instruments together. An author may design a new contour and a sequence of local poses. The host validates and samples these poses and adds them to the same tracks used by pause, seeking, reduced motion and replay. Component details have selectable identities within their Studio scene. They are not separate database nodes. The [director guide](explanation-director.md) explains what is chosen by the agent and what is constructed locally.
+
+The entire viewport shares a solo illustration's background. Actual drawing stays inside the solver's safe region, with the player, title and composer protected. Exact numerical simulation and multi-object comparison retain their existing paths. Motion on the fast qualitative route still includes a travel cue. Generated equipment may look schematic and several scenes still share a composition. The [installed results](visual-evaluation.md) include examples where structural checks passed despite an incorrect destination or invented readings. Recognition, teaching quality and first-call success remain open evaluation topics before Step 34.
+
 ## Causal handoffs and layered objects · 0.15.85–0.15.87
 
 The author chooses objects, paths, internal features, semantic states and the order of transfers. The compiler resolves dependencies, keeps the latest input from each sender, fits the artwork and checks the resulting motion plan before admission. The same committed cue drives the displayed handoff and narration. Decorative effects can yield space to authored detail. Existing scenes require no migration. See the [implementation boundaries](../ARCHITECTURE.md) and [installed trials](visual-evaluation.md).

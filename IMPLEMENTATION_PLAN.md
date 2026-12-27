@@ -185,6 +185,11 @@
 - [x] Validate multiple source inputs, declared state dependencies and conversion identity. Require a causal feedback path through recognized participants. Preserve layered illustrations in the existing Studio journal format.
 - [x] Infer dependencies from ordered transfers in live proposals. Require distinct origins for explicit independent-input merges. Drop optional generated effects first when a scene exceeds its size limit.
 - [x] Retest the installed motor loop, two-input estimate and backup route. [All three played](docs/visual-evaluation.md), two after repair. Keep first-call success separate from delivery after repair.
+- [x] Give the director alternative staging choices, optional drawing constructions, independent layer motion and custom part poses. Extend a solo Studio background across the workspace while retaining measured shell exclusions.
+- [x] Compile illustrative sampling and reflected-echo studies in a single scene. Verify sample spacing, quantization and sweep limits. Keep the general layout for ineligible chains.
+- [x] Reproduce the missed display destination, the outgoing and returning acoustic pulse and unsolicited weather readings. Preserve the failed trials and cover them with regressions.
+- [x] Repair unambiguous presentation shorthand locally. Test open linework, malformed and ambiguous actors, sampling versus quantization and speed feedback.
+- [ ] Compare recognition with labels hidden, motion accuracy against component behavior and first-call delivery on matched repeated prompts. Measure treatment separately from prompt difficulty.
 - [ ] Extend state coverage to simultaneous channels, arbitrary quantities and missing annotations. Measure first-request reliability over repeated trials and test recognition of layered artwork without labels.
 - [ ] Verify the meaning of the messages, return legs and branches independently of render success. Evaluate visual diversity and understanding with people before Step 34.
 - [ ] Confirm the exact native failure class if the unconfirmed 0.15.72 gauge failure recurs. The old record identifies only the store boundary.

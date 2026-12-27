@@ -2,6 +2,20 @@
 
 ## Specialist contract and evaluation · Step 33
 
+### Cosmetic repair at the provider boundary · 0.15.92
+
+For a qualitative transfer, the controller normalizes decimal percentage centers, hex ink notation and construction name casing. An open filled layer becomes linework along the same points. Closing it automatically could invent a surface. The original proposal stays intact. The strict scene parser checks the normalized copy, including unknown keys, actor identity, input order, path geometry and bounds. This pass cannot infer an absent device, replace arbitrary paths or recover invalid JSON.
+
+### Measurements on the qualitative route · 0.15.91
+
+The [transfer caption module](services/scene-controller/src/simulation/transfer-caption.ts) detects common numeric readings in proposed replies when the prompt contains no digits. A readable noun can survive removal of a standalone magnitude and unit. A bare value or a residual ambiguous expression triggers repair. Unsupported readings in optional effects are omitted and readings in primary actor labels or titles block admission. Structural and dimension checks run first. The final caption and rendered payload are compiled together. This guard is intentionally narrow. It does not recognize all units, spelled-out numbers or claims involving user-supplied numeric inputs. Numerical simulation retains its own verifier.
+
+### One continuous Studio surface · 0.15.88
+
+For a solo Studio object the desktop extends the validated paper color across the full workspace behind the controls. The controls remain in the host. The solver still reserves their measured bounds. Multi-object layouts retain their separate hit areas. The SVG uses the existing 480 × 240 logical coordinates, with uniform scaling. A different aspect ratio can leave open space at the sides.
+
+The [director guide](docs/explanation-director.md) documents the new authoring choices. Part poses and layer drives compile to the existing 13-point Studio tracks with stable region IDs and one clock. A child rotates about its local center before the parent inspection transform. Short profile names are expanded in the controller. No provider code executes in the WebView. Existing saved scenes play their original tracks. There is no new storage schema, model call or dependency.
+
 ### State dependencies, illustrations and retries · 0.15.85–0.15.87
 
 The [transfer-state verifier](services/scene-controller/src/simulation/transfer-state.ts) runs on the retained ordered graph before layout. It is shared by qualitative transfer scenes. The agent may give a payload a short `state` identifier such as `temperature`. In 0.15.86 the model supplies the ordered edges. The compiler connects the latest value per sender and identifies forwarding and merges. A component with no input can start independently if it is a source in the graph. The first sender can initiate a feedback loop. The internal API supports explicit one-based dependency indices in `uses` and an `operation`. The live tool omits both fields after the 0.15.85 trials showed repeated invalid references.

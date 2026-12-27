@@ -1,5 +1,9 @@
 # DyUI · Dynamic UI with Agents
 
+## Working parts on one stage · Step 33 · 0.15.92
+
+In a new Auto chat, try “How does a microphone signal become digital audio samples stored in memory?” Select a part to pause and explore it. A single Studio illustration extends its background to the edges of the app. The timeline and composer remain accessible. See [how the director works](docs/explanation-director.md) and [installed results](docs/visual-evaluation.md).
+
 ## Multiple inputs and feedback · Step 33 · 0.15.87
 
 In a new **Auto** chat, try “How do signals from independent temperature and humidity sensors combine to produce a dew point estimate on a weather station display?” For a return path, try “How does a microcontroller use feedback from a wheel encoder to correct motor speed?”

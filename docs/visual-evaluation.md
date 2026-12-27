@@ -1,5 +1,59 @@
 # Step 33 · How to compare generated explanations
 
+## Installed Windows 0.15.92 · direction and first-call acceptance
+
+The [five Auto trials](trials-0.15.92.json) used DeepSeek V4.1 Flash Free through the installed app. All used the direct path with no specialist request. The run consumed eight calls with 18,149 reported input tokens and 10,934 output tokens.
+
+| Task | First scene | Calls | Retry reason | Observed behavior |
+|---|---:|---:|---|---|
+| Speed feedback | 29.57 s | 2 | Payload | Rotor and encoder turned together. The final caption explained the speed error and drive correction. |
+| Parking sensor | 33.22 s | 1 | None | Transmit and echo markers illustrated the interval. The device chain began at the receiver and ended at the display. |
+| Microphone | 15.33 s | 1 | None | The diaphragm moved and the trace showed discrete levels. The preamp symbol pointed against the signal direction. |
+| Weather | 19.37 s | 2 | Payload | Two probes fed a common processor. The explanation connected vapor pressure to saturation without inventing readings. |
+| Mesh outage | 33.09 s | 2 | Schema | The signal took a detour. Much of the device motion remained symbolic. |
+
+All 16 visible transfers matched their captions. Saved step text matched all five replies. All five showed internal motion, paused, sought and resumed with a single view and a viewport-sized background. Local narration started in 376 ms on the motor scene. This check measures startup, not word-level synchronization. Each example retained a moving transfer marker. No camera motion was detected. The similar line art, shared device layout and reversed amplifier symbol remain reasons to test recognizability and direction separately from route matching. The illustrative traces are locally calculated and are not sampled physical measurements.
+
+Across 0.15.88–0.15.92 the same five prompts took 41 calls for 25 scenes. First-call counts were 2, 4, 2, 1 and 2 respectively. With one observation per prompt and build, there is no established gain in first-call reliability. Keep Step 34 pending. Next compare different compositions of the same unseen mechanism, score object silhouettes without labels and check each working part against the direction and timing of the event it represents.
+
+The release build, type check, 394 JavaScript tests and Chromium scene and film checks passed. After installation, the executable matched the expected NSIS marker adjustment and all 21 controller files matched the release. The original 467 session heads and drafts, 1,320 messages and 472 event hashes survived the five upgrades. SQLite integrity and foreign keys passed. The five batches added 25 test conversations and left the final trial active.
+
+## Installed Windows 0.15.91 · qualitative measurements
+
+The [five trials](trials-0.15.91.json) used nine calls. Only mesh routing succeeded on the first attempt. The remaining trials each retried once for actor fields, a path, an outline or tool arguments. First scenes took 29.66–54.19 seconds. All 17 handoffs matched their captions. In the weather example the unsupported numeric values were gone. Speech started in 386 ms on that trial.
+
+Manual review caught a sentence attributing quantization to sampling. The speed controller also counted pulses without explaining how to correct the drive. Both are covered in 0.15.92. The trial files retain categories and counts, so they cannot identify every malformed field or establish how often local presentation normalization would have prevented a retry.
+
+## Installed Windows 0.15.90 · checking the destination
+
+All [five trials](trials-0.15.90.json) delivered a scene in eight calls. Two succeeded on the first call. The other three required one repair each for a payload, actor fields or illustration. All 17 displayed transfers matched their caption routes. The microphone was recognizable as a capsule in the screenshot. Its sampling illustration and the echo timing view both appeared. The ultrasonic question now ended at Display and explained the round trip. Local speech started in 364 ms on that question.
+
+The weather scene included three unsolicited readings. The question supplied no values. Treat this as a content failure even though its graph and playback passed. The 0.15.91 regression uses those exact values and checks that unsupported measurements are absent from the final readouts and narration.
+
+## Installed Windows 0.15.89 · signal views
+
+The [second set of five trials](trials-0.15.89.json) produced five scenes in six calls. Only the weather question needed repair, for an outline. The microphone question produced a full-width animated signal with a quantized overlay. The trace is a calculated illustration. The caption explained sampling and quantization. The full-screen background checks passed and all 19 rendered transfers matched their corresponding captions. Local speech started in 434 ms on the microphone task.
+
+**The parking-sensor answer failed the destination check during manual review.** The final measurement went back to the timer. The controller had verified the internal graph, but had missed the phrase “on a display.” An unsolicited carrier frequency and the absence of a round-trip explanation also weakened this response. Both this scene and the earlier imperfect one are retained in the trial counts. A route match establishes only that the rendering agrees with the proposed explanation.
+
+Version 0.15.90 adds a check for an explicitly requested final readout, removes leading unsolicited frequency qualifiers in the ultrasonic distance case, and supports an initial reflected leg in the timing view. The new regression fixture rejects delivery to the wrong terminal device while preserving legitimate returns.
+
+## Installed Windows 0.15.88 · independent motion
+
+The [five installed trials](trials-0.15.88.json) used fresh Auto chats with the saved DeepSeek V4.1 Flash Free connection. The agent chose one view each time. A single Studio background matched the viewport in all five checks. The waveform and echo comparison views in 0.15.89 were added after this run.
+
+| Prompt | First scene | Calls | Rejections |
+|---|---:|---:|---|
+| Motor feedback | 31.02 s | 1 | None |
+| Audio digitization | 51.50 s | 3 | Two transfer fields |
+| Dew point | 41.60 s | 2 | Path |
+| Ultrasonic parking sensor | 45.27 s | 3 | Actor fields and identity |
+| Mesh outage | 19.77 s | 1 | None |
+
+All 19 handoffs matched the visible endpoints and payloads. The five players passed pause, seek and resume checks. The internal motion sample detected changes in the first cue of every scene. The motor example began local narration in 581 ms. The detector now includes driven layers and opacity changes. The articulated count refers to distinct objects with animated detail in a cue. Older versions counted only named moving parts.
+
+Inspecting the stored tracks showed coordinated rotation of the motor and encoder, displacement of the microphone diaphragm, and intensity changes in the microcontroller. The temperature and humidity example now mentioned vapor pressure. However, the motor and microphone examples used similar framing, the echo explanation omitted why round-trip time must be halved, and its comparator claimed to exclude all false echoes. The next revision added signal studies, narrowed absolute claims and allowed slightly longer labels and effects. The recorded error categories cannot establish that length caused the two transfer rejections.
+
 ## Installed Windows 0.15.87 · feedback and repair
 
 The new prompt asks for a control action, a physical change, a measurement and its return to the same controller. The verifier checks named roles and ordering where recognized. A missing optional fill flag now defaults to a stroke. Filled subpaths must each close. Settings distinguishes motion, outline and path failures, and the repair instructions no longer suggest a field removed from the live schema.
