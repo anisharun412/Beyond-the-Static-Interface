@@ -2,6 +2,22 @@
 // explain a local consequence but cannot narrate a second, unpainted hop.
 type Actor={id:string;label:string};
 type Transfer={payload:string;effect?:string;caption?:string};
+
+// Only for qualitative prompts with no supplied readings. Keep identifiers
+// like I2C, IPv6 and L2 intact. Never round or manufacture a replacement.
+const reading=/(?<![\p{L}\d.])[-+−]?(?:\d+(?:[.,]\d+)?|\.\d+)\s*(?:°\s*[CF]|℃|℉|[%％](?:\s*RH)?|(?:[kmgμµunp]?hz|[munpkμµ]?[avwc]|[km]?pa|rpm|[cmuμµn]?m|[mμµun]?s|m\/s|[km]?bps|bits?|degrees?|volts?|amps?|watts?|percent|milliseconds?|seconds?|metres?|meters?)\b)/iu;
+export const hasReading=(s:string)=>reading.test(s);
+export function qualitativeBeat<T extends Transfer>(b:T){
+  let payload=b.payload;
+  if(hasReading(payload)){
+    payload=payload.replace(reading," ").replace(/\(\s*\)/g,"").replace(/\s+/g," ")
+      .replace(/^[\s:=~–-]+|[\s:=~–-]+$/g,"").trim();
+    if(!/\p{L}/u.test(payload) || /\d/.test(payload) || /[<≥>≤/±]/.test(payload))
+      throw Error("Inconsistent payload");
+  }
+  return {...b,payload,effect:b.effect && hasReading(b.effect)?undefined:b.effect,
+    caption:b.caption && hasReading(b.caption)?undefined:b.caption};
+}
 const transport=/\b(?:ack(?:s|nowledg\w*)?|repl(?:y|ies|ied)|respond\w*|response|receipt|return\w*|back|reverse|send\w*|sent|receiv\w*|carr(?:y|ies|ied)|travel\w*|pass(?:es|ed|ing)?|transmi\w*|transfer\w*|forward\w*|deliver\w*|rout\w*|relay\w*|propagat\w*|dispatch\w*|broadcast\w*|push\w*|emit\w*|request\w*|command\w*|from|then|next|afterwards?)\b/i;
 const normalized=(s:string)=>s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
 

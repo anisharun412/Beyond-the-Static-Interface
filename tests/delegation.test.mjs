@@ -2512,6 +2512,25 @@ test("an acoustic round trip still terminates at the named readout",()=>{
   assert.throws(()=>signalFilm(p,questions.echo),/Missing destination/);
 });
 
+test("a qualitative sensor merge cannot manufacture measurements in the graph or narration",()=>{
+  const p=subscriptionPlan();
+  p.actors.forEach((a,i)=>a.label=["Temp probe","Humidity sensor","MCU","Display"][i]);
+  p.beats=[[0,2],[1,2],[2,3]].map(([a,b],i)=>({from:"n"+a,to:"n"+b,medium:"bits",
+    payload:["Temp reading 21.4 °C","RH reading 58 %","Dew point 12.8 °C"][i],
+    effect:"Estimated at 12.8 °C"}));
+  const view=signalFilm(p,questions.weather);
+  assert.match(view.steps[2],/vapor pressure/);
+  assert.equal(view.frames[1].find(m=>m[1]==="payload-1")[4],"RH reading");
+  assert.doesNotMatch(view.steps.join(" "),/21\.4|58|12\.8/);
+  p.beats[0].payload="I2C temperature";
+  assert.match(signalFilm(p,questions.weather).steps[0],/I2C/);
+  p.beats[0].payload="21 °C";
+  assert.throws(()=>signalFilm(p,questions.weather),/Inconsistent payload/);
+  p.beats[0].payload="Temp reading";
+  p.title="Station at -12.3 °C";
+  assert.throws(()=>signalFilm(p,questions.weather),/Inconsistent payload/);
+});
+
 test("multiple authored layers travel with the actor and survive validation",()=>{
   const p=subscriptionPlan();
   p.actors[1].layers=[{path:"M10 25H90V40H10Z",color:"#605",solid:true},

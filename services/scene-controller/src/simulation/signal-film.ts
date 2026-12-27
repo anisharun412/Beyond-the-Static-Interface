@@ -4,7 +4,7 @@ import {drawing,move,pen} from "./art.ts";
 import {parsePath} from "./local-path.ts";
 import {silhouetteInk} from "./visual-critic.ts";
 import {drawingIssue} from "../drawing-review.ts";
-import {transferCaption} from "./transfer-caption.ts";
+import {hasReading,qualitativeBeat,transferCaption} from "./transfer-caption.ts";
 import {checkReadout,checkSubscribers,deliveryLength,destination,transferRequirements} from "./transfer-intent.ts";
 import {verifyTransfers} from "./transfer-state.ts";
 import {buildPart,construction,drive,drivenPose} from "./working-parts.ts";
@@ -385,14 +385,11 @@ export function signalFilm(input:unknown,prompt=""){
     cycle=link(actors,edges,prompt);
   }
   checkReadout(prompt,actors,edges);
-  if(reflectedRange(prompt) && !/\d/.test(prompt)){
-    beats=beats.map(b=>{
-      const payload=b.payload.replace(/^\d+(?:\.\d+)?\s*[kmg]?hz\b\s*/i,"").trim();
-      if(!payload)throw Error("Inconsistent payload");
-      return {...b,payload};
-    });
-  }
   verifyTransfers(actors,edges,beats,requiresFeedback(prompt)?prompt:undefined,requiresMerge(prompt));
+  if(prompt && !/\d/.test(prompt)){
+    if(hasReading(title) || actors.some(a=>hasReading(a.label)))throw Error("Inconsistent payload");
+    beats=beats.map(qualitativeBeat);
+  }
   const candidate=studyFor(prompt,actors,edges);
   // A crowded or reversed route can still use the general arrangement.
   function fitBench(){
@@ -413,6 +410,12 @@ export function signalFilm(input:unknown,prompt=""){
     if(reflectedRange(prompt) && i===beats.length-1)
       return transferCaption({payload:b.payload},actors,from,to)+" The pulse travels out and back. Half the round-trip time multiplied by sound speed gives the distance.";
     const route=transferCaption(failed?{payload:b.payload}:b,actors,from,to);
+    if(requiresMerge(prompt) && /\bdew[ -]?point\b/i.test(prompt) && i===beats.length-1 &&
+      /\bdew[ -]?point\b/i.test(b.payload) && !/vapo[u]?r pressure|saturat/i.test(route)){
+      const received=edges.flatMap((e,k)=>e.to===from?[actors[e.from].label+" "+beats[k].payload]:[]);
+      if(received.some(label=>/\btemp(?:erature)?\b/i.test(label)) && received.some(label=>/humid|\bRH\b/i.test(label)))
+        return transferCaption({payload:b.payload},actors,from,to)+" Temperature and relative humidity determine vapor pressure. Dew point is the temperature where saturation occurs at that pressure.";
+    }
     if(!failed || !goal)return route;
     if(i===0)return route+" The direct link is down, so the signal takes a detour.";
     if(i===beats.length-1)return route+" The signal reaches its destination through the alternate route.";
