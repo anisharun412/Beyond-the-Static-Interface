@@ -5,7 +5,7 @@ import {parsePath} from "./local-path.ts";
 import {drawingIssue} from "../drawing-review.ts";
 import {silhouetteInk} from "./visual-critic.ts";
 import {hasReading} from "./transfer-caption.ts";
-import {compressionQuestion,contour,fitCompression,transformContour} from "./compression.ts";
+import {compressionQuestion,contour,fitCompression,fitFormer,transformContour} from "./compression.ts";
 
 // One world, drawn once. Each shot directs an existing part. The provider
 // cannot supply executable artwork, absolute screen positions or timing.
@@ -67,9 +67,15 @@ export function shape(path:string,square=false){
 }
 const intersects=(a:Shape,b:Shape)=>a.l<=b.r && a.r>=b.l && a.t<=b.b && a.b>=b.t;
 const title={wide:"Overview",close:"Close-up",section:"Cross-section",exploded:"Exploded view",profile:"Profile"};
-function lens(view:Shot["view"],s:Shape):Pose{
+function lens(view:Shot["view"],s:Shape,partner?:Shape):Pose{
   if(view==="wide" || view==="profile")return [0,0,1];
   if(view==="exploded")return [0,0,.78];
+  if(partner && view==="close"){
+    const l=Math.min(s.l,partner.l),r=Math.max(s.r,partner.r);
+    const t=Math.min(s.t,partner.t),b=Math.max(s.b,partner.b);
+    const k=clamp(Math.min(446/(r-l+16),184/(b-t+16)),1,3.6);
+    return [clamp((240-(l+r)/2)*k,-480,480),clamp((132-(t+b)/2)*k,-210,210),k];
+  }
   // Reduce zoom near the edges before exhausting Studio's pan range.
   const k=view==="section"?1.12:clamp(Math.min(402/(s.w+12),156/(s.h+10),
     670/(Math.abs(s.x-240)+s.w/2),318/(Math.abs(s.y-130)+s.h/2)),1.25,3.6);
@@ -161,7 +167,7 @@ function jointStory(input:unknown,prompt:string){
   return {title,paper,parts,shots,square:false,frames};
 }
 
-function identifyParts(parts:Part[],shots:Shot[],prompt:string){
+function identifyParts(parts:Part[],shots:Shot[],prompt:string,shapes:Shape[]){
   const names=new Map(parts.map(p=>[p.id.toLowerCase(),p.id]));
   const resolve=(id:string)=>names.get(id.toLowerCase())??id;
   for(const shot of shots){
@@ -177,17 +183,43 @@ function identifyParts(parts:Part[],shots:Shot[],prompt:string){
     if(detail.opening==null && /\b(?:narrow\w*|clos\w*|shrink\w*|smaller)\b/i.test(detail.caption))detail.opening=.28;
     if(!shots.slice(1).some(s=>s.focus===blade.id && s.opening!=null && s.opening!==.64))
       throw new StoryError("Show the changing opening on the blade assembly.");
+    let previous=.64;
+    for(const s of shots){
+      if(s.focus!==blade.id || s.opening==null)continue;
+      const closing=s.opening<previous;
+      if(s.opening!==previous && (/\b(?:lever|actuator|motor)\b/i.test(s.caption) ||
+        (closing?/\b(?:widen\w*|larger|opens)\b/i:/\b(?:narrow\w*|smaller|closes)\b/i).test(s.caption)))
+        s.caption=closing?"The blades pivot inward, narrowing the opening and admitting less light.":
+          "The blades pivot outward, widening the opening and admitting more light.";
+      previous=s.opening;
+    }
   }
   if(/\b(?:loudspeaker|speaker)\b/i.test(prompt) && /\b(?:vibrating cone|cone vibrate\w*)\b/i.test(prompt)){
     const cone=parts.find(p=>/\b(?:cone|diaphragm)\b/i.test(p.label+" "+p.id));
     if(!cone)throw new StoryError("Draw a recognizable speaker cone or diaphragm as a separate part.");
+    const coil=parts.find(p=>/\bcoil\b/i.test(p.label+" "+p.id));
     for(const s of shots){
       if(s.view!=="close" || s.reshape || s.focus!==cone.id && !/\b(?:cone|diaphragm)\b/i.test(s.caption))continue;
       s.focus=cone.id;
       s.motion="vibrate";
-      const coil=parts.find(p=>/\bcoil\b/i.test(p.label+" "+p.id));
       if(coil && coil!==cone)s.together=[...new Set([...(s.together??[]),coil.id])].filter(id=>id!==cone.id);
     }
+    if(!coil || coil===cone || shots.some(s=>s.reshape || s.view==="exploded") ||
+      parts.some(p=>/\bformer\b/i.test(p.label)))return;
+    const a=parts.indexOf(coil),b=parts.indexOf(cone);
+    const fit=fitFormer(shapes[a],shapes[b]);
+    if(!fit)throw new StoryError("Align the closed coil and cone contours on the same centerline at the narrow end.");
+    shapes[a]=fit.coil;
+    for(const s of shots){
+      if(s.view==="profile" || s.view==="wide" || (s.focus!==cone.id && s.focus!==coil.id))continue;
+      if(s.motion!=="vibrate" && !/\b(?:vibrat\w*|oscillat\w*|back and forth)\b/i.test(s.caption))continue;
+      s.motion="vibrate";
+      s.axis=fit.axis;
+      s.together=[...new Set([...(s.together??[]),s.focus===cone.id?coil.id:cone.id])];
+      if(/\b(?:surround|suspension|spider)\b/i.test(s.caption) && /\b(?:flex\w*|stretch\w*)\b/i.test(s.caption))
+        s.caption="As the cone moves back and forth, it creates pressure changes in the air that travel outward as sound.";
+    }
+    return {a,b};
   }
 }
 
@@ -198,9 +230,9 @@ export function storyboardFilm(input:unknown,prompt=""){
     throw new StoryError("Use qualitative explanations without invented measurements.");
   const proportional=!!square || parts.some(p=>p.leaves);
   const original=parts.map(p=>shape(p.path,proportional));
+  const pair=joint?undefined:identifyParts(parts,shots,prompt,original);
   const shapes=original.slice();
   const profiles=parts.map(p=>p.profile?shape(p.profile):undefined);
-  if(!joint)identifyParts(parts,shots,prompt);
   if(!joint)checkParts(parts,shapes,shots);
   if(!joint && /\b(?:deform\w*|changing shape|change[sd]? shape)\b/i.test(prompt) && !shots.some(s=>s.reshape))
     throw new StoryError("Show the deformation with reshape on a later section or close shot.");
@@ -249,7 +281,8 @@ export function storyboardFilm(input:unknown,prompt=""){
       (oscillation.test(s.caption) && /\b(?:cone|membrane|diaphragm|coil|reed|transducer|piston)\b/i.test(parts[j].label));
     const motion=s.opening!=null ? "hold" : s.view!=="exploded" && !s.reshape && movingSubject && s.motion!=="hold" &&
       !/\b(?:rotat\w*|spin\w*|pivot\w*)\b/i.test(s.caption) ? "vibrate":s.motion;
-    const draw=pen(scene.frames[i]),target=lens(s.view,visible[j]);
+    const partner=pair && (j===pair.a || j===pair.b)?(j===pair.a?pair.b:pair.a):-1;
+    const draw=pen(scene.frames[i]),target=lens(s.view,visible[j],visible[partner]);
     move(scene,i,{members,pivot:[240,130]},t=>[mix(last[0],target[0],ease(t/.58)),mix(last[1],target[1],ease(t/.58)),0,
       mix(last[2],target[2],ease(t/.58))]);
     last=target;
@@ -262,7 +295,7 @@ export function storyboardFilm(input:unknown,prompt=""){
       const [x,y]=offset(s.view,a,k),was=previous[k];
       const onScreen=Math.abs((a.x+x-240)*target[2]+target[0])<240+a.w*target[2]/2 &&
         Math.abs((a.y+y-130)*target[2]+target[1])<104+a.h*target[2]/2;
-      const opacity=onScreen?(joint?1:alpha(p,s.view,s.focus,!!profiles[k])):0;
+      const opacity=onScreen?(joint || (k===partner && s.view==="close")?1:alpha(p,s.view,s.focus,!!profiles[k])):0;
       if(!i)was.a=opacity;
       if(was.a!==1 || opacity!==1 || x || y || was.x || was.y || active && motion && motion!=="hold"){
         move(scene,i,{id:key},t=>{

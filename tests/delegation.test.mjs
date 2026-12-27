@@ -2832,12 +2832,31 @@ test("a vibrating subject and its attached parts reverse together even if the pr
   assert.throws(()=>spatialFilm(p,undefined,questions.speakerStory),/other existing part/);
 });
 
+test("a recessed voice coil joins the diaphragm, stays in shot and keeps one vibration axis",()=>{
+  const p=structuredClone(cutawayStory);
+  p.parts[1].path="M46 68H52V72H46ZM46 72H52V76H46Z";
+  p.parts[2].path="M26 44L34 34Q48 30 62 34L70 44L68 50L64 42Q48 38 32 42L28 50Z";
+  p.shots.splice(2,3,...["x","y"].map(axis=>({view:"close",focus:"cone",axis,caption:"The surround flexes as the cone vibrates."})));
+  const scene=spatialFilm(p,undefined,questions.speakerStory);
+  assert.equal(scene.frames[2][1][2].split("M").length,4);
+  assert.match(scene.steps[2],/pressure changes/);
+  for(const i of [2,3]){
+    const poses=id=>scene.tracks.find(t=>t.frame===i && t.id==="story-"+id).points.map(a=>a.slice(0,2));
+    assert.deepEqual(poses("coil"),poses("cone"));
+    assert.ok(poses("cone").every(([x])=>x===0) && poses("cone").some(([,y])=>y>0));
+    const [,dy,,k]=scene.tracks.find(t=>t.frame===i && t.members).points.at(-1);
+    for(const y of [93-7,179+7])assert.ok(Math.abs((y-130)*k+dy)<104);
+  }
+});
+
 test("a radial assembly changes the hole while retaining each leaf and the outer rim",()=>{
   const p=structuredClone(cutawayStory);
   Object.assign(p.parts[1],{path:"M20 20H80V80H20Z",leaves:7,label:"Blade assembly"});
   delete p.shots[2].reshape;
   p.shots[2].opening=.22;
+  p.shots[2].caption="A lever spins to enlarge the opening.";
   const scene=spatialFilm(p,undefined,questions.apertureStory);
+  assert.match(scene.steps[2],/narrowing/);
   const leaves=i=>scene.frames[i][1][2].split("M").slice(1);
   assert.equal(leaves(2).length,7);
   assert.deepEqual(leaves(2).map(s=>s.split("L")[0]),leaves(1).map(s=>s.split("L")[0]));

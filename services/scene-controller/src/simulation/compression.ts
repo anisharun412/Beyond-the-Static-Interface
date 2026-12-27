@@ -39,6 +39,33 @@ export function transformContour(c:Contour,axis:"x"|"y",offset:number,scale=1){
     j%2===(axis==="x"?0:1)?round(center+(v-center)*scale+offset):v)})));
 }
 
+// A moving-coil former spans the distance from the winding to the diaphragm.
+// Measure both ends of its strip on the painted profiles, including curves.
+// Keep the strip in the winding's own path so it cannot drift during replay.
+export function fitFormer(coil:Contour,cone:Contour){
+  const axis=Math.abs(coil.x-cone.x)>Math.abs(coil.y-cone.y)?"x":"y";
+  const vertical=axis==="y",sign=coil[axis]<cone[axis]?1:-1;
+  const start=vertical?Math.max(coil.l,cone.l):Math.max(coil.t,cone.t);
+  const end=vertical?Math.min(coil.r,cone.r):Math.min(coil.b,cone.b);
+  if(end-start<2 || !coil.closed || !cone.closed)return;
+  const face=(c:Contour,t:number,dir:number)=>{
+    let edge=-Infinity;
+    walkPaint(solid(c),(x,y,u,v)=>{
+      const [l,r,a,b]=vertical?[x,u,y,v]:[y,v,x,u];
+      if(l!==r && t>=Math.min(l,r) && t<=Math.max(l,r))
+        edge=Math.max(edge,dir*(a+(b-a)*(t-l)/(r-l)));
+    });
+    return round(edge*dir);
+  };
+  const point=(t:number,n:number)=>vertical?[t,n]:[n,t];
+  const left=round(start+.25*(end-start)),right=round(end-.25*(end-start));
+  const samples=[left,(left+right)/2,right].map(t=>({t,a:face(coil,t,sign),b:face(cone,t,-sign)}));
+  if(samples.some(({a,b})=>!Number.isFinite(a+b) || sign*(b-a)>120))return;
+  if(samples.some(({a,b})=>sign*(b-a)<=.3))return {axis,coil} as const;
+  const bridge=[...samples.map(({t,a})=>point(t,a)),...samples.reverse().map(({t,b})=>point(t,b))];
+  return {axis,coil:contour([...coil.commands,...bridge.map((values,i)=>({verb:i?"L":"M",values})),{verb:"Z",values:[]}])} as const;
+}
+
 // The assembly moves along one normal. Its tangential coordinates never
 // change, so every projected edge-pair separation is affine in the tween.
 // The minimum is concave. Endpoints bound penetration and twice the midpoint

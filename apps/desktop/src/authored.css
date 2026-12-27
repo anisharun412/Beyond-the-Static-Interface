@@ -1,7 +1,8 @@
 .live-stage[data-look="studio"] {background-image:none}
 .authored-view [data-subject=true] > path:first-of-type {
-  paint-order:stroke fill;
-  stroke-width:1.65;
+  /* Draw seams after fill so touching leaves remain individually visible. */
+  paint-order:fill stroke;
+  stroke-width:1;
 }
 .authored-view [data-region*="-story-"][role=button]:is(:hover,:focus-visible) > path:first-of-type {
   stroke:var(--accent,#17a59c);
