@@ -21,7 +21,7 @@ import {routePoints} from "../services/scene-controller/src/simulation/physical-
 import {explicitModel} from "../services/scene-controller/src/simulation/explicit-model.ts";
 import {afterOpening,timeline} from "../apps/desktop/src/cinematicTimeline.ts";
 import {drawingIssue} from "../services/scene-controller/src/drawing-review.ts";
-import {signalFilm,signalQuestion} from "../services/scene-controller/src/simulation/signal-film.ts";
+import {signalBrief,signalFilm,signalQuestion} from "../services/scene-controller/src/simulation/signal-film.ts";
 
 const {art,paired,...program}=cooling;
 const prompt="Animate the cooling of a 90 C part over time in a 20 C room. Halve the gap each step.";
@@ -2376,6 +2376,38 @@ test("feedback cannot borrow a sensor from a branch outside the control loop",()
   assert.doesNotThrow(()=>signalFilm(p,questions.servo));
 });
 
+test("explicit feedback participants cannot be replaced with an anonymous cycle",()=>{
+  const p=structuredClone(relayPlan);
+  p.beats.forEach((b,i)=>{b.from="n"+i;b.to="n"+(i+1)%4;});
+  assert.throws(()=>signalFilm(p,questions.servo),/Open feedback/);
+  p.actors[0].label="Controller";
+  assert.throws(()=>signalFilm(p,questions.servo),/Open feedback/);
+  p.actors[3].label="Encoder";
+  assert.doesNotThrow(()=>signalFilm(p,questions.servo));
+  p.actors[1].label="Motor";
+  assert.doesNotThrow(()=>signalFilm(p,questions.servo));
+  p.actors[1].label="Encoder";
+  p.actors[3].label="Motor";
+  assert.throws(()=>signalFilm(p,questions.servo),/Open feedback/);
+  assert.match(signalBrief(questions.servo),/SAME controller/);
+  assert.doesNotMatch(signalBrief("How does a controller work without feedback?"),/SAME controller/);
+  assert.doesNotMatch(mechanismFeedback(Error("State mismatch")),/choose convert/);
+});
+
+test("optional linework accepts empty layers and null fill but surfaces malformed paths and compound fills",()=>{
+  const p=subscriptionPlan();
+  p.actors[1].layers=[];
+  const detail={path:"M0 10H90",color:"#876",solid:null};
+  p.actors[0].layers=[detail];
+  assert.equal(signalFilm(p).frames[0].find(m=>m[1]==="art-unit0_layer0")[4],1.7);
+  detail.path="M1 2<script>";
+  assert.throws(()=>signalFilm(p),e=>mechanismIssue(e)==="path");
+  Object.assign(detail,{solid:true,path:"M1 2H40M3 4H30V44Z"});
+  assert.throws(()=>signalFilm(p),e=>mechanismIssue(e)==="outline");
+  detail.path="M1 2H40V60ZM3 4H30V44Z";
+  assert.doesNotThrow(()=>signalFilm(p));
+});
+
 test("multiple authored layers travel with the actor and survive validation",()=>{
   const p=subscriptionPlan();
   p.actors[1].layers=[{path:"M10 25H90V40H10Z",color:"#605",solid:true},
@@ -2628,7 +2660,7 @@ test("handoffs distinguish one-way chains from feedback and refuse a missing ret
   assert.ok(chain.frames[1].some(m=>m[1]==="carrier-1"));
   assert.throws(()=>spatialFilm(plan,undefined,questions.servo),/Open feedback/);
   plan.beats.push({...plan.beats[0],from:"n3",to:"n0"});
-  const loop=spatialFilm(plan,undefined,questions.servo);
+  const loop=spatialFilm(plan,undefined,"How does closed-loop feedback work?");
   assert.notDeepEqual(locations(loop),ps);
 });
 

@@ -650,7 +650,11 @@ export function mechanismIssue(error:unknown){
   if(error instanceof RelationError)return "contact";
   if(error instanceof z.ZodError){
     const path=error.issues[0]?.path;
-    if(path?.[0]==="actors")return path.includes("layers") || path.includes("icon") || path.includes("part")?"illustration":"actorfields";
+    if(path?.[0]==="actors"){
+      if(path.includes("part"))return "motion";
+      if(path.includes("icon") || path.includes("path"))return "path";
+      return path.includes("layers")?"illustration":"actorfields";
+    }
     if(path?.[0]==="beats")return "beatfields";
     const shape=error.issues[0]?.path.find(key=>key==="rect" || key==="circle" || key==="path");
     return shape==="rect"?"rectschema":shape??"schema";
@@ -660,7 +664,7 @@ export function mechanismIssue(error:unknown){
   if(message==="Signal placement")return "placement";
   if(message==="Signal preflight")return "preflight";
   if(message==="Signal size")return "size";
-  if(message==="Open fill")return "illustration";
+  if(message==="Open fill")return "outline";
   if(["Missing state","State mismatch","Inconsistent payload","Ambiguous transfer payload"].includes(message))return "payload";
   if(["Wrong origin","Missing destination","Missing intermediate","Unexpected detour","Premature transfer","Open feedback",
     "Incomplete fan-out","Invalid dependency","Missing independent inputs","Unavailable link","Disconnected signal"].includes(message))return "causality";
@@ -695,11 +699,11 @@ export function mechanismFeedback(error:unknown){
     "Disconnected signal":"Connect every actor to the same system through a beat. Remove unused actors.",
     "Invalid transfer endpoint":"Use two distinct existing actor IDs in each transfer.",
     "Missing state":"Use a short meaningful state name.",
-    "State mismatch":"Keep a forwarded state and physical quantity unchanged. For a real transformation choose convert and a distinct output state.",
+    "State mismatch":"Keep a forwarded state and physical quantity unchanged. For a transformation use a distinct output state ID.",
     "Invalid dependency":"Show the incoming transfers to the sender before its output. Omit explicit dependency indices.",
     "Missing independent inputs":"Send two distinct sources to one combining actor, then deliver its output.",
     "Signal size":"Shorten paths. Keep one detail layer on each actor and at most one moving part. Keep the causal route.",
-    "Open fill":"Close each filled detail path with Z or use solid false for linework.",
+    "Open fill":"Close every subpath of the filled detail with Z or omit solid for linework.",
     "Signal placement":"Separate actor positions and give the signal room to travel around labels.",
     "Signal preflight":"Simplify overlong paths and labels. Keep icon details inside the silhouette.",
     "Wrong origin":"Start the first beat at the specified source ID.",

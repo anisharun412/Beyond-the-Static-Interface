@@ -32,7 +32,7 @@ function dimension(payload:string){
   return words.length===1?words[0][0]:units.length===1?units[0][0]:undefined;
 }
 
-export function verifyTransfers(actors:Actor[],edges:Edge[],steps:Step[],feedback=false,merge=false){
+export function verifyTransfers(actors:Actor[],edges:Edge[],steps:Step[],feedback?:string,merge=false){
   const inbox=actors.map(()=>new Map<number,number>());
   const dimensions=steps.map(s=>dimension(s.payload));
   const states=steps.map(s=>s.state?normalize(s.state):undefined);
@@ -78,14 +78,27 @@ export function verifyTransfers(actors:Actor[],edges:Edge[],steps:Step[],feedbac
   // measured return to be causally downstream of the control action.
   if(feedback){
     const roles=actors.map(a=>a.id+" "+a.label);
-    const controls=roles.flatMap((s,i)=>/controller|control unit|\b(?:mcu|plc)\b/i.test(s)?[i]:[]);
-    const sensors=roles.flatMap((s,i)=>/sensor|encoder|detector|transducer/i.test(s)?[i]:[]);
+    const control=/controller|control unit|\b(?:mcu|plc|pid)\b/i;
+    const sensor=/sensor|encoder|detector|transducer|tachometer/i;
+    const controls=roles.flatMap((s,i)=>control.test(s)?[i]:[]);
+    const sensors=roles.flatMap((s,i)=>sensor.test(s)?[i]:[]);
+    const processes=roles.flatMap((s,i)=>/\b(?:motor|actuator|plant|pump|heater|valve|fan)\b/i.test(s) &&
+      !controls.includes(i) && !sensors.includes(i)?[i]:[]);
+    if(control.test(feedback) && !controls.length || sensor.test(feedback) && !sensors.length)
+      throw Error("Open feedback");
     const roots=controls.length?controls:[edges[0].from];
     const closed=paths.some(routes=>routes.some(route=>{
       const start=route.indexOf(route[route.length-1]);
       const loop=route.slice(start,-1);
-      return roots.some(c=>loop.includes(c) && (!sensors.length ||
-        sensors.some(s=>s!==c && loop.includes(s))));
+      // The first event can be a measurement. Rotate the observed cycle
+      // to the control action before checking which stages precede sensing.
+      return roots.some(c=>{
+        const at=loop.indexOf(c);
+        if(at<0 || !sensors.length)return at>=0;
+        const downstream=loop.slice(at+1).concat(loop.slice(0,at));
+        return downstream.some((s,j)=>s!==c && sensors.includes(s) &&
+          (!processes.length || downstream.slice(0,j).some(p=>processes.includes(p))));
+      });
     }));
     if(!closed)throw Error("Open feedback");
   }

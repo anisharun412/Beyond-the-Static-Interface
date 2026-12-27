@@ -31,12 +31,13 @@ const transfer=z.strictObject({
   from:line(18),to:line(18),payload:line(24),effect:line(96).optional(),
   medium:z.enum(["pulse","wave","bits","power"]),bend:z.number().min(-100).max(100).optional()
 });
+const layer=z.strictObject({path:stroke,color:ink,solid:z.boolean().optional()});
 const signalPlan=z.strictObject({
   title:line(80),paper:ink,finish:z.enum(["free","etch","wash","stencil"]).optional(),
   actors:z.array(z.strictObject({
     id:line(16),label:line(18),color:ink,x:unit,y:unit,
     icon:stroke,fill:ink.optional(),part:component.optional(),
-    layers:z.array(z.strictObject({path:stroke,color:ink,solid:z.boolean().optional()})).min(1).max(3).optional()
+    layers:z.array(layer).min(1).max(3).optional()
   })).min(2).max(6),
   beats:z.array(transfer).min(2).max(6)
 });
@@ -63,9 +64,9 @@ export function signalBrief(question:string){
   const intent=requiresMerge(question)?" Show two separate sources feeding the same processor. Only then send the combined result to the destination. Use four actors and three beats.":
     goal?" Draw one continuous chain"+(goal.source?" starting at "+goal.source:"")+
     " ending at "+goal.target+". Use that destination name as its label or ID. Stop on first delivery. Each to becomes the next from.":
-    /\b(?:feedback|closed[- ]loop)\b/i.test(question)?" Close the requested feedback loop through the sensing and control stages.":" Keep requested branches and returns.";
+    requiresFeedback(question)?" Start at the controller. Show its action reaching the controlled process, the resulting physical change reaching the sensor, then the measurement reaching the SAME controller ID. Include every named device. Explain the correction as the last local effect.":" Keep requested branches and returns.";
   const guide=signalGuide+intent+" "+transferRequirements(question)+" Prefer 3 or 4 actors unless more are necessary. Avoid extra connectors. Use a wide technical illustration. Stage equipment by physical position, split branches into tiers or curve around open space. Distinctive silhouettes, compact absolute M L Q C Z paths in 0..100, free finish, contrasting fill for closed shapes, hex colors. Give one actor a working part (path, color and small dx, dy or turn).";
-  const brief=guide+" Give the main object 1-3 contrasting layers for openings, controls or internal features. Each layer has path and color, solid true only for a closed fill. Avoid featureless rectangles. State is an optional short ID for what travels. Preserve it across forwarding and change it for transformations. Send all inputs to a combining actor before its output. The compiler connects dependencies.";
+  const brief=guide+" Give the main object 1-3 contrasting layers for openings, controls or internal features. Each layer has path and color. Omit solid for strokes. For filled layers set solid true and end each subpath with Z. Keep each path under 220 characters. Avoid featureless rectangles. State is an optional short ID for what travels. Preserve it across forwarding and change it for transformations. Send all inputs to a combining actor before its output. The compiler connects dependencies.";
   if(!pair)return brief;
   return brief+" The link between "+pair[0]+" and "+pair[1]+" stays down in both directions. Use those exact IDs. Show only the working route through intermediaries. Omit effect. The app explains the detour. Omit acknowledgments unless specifically requested.";
 }
@@ -234,7 +235,8 @@ function illustration(actor:Actor,p:Point){
   const detail=actor.part && parsePath(actor.part.path,false,true);
   const layers=(actor.layers??[]).map(layer=>{
     const commands=parsePath(layer.path,false,true);
-    if(layer.solid && commands.at(-1)?.verb!=="Z")throw Error("Open fill");
+    if(layer.solid && (commands.at(-1)?.verb!=="Z" ||
+      commands.some((c,i)=>i>0 && c.verb==="M" && commands[i-1].verb!=="Z")))throw Error("Open fill");
     return {...layer,commands};
   });
   const points=parts.concat(detail??[],...layers.map(l=>l.commands)).flatMap(v=>v.values);
@@ -289,7 +291,7 @@ function mix(paper:string,color:string,amount:number){
 const compatible=signalPlan.extend({
   finish:signalPlan.shape.finish.nullable(),
   actors:z.array(signalPlan.shape.actors.element.extend({
-    layers:signalPlan.shape.actors.element.shape.layers.nullable(),
+    layers:z.array(layer.extend({solid:layer.shape.solid.nullable().transform(v=>v??false)})).max(3).nullish(),
     fill:ink.nullish(),part:component.extend({
       dx:component.shape.dx.nullable(),dy:component.shape.dy.nullable(),turn:component.shape.turn.nullable()
     }).nullish()
@@ -324,7 +326,7 @@ export function signalFilm(input:unknown,prompt=""){
     edges=route.map(e=>({...e,from:retained.indexOf(e.from),to:retained.indexOf(e.to)}));
     cycle=link(actors,edges,prompt);
   }
-  verifyTransfers(actors,edges,beats,requiresFeedback(prompt),requiresMerge(prompt));
+  verifyTransfers(actors,edges,beats,requiresFeedback(prompt)?prompt:undefined,requiresMerge(prompt));
   const {positions,routes}=arrange(actors,edges,cycle);
   const branching=edges.some(({from,to})=>edges.some(e=>e.from===from && e.to!==to));
   const finish=requested??(actors.some(a=>a.part || a.fill || a.layers)?"free":beats.some(b=>b.medium==="wave")?"wash":branching?"stencil":cycle?"etch":"wash");
