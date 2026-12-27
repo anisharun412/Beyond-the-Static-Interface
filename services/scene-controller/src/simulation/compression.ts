@@ -1,4 +1,4 @@
-import {surfaceGap} from "./contour-contact.ts";
+import {stationaryGap} from "./contour-contact.ts";
 import {walkPaint} from "./spatial-constraints.ts";
 import type {Solid} from "./scene-relations.ts";
 import {round} from "./art.ts";
@@ -27,7 +27,7 @@ function solid(c:Contour):Solid{
 
 export function clearance(first:Contour,last:Contour,axis:"x"|"y"){
   let gap:number;
-  try{gap=surfaceGap(solid(first),solid(last),axis==="y"?"top":"left")(0);}
+  try{gap=stationaryGap(solid(first),solid(last),axis==="y"?"top":"left");}
   catch{return fail("Simplify the filled contact contours and keep each support in one piece.");}
   if(!Number.isFinite(gap))return fail("Align the three parts so their facing surfaces overlap.");
   return gap;

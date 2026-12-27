@@ -2732,8 +2732,9 @@ import {sampleStudio} from "@ls/choreography";
 
 test("the 0.15.98 gasket loses its 45-unit gap without penetrating either irregular flange",()=>{
   const polygon=points=>contour([...points.map((values,i)=>({verb:i?"L":"M",values})),{verb:"Z",values:[]}]);
-  const upper=polygon([[39,67],[441,67],[441,95],[336,95],[288,99],[284,93],[109,93],[105,99],[57,95],[39,95]]);
-  const lower=polygon([[39,194],[57,194],[105,190],[109,196],[284,196],[288,190],[336,194],[441,194],[441,168],[39,168]]);
+  const path=d=>contour([...d.matchAll(/([MLQZ])([^MLQZ]*)/g)].map(([,verb,s])=>({verb,values:s?s.split(" ").map(Number):[]})));
+  const upper=path("M39 67L441 67L441 95L336 95Q301 104 288 99Q284 97 284 93Q249 93 196 93Q144 93 109 93Q109 97 105 99Q92 104 57 95L39 95Z");
+  const lower=path("M39 194L57 194Q92 185 105 190Q109 192 109 196Q144 196 196 196Q249 196 284 196Q284 192 288 190Q301 185 336 194L441 194L441 168L39 168Z");
   const pad=polygon([[61,91],[170,91],[196,95],[284,95],[310,91],[419,91],[419,110],[310,110],[284,123],[196,123],[170,110],[61,110]]);
   assert.equal(clearance(pad,lower,"y"),45);
   assert.ok(clearance(upper,pad,"y")<0);

@@ -38,6 +38,30 @@ function exposed(edges:Edge[],upper:boolean){
     sign*(height(f,e.l,upper)-e.a)>epsilon && sign*(height(f,e.r,upper)-e.b)>epsilon));
 }
 
+// Both contours are already expressed in the same drawing coordinates.
+// Without tangential travel only simultaneously active intervals can touch.
+// Count those pairs, so several rounded corners don't exhaust the sweep
+// budget simply because their distant edges have many subdivisions.
+export function stationaryGap(actor:Solid,target:Solid,side:Side){
+  const events=[actor,target].flatMap((body,index)=>edges(body,side).map(e=>({index,e})));
+  if(events.length>8192)throw Error("Too many contour edges");
+  const active:Edge[][]=[[],[]];
+  let pairs=0,gap=Infinity;
+  for(const {index,e} of events.sort((a,b)=>a.e.l-b.e.l)){
+    const other=1-index;
+    active[other]=active[other].filter(f=>f.r>=e.l);
+    for(const f of active[other]){
+      if(++pairs>48000)throw Error("Too many overlapping contour edges");
+      const a=index===0?e:f,b=index===0?f:e;
+      const right=Math.min(a.r,b.r);
+      gap=Math.min(gap,height(b,e.l,false)-height(a,e.l,true),
+        height(b,right,false)-height(a,right,true));
+    }
+    active[index].push(e);
+  }
+  return gap;
+}
+
 // Signed directional separation, including concave faces. For two
 // translating segments the gap is affine over the common tangent
 // interval. Its minimum occurs at an interval end, at a cue boundary
