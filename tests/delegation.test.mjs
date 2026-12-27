@@ -2849,13 +2849,33 @@ test("a recessed voice coil joins the diaphragm, stays in shot and keeps one vib
   }
 });
 
+test("a separately authored coil former and dust cap remain coupled through the final explanation",()=>{
+  const p=structuredClone(cutawayStory);
+  const part=(id,label,path)=>({id,label,path,role:"inside",color:"#d86d31"});
+  p.parts.splice(1,0,part("former","Voice coil former","M48 45H50V55H48Z"));
+  p.parts[2].path="M42 45H48V55H42Z";
+  p.parts.push(part("dustcap","Dust cap","M86 45Q94 50 86 55Z"));
+  p.shots.splice(2,3,...["x","y"].map(axis=>({view:"close",axis,focus:"cone",
+    caption:"The vibrating cone changes air pressure.",motion:"vibrate"})));
+  const scene=spatialFilm(p,undefined,questions.speakerStory);
+  assert.equal(scene.frames[2].find(m=>m[1]==="story-coil")[2].split("M").length,2);
+  for(const i of [2,3]){
+    const pose=id=>scene.tracks.find(t=>t.frame===i && t.id==="story-"+id).points.map(a=>a.slice(0,2));
+    const track=pose("cone");
+    assert.ok(track.some(([x])=>x>0) && track.every(([,y])=>y===0));
+    for(const id of ["former","coil","dustcap"])assert.deepEqual(track,pose(id));
+  }
+});
+
 test("a radial assembly changes the hole while retaining each leaf and the outer rim",()=>{
   const p=structuredClone(cutawayStory);
   Object.assign(p.parts[1],{path:"M20 20H80V80H20Z",leaves:7,label:"Blade assembly"});
   delete p.shots[2].reshape;
   p.shots[2].opening=.22;
   p.shots[2].caption="A lever spins to enlarge the opening.";
+  p.parts[1].label="Iris housing";
   const scene=spatialFilm(p,undefined,questions.apertureStory);
+  assert.equal(scene.frames[2].find(m=>m[1]==="subject-2-coil")[4],"Iris blades");
   assert.match(scene.steps[2],/narrowing/);
   const leaves=i=>scene.frames[i][1][2].split("M").slice(1);
   assert.equal(leaves(2).length,7);

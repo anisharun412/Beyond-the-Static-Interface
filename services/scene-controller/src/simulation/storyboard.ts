@@ -178,6 +178,7 @@ function identifyParts(parts:Part[],shots:Shot[],prompt:string,shapes:Shape[]){
     const blades=parts.filter(p=>p.leaves);
     if(blades.length!==1)throw new StoryError("Draw one identifiable blade assembly with leaves and a circular outline.");
     const blade=blades[0];
+    if(!/\b(?:blades?|leaves|leaf)\b/i.test(blade.label))blade.label="Iris blades";
     const detail=shots.find(s=>s.view==="close" && s.focus===blade.id);
     if(!detail)throw new StoryError("Use a close shot focused on the blade assembly.");
     if(detail.opening==null && /\b(?:narrow\w*|clos\w*|shrink\w*|smaller)\b/i.test(detail.caption))detail.opening=.28;
@@ -195,27 +196,34 @@ function identifyParts(parts:Part[],shots:Shot[],prompt:string,shapes:Shape[]){
     }
   }
   if(/\b(?:loudspeaker|speaker)\b/i.test(prompt) && /\b(?:vibrating cone|cone vibrate\w*)\b/i.test(prompt)){
-    const cone=parts.find(p=>/\b(?:cone|diaphragm)\b/i.test(p.label+" "+p.id));
+    const named=(p:Part)=>[p.id,p.label].join(" ").replace(/[_-]/g," ");
+    const former=parts.find(p=>/\b(?:former|bobbin)\b/i.test(named(p)));
+    const cap=parts.find(p=>/\bdust\s*cap\b/i.test(named(p)));
+    const cone=parts.find(p=>p!==cap && p!==former && /\b(?:cone|diaphragm)\b/i.test(named(p)) &&
+      !/\b(?:surround|suspension|frame)\b/i.test(named(p)));
     if(!cone)throw new StoryError("Draw a recognizable speaker cone or diaphragm as a separate part.");
-    const coil=parts.find(p=>/\bcoil\b/i.test(p.label+" "+p.id));
+    const coil=parts.find(p=>p!==former && /\b(?:voice\s*)?coil\b/i.test(named(p)));
     for(const s of shots){
       if(s.view!=="close" || s.reshape || s.focus!==cone.id && !/\b(?:cone|diaphragm)\b/i.test(s.caption))continue;
       s.focus=cone.id;
       s.motion="vibrate";
       if(coil && coil!==cone)s.together=[...new Set([...(s.together??[]),coil.id])].filter(id=>id!==cone.id);
     }
-    if(!coil || coil===cone || shots.some(s=>s.reshape || s.view==="exploded") ||
-      parts.some(p=>/\bformer\b/i.test(p.label)))return;
+    if(!coil || coil===cone || shots.some(s=>s.reshape || s.view==="exploded"))return;
     const a=parts.indexOf(coil),b=parts.indexOf(cone);
-    const fit=fitFormer(shapes[a],shapes[b]);
-    if(!fit)throw new StoryError("Align the closed coil and cone contours on the same centerline at the narrow end.");
-    shapes[a]=fit.coil;
+    // A drawn former replaces only the generated strip. The whole assembly
+    // still shares a fixed axis and camera target on every primary view.
+    const fit=former?undefined:fitFormer(shapes[a],shapes[b]);
+    if(!former && !fit)throw new StoryError("Align the closed coil and cone contours on the same centerline at the narrow end.");
+    const axis=fit?.axis??(Math.abs(shapes[a].x-shapes[b].x)>Math.abs(shapes[a].y-shapes[b].y)?"x":"y");
+    if(fit)shapes[a]=fit.coil;
+    const assembly=[coil,cone,former,cap].flatMap(part=>part?[part.id]:[]);
     for(const s of shots){
-      if(s.view==="profile" || s.view==="wide" || (s.focus!==cone.id && s.focus!==coil.id))continue;
+      if(s.view==="profile" || !assembly.includes(s.focus))continue;
       if(s.motion!=="vibrate" && !/\b(?:vibrat\w*|oscillat\w*|back and forth)\b/i.test(s.caption))continue;
       s.motion="vibrate";
-      s.axis=fit.axis;
-      s.together=[...new Set([...(s.together??[]),s.focus===cone.id?coil.id:cone.id])];
+      s.axis=axis;
+      s.together=[...new Set([...(s.together??[]),...assembly])].filter(id=>id!==s.focus);
       if(/\b(?:surround|suspension|spider)\b/i.test(s.caption) && /\b(?:flex\w*|stretch\w*)\b/i.test(s.caption))
         s.caption="As the cone moves back and forth, it creates pressure changes in the air that travel outward as sound.";
     }
