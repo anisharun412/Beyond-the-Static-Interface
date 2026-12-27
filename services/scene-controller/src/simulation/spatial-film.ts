@@ -649,10 +649,20 @@ function compileAxis(input:unknown,details:AxisDetails,contactRequired:boolean){
 export function mechanismIssue(error:unknown){
   if(error instanceof RelationError)return "contact";
   if(error instanceof z.ZodError){
+    const path=error.issues[0]?.path;
+    if(path?.[0]==="actors")return path.includes("layers") || path.includes("icon") || path.includes("part")?"illustration":"actorfields";
+    if(path?.[0]==="beats")return "beatfields";
     const shape=error.issues[0]?.path.find(key=>key==="rect" || key==="circle" || key==="path");
     return shape==="rect"?"rectschema":shape??"schema";
   }
   const message=error instanceof Error?error.message:"";
+  if(message==="Invalid transfer endpoint")return "identity";
+  if(message==="Signal placement")return "placement";
+  if(message==="Signal preflight")return "preflight";
+  if(message==="Open fill")return "illustration";
+  if(["Missing state","State mismatch","Inconsistent payload","Ambiguous transfer payload"].includes(message))return "payload";
+  if(["Wrong origin","Missing destination","Missing intermediate","Unexpected detour","Premature transfer","Open feedback",
+    "Incomplete fan-out","Invalid dependency","Unavailable link","Disconnected signal"].includes(message))return "causality";
   if(message==="Circle outside box")return "circle";
   if(message==="Empty rectangle")return "rectempty";
   if(message==="Rectangle outside box")return "rectbounds";
@@ -682,6 +692,13 @@ export function mechanismFeedback(error:unknown){
   const reason=error instanceof Error?error.message:"";
   const hints:Record<string,string>={
     "Disconnected signal":"Connect every actor to the same system through a beat. Remove unused actors.",
+    "Invalid transfer endpoint":"Use two distinct existing actor IDs in each transfer.",
+    "Missing state":"Use a short meaningful state name.",
+    "State mismatch":"Keep a forwarded state and physical quantity unchanged. For a real transformation choose convert and a distinct output state.",
+    "Invalid dependency":"Use only earlier 1-based beat numbers received by this sender. Use the latest input per sender, one input for forward and at least two for combine.",
+    "Open fill":"Close each filled detail path with Z or use solid false for linework.",
+    "Signal placement":"Separate actor positions and give the signal room to travel around labels.",
+    "Signal preflight":"Simplify overlong paths and labels. Keep icon details inside the silhouette.",
     "Wrong origin":"Start the first beat at the specified source ID.",
     "Missing destination":"Use the exact requested destination as the last receiver label or ID.",
     "Premature transfer":"A sender acts before receiving its input. Show its incoming handoff first.",

@@ -2325,6 +2325,62 @@ function subscriptionPlan(){
   return p;
 }
 
+test("arbitrary source states combine only after both latest inputs arrive",()=>{
+  const p=structuredClone(relayPlan);
+  p.actors.forEach((a,i)=>{a.label=["Humidity","Temperature","Estimator","Recorder"][i];});
+  p.beats=[[0,2],[1,2],[0,2],[2,3]].map(([a,b],i)=>({
+    from:"n"+a,to:"n"+b,payload:["Humidity","Thermal reading","Humidity","Dew point"][i],
+    medium:"bits",state:["rh","temperature","rh","dew"][i],uses:i===3?[2,3]:[]
+  }));
+  p.beats[3].operation="combine";
+  assert.equal(signalFilm(p,"How do sensor signals combine?").steps.length,4);
+  for(const uses of [[1,2],[2,4],[3,3],[2],[]]){
+    p.beats[3].uses=uses;
+    assert.throws(()=>signalFilm(p),/dependency|Premature/);
+  }
+});
+
+test("forwarding preserves identity and units while a conversion can change both",()=>{
+  const p=subscriptionPlan();
+  Object.assign(p.beats[0],{payload:"Force 8 N",state:"load"});
+  Object.assign(p.beats[1],{payload:"Pressure 4 Pa",state:"stress",operation:"forward",uses:[1]});
+  assert.throws(()=>signalFilm(p),/State mismatch/);
+  p.beats[1].operation="convert";
+  assert.doesNotThrow(()=>signalFilm(p));
+  p.beats[1].state="load";
+  assert.throws(()=>signalFilm(p),/State mismatch/);
+  p.beats[1].state="stress";
+  p.beats[1].payload="Pressure 4 Hz";
+  assert.throws(()=>signalFilm(p),/Inconsistent payload/);
+  for(const [error,category] of [["Invalid transfer endpoint","identity"],["Premature transfer","causality"],
+    ["Signal preflight","preflight"],["Signal placement","placement"],["State mismatch","payload"]])
+    assert.equal(mechanismIssue(Error(error)),category);
+});
+
+test("feedback cannot borrow a sensor from a branch outside the control loop",()=>{
+  const p=structuredClone(relayPlan);
+  p.actors.forEach((a,i)=>{a.label=["Sensor","Controller","Motor","Output"][i];});
+  p.beats=[[0,1],[1,2],[2,3],[3,1]].map(([a,b],i)=>({...p.beats[i],from:"n"+a,to:"n"+b}));
+  assert.throws(()=>signalFilm(p,questions.servo),/Open feedback/);
+  p.beats[3].to="n0";
+  assert.doesNotThrow(()=>signalFilm(p,questions.servo));
+});
+
+test("multiple authored layers travel with the actor and survive validation",()=>{
+  const p=subscriptionPlan();
+  p.actors[1].layers=[{path:"M10 25H90V40H10Z",color:"#605",solid:true},
+    {path:"M20 65H80M20 75H80",color:"#575"}];
+  const scene=signalFilm(p);
+  assert.equal(drawingIssue(scene),undefined);
+  for(const frame of scene.frames){
+    assert.equal(frame.find(m=>m[1]==="art-unit1_layer0")[4],0);
+    assert.equal(frame.find(m=>m[1]==="art-unit1_layer1")[4],1.7);
+  }
+  assert.ok(scene.tracks.some(t=>t.members?.includes("art-unit1_layer0") && t.members.includes("art-unit1_p0")));
+  p.actors[1].layers[1].solid=true;
+  assert.throws(()=>signalFilm(p),/Open fill/);
+});
+
 test("each subscriber must receive the event once, routing metadata alone is insufficient",()=>{
   const p=subscriptionPlan();
   assert.equal(signalFilm(p,questions.subscribers).steps.length,3);
@@ -2442,6 +2498,12 @@ test("direct illustrated handoffs use one compact call and preserve distinct sel
       assert.ok(tools[0].function.parameters.properties.beats);
       assert.match(messages[0].content,/handoff/);
       assert.deepEqual(messages.slice(1),[{role:"user",content:utterance}]);
+      if(utterance===questions.servo){
+        const plan=structuredClone(relayPlan);
+        plan.actors.forEach((a,i)=>{a.label=["Controller","Drive","Motor","Encoder"][i];});
+        plan.beats.forEach((b,i)=>{b.from="n"+i;b.to="n"+(i+1)%4;});
+        return reply("direct_mechanism",plan);
+      }
       if(utterance===questions.digitize){
         const plan=structuredClone(relayPlan);
         plan.actors[2].label="Memory";

@@ -76,7 +76,8 @@ export function deliveryLength(actors:Actor[],edges:Edge[],goal?:Destination){
   const end=goal && findTarget(goal.target);
   const seen=new Set([start]);
   for(const [i,{from,to}] of edges.entries()){
-    if(!seen.has(from))throw Error("Premature transfer");
+    // Multi-source graphs are checked against the sender inbox by verifyTransfers.
+    if(goal && !seen.has(from))throw Error("Premature transfer");
     if(goal && (seen.has(to) || i>0 && edges[i-1].to!==from))throw Error("Unexpected detour");
     if(to===end){
       if(i===0)throw Error("Missing intermediate");
