@@ -31,5 +31,10 @@ export function transferCaption(beat:Transfer,actors:Actor[],from:number,to:numb
     /\b(?:pressure|acoustic|sound)\s+(?:waves?|pulses?)\b/i.test(payload))throw Error("Inconsistent payload");
   const effect=localEffect(beat,actors,to);
   const route=source+" sends "+payload+" to "+target+".";
+  if(!effect && /\b(?:ADC|analog.to.digital|quantizer)\b/i.test(target) &&
+    /\b(?:analog|voltage)\b/i.test(payload))
+    return route+" Sampling captures the input at intervals. Quantization maps each sample to a discrete level.";
+  if(!effect && /\bencoder\b/i.test(target) && /\b(?:rotation|rotating|spin|motion)\b/i.test(payload))
+    return route+" The encoder converts motion into a signal that represents position or movement.";
   return effect?route+" "+effect:route;
 }

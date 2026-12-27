@@ -691,7 +691,10 @@ export function mechanismFeedback(error:unknown){
         issue.code==="too_small"?" minimum "+String(issue.minimum):"";
       return (issue.path.join(".")||"scene")+" ("+issue.code+limit+")";
     });
-    const example=error.issues[0]?.path.includes("rect")?" Use rect [x,y,width,height] in local units, e.g. [5,10,90,80].":"";
+    const path=error.issues[0]?.path;
+    const example=path?.includes("rect")?" Use rect [x,y,width,height] in local units, e.g. [5,10,90,80].":
+      path?.includes("icon")?" Use a compact M L Q C Z silhouette or an exact construction name.":
+      path?.includes("poses")?" Use 1 to 5 [dx,dy,degrees] poses with dx and dy between -50 and 50.":"";
     return "Correct "+details.join(", ")+"."+example+" Follow the tool schema and keep the other valid layers.";
   }
   const reason=error instanceof Error?error.message:"";

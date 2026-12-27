@@ -2408,6 +2408,61 @@ test("optional linework accepts empty layers and null fill but surfaces malforme
   assert.doesNotThrow(()=>signalFilm(p));
 });
 
+test("director exposes free contours and working constructions on one timeline",()=>{
+  const kinds=["rotor","encoder","diaphragm","scope","sampler","register","chip","probe","dial","radio"];
+  for(const [i,kind] of kinds.entries()){
+    const p=subscriptionPlan();
+    p.actors[0].icon=kind;
+    p.actors[1].icon=kinds[(i+1)%kinds.length];
+    p.framing="cutaway";
+    const view=signalFilm(p);
+    assert.equal(drawingIssue(view),undefined);
+    assert.equal(view.frames[0].filter(m=>m[1].startsWith("lane-")).length,1);
+    assert.equal(view.frames[0].find(m=>m[1]==="courier-0-disc")[4],5);
+    const moving=view.tracks.filter(t=>t.frame===0 && t.id?.endsWith("_f-part"));
+    assert.equal(moving.length,2);
+    assert.ok(moving[0].points.some(p=>p.join()!==moving[0].points[0].join()),kind);
+    assert.deepEqual(moving[1].points[4],moving[1].points[0]);
+    assert.ok(moving[1].points.slice(7).some(p=>p.join()!==moving[1].points[0].join()),kind);
+    assert.ok(studioRegions(resolveStudio(view)).some(r=>r.id==="cue-0-art-unit0_f-part"));
+  }
+  assert.match(signalBrief(questions.digitize),/quantization/);
+  assert.match(signalBrief(questions.mesh),/switching/);
+  assert.match(signalBrief(questions.weather),/physical rule/);
+});
+
+test("freeform poses move independently of a driven layer and settle on a reproducible frame",()=>{
+  const p=subscriptionPlan();
+  p.framing="ensemble";
+  p.actors[0].part={path:"M30 50Q40 10 50 60",color:"#c82",poses:[[12,0,60],[8,-10,-20]]};
+  p.actors[0].layers=[{path:"M40 32L61 44",color:"#c85",drive:"vibrate"}];
+  const v=signalFilm(p);
+  assert.equal(v.frames[0].filter(m=>m[1].startsWith("lane-")).length,3);
+  const a=v.tracks.find(t=>t.id==="art-unit0_f-part"),b=v.tracks.find(t=>t.id==="art-unit0_layer0");
+  assert.equal(a.points[3][2],60);
+  assert.equal(a.points[6][2],-20);
+  assert.deepEqual(a.points[12],a.points[0]);
+  assert.ok(b.points.some(pt=>pt[0]<0) && b.points.some(pt=>pt[0]>0));
+  assert.deepEqual(signalFilm(p),v);
+  p.actors[0].part.poses=[[51,0,0]];
+  assert.throws(()=>signalFilm(p),e=>mechanismIssue(e)==="motion");
+});
+
+test("missing local effects explain transformations only with a matching receiver and input",()=>{
+  const p=subscriptionPlan();
+  p.actors[1].label="Wheel Encoder";
+  p.beats[1].from="n1";
+  delete p.beats[0].caption;
+  p.beats[0].payload="shaft rotation";
+  assert.match(signalFilm(p).steps[0],/converts motion/);
+  p.actors[1].label="ADC";
+  assert.doesNotMatch(signalFilm(p).steps[0],/Sampling/);
+  p.beats[0].payload="analog voltage";
+  assert.match(signalFilm(p).steps[0],/Quantization/);
+  p.beats[0].effect="A sample is assigned a discrete level";
+  assert.match(signalFilm(p).steps[0],/A sample is assigned/);
+});
+
 test("multiple authored layers travel with the actor and survive validation",()=>{
   const p=subscriptionPlan();
   p.actors[1].layers=[{path:"M10 25H90V40H10Z",color:"#605",solid:true},
