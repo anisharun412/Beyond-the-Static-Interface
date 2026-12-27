@@ -2463,6 +2463,40 @@ test("missing local effects explain transformations only with a matching receive
   assert.match(signalFilm(p).steps[0],/A sample is assigned/);
 });
 
+test("a sampled waveform uses the same signal before and after quantization",()=>{
+  const p=subscriptionPlan();
+  p.actors.forEach((a,i)=>{a.label=["Mic","Preamp","ADC","Memory"][i];a.icon=["diaphragm","scope","sampler","register"][i];});
+  p.beats.forEach((b,i)=>{b.from="n"+i;b.to="n"+(i+1);b.payload=["analog voltage","amplified voltage","PCM samples"][i];});
+  const view=signalFilm(p,questions.digitize);
+  const path=(i,id)=>view.frames[i].find(m=>m[1]===id)?.[2];
+  assert.equal(path(0,"samples"),undefined);
+  const levels=i=>[...path(i,"samples").matchAll(/V(\d+)/g)].map(m=>61-Number(m[1]));
+  const curve=[...path(1,"signal-trace").matchAll(/[ML]\d+ (\d+)/g)].map(m=>61-Number(m[1]));
+  assert.equal(levels(1).length,13);
+  assert.deepEqual(levels(1),curve.filter((_,i)=>i%4===0));
+  assert.ok(levels(2).every((v,i)=>v%8===0 && Math.abs(v-levels(1)[i])<=4));
+  assert.equal(drawingIssue(view),undefined);
+  p.actors[2].label="Buffer";
+  assert.ok(!signalFilm(p,questions.digitize).frames.flat().some(m=>m[1]==="samples"));
+});
+
+test("ultrasonic sweep spans the transmit and return and explains the round trip",()=>{
+  const p=subscriptionPlan();
+  p.actors.forEach((a,i)=>{a.label=["Receiver","Preamp","Timer","Display"][i];});
+  p.beats.forEach((b,i)=>{b.from="n"+i;b.to="n"+(i+1);});
+  p.beats[0].effect="Only true echoes survive";
+  p.beats[0].payload="Amplified acoustic response";
+  const view=signalFilm(p,questions.echo);
+  assert.doesNotMatch(view.steps[0],/Only true/);
+  assert.match(view.steps[0],/Amplified acoustic response/);
+  assert.match(view.steps.at(-1),/Half the round-trip time/);
+  const probe=view.tracks.find(t=>t.id==="scan");
+  assert.equal(probe.points[0][0],75-339);
+  assert.equal(probe.points.at(-1)[0],0);
+  assert.equal(drawingIssue(view),undefined);
+  assert.ok(!signalFilm(p,questions.echo+" Consider one-way timing.").frames.flat().some(m=>m[1]==="scan"));
+});
+
 test("multiple authored layers travel with the actor and survive validation",()=>{
   const p=subscriptionPlan();
   p.actors[1].layers=[{path:"M10 25H90V40H10Z",color:"#605",solid:true},

@@ -8,6 +8,7 @@ import {transferCaption} from "./transfer-caption.ts";
 import {checkSubscribers,deliveryLength,destination,transferRequirements} from "./transfer-intent.ts";
 import {verifyTransfers} from "./transfer-state.ts";
 import {buildPart,construction,drive,drivenPose} from "./working-parts.ts";
+import {instrument,studyFor} from "./signal-study.ts";
 
 // Qualitative hand-offs only. Preserve the explicit simulation, mechanical
 // contact, code and formatting routes even if they mention a signal.
@@ -30,8 +31,8 @@ const component=z.strictObject({
 });
 const transfer=z.strictObject({
   uses:z.array(z.number().int().min(1).max(5)).max(5).optional(),
-  state:line(24).optional(),operation:z.enum(["forward","convert","combine"]).optional(),
-  from:line(18),to:line(18),payload:line(24),effect:line(96).optional(),
+  state:line(32).optional(),operation:z.enum(["forward","convert","combine"]).optional(),
+  from:line(20),to:line(20),payload:line(30),effect:line(128).optional(),
   medium:z.enum(["pulse","wave","bits","power"]),bend:z.number().min(-100).max(100).optional()
 });
 const layer=z.strictObject({path:stroke,color:ink,solid:z.boolean().optional(),drive:drive.optional()});
@@ -39,7 +40,7 @@ const signalPlan=z.strictObject({
   title:line(80),paper:ink,finish:z.enum(["free","etch","wash","stencil"]).optional(),
   framing:z.enum(["cutaway","trace","ensemble"]).optional(),
   actors:z.array(z.strictObject({
-    id:line(16),label:line(18),color:ink,x:unit,y:unit,
+    id:line(20),label:line(20),color:ink,x:unit,y:unit,
     icon:z.union([stroke,construction]),fill:ink.optional(),part:component.optional(),
     layers:z.array(layer).min(1).max(3).optional()
   })).min(2).max(6),
@@ -88,7 +89,8 @@ export function signalBrief(question:string){
     goal?" Draw one continuous chain"+(goal.source?" starting at "+goal.source:"")+
     " ending at "+goal.target+". Use that destination name as its label or ID. Stop on first delivery. Each to becomes the next from.":
     requiresFeedback(question)?" Start at the controller. Show its action reaching the controlled process, the resulting physical change reaching the sensor, then the measurement reaching the SAME controller ID. Include every named device. Explain the correction as the last local effect.":" Keep requested branches and returns.";
-  const brief=signalGuide+intent+" "+transferRequirements(question)+" "+directIllustration(question);
+  const compact=" Copy actor IDs exactly in from and to. Use short nouns, at most 16 characters for labels and payloads. Put the reason in effect (under 75 characters). Prefer 3 or 4 actors. Avoid optional fields with empty strings.";
+  const brief=signalGuide+intent+" "+transferRequirements(question)+" "+directIllustration(question)+compact;
   if(!pair)return brief;
   return brief+" The link between "+pair[0]+" and "+pair[1]+" stays down in both directions. Use those exact IDs. Show only the working route through intermediaries. Omit effect. The app explains the detour. Omit acknowledgments unless specifically requested.";
 }
@@ -383,7 +385,15 @@ export function signalFilm(input:unknown,prompt=""){
     cycle=link(actors,edges,prompt);
   }
   verifyTransfers(actors,edges,beats,requiresFeedback(prompt)?prompt:undefined,requiresMerge(prompt));
-  const {positions,routes}=arrange(actors,edges,cycle);
+  const candidate=studyFor(prompt,actors,edges);
+  // A crowded or reversed route can still use the general arrangement.
+  function fitBench(){
+    if(!candidate)return;
+    const routes=edges.map(e=>route(candidate.positions,{...e,bend:0}));
+    if(routes.every(r=>r!==undefined))return {...candidate,routes};
+  }
+  const study=fitBench();
+  const {positions,routes}=study??arrange(actors,edges,cycle);
   const branching=edges.some(({from,to})=>edges.some(e=>e.from===from && e.to!==to));
   const finish=requested??(actors.some(a=>a.part || a.fill || a.layers)?"free":beats.some(b=>b.medium==="wave")?"wash":branching?"stencil":cycle?"etch":"wash");
   const colors=actors.map(a=>silhouetteInk(a.color,paper));
@@ -392,6 +402,8 @@ export function signalFilm(input:unknown,prompt=""){
   // Its status follows the question, never a provider's optional prose.
   const captions=beats.map((b,i)=>{
     const {from,to}=edges[i];
+    if(study?.mode==="echo" && i===beats.length-1)
+      return transferCaption({payload:b.payload},actors,from,to)+" The pulse travels out and back. Half the round-trip time multiplied by sound speed gives the distance.";
     const route=transferCaption(failed?{payload:b.payload}:b,actors,from,to);
     if(!failed || !goal)return route;
     if(i===0)return route+" The direct link is down, so the signal takes a detour.";
@@ -402,6 +414,7 @@ export function signalFilm(input:unknown,prompt=""){
   const keys=edges.map(e=>e.from+"-"+e.to);
   for(const [i,{from,to}] of edges.entries()){
     const draw=pen(scene.frames[i]),color=colors[from],{medium,payload}=beats[i];
+    if(study)instrument(scene,i,study,color,mix(paper,color,.42));
     routes.forEach(({path},j)=>{
       if(keys.indexOf(keys[j])!==j)return;
       const active=keys[j]===keys[i];
@@ -411,7 +424,7 @@ export function signalFilm(input:unknown,prompt=""){
       draw.path("lane-"+keys[j],path,active?color:mix(paper,colors[edges[j].from],visited?.49:.20),
         directed?(active?1.2:.6):active?2.5:visited?1.6:1);
       // A symbolic carrier on the active link, never a measured trace.
-      if(active && shot!=="cutaway" && (medium==="wave" || medium==="bits")){
+      if(active && !study && shot!=="cutaway" && (medium==="wave" || medium==="bits")){
         const {travel}=routes[i],p=travel(0),q=travel(1);
         const len=distance(p,q),cycles=Math.max(2,Math.min(6,Math.floor(len/25)));
         const trace=Array.from({length:cycles*8+1},(_,k)=>{
@@ -455,7 +468,7 @@ export function signalFilm(input:unknown,prompt=""){
         if(active)articulate(scene,i,key,part,icons[j].scale,j===to);
       }
       const label=actors[j].label;
-      draw.text(id+"_name",x,labelY(positions[j]),label,ink,Math.min(13,Math.max(7,Math.floor(164/label.length))));
+      draw.text(id+"_name",x,labelY(positions[j]),label,ink,study?8:Math.min(13,Math.max(7,Math.floor(164/label.length))));
       if(active && shot==="cutaway"){
         // Inspect the sender before departure and the receiver on arrival.
         // The outer edge stays below the label and clear of the payload.

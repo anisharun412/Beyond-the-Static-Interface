@@ -7,7 +7,8 @@ const normalized=(s:string)=>s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\
 
 function localEffect(beat:Transfer,actors:Actor[],to:number){
   const clause=(beat.effect??beat.caption??"").trim().replace(/[.!]+$/,"");
-  if(!clause || clause.length>96 || /[;!?→↔←]|\.\s|->|<-/.test(clause) || transport.test(clause))return "";
+  if(!clause || clause.length>128 || /[;!?→↔←]|\.\s|->|<-/.test(clause) || transport.test(clause))return "";
+  if(/\b(?:only true|perfectly|guarantees?|eliminates? all)\b/i.test(clause))return "";
   const words=" "+normalized(clause)+" ";
   if(/\b\d+(?:\.\d+)?\s*[- ]?(?:[kmg]?hz|bits?|[munp]?[avc]|volts?|coulombs?)\b/i.test(clause))return "";
   // An icon does not establish the existence of a separate status display.

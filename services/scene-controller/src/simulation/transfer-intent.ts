@@ -16,6 +16,8 @@ function subscriberCount(prompt:string){
 export function transferRequirements(prompt:string){
   const count=subscriberCount(prompt);
   const hints:string[]=[];
+  if(/\bultrasonic\b/i.test(prompt) && /\becho\b/i.test(prompt) && /\bdistance\b/i.test(prompt))
+    hints.push("Follow the received echo through timing to the distance display. Explain round-trip time for a reflected pulse. Use no invented readings or guarantees of perfect detection.");
   if(count)hints.push("Show a publisher handing the event to a broker and one event copy from that broker to each of "+
     count+" distinct subscribers. Name each subscriber in its label. Payload on each delivery: Event copy. No extra hops for bindings or routing keys.");
   if(/\bmicrophone\b/i.test(prompt))hints.push("Pressure moves the microphone diaphragm. Its output to an analog preamp is an electrical audio voltage. Do not invent sampling rates or bit depths.");
