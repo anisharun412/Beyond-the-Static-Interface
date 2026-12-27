@@ -2391,6 +2391,21 @@ test("multiple authored layers travel with the actor and survive validation",()=
   assert.throws(()=>signalFilm(p),/Open fill/);
 });
 
+test("a dense loop sheds compiler trails before any authored detail",()=>{
+  const actors=Array.from({length:5},(_,i)=>({id:"n"+i,label:"Stage "+i,color:"#7181BF",x:50,y:50,
+    icon:"M0 0H100V100H0Z",layers:[0,1,2].map(k=>({color:"#725",path:"M0 "+(20+k*20)+"H90"+"L30 32L50 45".repeat(4)}))}));
+  const beats=actors.map((a,i)=>({from:a.id,to:actors[(i+1)%actors.length].id,payload:"Packet",medium:"bits"}));
+  const scene=signalFilm({title:"Five stages",actors,beats,paper:"#fff"});
+  assert.ok(Buffer.byteLength(JSON.stringify(scene))<=24576);
+  assert.equal(scene.frames.length,5);
+  for(const frame of scene.frames){
+    assert.equal(frame.filter(m=>m[1].includes("_layer")).length,15);
+    assert.ok(!frame.some(m=>m[1].startsWith("wake-")));
+    assert.ok(frame.some(m=>m[1].endsWith("-disc")));
+  }
+  assert.equal(drawingIssue(scene),undefined);
+});
+
 test("each subscriber must receive the event once, routing metadata alone is insufficient",()=>{
   const p=subscriptionPlan();
   assert.equal(signalFilm(p,questions.subscribers).steps.length,3);

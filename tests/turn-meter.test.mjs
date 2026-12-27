@@ -118,6 +118,20 @@ test("a malformed first generation and a compact retry are two physical calls",a
   assert.equal(report.outputTokens,10);
 });
 
+test("output-limit recovery is distinct from malformed tool arguments",async()=>{
+  let n=0;
+  const m=createTurnMeter({...settings,request:async(_,options)=>{
+    assert.equal(JSON.parse(options.body).retryCause,undefined);
+    n++;
+    return Response.json({usage:{prompt_tokens:15,completion_tokens:10},choices:[{
+      finish_reason:n===1?"length":"tool_calls",message:{tool_calls:[{id:"id"+n,type:"function",
+        function:{name:"simulate_model",arguments:n===1?"{":JSON.stringify(cache)}}]}}]});
+  }});
+  const send=chatCompletions(endpoint,key,model,m.generate,0,"Simulate a cache");
+  await send({...message,tools:[{name:"mcp__scene__submit_beat"}]});
+  assert.equal(m.report().attempts[1].retryCause,"length");
+});
+
 test("a locally rejected request cannot hide another request's retry",async()=>{
   const meter=createTurnMeter({...settings,request:async()=>reply({prompt_tokens:4,completion_tokens:1})});
   meter.beginRequest();
