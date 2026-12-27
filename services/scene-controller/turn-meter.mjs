@@ -46,7 +46,7 @@ export function createTurnMeter({protocol,endpoint,model,sceneTurn,signal,reques
   const modelIssues=[];
   const drawingIssues=[];
   function wrap(review=false,specialist){
-    return async(url,init)=>{
+    return async(url,init,cause)=>{
       signal.throwIfAborted();
       init.signal?.throwIfAborted();
       const count=attempts.filter(a=>a.review===review).length;
@@ -56,12 +56,14 @@ export function createTurnMeter({protocol,endpoint,model,sceneTurn,signal,reques
       const reserve=body.max_completion_tokens??body.max_tokens;
       if(!Number.isSafeInteger(reserve) || reserve<1 || reserve>available)throw new TurnBudgetError();
       busy=true;
+      const repeat=submitted && !review && !specialist;
       if(!review && !specialist){
         if(submitted)retries++;
         submitted=true;
       }
       available-=reserve;
       const attempt={review,startMs:elapsed(),durationMs:0,status:0,input:null,output:null};
+      if(repeat)attempt.retryCause=["length","arguments","format"].includes(cause)?cause:"unknown";
       if(specialist)Object.assign(attempt,{specialist,outcome:"fallback",reason:"transport"});
       attempts.push(attempt);
       try{
@@ -131,7 +133,8 @@ export function createTurnMeter({protocol,endpoint,model,sceneTurn,signal,reques
     rejected(kind,issue){
       rejections[kind]++;
       if(kind==="drawing" && drawingIssues.length<3 &&
-        ["schema","contour","rect","rectschema","rectempty","rectbounds","circle","outline","path","identity","contact","trajectory","motion","composition","size","validation"].includes(issue))
+        ["schema","contour","rect","rectschema","rectempty","rectbounds","circle","outline","path","identity","contact","trajectory","motion","composition","size","validation",
+          "causality","payload","placement","preflight","illustration","beatfields","actorfields"].includes(issue))
         drawingIssues.push(issue);
       if(kind==="model" && modelIssues.length<3 && ["description","identity","quantity","caption","check","fields","expression","layout","validation"].includes(issue))
         modelIssues.push(issue);

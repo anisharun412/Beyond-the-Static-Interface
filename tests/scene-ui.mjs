@@ -300,8 +300,9 @@ try {
           await new Promise(resolve => { window.providerReplied = resolve; });
           args.started.onmessage("provider_response");
           args.started.onmessage({metrics:{version:1,adapter:"chat",elapsedMs:345,firstCommitMs:null,
-            inputTokens:28,outputTokens:null,retries:0,rejections:{model:0,drawing:0,host:0},
-            attempts:[{status:200,durationMs:275,startMs:50,review:false,input:28,output:null}]}});
+            inputTokens:28,outputTokens:null,retries:1,rejections:{model:0,drawing:1,host:0},drawingIssues:["causality"],
+            attempts:[{status:200,durationMs:50,startMs:0,review:false,input:8,output:10},
+              {status:200,durationMs:275,startMs:50,review:false,input:20,output:null,retryCause:"arguments"}]}});
           await new Promise(resolve => { window.finishGreeting = resolve; });
           return { conversational:true, revision:0, answer:"Hello there!" };
         }
@@ -585,6 +586,8 @@ try {
   await page.keyboard.press("Control+,");
   await page.getByText("Last request details").click();
   await page.getByText("Input tokens 28 · Output tokens unavailable").waitFor();
+  await page.getByText("Drawing checks · Transfer order or delivery").waitFor();
+  await page.getByText(/Retried after unreadable tool arguments/).waitFor();
   assert.equal(await page.evaluate(()=>performance.getEntriesByName("dyui:turn").at(-1).detail.elapsedMs),345);
   await page.keyboard.press("Escape");
   assert.equal(await input.inputValue(), "hi");

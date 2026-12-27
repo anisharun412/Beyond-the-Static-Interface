@@ -114,6 +114,7 @@ test("a malformed first generation and a compact retry are two physical calls",a
   assert.equal(report.attempts.length,2);
   assert.equal(report.retries,1);
   assert.equal(report.inputTokens,30);
+  assert.equal(report.attempts[1].retryCause,"arguments");
   assert.equal(report.outputTokens,10);
 });
 
@@ -123,7 +124,8 @@ test("a locally rejected request cannot hide another request's retry",async()=>{
   await assert.rejects(meter.generate(endpoint,{body:"{}"}),TurnBudgetError);
   meter.beginRequest();
   await meter.generate(endpoint,options);
-  await meter.generate(endpoint,options);
+  await meter.generate(endpoint,options,"secret input");
+  assert.equal(meter.report().attempts[1].retryCause,"unknown");
   meter.beginRequest();
   await meter.generate(endpoint,options);
   assert.equal(meter.report().attempts.length,3);

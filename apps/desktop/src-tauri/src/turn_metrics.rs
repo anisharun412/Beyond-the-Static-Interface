@@ -48,8 +48,19 @@ enum FallbackReason {
 }
 
 #[derive(Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum RetryCause {
+    Length,
+    Arguments,
+    Format,
+    Unknown,
+}
+
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Attempt {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    retry_cause: Option<RetryCause>,
     #[serde(skip_serializing_if = "Option::is_none")]
     primary_issue: Option<DecodeIssue>,
     review: bool,
@@ -97,6 +108,13 @@ enum ModelIssue {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 enum DrawingIssue {
+    Causality,
+    Payload,
+    Placement,
+    Preflight,
+    Illustration,
+    BeatFields,
+    ActorFields,
     Schema,
     Contour,
     Rect,
@@ -166,6 +184,11 @@ pub fn checked(value: Value) -> Result<Value> {
         attempts.iter().try_fold(0u64, |sum, a| Some(sum + u64::from(field(a)?)))
     };
     if report.version != 1
+        || attempts.iter().filter(|a| a.retry_cause.is_some()).count() > usize::from(report.retries)
+        || attempts.iter().enumerate().any(|(i, a)| {
+            a.retry_cause.is_some() && (a.review || a.specialist.is_some()
+                || !attempts[..i].iter().any(|prev| !prev.review && prev.specialist.is_none()))
+        })
         || report.model_issues.len() > usize::from(report.rejections.model.min(3))
         || report.drawing_issues.len() > usize::from(report.rejections.drawing.min(3))
         || reviews > 3
@@ -213,6 +236,17 @@ mod tests {
             "attempts":[{"review":false,"startMs":1,"durationMs":10,"status":200,"input":12,"output":null}]
         });
         assert_eq!(checked(report.clone()).unwrap(), report);
+        let mut retry = report.clone();
+        retry["attempts"][0]["retryCause"] = json!("arguments");
+        assert!(checked(retry).is_err());
+        let mut retry = report.clone();
+        retry["attempts"].as_array_mut().unwrap().push(report["attempts"][0].clone());
+        retry["inputTokens"] = json!(24);
+        retry["retries"] = json!(1);
+        retry["attempts"][1]["retryCause"] = json!("length");
+        assert_eq!(checked(retry.clone()).unwrap(), retry);
+        retry["attempts"][1]["retryCause"] = json!("private fixture");
+        assert!(checked(retry).is_err());
         let mut failures = report.clone();
         failures["modelIssues"] = json!(["identity"]);
         assert!(checked(failures.clone()).is_err());
@@ -227,6 +261,7 @@ mod tests {
         assert_eq!(checked(drawing.clone()).unwrap(), drawing);
         for issue in [
             "rect", "rectschema", "rectempty", "rectbounds", "circle", "path", "outline",
+            "causality", "payload", "placement", "preflight", "illustration", "beatfields", "actorfields",
         ] {
             drawing["drawingIssues"] = json!([issue]);
             assert_eq!(checked(drawing.clone()).unwrap(), drawing);

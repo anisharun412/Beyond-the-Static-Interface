@@ -41,26 +41,35 @@ export interface TurnMetrics {
   inputTokens:number|null;
   outputTokens:number|null;
   retries:number;
+  drawingIssues?:string[];
   rejections:{model:number;drawing:number;host:number};
   attempts:Array<{review:boolean;status:number;startMs:number;durationMs:number;input:number|null;output:number|null;
+    retryCause?:"length"|"arguments"|"format"|"unknown";
     specialist?:"simulation"|"visual"|"staging";simplified?:boolean;fitted?:boolean;outcome?:"accepted"|"fallback";
     primaryIssue?:"box"|"paint"|"identity"|"primitive"|"schema"|"fields";
     recoveredFrom?:"parts"|"motion"|"signal"|"binding"|"bounds"|"layout"|"static"|"format";
     reason?:"transport"|"response"|"truncated"|"tool"|"arguments"|"parts"|"motion"|"signal"|"geometry"|"binding"|"bounds"|"layout"|"static"|"format"|"validation"}>;
 }
 
+const drawingReasons:Record<string,string>={
+  causality:"Transfer order or delivery",payload:"Signal or payload mismatch",placement:"No clear route",
+  preflight:"Rendered bounds or motion",illustration:"Illustration detail",beatfields:"Transfer fields",
+  actorfields:"Component fields",identity:"Component identity",schema:"Scene fields"
+};
 function LastRequest({metrics:m}:{metrics:TurnMetrics}){
   const count=(value:number|null)=>value===null?"unavailable":value.toLocaleString();
   return <details className="prefs-info">
     <summary>Last request details</summary>
     {m.variant && <p>Evaluation mode · {m.variant}</p>}
     <p>Input tokens {count(m.inputTokens)} · Output tokens {count(m.outputTokens)}</p>
-    <p>Provider calls {m.attempts.length} · Transport retries {m.retries} · Runner time {m.elapsedMs} ms
+    <p>Provider calls {m.attempts.length} · Automatic retries {m.retries} · Runner time {m.elapsedMs} ms
       {m.firstCommitMs!==null && <> · First scene saved at {m.firstCommitMs} ms</>}</p>
     <p>Rejected proposals · Simulation {m.rejections.model} · Drawing {m.rejections.drawing} · Host {m.rejections.host}</p>
+    {!!m.drawingIssues?.length && <p>Drawing checks · {m.drawingIssues.map(code=>drawingReasons[code]??code).join(" · ")}</p>}
     <ol>{m.attempts.map((a,i)=><li key={i}>{a.specialist?
       ({simulation:"Simulation repair",visual:"Visual design",staging:"Scene staging"}[a.specialist]+" specialist · "+
       (a.outcome==="accepted"?(a.simplified?"Drawing accepted with reduced detail":"Proposal accepted"):"Director fallback ("+a.reason+")")):a.review?"Visual review":"Generation"} · {a.status?"HTTP "+a.status:"No response"} · {a.durationMs} ms
+      {a.retryCause && " · Retried after "+({length:"output limit",arguments:"unreadable tool arguments",format:"rejected tool format",unknown:"unclassified attempt"})[a.retryCause]}
       {a.fitted && " · Repositioned to fit"}
       {a.primaryIssue && " · Primary drawing issue ("+a.primaryIssue+")"}
       {a.recoveredFrom && " · Alternate drawing used ("+a.recoveredFrom+")"}

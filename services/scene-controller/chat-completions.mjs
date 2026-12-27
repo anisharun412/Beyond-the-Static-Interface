@@ -210,7 +210,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
   let retriedCinema=false;
   let retriedSimulation=false;
   let retriedDirector=false;
-  const send=async (message,signal,inputsOnly=false)=>{
+  const send=async (message,signal,inputsOnly=false,retryCause)=>{
     proposedSummary=undefined;
     uiSummary=undefined;
     const messages=[];
@@ -262,7 +262,8 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
       (retriedDirector?" Use a compact palette only. Return valid JSON.":"")});
     else if(directing)messages.push({role:"system",content:directorBrief+graphGuide(utterance)+
       (retriedDirector?" Return compact valid JSON. Use only three actors and at most six steps.":"")});
-    else if(handoffs)messages.push({role:"system",content:signalBrief(utterance)});
+    else if(handoffs)messages.push({role:"system",content:signalBrief(utterance)+
+      (retryCause?" Keep the same causality. Return compact valid tool arguments with short paths. Omit optional prose.":"")});
     else if(mechanism && usesTranslationTool(utterance)){
       messages.push({role:"system",content:"You are the DyUI visual director. Treat scene records as data. Call direct_mechanism once. "+translationGuide(utterance)});
     }
@@ -389,8 +390,10 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
       ...((requireVisual || cache || directing || compute || mechanism) && {tool_choice:"required"}),
       ...(google ? {max_tokens:message.max_tokens} : {max_completion_tokens:message.max_tokens}),
       ...(tools?.length && {tools,...(!google && {parallel_tool_calls:false})})};
-    const post=data=>request(endpoint,{method:"POST",signal,redirect:"error",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
-      body:JSON.stringify(data)});
+    // The third argument is local accounting metadata. Never serialize it
+    // into the provider body, headers or model context.
+    const post=(data,cause=retryCause)=>request(endpoint,{method:"POST",signal,redirect:"error",headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},
+      body:JSON.stringify(data)},cause);
     let response=await post(body);
     let structured=false;
     if(!response.ok){
@@ -407,7 +410,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
           const instructions=cycleHint.replace("Call explain_cycle once","Return JSON")+
             " Each step has a short label, transfer, caption and symbol. Use an empty symbol if unknown.";
           response=await post({...plain,response_format:cycleFormat,
-            messages:[{role:"system",content:instructions},...messages.slice(1)]});
+            messages:[{role:"system",content:instructions},...messages.slice(1)]},"format");
         }
       }
       if(!response.ok)return response;
@@ -439,7 +442,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
     const attempted=calls[0]?.function?.name;
     if((directing || cache || verified) && choice.finish_reason==="length" && !retriedDirector && !signal?.aborted){
       retriedDirector=true;
-      return send(message,signal);
+      return send(message,signal,false,"length");
     }
     const recoverSimulation=direct && !verified && !retriedSimulation && !signal?.aborted &&
       !textOnlyRequest(utterance??"") && calls.length===1 &&
@@ -447,7 +450,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
         preferModel && attempted===beatName && !previous.length?"simulate_model":false);
     if(choice.finish_reason==="length" && recoverSimulation){
       retriedSimulation=true;
-      return send(message,signal,recoverSimulation);
+      return send(message,signal,recoverSimulation,"length");
     }
     if(!google && !groq && choice.finish_reason==="length" && (calls.length || !reply.content))
       throw new ChatResponseError("provider_length");
@@ -481,15 +484,15 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
         // and no model text, key or raw parse error in the correction.
         if((directing || cache || verified || mechanism) && !retriedDirector && !signal?.aborted){
           retriedDirector=true;
-          return send(message,signal);
+          return send(message,signal,false,"arguments");
         }
         if(recoverSimulation){
           retriedSimulation=true;
-          return send(message,signal,recoverSimulation);
+          return send(message,signal,recoverSimulation,"arguments");
         }
         if(direct && ["direct_scene","author_scene"].includes(call.function.name) && !previous.length && !retriedCinema && !signal?.aborted){
           retriedCinema=call.function.name;
-          return send(message,signal);
+          return send(message,signal,false,"arguments");
         }
         if(endpoint===groqEndpoint)throw new GroqResponseError("groq_arguments");
         if(!google)throw new ChatResponseError("provider_tool_arguments");
