@@ -35,7 +35,7 @@ for(const [i,frame] of world.frames.entries()){
 }
 const scene=composeFilm(world,executeModel(cooling),{shots:["wide","core","probe","wide"]},true);
 assert.ok(scene);
-const encoder=spatialFilm({
+const encoderPlan={
   title:"Encoder",paper:"#101223",square:true,parts:[
     {id:"guard",role:"shell",label:"Guard",path:"M4 3H96V97H4Z",finish:"linework",color:"#58a"},
     {id:"disc",role:"inside",label:"Disc",path:"M20 50Q20 20 50 20Q80 20 80 50Q80 80 50 80Q20 80 20 50Z",color:"#de8"},
@@ -46,7 +46,9 @@ const encoder=spatialFilm({
     {view:"section",focus:"reader",caption:"The reader faces the rim."},
     {view:"close",focus:"disc",caption:"The mark turns with the disc.",motion:"rotate",together:["index"]}
   ]
-},undefined,"Show a motor in cross-section with a close-up of the disc.");
+};
+const encoder=spatialFilm(encoderPlan,undefined,"Show a motor in cross-section with a close-up of the disc.");
+const readerScene=spatialFilm(encoderPlan,undefined,questions.spindleStory);
 const data=resolveStudio(scene);
 const relay=spatialFilm({title:"Sound pickup",paper:"#111827",
   scenery:[{path:"M0 90Q32 46 100 90L100 98H0Z",color:"#508",motion:"rise"}],
@@ -83,6 +85,28 @@ const bundle=await build({
     const data=${JSON.stringify(data)};
     const root=createRoot(document.getElementById("root"));
     const encoder=${JSON.stringify(encoder)};
+    const readerScene=${JSON.stringify(readerScene)};
+    window.readerProbe=()=>{
+      const i=readerScene.frames.findIndex(f=>f.some(m=>m[1].startsWith("take-") && m[4].endsWith("Close-up")));
+      const observations=[];
+      for(let n=0;n<=180;n++){
+        flushSync(()=>root.render(<StudioView scene={readerScene} index={i} time={1}
+          progress={(7+5*n/180)/12} interactive hold={()=>{}}/>));
+        const paths=[...document.querySelectorAll('[data-region^="cue-'+i+'-story-"]')].filter(el=>
+          +el.getAttribute("opacity")>.5).map(el=>el.querySelector("path"));
+        const sensor=paths.at(-3),wheel=paths.at(-2),marker=paths.at(-1);
+        const relative=p=>sensor.getScreenCTM().inverse().multiply(p.getScreenCTM());
+        const center=p=>{
+          const b=p.getBBox();
+          return new DOMPoint(b.x+b.width/2,b.y+b.height/2).matrixTransform(relative(p));
+        };
+        const {x,y}=center(wheel),m=center(marker),b=sensor.getBBox();
+        const gate=new DOMPoint(b.x+b.width*.15,b.y+b.height/2).matrixTransform(relative(wheel).inverse());
+        const fixed=sensor.getBoundingClientRect();
+        observations.push({visible:!wheel.isPointInFill(gate),radius:Math.hypot(x-m.x,y-m.y),x:fixed.x,y:fixed.y});
+      }
+      return observations;
+    };
     window.attachedAt=p=>{
       flushSync(()=>root.render(<StudioView scene={encoder} index={2} time={1}
         progress={p} interactive hold={()=>{}}/>));
@@ -543,6 +567,11 @@ try{
   assert.ok(orbit.every(s=>s.wire && Math.abs(s.r-orbit[0].r)<.03 &&
     Math.hypot(s.cx-orbit[0].cx,s.cy-orbit[0].cy)<.03));
   assert.ok(orbit.some(s=>s.x< -30) && orbit.at(-1).x>30);
+  const reads=await page.evaluate(()=>window.readerProbe());
+  const transitions=reads.slice(1).filter((sample,i)=>sample.visible!==reads[i].visible).length;
+  assert.equal(transitions,20);
+  assert.ok(reads.every(s=>Math.abs(s.radius-reads[0].radius)<.04 &&
+    Math.hypot(s.x-reads[0].x,s.y-reads[0].y)<.04));
   for(const kind of [0,1]){
     const states=[];
     for(let n=0;n<=96;n++){
