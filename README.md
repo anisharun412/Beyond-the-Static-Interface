@@ -1,5 +1,9 @@
 # DyUI · Dynamic UI with Agents
 
+## Changing viewpoints · Step 33 · 0.15.98
+
+Try a fresh **Auto** chat with “How does a loudspeaker turn electrical energy into sound? Show the inside in cross-section and a close-up of the vibrating cone.” Use the timeline to revisit the exterior, then select an exposed part to pause. For a change of shape, ask how a rubber gasket deforms under pressure. The [director guide](docs/explanation-director.md) describes the views and the limits of these illustrations.
+
 ## Cinematic composition · Step 33 · 0.15.95
 
 Start a fresh **Auto** chat with a connected provider. Try “How does a piezoelectric sensor turn a knock into an interrupt that wakes a microcontroller?” or “How does an electric guitar signal travel through a distortion pedal to a loudspeaker?” The director can compose a setting, select a focal device and move the camera during a transfer. Pause to inspect a working part. Use the timeline to replay a step without another provider call. [Director guide](docs/explanation-director.md) · [Installed trials](docs/visual-evaluation.md)

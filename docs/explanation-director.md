@@ -1,5 +1,31 @@
 # Explanation Director
 
+## Return from a side view · 0.15.98
+
+When the previous shot is a profile, the player finds the most recent primary projection by part ID. It spends the first 42% of the shape transition returning to that projection. The remaining interval changes the visible geometry. Seeking directly to any sample uses the same calculation as playback and drawing review. A change in aperture size keeps the outer rim stationary. The narration filter removes trailing construction ratios in recognized opening phrases.
+
+## Part motion and surfaces · 0.15.97
+
+Closed storyboard contours have material shading and an optional edge. Nested contours cut openings. An open path remains a stroke. For round subjects the director can request a square coordinate system within the same stage. The profile uses its own widescreen projection.
+
+For reciprocating or sliding parts the director can choose an axis and identify attached parts in `together`. Their displacements use the focal part's samples. A narrow caption check corrects spurious rotation for an explicitly vibrating subject. The check uses words in the caption and subject label and cannot verify arbitrary mechanical constraints.
+
+For a variable aperture, a part can specify four to nine leaves and an envelope. The compiler draws a compound contour around an opening with a persistent rim. A shot can change the opening fraction from its initial 0.64. The leaves share one selection region. This construction illustrates changing clear area without computing real optical exposure or linkage geometry.
+
+## Directing a changing illustration · 0.15.96
+
+Use a fresh Auto chat to ask about a device's inner workings. The director can draw three to ten parts in a common illustration and select three to five shots. The opening establishes the exterior. The sequence must include a section or close-up and a later part action or change of form. The controller checks requested views and rejects unknown focal parts. A repair can use the validation error and submit a corrected proposal through the same bounded gateway.
+
+| Shot | On screen |
+|---|---|
+| Wide | The exterior and visible features establish the starting shape. |
+| Section | The casing fades, internal parts appear and the camera moves towards the subject. The controller requires overlap of at least one internal part's bounding box with a shell. |
+| Close | The camera frames the selected detail at up to 3.6×. Other parts recede while the shot label stays fixed. |
+| Exploded | The camera pulls back and parts separate around the center. Restoring the assembled view reverses their offsets. |
+| Profile | The director supplies a second projection for at least two parts. Parts without alternate drawings disappear for this shot. |
+
+Changing a part's primary outline carries that change into later shots. Compatible contours interpolate on the narration clock and incompatible outlines dissolve. A different viewpoint needs its own drawing. This is an illustrated cutaway technique. It does not derive a section plane from a solid model, predict deformation from material properties or prove that a second drawing has the same dimensions. Evaluation counts camera changes separately from local changes.
+
 ## Motion tied to a mechanism · 0.15.95
 
 For an explicitly rotating shaft between a motor or wheel and an encoder, the controller can add a rotating index when only a blinking detector was drawn. The read head retains its independent timing. Gear, belt and slip questions are excluded from this inferred coupling. A piezoelectric pickup in an impact question can show a damped displacement of its substrate and an explanation of stress and charge. These are illustrative movements. Neither rotation speed nor displacement is measured. The detector checks known words and actor roles, so the rule does not cover every description of the same mechanism.

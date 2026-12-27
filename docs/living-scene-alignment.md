@@ -1,5 +1,11 @@
 # Living Scene alignment
 
+## Continuous objects and changing views · 0.15.96–0.15.98
+
+The director can now choose a sequence of views of the same illustrated subject. Part IDs survive within the Studio program. The controller chooses camera limits and samples movement. The renderer clips the world separately from captions and exposes part regions for interaction. A profile and its primary projection can use different contours while sharing one identity. Each saved scene retains the frames and tracks needed for replay.
+
+This preserves the distinction between scene placement and local illustration coordinates. The generated parts remain regions inside a Studio object. They do not have independent scene-level salience or revision histories. A section is an authored reveal with an overlap check. It has no solid geometry or material solver. The [installed evidence](visual-evaluation.md) records specific successes and defects. Recognizability and learning outcomes still require human evaluation.
+
 ## Scene-wide art direction · 0.15.93–0.15.94
 
 The transfer director may now propose original setting layers, a focal device and a camera intention per step. The controller owns their validated movement. The shared camera excludes the evidence strip and player. A signal's own movement is measured after removing the world transform. The browser regression samples fifty positions during two shots, checking lane endpoints, labels, interaction roles and the caption baseline. The [installed evaluation](visual-evaluation.md) reports what actually appeared.

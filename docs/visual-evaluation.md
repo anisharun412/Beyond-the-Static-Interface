@@ -1,5 +1,43 @@
 # Step 33 · How to compare generated explanations
 
+## Installed Windows 0.15.98 · changing projections
+
+Three fresh Auto chats used the saved DeepSeek V4.1 Flash Free connection. The [trial records](trials-0.15.98.json) show eight provider calls, 20,960 input tokens and 10,757 output tokens. Each turn used the direct director route with no specialist. None passed on the first proposal. All three ultimately displayed one illustration, visited all four cues during replay and passed pause, seek and resume. The saved replies matched the captions. No broad reliability claim follows from these three trials.
+
+| Subject | First scene | Calls | Peak zoom | Observed result |
+|---|---:|---:|---:|---|
+| Iris | 66.95 s | 3 | 1.61× | Front, side profile, closing action and outcome. Seven leaves remained visible in the close-up. Local voice started in 425 ms. |
+| Gasket | 71.96 s | 3 | 1.25× | Section exposed two internal parts. The gasket changed shape. Contact with both faces failed inspection. |
+| Loudspeaker | 47.15 s | 2 | 2.64× | Section exposed three parts. Cone and coil moved on the horizontal axis during the close-up and profile. |
+
+Replaying the saved iris data separately with the shared sampler produced 35 distinct opening areas over 61 samples from 40% to 100% of the close-up. The seven inner vertices enclosed a nonincreasing area. The opening fraction was absent from the spoken script. This measures drawing geometry only.
+
+In the gasket close-up the rubber ended at y = 123 and the opposing flange started at y = 168 in illustration coordinates. A shared translation and the camera cannot close this gap. The claim of contact was incorrect. The general storyboard path needs contour constraints between named supports before it can certify such a claim. The gasket example is unsuitable as evidence of engineering accuracy.
+
+The iris probe exited with a cleanup warning after recording successful playback. It counted one extra temporary worker directory while the Windows suite was active. A subsequent directory check found zero, as did both isolated runs. The first warning cannot be attributed to a particular process from the count alone.
+
+Verification included TypeScript checking, 406 automated checks, the film and Chromium scene tests, and the Windows desktop suite with 57 passes and two opt-in live tests ignored. The live results above came from the installed executable. The NSIS executable and 21 controller files matched the build. Across the three upgrades, all 505 original session IDs, heads and drafts, 1,434 original messages and 510 event hashes remained present. SQLite integrity and foreign keys passed. Ten additional test sessions remain, including the unconfirmed start on 0.15.97.
+
+## Installed Windows 0.15.97 · material and mechanism review
+
+The [installed runs](trials-0.15.97.json) include an unconfirmed start. One gasket request stopped with the native wait-for-settlement message before provider telemetry became available. A fresh attempt completed. The following timings cover the three completed runs only.
+
+| Question | First scene | Calls | Evidence from the installed app |
+|---|---:|---:|---|
+| Loudspeaker | 51.16 s | 3 | Seven solid parts. Coil, cone and cap translations matched at all 13 samples in each of three moving shots. Local speech began in 414 ms. |
+| Camera iris | 46.26 s | 2 | A separate side profile preceded a 2.48× close-up. Seven leaf contours formed the aperture. |
+| Gasket | 38.90 s | 1 | A section exposed one part. The gasket changed geometry in the close-up. The flange tracks only changed opacity despite the caption saying the flanges moved. |
+
+All three replays visited four cues and the saved captions matched their chat replies. The iris caption exposed the internal opening fraction 0.22. A dissolve between the side profile and the narrowed aperture obscured the closing action. The next iteration separates the return to the front projection from the change of shape. A path formatting difference can also affect earlier within-shot motion counts, so future runs compare normalized path tokens.
+
+## Installed Windows 0.15.96 · first storyboard trials
+
+The [three Auto trials](trials-0.15.96.json) used the saved DeepSeek V4.1 Flash Free connection. Each produced a four-shot illustration and matching saved captions. The loudspeaker took one call, the iris and gasket two each. Time to first scene was 39.69 s, 54.32 s and 66.67 s respectively. All twelve shots were observed playing. Local speech started in 463 ms on the speaker trial.
+
+Frame review found hollow contours when the author supplied stroke widths. The speaker's last shot rotated the cone during a description of reciprocating motion. The iris drawing used nested ovals where the caption described blades. The gasket caption incorrectly attributed tightening a bolt to fluid pressure. A matching transcript does not establish factual accuracy. These observations motivated the next rendering and motion changes.
+
+The installed probe measures camera samples in the parent transform and counts local motion by comparing path geometry and child transforms within a cue. Reveals count previously transparent parts that become visible in a section. A redraw can include a different projection. From 0.15.97, a separate count excludes profile shots. These checks establish changes in the SVG. They cannot prove zero occlusion, mechanical accuracy or comprehension.
+
 ## Installed Windows 0.15.95 · targeted retest
 
 All [three Auto trials](trials-0.15.95.json) used the saved DeepSeek V4.1 Flash Free connection. The direct route used five requests with 13,244 reported input tokens and 6,012 output tokens. Each scene had three proposed scenery layers and one live view. In each first replay cue the shared camera, signal travel in world coordinates and independent part movement were detected. Playback passed pause, seek and resume. Ten transfers matched their displayed captions, and the saved replies matched their step text.

@@ -2,6 +2,16 @@
 
 ## Specialist contract and evaluation · Step 33
 
+### Cold window admission · 0.15.98
+
+For a new unscoped question, the Windows host can stage the private runtime before admission. If staging was needed it releases the host lock once, allowing queued window events to invalidate the previous display. It checks the original view, permissions and settlement again before calling the admission function. No request or durable message is retried. Scoped questions and continuations retain their original witness requirements.
+
+### One subject across multiple shots · 0.15.96
+
+For eligible fresh qualitative questions the [storyboard compiler](services/scene-controller/src/simulation/storyboard.ts) accepts a single bounded proposal via the existing direct mechanism tool. A persistent part has an identity, a role, a label, paint and a contour in a shared illustration. A shot refers to that identity and supplies a caption, viewpoint and optional action. The tool schema contains no scripts or screen coordinates. Numeric simulations and specialized contact checks keep their existing routes.
+
+The compiler emits ordinary Studio frames. A group track pans and magnifies the world. Part tracks change opacity, position, rotation and scale in that world. The frame stores any changed contour so seeking can reconstruct the result directly. A profile uses separately drawn paths and leaves the primary geometry intact. The player clips magnified artwork beneath a fixed label strip. Dimmed casing layers yield pointer and keyboard selection to exposed parts. No new database schema, native command, playback clock or voice queue is required.
+
 ### World artwork and camera ownership · 0.15.93–0.15.94
 
 The transfer director describes scenery and a per-beat camera intention. The controller parses bounded vector data, lays out the active mechanism and compiles the camera into existing Studio group tracks. A signal already has a group for position and orientation, so its local transform is composed with the camera at the same 13 samples. The renderer interpolates these saved numbers alongside independent layer tracks. The sampler and evidence overlays are outside the moving group. Pause, reduced motion, selection and restore continue through the original player.

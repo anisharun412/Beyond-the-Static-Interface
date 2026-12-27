@@ -191,6 +191,10 @@
 - [x] Repair unambiguous presentation shorthand locally. Test open linework, malformed and ambiguous actors, sampling versus quantization and speed feedback.
 - [x] Let the director choose original scene-wide artwork, a focal device and camera movement per transfer. Compile these on the existing playback clock and check moving labels and endpoints in Chromium.
 - [x] Distinguish camera motion from independent motion during installed evaluation. Add a hard-clipping example and synchronized rotation for an explicitly shared shaft.
+- [x] Extend the director to keep illustrated parts across close-ups, cross-sections, shape changes, separated assemblies and alternate projections. Verify transitions, hidden-layer hit behavior and repeatable seeking in the browser.
+- [x] Test the installed storyboard across three builds with the saved DeepSeek connection. Record the [viewpoint, shape and motion results](docs/visual-evaluation.md) separately from physical correctness.
+- [ ] Apply contour contact checks to named opposing supports in storyboard illustrations. Reproduce the observed 45-unit gap, verify continuous contact during deformation, and reject unsupported claims of sealing.
+- [ ] Separate storyboard rejection categories beyond generic validation, improve first-call delivery, and repeat cold-window admission checks under focus changes before Step 34.
 - [ ] Compare free-form creative direction beyond device transfers. Verify recognizable shapes without labels, causal explanations without stock substitutions and useful shot choices on unseen prompts before Step 34.
 - [ ] Compare recognition with labels hidden, motion accuracy against component behavior and first-call delivery on matched repeated prompts. Measure treatment separately from prompt difficulty.
 - [ ] Extend state coverage to simultaneous channels, arbitrary quantities and missing annotations. Measure first-request reliability over repeated trials and test recognition of layered artwork without labels.
