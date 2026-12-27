@@ -2725,8 +2725,61 @@ test("signal payloads distinguish pressure, voltage and charge and omit unbound 
   assert.equal(signalFilm(p).steps[1],"Preamp + LPF sends Item 1 to Sink A.");
 });
 
-import {cutawayStory} from "./model-fixtures.mjs";
+import {cutawayStory,compressedJoint} from "./model-fixtures.mjs";
+import {contour,fitCompression,clearance} from "../services/scene-controller/src/simulation/compression.ts";
+import {shape} from "../services/scene-controller/src/simulation/storyboard.ts";
 import {sampleStudio} from "@ls/choreography";
+
+test("the 0.15.98 gasket loses its 45-unit gap without penetrating either irregular flange",()=>{
+  const polygon=points=>contour([...points.map((values,i)=>({verb:i?"L":"M",values})),{verb:"Z",values:[]}]);
+  const upper=polygon([[39,67],[441,67],[441,95],[336,95],[288,99],[284,93],[109,93],[105,99],[57,95],[39,95]]);
+  const lower=polygon([[39,194],[57,194],[105,190],[109,196],[284,196],[288,190],[336,194],[441,194],[441,168],[39,168]]);
+  const pad=polygon([[61,91],[170,91],[196,95],[284,95],[310,91],[419,91],[419,110],[310,110],[284,123],[196,123],[170,110],[61,110]]);
+  assert.equal(clearance(pad,lower,"y"),45);
+  assert.ok(clearance(upper,pad,"y")<0);
+  const fit=fitCompression(upper,pad,lower,"y");
+  assert.ok(fit(true).core.h<fit(false).core.h);
+  for(let i=0;i<=100;i++){
+    const tween=key=>contour(fit(false)[key].commands.map(({verb,values},j)=>({verb,
+      values:values.map((v,k)=>v+(fit(true)[key].commands[j].values[k]-v)*i/100)})));
+    const a=tween("a"),c=tween("core"),b=tween("b");
+    assert.ok(Math.abs(clearance(a,c,"y"))<.12 && Math.abs(clearance(c,b,"y"))<.12);
+  }
+});
+
+test("horizontal contact uses curved paint, handles reversed inputs and rejects detached or hollow supports",()=>{
+  const a=shape("M5 5H31Q43 50 31 95H5Z"),b=shape("M70 5H92V95H70Z"),pad=shape("M35 20H61V80H35Z");
+  const result=fitCompression(b,pad,a,"x")(true);
+  assert.ok(Math.abs(clearance(result.b,result.core,"x"))<.02);
+  assert.ok(Math.abs(clearance(result.core,result.a,"x"))<.02);
+  assert.ok(result.b.r>result.core.l+10);
+  assert.throws(()=>fitCompression(shape("M5 1H30V4H5Z"),pad,b,"x"),e=>mechanismIssue(e)==="contact");
+  assert.throws(()=>fitCompression(shape("M5 5H30V85"),pad,b,"x"),/closed/);
+  assert.throws(()=>fitCompression(shape("M5 5L15 15L30 30Z"),pad,b,"x"),/area/);
+});
+
+test("the compression tool fits touching faces before a single commit and withholds unsupported sealing claims",async()=>{
+  let calls=0,saved;
+  const options=transferRuntime((_,opts)=>{
+    const {tools}=JSON.parse(opts.body);
+    assert.ok(tools[0].function.parameters.properties.pad);
+    calls++;
+    return reply("direct_mechanism",compressedJoint);
+  },async beat=>{
+    saved=beat.ops[0].content;
+    return {revision:1,beatNo:1,refMap:{lesson:"film"},nodeId:"film"};
+  },questions.sealStory);
+  const answer=await runWindowsTurn(options);
+  assert.equal(calls,1);
+  assert.equal(saved.type,"spawn_studio");
+  assert.equal(answer.text,saved.steps.join("\n\n"));
+  assert.doesNotMatch(answer.text,/guarantee|no leaks/i);
+  assert.match(answer.text,/clamping load/);
+  const scene=spatialFilm(compressedJoint,undefined,"Show a foam pad squeezed between two plates.");
+  assert.equal(scene.frames.length,4);
+  assert.notEqual(scene.frames[1][2][2],scene.frames[2][2][2]);
+  assert.equal(scene.frames[2][2][2],scene.frames[3][2][2]);
+});
 
 test("the director admits interior stories through the real single-call tool and studio contract",async()=>{
   let saved,calls=0;
@@ -2745,7 +2798,7 @@ test("the director admits interior stories through the real single-call tool and
   assert.equal(calls,1);
   assert.equal(answer.text,saved.steps.join("\n\n"));
   assert.equal(saved.type,"spawn_studio");
-  for(const q of [questions.apertureStory,questions.sealStory,"How does a loudspeaker work?"]){
+  for(const q of ["Show a side view of a loudspeaker.","How does the diaphragm deform?","How does a loudspeaker work?"]){
     assert.equal(spatialFilm(cutawayStory,undefined,q).frames.length,5);
   }
 });
@@ -2756,9 +2809,10 @@ test("interior stories reject invisible subjects, fictitious viewpoints and abse
     [p=>p.parts[1].path="M1 1H5V5H1Z",questions.speakerStory,/under the shell/],
     [p=>p.shots[1].focus="case",questions.speakerStory,/exterior/],
     [p=>p.shots.splice(2,1),questions.speakerStory,/close shot/],
-    [p=>delete p.shots[2].reshape,questions.sealStory,/deformation/],
-    [p=>p.shots.splice(3,1),questions.apertureStory,/profile/],
-    [p=>p.parts.forEach(a=>a.profile=a.path),questions.apertureStory,/alternate/]
+    [p=>delete p.shots[2].reshape,"How does the diaphragm deform?",/deformation/],
+    [p=>p.shots.splice(3,1),"Show a side view of a loudspeaker.",/profile/],
+    [p=>p.parts.forEach(a=>a.profile=a.path),"Show a side view of a loudspeaker.",/alternate/],
+    [()=>{},questions.apertureStory,/identifiable blade/]
   ]){
     const p=structuredClone(cutawayStory);edit(p);
     assert.throws(()=>spatialFilm(p,undefined,question),issue);
@@ -2801,7 +2855,7 @@ test("a radial assembly changes the hole while retaining each leaf and the outer
   assert.equal(at(1),scene.frames[2][1][2]);
   assert.ok(!replay.tracks.some(t=>t.frame===3 && t.id==="story-coil" && t.points.some(point=>point[2]!==0)));
   p.shots[2].focus="case";
-  assert.throws(()=>spatialFilm(p,undefined,questions.apertureStory),/opening/);
+  assert.throws(()=>spatialFilm(p,undefined,questions.apertureStory),/opening|blade assembly/);
 });
 
 function transferRuntime(request,submitBeat,utterance=questions.subscribers){

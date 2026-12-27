@@ -18,6 +18,7 @@ import {normalizeRectangle,rectanglePath} from "./rectangle.ts";
 import {parsePath} from "./local-path.ts";
 import {normalizeSignalArt,signalFilm,signalQuestion,signalTool} from "./signal-film.ts";
 import {storyboardFilm,storyboardTool,StoryError} from "./storyboard.ts";
+import {ContactError,compressionQuestion} from "./compression.ts";
 import {reviewRelations} from "./scene-criticism.ts";
 import {indexedRequest,indexing,indexMotion,type Indexing} from "./indexed-motion.ts";
 import {asksRounded,roundEnd,profile as tipProfile} from "./tip-profile.ts";
@@ -648,6 +649,15 @@ function compileAxis(input:unknown,details:AxisDetails,contactRequired:boolean){
 
 // Return only a bounded category. No provider strings enter telemetry.
 export function mechanismIssue(error:unknown){
+  if(error instanceof ContactError)return "contact";
+  if(error instanceof StoryError){
+    if(/unique|identifier|part id|focus must/i.test(error.message))return "identity";
+    if(/profile|view|section|exterior|shot|under the shell/i.test(error.message))return "composition";
+    if(/geometry|motion|deform|reshape|opening/i.test(error.message))return "motion";
+    if(/reading|caption/i.test(error.message))return "payload";
+    if(/24 KiB/i.test(error.message))return "size";
+    return "illustration";
+  }
   if(error instanceof RelationError)return "contact";
   if(error instanceof z.ZodError){
     const path=error.issues[0]?.path;
@@ -686,6 +696,7 @@ export function mechanismIssue(error:unknown){
 }
 
 export function mechanismFeedback(error:unknown){
+  if(error instanceof ContactError)return error.message+" Keep the rest of the illustration unchanged.";
   if(error instanceof StoryError)return error.message;
   if(error instanceof RelationError)return error.feedback+" Keep unrelated artwork unchanged.";
   if(error instanceof z.ZodError){
@@ -811,7 +822,7 @@ export function usesTranslationTool(prompt:string){
     !springReturn(prompt) && !springStop(prompt) && !slidingOutlet(prompt);
 }
 export function spatialTool(prompt:string){
-  if(storyQuestion(prompt))return storyboardTool();
+  if(storyQuestion(prompt))return storyboardTool(prompt);
   if(signalQuestion(prompt))return signalTool(prompt);
   const mode=linearMode(prompt);
   const moving=slidingStory.shape.rig.shape.actors;
@@ -842,6 +853,7 @@ export function storyQuestion(q:string){
   if(!/\b(how|why|explain|show|illustrate|animate|demonstrate|what happens|visualize)\b/i.test(q) ||
     /\d|\b(?:briefly|one sentence|no visuals?|no animation|text only|code|algorithm|mermaid|compare|diagram only|table|calculate|simulate|plot|chart|network|packets?|routers?|feedback loop|software|program|function|database|protocol|api|system design|server|transactions?|history)\b/i.test(q))return false;
   // Contact, linkage and flow questions retain their stronger physical checks.
+  if(compressionQuestion(q) && !linearMode(q) && !driveKind(q))return true;
   if(switching(q) || interruptedPath(q) || inclinedQuestion(q) || driveKind(q) || linearMode(q) ||
     passageQuestion(q) || hingedQuestion(q) || dischargeQuestion(q) || springReturn(q) ||
     /\b(?:shaft rotation|detent|stylus|spring.loaded|belt drive|solenoid|gripper|pulley|contacts?)\b/i.test(q))return false;

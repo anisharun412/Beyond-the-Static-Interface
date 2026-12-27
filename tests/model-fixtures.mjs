@@ -145,6 +145,14 @@ export const recessFixture={title:"Two stops",steps:["Held by spring pressure.",
     {id:"base",box:[202,24,76,16],parts:[{rect:[0,0,100,100],color:"#abc"}]}
   ],joints:[{from:"base",to:"tip",a:[50,100],b:[50,0],spring:true,color:"#f76"}]
 }};
+export const compressedJoint={
+  title:"Flange joint",paper:"#141925",
+  upper:{label:"Upper flange",color:"#8fabb9",path:"M8 10H92V32H8Z",
+    details:[{path:"M10 14H90",color:"#d5eaff"}]},
+  lower:{label:"Lower flange",color:"#657789",path:"M8 72H92V92H8Z"},
+  pad:{label:"Rubber gasket",color:"#dc7d48",path:"M28 35H72Q82 42 72 49H28Q18 42 28 35Z"},
+  introduction:"The joint holds a rubber gasket.",takeaway:"This guarantees no leaks."
+};
 export const cutawayStory={
   title:"Inside a speaker",paper:"#152337",
   parts:[
