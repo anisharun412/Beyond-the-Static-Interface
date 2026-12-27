@@ -219,3 +219,38 @@ export function inspectCompression(){
     thickness:Math.max(...values)-Math.min(...values),hatching:nodes.filter(n=>n.querySelector("pattern")).length,
     label:nodes[1].getAttribute("aria-label"),subject:nodes[1].hasAttribute("data-subject")};
 }
+// Recover the circle and the mating faces from painted SVG geometry. Only
+// the shared camera is removed. Local transforms remain in the measurement.
+export function inspectRotary(){
+  const path=id=>document.querySelector('[data-region$="-story-'+id+'"] path');
+  const pin=path("pin"),round=pin??path("disk"),shoe=path("shoe"),head=path("head"),rod=path("rod");
+  if(!round || !shoe || !head || !rod)return null;
+  const camera=shoe.parentElement.parentElement.getScreenCTM().inverse();
+  const pose=p=>camera.multiply(p.getScreenCTM());
+  const point=(p,x,y)=>new DOMPoint(x,y).matrixTransform(pose(p));
+  const center=p=>{
+    const b=p.getBBox();
+    return point(p,b.x+b.width/2,b.y+b.height/2);
+  };
+  const c=center(round),r=round.getBBox().width/2,face=center(shoe);
+  const inside=(p,x,y)=>p.isPointInFill(new DOMPoint(x,y).matrixTransform(pose(p).inverse()));
+  // Check for material immediately outside the circular boundary and
+  // empty space immediately inside it, on both slot walls or the cam top.
+  const fits=(x,y)=>inside(shoe,c.x+x*(r+.14),c.y+y*(r+.14)) &&
+    !inside(shoe,c.x+x*(r-.14),c.y+y*(r-.14));
+  const contact=pin?fits(-1,0) && fits(1,0):fits(0,-1);
+  const axis=pin?"x":"y",tangent=pin?"y":"x";
+  const box=rod.getBBox(),m=pose(rod);
+  const joined=end=>{
+    for(let i=0;i<5;i++){
+      const p=new DOMPoint(pin?box.x+(end?box.width-i:i):box.x+box.width/2,
+        pin?box.y+box.height/2:box.y+(end?i:box.height-i)).matrixTransform(m);
+      if(inside(end?head:shoe,p.x,p.y))return true;
+    }
+    return false;
+  };
+  const drive=pose(pin?path("crank"):round);
+  return {contact,attached:joined(false) && joined(true),slot:!!pin,
+    slide:face[axis],slip:c[tangent]-face[tangent],angle:Math.atan2(drive.b,drive.a)*180/Math.PI,
+    head:center(head)[axis]-face[axis],rod:center(rod)[axis]-face[axis]};
+}

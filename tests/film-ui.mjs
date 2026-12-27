@@ -13,7 +13,8 @@ import {inspectIncline,inspectPassage,inspectSlide} from "../tools/evaluation/sr
 import {opposedFilm,slideFixture,seatedValve,shutter,beamFixture} from "./model-fixtures.mjs";
 import {questions,seatCycle,roundedContact} from "../tools/evaluation/src/score.mjs";
 import {crossSlide,recessFixture,cutawayStory,compressedJoint} from "./model-fixtures.mjs";
-import {inspectCompression} from "../tools/evaluation/src/contact-probe.mjs";
+import {inspectCompression,inspectRotary} from "../tools/evaluation/src/contact-probe.mjs";
+import {rotaryStudy} from "./model-fixtures.mjs";
 import {inspectSeat,inspectProfile} from "../tools/evaluation/src/contact-probe.mjs";
 
 function namedRecess(){
@@ -34,6 +35,18 @@ for(const [i,frame] of world.frames.entries()){
 }
 const scene=composeFilm(world,executeModel(cooling),{shots:["wide","core","probe","wide"]},true);
 assert.ok(scene);
+const encoder=spatialFilm({
+  title:"Encoder",paper:"#101223",square:true,parts:[
+    {id:"guard",role:"shell",label:"Guard",path:"M4 3H96V97H4Z",finish:"linework",color:"#58a"},
+    {id:"disc",role:"inside",label:"Disc",path:"M20 50Q20 20 50 20Q80 20 80 50Q80 80 50 80Q20 80 20 50Z",color:"#de8"},
+    {id:"index",role:"inside",label:"Index",path:"M65 48H70V52H65Z",color:"#c23"},
+    {id:"reader",role:"inside",label:"Reader",path:"M80 45H92V55H80Z",color:"#6ab"}
+  ],shots:[
+    {view:"wide",focus:"guard",caption:"The guard surrounds the shaft."},
+    {view:"section",focus:"reader",caption:"The reader faces the rim."},
+    {view:"close",focus:"disc",caption:"The mark turns with the disc.",motion:"rotate",together:["index"]}
+  ]
+},undefined,questions.spindleStory);
 const data=resolveStudio(scene);
 const relay=spatialFilm({title:"Sound pickup",paper:"#111827",
   scenery:[{path:"M0 90Q32 46 100 90L100 98H0Z",color:"#508",motion:"rise"}],
@@ -69,6 +82,20 @@ const bundle=await build({
     import {timeline} from "./apps/desktop/src/cinematicTimeline";
     const data=${JSON.stringify(data)};
     const root=createRoot(document.getElementById("root"));
+    const encoder=${JSON.stringify(encoder)};
+    window.attachedAt=p=>{
+      flushSync(()=>root.render(<StudioView scene={encoder} index={2} time={1}
+        progress={p} interactive hold={()=>{}}/>));
+      const part=id=>document.querySelector('[data-region="cue-2-story-'+id+'"] path');
+      const world=part("reader").getScreenCTM().inverse();
+      const center=id=>{
+        const path=part(id),b=path.getBBox();
+        return new DOMPoint(b.x+b.width/2,b.y+b.height/2).matrixTransform(world.multiply(path.getScreenCTM()));
+      };
+      const disc=center("disc"),mark=center("index");
+      return {r:Math.hypot(mark.x-disc.x,mark.y-disc.y),x:mark.x-disc.x,
+        wire:getComputedStyle(part("guard")).fill==="none",cx:disc.x,cy:disc.y};
+    };
     const passages=${JSON.stringify(["left","right"].map(direction=>spatialFilm({...passageFixture,
       passage:{...passageFixture.passage,direction}},undefined,questions.damper)))};
     window.samplePassage=(side,i,p)=>{
@@ -92,6 +119,11 @@ const bundle=await build({
       });
     };
     const sight=${JSON.stringify(spatialFilm(beamFixture,undefined,questions.interrupter))};
+    const rotary=${JSON.stringify([questions.camStory,questions.yokeStory].map(q=>spatialFilm(rotaryStudy,undefined,q)))};
+    window.rotaryAt=(kind,i,p)=>{
+      flushSync(()=>root.render(<StudioView scene={rotary[kind]} index={i} time={1}
+        progress={p} interactive hold={()=>{}}/>));
+    };
     window.compressionAt=(i,p)=>{
       const scene=${JSON.stringify(spatialFilm(compressedJoint,undefined,questions.sealStory))};
       flushSync(()=>root.render(<StudioView scene={scene} index={i} time={1}
@@ -506,6 +538,30 @@ try{
   assert.ok((await storyAt(3)).width>close.width);
   assert.equal((await storyAt(4)).path,close.path);
   assert.deepEqual(await storyAt(2),close);
+  const orbit=[];
+  for(let i=0;i<=48;i++)orbit.push(await page.evaluate(t=>window.attachedAt(t),i/48));
+  assert.ok(orbit.every(s=>s.wire && Math.abs(s.r-orbit[0].r)<.03 &&
+    Math.hypot(s.cx-orbit[0].cx,s.cy-orbit[0].cy)<.03));
+  assert.ok(orbit.some(s=>s.x< -30) && orbit.at(-1).x>30);
+  for(const kind of [0,1]){
+    const states=[];
+    for(let n=0;n<=96;n++){
+      const i=Math.max(1,Math.ceil(n/24));
+      await page.evaluate(args=>window.rotaryAt(...args),[kind,i,n/24-i+1]);
+      const s=await page.evaluate(inspectRotary);
+      assert.ok(s.contact && s.attached && s.slot===!!kind,JSON.stringify({kind,n,s}));
+      assert.ok(Math.abs(Math.sin((s.angle-360*n/96)*Math.PI/360))<.001);
+      states.push(s);
+    }
+    for(const key of ["head","rod"])assert.ok(states.every(s=>Math.abs(s[key]-states[0][key])<.05));
+    assert.ok(states[0].slide-states[48].slide>20 && Math.abs(states[24].slip-states[72].slip)>20);
+    assert.ok(Math.abs(states[0].slide-states[96].slide)<.05);
+    await page.evaluate(()=>document.querySelector('[data-region$="-story-shoe"]').style.transform="translate(7px,8px)");
+    assert.equal((await page.evaluate(inspectRotary)).contact,false);
+    await page.evaluate(k=>window.rotaryAt(k,3,.5),kind);
+    await page.evaluate(()=>document.querySelector('[data-region$="-story-head"]').style.transform="translate(110px,80px)");
+    assert.equal((await page.evaluate(inspectRotary)).attached,false);
+  }
   const thickness=[];
   for(let j=0;j<=24;j++){
     await page.evaluate(t=>window.compressionAt(2,t),j/24);

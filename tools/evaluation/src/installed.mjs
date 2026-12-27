@@ -1,7 +1,7 @@
 // Opt-in Windows trial. No provider credentials, prompts from the local
 // profile, provider bodies or screenshots are written to the study record.
 import {chromium} from "playwright-core";
-import {inspectCompression} from "./contact-probe.mjs";
+import {inspectCompression,inspectRotary} from "./contact-probe.mjs";
 import {inspectIncline,inspectPassage,inspectSlide,inspectSeat,inspectProfile} from "./contact-probe.mjs";
 import {createServer} from "node:net";
 import {spawn,execFileSync} from "node:child_process";
@@ -217,7 +217,8 @@ try{
         const story=read("story-");
         if(story.length){
           const world=story[0].parentElement;
-          const zoom=world.ownerSVGElement.getScreenCTM().inverse().multiply(world.getScreenCTM()).a;
+          const mat=world.ownerSVGElement.getScreenCTM().inverse().multiply(world.getScreenCTM());
+          const zoom=Math.hypot(mat.a,mat.b);
           checks.story={view:read("take-")[0]?.textContent?.split("/").at(-1)?.trim(),zoom,
             parts:story.map(el=>[el.dataset.region.slice(("cue-"+i+"-").length),
               el.querySelector("path")?.getAttribute("d"),Number(el.getAttribute("opacity")),
@@ -500,6 +501,7 @@ try{
       thermal.push(frame.shade);
       if(task==="wedge")frame.checks.incline=await page.evaluate(inspectIncline,i);
       if(task==="sealStory")frame.checks.compression=await page.evaluate(inspectCompression);
+      if(task==="camStory" || task==="yokeStory")frame.checks.rotary=await page.evaluate(inspectRotary);
       if(task==="damper")frame.checks.passage=await page.evaluate(inspectPassage,i);
       if(task==="detent")frame.checks.seats=await page.evaluate(inspectSeat,i);
       if(["stylus","detent"].includes(task))frame.checks.profiles=await page.evaluate(inspectProfile,i);
@@ -587,11 +589,14 @@ try{
             seen.add(i);
             for(const node of stage.querySelectorAll('[data-region^="cue-'+i+'-story-"]')){
               if(Number(node.getAttribute("opacity"))<.2)continue;
-              cameras.add(node.parentElement.getAttribute("transform"));
+              const group=node.parentElement;
+              const mat=group.ownerSVGElement.getScreenCTM().inverse().multiply(group.getScreenCTM());
+              const turn=Math.atan2(mat.b,mat.a).toFixed(4);
+              cameras.add(Math.hypot(mat.a,mat.b).toFixed(4));
               // Compare only within a shot, separately from the parent camera.
               const key=node.dataset.region;
               const path=node.querySelector("path").getAttribute("d").match(/[A-Za-z]|-?\d+(?:\.\d+)?/g);
-              const pose=node.style.transform+"|"+path.join(" ");
+              const pose=turn+"|"+node.style.transform+"|"+path.join(" ");
               if(poses.has(key) && poses.get(key)!==pose)moving.add(i);
               poses.set(key,pose);
             }
@@ -629,7 +634,7 @@ try{
       trial.playbackVerified=true;
     }
     phase="score";
-    const qualitative=["speakerStory","apertureStory","sealStory","cdn","subscribers","servo","digitize","weather","echo","mesh","pedal","failover","impact","gate","impeller","relay","drawbridge","conveyor","blower","belt","friction","solenoid","damper","wedge","gripper","press","checkvalve","slidegate","interrupter","plotter","detent","stylus"].includes(task);
+    const qualitative=["camStory","yokeStory","spindleStory","speakerStory","apertureStory","sealStory","cdn","subscribers","servo","digitize","weather","echo","mesh","pedal","failover","impact","gate","impeller","relay","drawbridge","conveyor","blower","belt","friction","solenoid","damper","wedge","gripper","press","checkvalve","slidegate","interrupter","plotter","detent","stylus"].includes(task);
     if(await page.locator("article .authored-view").count()===1 && await page.locator("article").count()===1){
       const covers=await page.evaluate(()=>{
         const paper=document.querySelector(".field > .scene-paper");
@@ -656,6 +661,16 @@ try{
       if(reel.length && reel.every(Boolean)){
         const base=reel[0].parts;
         trial.storyParts=base.length;
+        if(task==="camStory" || task==="yokeStory"){
+          const samples=physical.map(p=>p.rotary);
+          console.log("Rotary stroke",samples.map(s=>s && [s.contact,s.attached,s.slide,s.slip,s.angle]));
+          trial.rotaryCycle=trial.storyPlayed===5 && trial.storyAnimated>=4 && samples.length===5 &&
+            samples.every((s,i)=>s && s.slot===(task==="yokeStory") && s.contact && s.attached &&
+              Math.abs(s.head-samples[0].head)<.1 && Math.abs(s.rod-samples[0].rod)<.1 &&
+              Math.abs(Math.sin((s.angle-i*90)*Math.PI/360))<.002) &&
+            samples[0].slide-samples[2].slide>20 && Math.abs(samples[1].slip-samples[3].slip)>20 &&
+            Math.abs(samples[4].slide-samples[0].slide)<.1;
+        }
         if(task==="sealStory"){
           const samples=physical.map(p=>p.compression);
           trial.twoFaceContact=samples.length===4 && samples.every(p=>p && p.worst<.35);
