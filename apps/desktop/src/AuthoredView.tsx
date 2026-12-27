@@ -53,9 +53,9 @@ export function StudioView({scene,index,time,progress,interactive,selected,hold}
   // Keep moving pointers and plotted curves behind the annotations.
   // Stable ordering preserves the author's draw order within each layer.
   layers.sort((a,b)=>Number(a.mark[0]==="text")-Number(b.mark[0]==="text"));
-  return <svg className="authored-view" viewBox="0 0 480 240" aria-label={scene.title}
-    strokeLinecap="round" strokeLinejoin="round">
-    {layers.map(({mark,opacity,departing},order)=>{
+  const story=scene.frames[index].some(m=>m[1].startsWith("take-")) &&
+    scene.frames[index].some(m=>m[1].startsWith("story-"));
+  const painted=layers.map(({mark,opacity,departing},order)=>{
       let paper=scene.background;
       if(mark[0]==="text"){
         const x=mark[2],y=mark[3];
@@ -76,13 +76,14 @@ export function StudioView({scene,index,time,progress,interactive,selected,hold}
       }
       const id=mark[1],region="cue-"+index+"-"+id;
       const points=tracks.get(id);
-      const [x,y,angle,scale,alpha]=points && !departing?sampleMotion(points,progress):[0,0,0,1,1];
-      const group=departing?undefined:groups.get(id);
+      const follow=!departing || story && id.startsWith("story-");
+      const [x,y,angle,scale,alpha]=points && follow?sampleMotion(points,progress):[0,0,0,1,1];
+      const group=follow?groups.get(id):undefined;
       const visible=opacity*alpha*(group?.alpha??1);
-      const active=interactive && !departing && visible>0;
+      const active=interactive && !departing && visible>(story?.15:0);
       return <g key={(departing?"old/":"")+id} transform={group?.transform}>
         <g opacity={visible}
-        style={points && !departing?{transformBox:"fill-box",transformOrigin:"center",
+        style={points && follow?{transformBox:"fill-box",transformOrigin:"center",
           transform:"translate("+x+"px,"+y+"px) rotate("+angle+"deg) scale("+scale+")"}:undefined}
         pointerEvents={active?"visiblePainted":"none"}
         aria-hidden={departing || undefined} role={active?"button":undefined} tabIndex={active?0:undefined}
@@ -95,7 +96,13 @@ export function StudioView({scene,index,time,progress,interactive,selected,hold}
             if(e.key===" ")e.currentTarget.dispatchEvent(new MouseEvent("click",{bubbles:true}));
           }
         }}>{shape(mark,paper)}</g></g>;
-    })}
+    });
+  // Only the moving world is cropped. Its shot label stays in screen space.
+  return <svg className="authored-view" viewBox="0 0 480 240" aria-label={scene.title}
+    strokeLinecap="round" strokeLinejoin="round">
+    {story?<><svg x="0" y="26" width="480" height="212" viewBox="0 26 480 212" overflow="hidden">
+      {painted.filter((_,i)=>layers[i].mark[1].startsWith("story-"))}
+    </svg>{painted.filter((_,i)=>!layers[i].mark[1].startsWith("story-"))}</>:painted}
   </svg>;
 }
 

@@ -4,6 +4,8 @@ type Shape = [string,string,...(number|string)[]];
 // Jointed films use the full narrated interval for travel, like the
 // rotation track. Keep the initial reveal and legacy drawings unchanged.
 export function drawingTime(frame:Shape[],index:number,entrance:number,progress:number){
+  if(index>0 && frame.some(m=>m[1].startsWith("take-")) && frame.some(m=>m[1].startsWith("story-")))
+    return Math.max(0,Math.min(1,(progress-.08)/.66));
   return index>0 && frame.some(m=>m[0]==="circle" && m[1]==="art-pin-0" ||
     m[0]==="line" && m[1]==="art-transmitted-flow")?progress:entrance;
 }

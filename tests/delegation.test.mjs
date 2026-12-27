@@ -2725,8 +2725,46 @@ test("signal payloads distinguish pressure, voltage and charge and omit unbound 
   assert.equal(signalFilm(p).steps[1],"Preamp + LPF sends Item 1 to Sink A.");
 });
 
-function transferRuntime(request,submitBeat){
-  const utterance=questions.subscribers;
+import {cutawayStory} from "./model-fixtures.mjs";
+
+test("the director admits interior stories through the real single-call tool and studio contract",async()=>{
+  let saved,calls=0;
+  const options=transferRuntime((_,opts)=>{
+    const {messages,tools}=JSON.parse(opts.body);
+    assert.ok(tools[0].function.parameters.properties.shots);
+    assert.match(messages[0].content,/reshape/);
+    calls++;
+    return reply("direct_mechanism",cutawayStory);
+  },async beat=>{
+    saved=beat.ops[0].content;
+    return {revision:1,beatNo:1,refMap:{lesson:"film"},nodeId:"film"};
+  },questions.speakerStory);
+  assert.ok(directTransferEligible(options));
+  const answer=await runWindowsTurn(options);
+  assert.equal(calls,1);
+  assert.equal(answer.text,saved.steps.join("\n\n"));
+  assert.equal(saved.type,"spawn_studio");
+  for(const q of [questions.apertureStory,questions.sealStory,"How does a loudspeaker work?"]){
+    assert.equal(spatialFilm(cutawayStory,undefined,q).frames.length,5);
+  }
+});
+
+test("interior stories reject invisible subjects, fictitious viewpoints and absent transformations",()=>{
+  for(const [edit,question,issue] of [
+    [p=>p.parts[1].id="CASE",questions.speakerStory,/unique/],
+    [p=>p.parts[1].path="M1 1H5V5H1Z",questions.speakerStory,/under the shell/],
+    [p=>p.shots[1].focus="case",questions.speakerStory,/exterior/],
+    [p=>p.shots.splice(2,1),questions.speakerStory,/close shot/],
+    [p=>delete p.shots[2].reshape,questions.sealStory,/deformation/],
+    [p=>p.shots.splice(3,1),questions.apertureStory,/profile/],
+    [p=>p.parts.forEach(a=>a.profile=a.path),questions.apertureStory,/alternate/]
+  ]){
+    const p=structuredClone(cutawayStory);edit(p);
+    assert.throws(()=>spatialFilm(p,undefined,question),issue);
+  }
+});
+
+function transferRuntime(request,submitBeat,utterance=questions.subscribers){
   const {delegate,meter}=init(request,{utterance});
   const send=chatCompletions(setup.endpoint,setup.key,setup.model,meter.generate,0,utterance,delegate.wantsArt,delegate.director);
   return {utterance,delegate,meter,send,model:setup.model,submitBeat,createNote:true,evidence:null,handoff:setup.handoff,signal:new AbortController().signal};

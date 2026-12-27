@@ -145,3 +145,18 @@ export const recessFixture={title:"Two stops",steps:["Held by spring pressure.",
     {id:"base",box:[202,24,76,16],parts:[{rect:[0,0,100,100],color:"#abc"}]}
   ],joints:[{from:"base",to:"tip",a:[50,100],b:[50,0],spring:true,color:"#f76"}]
 }};
+export const cutawayStory={
+  title:"Inside a speaker",paper:"#152337",
+  parts:[
+    {id:"case",role:"shell",label:"Enclosure",color:"#4b6c93",path:"M10 20H90V80H10Z",profile:"M30 20H70V80H30Z"},
+    {id:"coil",role:"inside",label:"Voice coil",color:"#fca350",path:"M42 45H50V55H42Z",profile:"M44 40H56V60H44Z"},
+    {id:"cone",role:"body",label:"Cone",color:"#7ebdea",path:"M50 45L90 12V88L50 55Z"}
+  ],
+  shots:[
+    {view:"wide",focus:"case",caption:"Sound starts inside the enclosure."},
+    {view:"section",focus:"coil",motion:"vibrate",caption:"Alternating current drives the coil."},
+    {view:"close",focus:"coil",reshape:"M44 44H52V56H44Z",caption:"The coil pulls on the attached cone."},
+    {view:"profile",focus:"case",caption:"The coil sits within the housing."},
+    {view:"exploded",focus:"cone",caption:"Here are the parts separated."}
+  ]
+};

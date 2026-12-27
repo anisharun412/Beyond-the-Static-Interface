@@ -7,8 +7,9 @@ import {opposedQuestion,springStop,stopGuide,slidingOutlet,outletGuide} from "./
 import {interruptedPath,sightGuide} from "./src/simulation/sight-line.ts";
 import {relationGuide} from "./src/simulation/scene-relations.ts";
 import {translationGuide} from "./src/simulation/travel-order.ts";
-import {usesTranslationTool} from "./src/simulation/spatial-film.ts";
+import {usesTranslationTool,storyQuestion} from "./src/simulation/spatial-film.ts";
 import {signalBrief,signalQuestion} from "./src/simulation/signal-film.ts";
+import {storyboardBrief} from "./src/simulation/storyboard.ts";
 import {linearMode,linearGuide} from "./src/simulation/linear-drive.ts";
 import {driveGuide,spatialParameters,rigGuide,spatialGuide,spatialQuestion,spatialTool,switching,switchGuide,hanging,cableGuide,rotatingQuestion,axisGuide,hingedQuestion,hingeGuide,needsSurface,crossingGuide,dischargeQuestion,dischargeGuide,springReturn,returnGuide} from "./src/simulation/spatial-film.ts";
 import {likelySystem,simulationTool} from "./src/simulation/index.ts";
@@ -247,7 +248,8 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
     const mechanism=direct && director?.qualitative && !systemKind && !compute && !cache && !directing && !inputsOnly &&
       utterance && !/\d|\b(?:mermaid|dashboard|code|briefly|one sentence|table only)\b/i.test(utterance) &&
       !textOnlyRequest(utterance) && spatialQuestion(utterance);
-    const handoffs=mechanism && signalQuestion(utterance);
+    const story=mechanism && storyQuestion(utterance);
+    const handoffs=mechanism && !story && signalQuestion(utterance);
     const requireVisual=animate && firstRevision===0 && message.tools.length===1 &&
       ["openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b"].includes(model) && closedTransfer(utterance);
     const saved=groq && history.some(block=>{
@@ -262,6 +264,10 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
       (retriedDirector?" Use a compact palette only. Return valid JSON.":"")});
     else if(directing)messages.push({role:"system",content:directorBrief+graphGuide(utterance)+
       (retriedDirector?" Return compact valid JSON. Use only three actors and at most six steps.":"")});
+    else if(story)messages.push({role:"system",content:storyboardBrief+
+      (/\b(?:profile view|side view|end view)\b/i.test(utterance)?" Required profile shot: redraw the same object from the requested angle in parts[].profile. Include the working parts.":"")+
+      (/\b(?:deform\w*|changing shape|change[sd]? shape)\b/i.test(utterance)?" Required deformation: use reshape in a section or close shot.":"")+
+      (retryCause?" Keep the scene compact with short contours and four shots. Return valid tool arguments.":"")});
     else if(handoffs)messages.push({role:"system",content:signalBrief(utterance)+
       (retryCause?" Keep the same causality. Return compact valid tool arguments with short paths. Omit optional prose.":"")});
     else if(mechanism && usesTranslationTool(utterance)){
@@ -323,7 +329,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
       // A fresh transfer plan needs just the admitted question. The SDK's
       // empty scene envelope and general tool instructions add no context.
       // Preserve every subsequent call and genuine repair receipt.
-      if(handoffs && item===message.messages[0] && item.role==="user" && !previous.length && message.messages.length===1){
+      if((handoffs || story) && item===message.messages[0] && item.role==="user" && !previous.length && message.messages.length===1){
         messages.push({role:"user",content:utterance});
         continue;
       }

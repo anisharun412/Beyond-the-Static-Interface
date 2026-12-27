@@ -17,6 +17,7 @@ import {crossing,relations,RelationError,sweptOverlap,type Relation} from "./sce
 import {normalizeRectangle,rectanglePath} from "./rectangle.ts";
 import {parsePath} from "./local-path.ts";
 import {normalizeSignalArt,signalFilm,signalQuestion,signalTool} from "./signal-film.ts";
+import {storyboardFilm,storyboardTool,StoryError} from "./storyboard.ts";
 import {reviewRelations} from "./scene-criticism.ts";
 import {indexedRequest,indexing,indexMotion,type Indexing} from "./indexed-motion.ts";
 import {asksRounded,roundEnd,profile as tipProfile} from "./tip-profile.ts";
@@ -685,6 +686,7 @@ export function mechanismIssue(error:unknown){
 }
 
 export function mechanismFeedback(error:unknown){
+  if(error instanceof StoryError)return error.message;
   if(error instanceof RelationError)return error.feedback+" Keep unrelated artwork unchanged.";
   if(error instanceof z.ZodError){
     const details=error.issues.slice(0,3).map(issue=>{
@@ -809,6 +811,7 @@ export function usesTranslationTool(prompt:string){
     !springReturn(prompt) && !springStop(prompt) && !slidingOutlet(prompt);
 }
 export function spatialTool(prompt:string){
+  if(storyQuestion(prompt))return storyboardTool();
   if(signalQuestion(prompt))return signalTool(prompt);
   const mode=linearMode(prompt);
   const moving=slidingStory.shape.rig.shape.actors;
@@ -835,7 +838,20 @@ export function spatialTool(prompt:string){
 }
 export const spatialGuide='Design one original working illustration. Give a title, four short causal steps and rig.actors in paint order. Choose 3-6 actors. Each needs id, box [left,top,width,height] in a 480x240 world and parts. Each part needs hex color and exactly one local 0..100 shape: rect [x,y,width,height], circle [cx,cy,r], hatch or path M L Q C Z. Limit to 14 parts total. Use distinctive silhouettes, section detail, contrasting materials, depth and negative space. Give important bodies short labels. Choose a composition and camera rig.shots that reveal how it works, one actor id or wide per step. Only animate changing actors. Choose ONE motion: to box with poses [0,1,1,0] for a return, centers for a free path, turn with pivot and angles, follow for a rigid child (parent id), or dock for contact. Example dock: {"target":"piece","side":"left","gaps":[40,0,0,40]}. Dock aligns solid faces automatically and only takes width and height from box. Omit all other motion fields on docked actors. Describe what is visible at each step in the user’s language. No code or numeric estimates.';
 export const rotatingQuestion=(s:string)=>/\b(?:hinged?|pivoting arm|swing gate|rotor|impeller|flywheel|turbine|turnstile|windmill|propeller|lever|flap|boom gate|drawbridge|camshaft|ratchet)\b/i.test(s);
+export function storyQuestion(q:string){
+  if(!/\b(how|why|explain|show|illustrate|animate|demonstrate|what happens|visualize)\b/i.test(q) ||
+    /\d|\b(?:briefly|one sentence|no visuals?|no animation|text only|code|algorithm|mermaid|compare|diagram only|table|calculate|simulate|plot|chart|network|packets?|routers?|feedback loop|software|program|function|database|protocol|api|system design|server|transactions?|history)\b/i.test(q))return false;
+  // Contact, linkage and flow questions retain their stronger physical checks.
+  if(switching(q) || interruptedPath(q) || inclinedQuestion(q) || driveKind(q) || linearMode(q) ||
+    passageQuestion(q) || hingedQuestion(q) || dischargeQuestion(q) || springReturn(q) ||
+    /\b(?:shaft rotation|detent|stylus|spring.loaded|belt drive|solenoid|gripper|pulley|contacts?)\b/i.test(q))return false;
+  if(/\b(?:cross[ -]section|cutaway|exploded view|profile view|side view|end view|close[ -]?up|inner workings|internal structure|changing viewpoints?)\b/i.test(q))return true;
+  if(signalQuestion(q) || rotatingQuestion(q))return false;
+  return /\b(?:deform\w*|vibrat\w*|refract\w*|compress\w*|flex\w*|expand\w*|bend\w*|magnif\w*|resona\w*|polariz\w*|absorb\w*|focus(?:es|ing)?|transform\w*|converts?|stores?)\b/i.test(q) ||
+    /\b(?:lens|capacitor|inductor|speaker|loudspeaker|bearing|transducer|fiber|fibre|diaphragm|microphone|diode|transformer|transistor|motor|oscillator|turbine|battery|semiconductor|fuse|buzzer|crystal|capacitive|touchscreen|earbud|electromagnet|nozzle)\b/i.test(q);
+}
 export function spatialQuestion(text:string){
+  if(storyQuestion(text))return true;
   return signalQuestion(text) || /\b(?:how|explain|show|illustrate|animate|demonstrate)\b/i.test(text) &&
     (interruptedPath(text) || inclinedQuestion(text) || !!driveKind(text) || rotatingQuestion(text) || /\b(?:mechanism|mechanical|pulley|piston|linkage|actuator|elevator|lift|hydraulic|brake|valve|clutch|relay|switch|solenoid|pump|engine|compressor|gearbox|gripper|crane|conveyor|press|suspension|cutaway|cross.section)\b/i.test(text));
 }
@@ -1507,6 +1523,7 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
 }
 
 export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;paired:boolean},prompt=""){
+  if(!baseline && storyQuestion(prompt))return storyboardFilm(input,prompt);
   if(!baseline && signalQuestion(prompt))return signalFilm(normalizeSignalArt(input),prompt);
   const mode=!baseline && linearMode(prompt);
   let outletSide:"left"|"right"|undefined;

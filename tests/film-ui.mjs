@@ -12,7 +12,7 @@ import {cooling,chamberFilm,driveFixture,diagonalBelt,inclineFixture,passageFixt
 import {inspectIncline,inspectPassage,inspectSlide} from "../tools/evaluation/src/contact-probe.mjs";
 import {opposedFilm,slideFixture,seatedValve,shutter,beamFixture} from "./model-fixtures.mjs";
 import {questions,seatCycle,roundedContact} from "../tools/evaluation/src/score.mjs";
-import {crossSlide,recessFixture} from "./model-fixtures.mjs";
+import {crossSlide,recessFixture,cutawayStory} from "./model-fixtures.mjs";
 import {inspectSeat,inspectProfile} from "../tools/evaluation/src/contact-probe.mjs";
 
 function namedRecess(){
@@ -91,6 +91,18 @@ const bundle=await build({
       });
     };
     const sight=${JSON.stringify(spatialFilm(beamFixture,undefined,questions.interrupter))};
+    window.sampleStory=(i,p)=>{
+      const scene=${JSON.stringify(spatialFilm(cutawayStory,undefined,questions.speakerStory))};
+      flushSync(()=>root.render(<StudioView scene={scene} index={i} time={1}
+        progress={p} interactive hold={()=>{}}/>));
+      const get=id=>document.querySelector('[data-region="cue-'+i+'-'+id+'"]');
+      const coil=get("story-coil"),clip=coil.ownerSVGElement;
+      const scale=clip.getScreenCTM().inverse().multiply(coil.parentElement.getScreenCTM()).a;
+      return {scale,clip:clip.getAttribute("overflow"),active:coil.getAttribute("role"),
+        shell:get("story-case").getAttribute("pointer-events"),pose:coil.style.transform,
+        header:get("take-"+i).ownerSVGElement===clip.ownerSVGElement,
+        width:coil.getBBox().width,path:coil.querySelector("path").getAttribute("d")};
+    };
     window.sampleRelay=()=>{
       const scene=${JSON.stringify(relay)};
       const poses=new Set(),moves=new Set(),captions=new Set();
@@ -471,6 +483,20 @@ try{
     }).every(Boolean));
   });
   assert.deepEqual(clearLabels,[true,true]);
+  const storyAt=(i,p=1)=>page.evaluate(([i,p])=>window.sampleStory(i,p),[i,p]);
+  const wide=await storyAt(0),section=await storyAt(1),close=await storyAt(2);
+  assert.equal(wide.active,null);
+  assert.equal(section.active,"button");
+  assert.equal(section.shell,"none");
+  assert.notEqual((await storyAt(1,.45)).pose,section.pose);
+  assert.ok(close.header && close.clip==="hidden" && close.scale>3);
+  const middle=await storyAt(2,.4);
+  assert.ok(middle.scale>section.scale && middle.scale<close.scale);
+  assert.notEqual(middle.path,section.path);
+  assert.notEqual(middle.path,close.path);
+  assert.ok((await storyAt(3)).width>close.width);
+  assert.equal((await storyAt(4)).path,close.path);
+  assert.deepEqual(await storyAt(2),close);
   const lensStats=await page.evaluate(()=>window.sampleRelay());
   assert.ok(lensStats.maxGap<.1 && lensStats.poses>10 && lensStats.moves>5 &&
     lensStats.views===50 && lensStats.captions===1,JSON.stringify(lensStats));

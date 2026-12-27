@@ -6,7 +6,7 @@ import {cinemaIssue,parseComposition} from "@ls/catalog";
 import {drawingIssue,reviewArtwork} from "./src/drawing-review.ts";
 import {simulate} from "./src/simulation/index.ts";
 import {simulateModel} from "./src/simulation/model.ts";
-import {spatialFilm,switching,mechanismFeedback,mechanismIssue} from "./src/simulation/spatial-film.ts";
+import {spatialFilm,switching,mechanismFeedback,mechanismIssue,storyQuestion} from "./src/simulation/spatial-film.ts";
 import {compileExplanation} from "./src/explanation-director.ts";
 import {cacheScene} from "./src/simulation/cache.ts";
 import {InvalidSimulation,program as simulationProgram} from "@ls/simulation";
@@ -279,7 +279,7 @@ export function directTransferEligible({handoff,utterance,delegate,meter,submitB
   return !!(submitBeat && evidence==null && meter?.policy.directScenes &&
     delegate?.director?.qualitative && handoff.turn && handoff.revision===0 &&
     !handoff.scope && !handoff.continuation && !handoff.conversation?.length && !handoff.nodes?.length &&
-    signalQuestion(utterance) && !textOnlyRequest(utterance));
+    (signalQuestion(utterance) || storyQuestion(utterance)) && !textOnlyRequest(utterance));
 }
 
 async function directTransfer({utterance,model,send,deadline,admitBeat,summary,handoff}){

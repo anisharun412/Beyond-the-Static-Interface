@@ -25,6 +25,9 @@ export const questions={
   cdn:"How does a cache miss at a content delivery network edge bring an image from the origin back to a browser?",
   subscribers:"How does a message broker route one published event to two independent subscribers?",
   servo:"How does a microcontroller use feedback from a wheel encoder to correct motor speed?",
+  speakerStory:"How does a loudspeaker turn electrical energy into sound? Show the inside in cross-section and a close-up of the vibrating cone.",
+  apertureStory:"How does a camera iris work? Show the blades from the front, then a side view in profile, and a close-up as the opening changes.",
+  sealStory:"How does a rubber gasket deform under pressure to stop a leak? Show its changing shape in cross-section.",
   digitize:"How does a microphone signal become digital audio samples stored in memory?",
   weather:"How do signals from independent temperature and humidity sensors combine to produce a dew point estimate on a weather station display?",
   echo:"How does the echo from an ultrasonic parking sensor become a distance reading on a display?",
@@ -84,6 +87,9 @@ const trial=z.strictObject({
   courierTravel:z.boolean().optional(),
   turningAssemblies:count.max(3).optional(),bearingAligned:z.boolean().optional(),radialCopies:count.max(21).optional(),
   spatialCamera:z.boolean().optional(),
+  storyParts:count.min(3).max(10).optional(),storyViews:count.max(5).optional(),
+  storyPlayed:count.max(5).optional(),storyAnimated:count.max(5).optional(),storyCameraSamples:count.optional(),
+  storyZoomPct:count.max(400).optional(),storyReveals:count.max(10).optional(),storyRedraws:count.max(10).optional(),
   apertureCycle:z.boolean().optional(),actorInks:count.max(160).optional(),
   suspended:z.boolean().optional(),surfaceContacts:count.max(2).optional(),contactStates:z.array(z.boolean()).min(3).max(6).optional(),
   volumeProfiles:z.number().int().min(0).max(2).optional(),
@@ -349,6 +355,9 @@ export function summarize(input){
       t.gateCycle!==undefined && (t.task!=="slidegate" || t.gateCycle && t.cues!==4) ||
       t.beamCycle!==undefined && (t.task!=="interrupter" || t.beamCycle && t.cues!==4) ||
       t.apertureCycle!==undefined && (t.beamCycle===undefined || t.apertureCycle && t.cues!==4) ||
+      t.storyParts!==undefined && (!t.playbackVerified || !t.storyViews || t.storyViews>t.cues ||
+        t.storyPlayed>t.cues || t.storyAnimated>t.storyPlayed || t.storyReveals>t.storyParts ||
+        t.storyRedraws>t.storyParts || t.customMotion!==(t.storyAnimated>0)) ||
       t.actorInks!==undefined && !t.spatialActors ||
       t.intersectionCycle!==undefined && (t.task!=="plotter" || t.intersectionCycle && t.cues!==4) ||
       t.seatCycle!==undefined && (t.task!=="detent" || t.seatCycle && t.cues!==4) ||

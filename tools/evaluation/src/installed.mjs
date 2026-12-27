@@ -213,6 +213,14 @@ try{
         });
         const checks={names:names.length,interior:wells.length?contained:null,
           sameInk:!!beams[0] && beams[0]===beams[1]};
+        const story=read("story-");
+        if(story.length){
+          const world=story[0].parentElement;
+          const zoom=world.ownerSVGElement.getScreenCTM().inverse().multiply(world.getScreenCTM()).a;
+          checks.story={view:read("take-")[0]?.textContent?.split("/").at(-1)?.trim(),zoom,
+            parts:story.map(el=>[el.dataset.region.slice(("cue-"+i+"-").length),
+              el.querySelector("path")?.getAttribute("d"),Number(el.getAttribute("opacity"))])};
+        }
         const ports=[];
         let sloped=0;
         for(const j of [0,1,2]){
@@ -481,7 +489,7 @@ try{
         return {state,labels,art,plot,exposed,contacts,tracers,ports,axle,shade,checks,camera:film?read("art-")[0]?.parentElement?.getAttribute("transform"):null};
       },{i,inspectFills:task==="transfer"});
       if(!frame)throw Error();
-      if(process.env.DYUI_CAPTURE_SCENE==="1" && (frame.checks.actors || ["interrupter","plotter","detent"].includes(task)) && i<trial.cues-1){
+      if(process.env.DYUI_CAPTURE_SCENE==="1" && (frame.checks.actors || frame.checks.story || ["interrupter","plotter","detent"].includes(task)) && i<trial.cues-1){
         await page.locator("section.field").screenshot({path:"target/"+trial.id+"-"+i+".png"});
       }
       states.push(frame.state);
@@ -564,6 +572,36 @@ try{
         const stage=document.querySelector("article .live-stage[data-running=true]");
         return stage && stage.dataset.progress!==p;
       },held);
+      if(physical[0]?.story){
+        phase="story playback";
+        const observed=await page.evaluate(async last=>{
+          const poses=new Map(),cameras=new Set(),moving=new Set(),seen=new Set();
+          const deadline=performance.now()+55000;
+          while(performance.now()<deadline){
+            const stage=document.querySelector("article .live-stage");
+            if(!stage || stage.dataset.running!=="true")break;
+            const i=Number(stage.dataset.cue);
+            seen.add(i);
+            for(const node of stage.querySelectorAll('[data-region^="cue-'+i+'-story-"]')){
+              if(Number(node.getAttribute("opacity"))<.2)continue;
+              cameras.add(node.parentElement.getAttribute("transform"));
+              // Compare only within a shot, separately from the parent camera.
+              const key=node.dataset.region;
+              const pose=node.style.transform+"|"+node.querySelector("path").getAttribute("d");
+              if(poses.has(key) && poses.get(key)!==pose)moving.add(i);
+              poses.set(key,pose);
+            }
+            if(i===last && Number(stage.dataset.progress)>.85)break;
+            await new Promise(resolve=>setTimeout(resolve,60));
+          }
+          return {visited:seen.size,motion:moving.size,views:cameras.size};
+        },trial.cues-1);
+        console.log("Rendered playback",observed);
+        trial.storyPlayed=observed.visited;
+        trial.storyAnimated=observed.motion;
+        trial.customMotion=observed.motion>0;
+        trial.storyCameraSamples=observed.views;
+      }
       if(before){
         await sleep(850);
         const after=await courier();
@@ -587,7 +625,7 @@ try{
       trial.playbackVerified=true;
     }
     phase="score";
-    const qualitative=["cdn","subscribers","servo","digitize","weather","echo","mesh","pedal","failover","impact","gate","impeller","relay","drawbridge","conveyor","blower","belt","friction","solenoid","damper","wedge","gripper","press","checkvalve","slidegate","interrupter","plotter","detent","stylus"].includes(task);
+    const qualitative=["speakerStory","apertureStory","sealStory","cdn","subscribers","servo","digitize","weather","echo","mesh","pedal","failover","impact","gate","impeller","relay","drawbridge","conveyor","blower","belt","friction","solenoid","damper","wedge","gripper","press","checkvalve","slidegate","interrupter","plotter","detent","stylus"].includes(task);
     if(await page.locator("article .authored-view").count()===1 && await page.locator("article").count()===1){
       const covers=await page.evaluate(()=>{
         const paper=document.querySelector(".field > .scene-paper");
@@ -610,6 +648,18 @@ try{
       if(["stylus","detent"].includes(task))trial.roundedContact=roundedContact(physical,task);
       if(["stylus","detent"].includes(task))trial.shaftContinuous=roundedContact(physical,task,false,true);
       if(task==="stylus")trial.probeLabelClear=roundedContact(physical,task,true);
+      const reel=physical.map(p=>p.story);
+      if(reel.length && reel.every(Boolean)){
+        const base=reel[0].parts;
+        trial.storyParts=base.length;
+        trial.storyViews=new Set(reel.map(f=>f.view)).size;
+        trial.storyZoomPct=Math.round(Math.max(...reel.map(f=>f.zoom))*100);
+        trial.spatialCamera=new Set(reel.map(f=>f.zoom)).size>1;
+        trial.storyReveals=base.filter(([id,,alpha])=>alpha===0 && reel.some(f=>f.view==="Cross-section" &&
+          f.parts.some(([key,,a])=>id===key && a>.5))).length;
+        trial.storyRedraws=base.filter(([id,d])=>reel.some(f=>
+          f.parts.some(([key,path,a])=>id===key && path!==d && a>.5))).length;
+      }
       if(physical[0]?.actors){
         trial.spatialActors=Math.min(...physical.map(p=>p.actors));
         if(physical.some(p=>p.transfer!==undefined)){
