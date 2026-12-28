@@ -1,5 +1,13 @@
 # Explanation Director
 
+## Contact-directed shots · 0.15.104
+
+In a free-form cutaway, the director can name a stationary receiver with `meet` on a close slide or press. For example, a print pin can approach an ink ribbon along x. Give the pin and ribbon separate ids and solid, closed contours with an initial gap. Put attachments in `together`. Exact part ids take priority. A unique normalized label can recover an id mismatch. Ambiguous labels go back for correction.
+
+The compiler measures clearance on the painted contours after prior reshaping. The camera frames the receiver and the full travel of the assembly. At samples 7 through 9 of 12 the working surface rests against its target. At sample 12 it returns to the original pose. The compiler rejects a blocked approach if a passenger would arrive first. This check covers the specified participants along one axis. Other artwork can still occlude them. Force, deformation and the transfer of material need their own models.
+
+For a cam or a slotted yoke, the contact camera follows the input point and the travel camera follows the output. A reciprocating saw has a selectable blade that shares the clamp and rod displacement. The controller accepts an extra layer of JSON encoding on a bounded vertex list and validates the decoded points before mounting. A rejection can identify the head, housing, engraving, mounting face, palette or direction settings. Only those codes reach the turn metrics.
+
 ## Rotating attachments and sliding contact · 0.15.102–0.15.103
 
 For an optical encoder, draw the disc and its index mark as separate parts in one coordinate system. Put the disc in focus with `motion: "rotate"` and include the index ID in `together`. Keep the sensor outside that list. For a swinging part, use `swing` with the same attachment rule. Finish any exploded view or contour change before turning the assembly. The pivot is the center of the focused contour's control bounds. A large off-center attachment reduces the available magnification.

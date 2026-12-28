@@ -176,3 +176,16 @@ export const cutawayStory={
     {view:"exploded",focus:"cone",caption:"Here are the parts separated."}
   ]
 };
+export const pinStudy={
+  title:"Impact printing",paper:"#fff",
+  parts:[
+    {id:"case",label:"Housing",role:"shell",path:"M5 10L52 10L52 90L5 90Z",color:"#569"},
+    {id:"tip",label:"Print pin",role:"inside",path:"M20 45L40 45L40 55L20 55Z",color:"#246"},
+    {id:"ink",label:"Fixed ribbon",role:"body",path:"M70 30L73 30L73 70L70 70Z",color:"#714"}
+  ],
+  shots:[
+    {view:"wide",focus:"case",caption:"The housing guides the pin."},
+    {view:"section",focus:"tip",caption:"The ribbon stands ahead of the print pin."},
+    {view:"close",focus:"printPin",motion:"slide",axis:"x",meet:"fixed_ribbon",caption:"The pin strikes the ribbon and retracts."}
+  ]
+};

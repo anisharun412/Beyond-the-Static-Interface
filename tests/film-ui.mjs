@@ -14,7 +14,7 @@ import {opposedFilm,slideFixture,seatedValve,shutter,beamFixture} from "./model-
 import {questions,seatCycle,roundedContact} from "../tools/evaluation/src/score.mjs";
 import {crossSlide,recessFixture,cutawayStory,compressedJoint} from "./model-fixtures.mjs";
 import {inspectCompression,inspectRotary} from "../tools/evaluation/src/contact-probe.mjs";
-import {rotaryStudy} from "./model-fixtures.mjs";
+import {rotaryStudy,pinStudy} from "./model-fixtures.mjs";
 import {inspectSeat,inspectProfile} from "../tools/evaluation/src/contact-probe.mjs";
 
 function namedRecess(){
@@ -144,6 +144,21 @@ const bundle=await build({
     };
     const sight=${JSON.stringify(spatialFilm(beamFixture,undefined,questions.interrupter))};
     const rotary=${JSON.stringify([questions.camStory,questions.yokeStory].map(q=>spatialFilm(rotaryStudy,undefined,q)))};
+    const strike=${JSON.stringify(spatialFilm(pinStudy,undefined,questions.pinStory))};
+    window.gapAt=p=>{
+      flushSync(()=>root.render(<StudioView scene={strike} index={2} time={1}
+        progress={p} interactive hold={()=>{}}/>));
+      const path=id=>document.querySelector('[data-region$="-story-'+id+'"] path');
+      const pin=path("tip"),ink=path("ink");
+      const clip=pin.ownerSVGElement,box=clip.viewBox.baseVal,m=clip.getScreenCTM();
+      const lo=new DOMPoint(box.x,box.y).matrixTransform(m);
+      const hi=new DOMPoint(box.x+box.width,box.y+box.height).matrixTransform(m);
+      const a=pin.getBoundingClientRect(),b=ink.getBoundingClientRect();
+      if([a,b].some(r=>r.left<lo.x || r.right>hi.x || r.top<lo.y || r.bottom>hi.y) ||
+         a.bottom<b.top || b.bottom<a.top)
+        throw Error("Contact cropped or off axis "+JSON.stringify({p,a,b,lo,hi}));
+      return (b.left-a.right)/pin.getScreenCTM().a;
+    };
     window.rotaryAt=(kind,i,p)=>{
       flushSync(()=>root.render(<StudioView scene={rotary[kind]} index={i} time={1}
         progress={p} interactive hold={()=>{}}/>));
@@ -572,6 +587,9 @@ try{
   assert.equal(transitions,20);
   assert.ok(reads.every(s=>Math.abs(s.radius-reads[0].radius)<.04 &&
     Math.hypot(s.x-reads[0].x,s.y-reads[0].y)<.04));
+  const gaps=await page.evaluate(()=>Array.from({length:49},(_,k)=>window.gapAt(k/48)));
+  assert.ok(gaps.every(g=>g>-.02) && gaps.slice(28,37).every(g=>Math.abs(g)<.02),JSON.stringify(gaps));
+  assert.ok(Math.abs(gaps[0]-131)<.02 && Math.abs(gaps.at(-1)-131)<.02);
   for(const kind of [0,1]){
     const states=[];
     for(let n=0;n<=96;n++){

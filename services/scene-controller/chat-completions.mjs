@@ -269,6 +269,8 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
     else if(story && rotaryIntent(utterance))messages.push({role:"system",content:rotaryBrief(rotaryIntent(utterance))});
     else if(story && compressionQuestion(utterance))messages.push({role:"system",content:compressionBrief});
     else if(story)messages.push({role:"system",content:storyboardBrief+
+      (/\b(?:strik\w*|hits?|taps?|touch\w*)\b/i.test(utterance)?
+        " For a linear impact, use meet on the single close shot. Start just short of the fixed target. Put the moving part in focus. Avoid implying another impact in the remaining shots.":"")+
       (/\bencoder\b/i.test(utterance) && /\bslotted\b/i.test(utterance) && /\bclose[ -]?up\b/i.test(utterance)?
         " Draw a shaft encoder assembly with distinctive housing, a separate inside disc (id disc), inside fixed sensor (id sensor) and index mark (id mark). Show a wide view, section on the sensor, then close on the disc rotating with the mark. The controller cuts illustrative slots in the face for this close-up. The fixed reader never rotates.":"")+
       (/\b(?:iris|aperture|diaphragm shutter)\b/i.test(utterance)?" For an iris, use square=true. Author a single body for the blade assembly with leaves:7 and a circular envelope path. The host draws the leaves and hole. Do not cover it with glass, a pivot or opening disk. In close focus the blades and set opening:0.22 (starts at 0.64). Show blades pivoting in their plane.":"")+

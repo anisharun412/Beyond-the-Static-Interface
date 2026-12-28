@@ -5,7 +5,7 @@ import {parsePath} from "./local-path.ts";
 import {drawingIssue} from "../drawing-review.ts";
 import {legibleInk,silhouetteInk} from "./visual-critic.ts";
 import {hasReading} from "./transfer-caption.ts";
-import {compressionQuestion,contour,fitCompression,fitFormer,transformContour} from "./compression.ts";
+import {clearance,ContactError,compressionQuestion,contour,fitCompression,fitFormer,transformContour} from "./compression.ts";
 
 // One world, drawn once. Each shot directs an existing part. The provider
 // cannot supply executable artwork, absolute screen positions or timing.
@@ -25,6 +25,7 @@ const shot=z.strictObject({
   motion:z.enum(["rotate","vibrate","press","swing","expand","slide","pulse","hold"]).nullish(),
   reshape:outline.nullish(),axis:z.enum(["x","y"]).nullish(),
   together:z.array(id).max(3).nullish(),
+  meet:id.nullish().describe("Fixed receiver id for a close slide or press that touches and returns."),
   opening:z.number().min(.1).max(.85).nullish()
 });
 const plan=z.strictObject({title:text(80),paper:ink,square:z.boolean().nullish(),parts:z.array(part).min(3).max(10),
@@ -51,7 +52,8 @@ export const storyboardBrief=[
   "Design the object itself, never a row of icons or an arrow diagram. Use 5–8 parts with stable short ids, labels, hex color, and path. Draw all parts IN PLACE in one 2:1 widescreen world. x 0..100 across, y 0..100 down. Use the whole stage. Absolute M L Q C Z, e.g. M10 60Q30 20 60 55L47 78Z. Close fills with Z. For lines set stroke 1–4.",
   "Use contrasting material colors, silhouette, inset contours and moving detail. Closed contours are solid even with stroke. Paint back to front. Cut holes with a second closed contour. Use square=true for round front views. Align mating edges on one common axis. role shell fades during section, inside is hidden in wide, body stays visible.",
   "For vibration use motion vibrate with axis x or y. Put up to three attached part ids in together. They translate with the focus, or orbit its center as one rigid assembly for rotate and swing. Make rotating details asymmetric so the motion is visible. Describe only the motion you show. Never narrate tool parameters, camera directions or numerical drawing settings.",
-  "Direct four causal shots. Start wide on a body or shell. Show what is hidden in section, or use profile for a side view. Get close to the change. End with its consequence. A section needs an inside part under a shell, focused on the inside part. Each focus is an exact part id. No invented readings.",
+  "Choose three to five causal shots. Start wide on a body or shell. Reveal a hidden cause in section, separate layers in exploded view, or use profile to change viewpoint. End with the visible consequence. A section needs an inside part under a shell, focused on the inside part. Each focus is an exact part id. No invented readings.",
+  "For a strike or touch use a close shot with motion slide or press, axis x or y and meet set to the stationary receiver id. Draw both filled faces aligned with a clear initial gap. The host tracks the pair, stops at contact, then retracts.",
   "Choose a treatment suited to the subject. Use finish linework for unfilled transparent housings, field boundaries or ghosted sections. Mix with solid cutaways for depth. Give the working part motion in its shot. Use reshape on a later shot to change the focus path permanently, with the same commands and new points in world coordinates. Keep parts connected. For a different viewing direction use profile only with alternate profile paths on at least two parts including that focus. Omit unused fields."
 ].join(" ");
 
@@ -67,13 +69,14 @@ export function shape(path:string,square=false){
 }
 const intersects=(a:Shape,b:Shape)=>a.l<=b.r && a.r>=b.l && a.t<=b.b && a.b>=b.t;
 const title={wide:"Overview",close:"Close-up",section:"Cross-section",exploded:"Exploded view",profile:"Profile"};
-function lens(view:Shot["view"],s:Shape,partner?:Shape):Pose{
+function lens(view:Shot["view"],s:Shape,partner?:Pick<Shape,"l"|"r"|"t"|"b">):Pose{
   if(view==="wide" || view==="profile")return [0,0,1];
   if(view==="exploded")return [0,0,.78];
   if(partner && view==="close"){
     const l=Math.min(s.l,partner.l),r=Math.max(s.r,partner.r);
     const t=Math.min(s.t,partner.t),b=Math.max(s.b,partner.b);
-    const k=clamp(Math.min(446/(r-l+16),184/(b-t+16)),1,3.6);
+    const k=clamp(Math.min(446/(r-l+16),184/(b-t+16),
+      695/(Math.abs(240-(l+r)/2)+(r-l)/2),299/(Math.abs(132-(t+b)/2)+(b-t)/2)),.75,3.6);
     return [clamp((240-(l+r)/2)*k,-480,480),clamp((132-(t+b)/2)*k,-210,210),k];
   }
   // Reduce zoom near the edges before exhausting Studio's pan range.
@@ -214,9 +217,16 @@ function slottedProjection(parts:Part[],shots:Shot[],prompt:string,paper:string)
 
 function identifyParts(parts:Part[],shots:Shot[],prompt:string,shapes:Shape[]){
   const names=new Map(parts.map(p=>[p.id.toLowerCase(),p.id]));
-  const resolve=(id:string)=>names.get(id.toLowerCase())??id;
+  const normalize=(name:string)=>name.toLowerCase().replace(/[^a-z0-9]/g,"");
+  const resolve=(id:string)=>{
+    const exact=names.get(id.toLowerCase());
+    if(exact)return exact;
+    const matches=parts.filter(p=>normalize(p.label)===normalize(id));
+    return matches.length===1?matches[0].id:id;
+  };
   for(const shot of shots){
     shot.focus=resolve(shot.focus);
+    if(shot.meet)shot.meet=resolve(shot.meet);
     if(shot.together)shot.together=[...new Set(shot.together.map(resolve))].filter(id=>id!==shot.focus);
     if(shot.motion && shot.motion!=="hold" && shot.motion!=="pulse" && shot.view!=="exploded" &&
       parts.some(p=>/\b(?:fixed|stationary|immobile)\b/i.test(p.label) &&
@@ -280,6 +290,48 @@ function identifyParts(parts:Part[],shots:Shot[],prompt:string,shapes:Shape[]){
   }
 }
 
+// Each approach is a local, reversible shot. Resolve the stroke against
+// the latest visible geometry, including any earlier permanent reshape.
+function approach(s:Shot,j:number,parts:Part[],shapes:Shape[]){
+  const receiver=parts.findIndex(p=>p.id===s.meet);
+  if(receiver<0 || j===receiver || s.together?.includes(s.meet!))
+    throw new StoryError("Use a separate stationary part id for meet, outside the moving assembly.");
+  if(s.view!=="close" || s.reshape || s.opening!=null || (s.motion!=="slide" && s.motion!=="press"))
+    throw new ContactError("Use meet only on a close slide or press without reshape or opening.");
+  const movers=parts.flatMap((p,k)=>k===j || s.together?.includes(p.id)?[k]:[]);
+  for(const k of [receiver,...movers]){
+    if(!shapes[k].closed || parts[k].finish==="linework" || parts[k].leaves || parts[k].stroke)
+      throw new ContactError("Give meet participants closed solid paths without strokes, leaves or linework.");
+  }
+  const a=shapes[j],b=shapes[receiver];
+  const axis=s.axis??(Math.abs(a.x-b.x)>Math.abs(a.y-b.y)?"x":"y");
+  const sign=a[axis]<b[axis]?1:-1;
+  const distance=(c:Shape)=>sign>0?clearance(c,b,axis):clearance(b,c,axis);
+  let gap:number;
+  try{gap=distance(a);}
+  catch{throw new ContactError("Align the filled faces of focus and meet across the chosen travel axis.");}
+  if(gap<1)throw new ContactError("Leave a visible initial gap between focus and meet.");
+  const travel=gap*sign;
+  const bounds={l:b.l,r:b.r,t:b.t,b:b.b};
+  for(const k of movers){
+    const c=shapes[k];
+    const overlaps=axis==="x"?c.t<b.b && c.b>b.t:c.l<b.r && c.r>b.l;
+    if(k!==j && overlaps && distance(c)<gap-.01)
+      throw new ContactError("Move the attached part behind the focus so it cannot strike the receiver first.");
+    const end=transformContour(c,axis,travel);
+    for(const d of [c,end]){
+      bounds.l=Math.min(bounds.l,d.l);bounds.r=Math.max(bounds.r,d.r);
+      bounds.t=Math.min(bounds.t,d.t);bounds.b=Math.max(bounds.b,d.b);
+    }
+  }
+  if(bounds.l<0 || bounds.r>480 || bounds.t<25 || bounds.b>240)
+    throw new ContactError("Keep the moving assembly within the stage for the full stroke.");
+  return {receiver,movers,bounds,at(t:number):Pose{
+    const delta=travel*(ease((12*t-3)/4)-ease((12*t-9)/3));
+    return axis==="x"?[delta,0,0]:[0,delta,0];
+  }};
+}
+
 export function storyboardFilm(input:unknown,prompt=""){
   const joint=compressionQuestion(prompt)?jointStory(input,prompt):undefined;
   const {title:name,paper,parts,shots,square}=joint??plan.parse(input);
@@ -338,10 +390,13 @@ export function storyboardFilm(input:unknown,prompt=""){
     const oscillation=/\b(?:vibrat\w*|back[ -]and[ -]forth|forward and back|to and fro)\b/i;
     const movingSubject=oscillation.test(parts[j].label) ||
       (oscillation.test(s.caption) && /\b(?:cone|membrane|diaphragm|coil|reed|transducer|piston)\b/i.test(parts[j].label));
-    const motion=s.opening!=null ? "hold" : s.view!=="exploded" && !s.reshape && movingSubject && s.motion!=="hold" &&
+    if(s.meet && (face || shots[i-1]?.view==="exploded"))
+      throw new ContactError("Reassemble in front view before approaching a receiver.");
+    const contact=s.meet?approach(s,j,parts,visible):undefined;
+    const motion=s.opening!=null ? "hold" : !contact && s.view!=="exploded" && !s.reshape && movingSubject && s.motion!=="hold" &&
       !/\b(?:rotat\w*|spin\w*|pivot\w*)\b/i.test(s.caption) ? "vibrate":s.motion;
     const partner=pair && (j===pair.a || j===pair.b)?(j===pair.a?pair.b:pair.a):-1;
-    const draw=pen(scene.frames[i]),target=lens(s.view,visible[j],visible[partner]);
+    const draw=pen(scene.frames[i]),target=lens(s.view,visible[j],contact?.bounds??visible[partner]);
     // Compose camera and rigid motion in one track per set. The same
     // interpolation applies to the pivot and every attached surface.
     const mounted=motion==="rotate" || motion==="swing" ? s.together??[] : [];
@@ -386,7 +441,8 @@ export function storyboardFilm(input:unknown,prompt=""){
       const onScreen=Math.abs((a.x+x-240)*target[2]+target[0])<240+a.w*target[2]/2 &&
         Math.abs((a.y+y-130)*target[2]+target[1])<104+a.h*target[2]/2;
       const opacity=face?Number(face.poses.has(p.id)):inspection?.added && p===inspection.marker?0:
-        onScreen?(joint || (k===partner && s.view==="close")?1:alpha(p,s.view,s.focus,!!profiles[k])):0;
+        onScreen?(joint || k===contact?.receiver || contact?.movers.includes(k) ||
+          (k===partner && s.view==="close")?1:alpha(p,s.view,s.focus,!!profiles[k])):0;
       if(!i)was.a=opacity;
       const solo=stationary.length===1 && stationary[0]===key;
       if(solo || was.a!==1 || opacity!==1 || x || y || was.x || was.y || active && motion && motion!=="hold"){
@@ -397,7 +453,7 @@ export function storyboardFilm(input:unknown,prompt=""){
             return [mix(from[0],target[0],pan)+(a.x-240)*(z-1),
               mix(from[1],target[1],pan)+(a.y-130)*(z-1),0,z,mix(was.a,opacity,u)];
           }
-          const [dx,dy,turn]=gesture(active?motion:null,visible[j],v,s.axis);
+          const [dx,dy,turn]=contact && active?contact.at(t):gesture(active?motion:null,visible[j],v,s.axis);
           const pulse=active?Math.sin(Math.PI*v)**2:0;
           return [mix(was.x,x,u)+dx,mix(was.y,y,u)+dy,turn,
             motion==="expand"?1+pulse*.16:1,mix(was.a,opacity,u)*(motion==="pulse"?1-.65*pulse:1)];

@@ -2725,7 +2725,48 @@ test("signal payloads distinguish pressure, voltage and charge and omit unbound 
   assert.equal(signalFilm(p).steps[1],"Preamp + LPF sends Item 1 to Sink A.");
 });
 
-import {cutawayStory,compressedJoint,rotaryStudy} from "./model-fixtures.mjs";
+import {cutawayStory,compressedJoint,rotaryStudy,pinStudy} from "./model-fixtures.mjs";
+
+test("a named strike resolves unique labels and travels to the painted face, dwells and retracts",()=>{
+  const film=p=>spatialFilm(p,undefined,questions.pinStory);
+  const stroke=p=>film(p).tracks.find(t=>t.frame===2 && t.id==="story-tip").points.map(pt=>pt[0]);
+  const x=stroke(pinStudy);
+  assert.equal(x[0],0);
+  assert.deepEqual(x.slice(7,10),[131,131,131]);
+  assert.equal(x.at(-1),0);
+  const p=structuredClone(pinStudy);
+  p.parts[2].path="M10 40L12 40L12 60L10 60Z";
+  assert.equal(stroke(p)[8],-35);
+  p.parts[2].path="M70 65L74 65L74 90L70 90Z";
+  assert.throws(()=>film(p),e=>mechanismIssue(e)==="contact");
+  p.shots[2].meet="tip";
+  assert.throws(()=>film(p),e=>mechanismIssue(e)==="identity");
+  p.shots[2].meet="case";
+  p.parts[0].label="Print pin";
+  assert.throws(()=>film(p),/focus must/);
+});
+
+test("a vertical approach moves attachments together and rejects an early passenger collision",()=>{
+  const p=structuredClone(pinStudy);
+  p.parts[2].path="M10 75L60 75L60 80L10 80Z";
+  p.parts.push({id:"shaft",label:"Tail",role:"inside",path:"M25 30L35 30L35 45L25 45Z",color:"#483"});
+  Object.assign(p.shots[2],{axis:"y",motion:"press",together:["shaft"]});
+  const film=()=>spatialFilm(p,undefined,questions.pinStory);
+  const scene=film(),track=id=>scene.tracks.find(t=>t.frame===2 && t.id==="story-"+id).points;
+  assert.equal(track("tip")[8][1],37);
+  assert.deepEqual(track("tip"),track("shaft"));
+  p.parts[3].path="M25 40L35 40L35 65L25 65Z";
+  assert.throws(film,/attached part behind/);
+});
+
+test("rotary repairs identify a failed field without echoing provider content",()=>{
+  const film=change=>spatialFilm({...rotaryStudy,...change},undefined,questions.camStory);
+  for(const [field,issue] of [["head","head"],["housing","housing"],["engraving","engraving"],["accent","palette"],["view","direction"]])
+    assert.throws(()=>film({[field]:"private fixture"}),e=>mechanismIssue(e)===issue && !mechanismFeedback(e).includes("private"));
+  const head=[[0,0],[100,0],[100,90],[0,90]];
+  assert.deepEqual(film({head}),film({head:JSON.stringify(head)}));
+  assert.throws(()=>film({head:"M0 0L10 10Z"}),e=>mechanismIssue(e)==="mount");
+});
 import {rotaryIntent,slidePose} from "../services/scene-controller/src/simulation/rotary-slide.ts";
 
 test("rotating attachments inherit the shaft pivot through the camera without a second spin",()=>{
@@ -2754,6 +2795,9 @@ test("rotary inputs drive one reversible projection without moving the slide alo
       for(const id of ["head","rod","shoe",kind==="yoke"?"pin":"disk"])
         assert.deepEqual(track(i,id)[0],track(i-1,id).at(-1));
       assert.deepEqual(track(i,"head"),track(i,"shoe"));
+      if(kind==="yoke")assert.deepEqual(track(i,"blade"),track(i,"head"));
+      const camera=frame=>scene.tracks.find(t=>t.frame===frame && t.members).points;
+      assert.deepEqual(camera(i)[0],camera(i-1).at(-1));
       assert.deepEqual(track(i,"rod"),track(i,"shoe"));
       for(const t of [0,.21,.5,.73,1]){
         const s=slidePose(kind,i,t);
