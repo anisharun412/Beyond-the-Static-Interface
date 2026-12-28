@@ -1,5 +1,11 @@
 # Step 33 · How to compare generated explanations
 
+### Inspecting a saved storyboard locally
+
+From the repository root, run `node --experimental-strip-types tools/evaluation/src/review-story.mjs target/scene.json` with a single exported Studio object. Additional file arguments are accepted. This command needs Edge and the repository development dependencies. It does not read the profile or call a model. The output directory under `target` contains one label-hidden screenshot at two thirds of each cue. Treat these files as private. Hiding labels does not remove identifying artwork.
+
+The console reports the visible moving parts across 49 samples per cue. Translation spans use each part's local group coordinates. Rotation sums the absolute rendered angle changes. Zoom or pan of the camera group does not contribute to the local span. Shape changes, fades, occlusion and motion embedded in a singleton camera transform require manual review. Equal spans alone do not prove that two parts stay attached. Inspect the time samples and the actual drawing before attributing success to the director.
+
 ## Installed Windows 0.15.106 · supported impact
 
 The [saved DeepSeek trial](trials-0.15.106.json) used the same printer prompt in a new Auto chat. The first proposal failed schema validation. The second produced eight parts in three shots after 41.00 s. The player visited all three shots and recorded a 438 ms voice start on replay. Only the close shot had measured component motion.

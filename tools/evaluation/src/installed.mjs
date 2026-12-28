@@ -634,7 +634,7 @@ try{
       trial.playbackVerified=true;
     }
     phase="score";
-    const qualitative=["camStory","yokeStory","spindleStory","pinStory","speakerStory","apertureStory","sealStory","cdn","subscribers","servo","digitize","weather","echo","mesh","pedal","failover","impact","gate","impeller","relay","drawbridge","conveyor","blower","belt","friction","solenoid","damper","wedge","gripper","press","checkvalve","slidegate","interrupter","plotter","detent","stylus"].includes(task);
+    const qualitative=["camStory","yokeStory","spindleStory","pinStory","focusStory","dialStory","speakerStory","apertureStory","sealStory","cdn","subscribers","servo","digitize","weather","echo","mesh","pedal","failover","impact","gate","impeller","relay","drawbridge","conveyor","blower","belt","friction","solenoid","damper","wedge","gripper","press","checkvalve","slidegate","interrupter","plotter","detent","stylus"].includes(task);
     if(await page.locator("article .authored-view").count()===1 && await page.locator("article").count()===1){
       const covers=await page.evaluate(()=>{
         const paper=document.querySelector(".field > .scene-paper");

@@ -30,6 +30,8 @@ export const questions={
   sealStory:"How does a rubber gasket deform under pressure to stop a leak? Show its changing shape in cross-section.",
   camStory:"How does a rotating eccentric circular cam lift a flat-faced follower on a stamping machine? Explain how contact is maintained on the way back.",
   yokeStory:"How does a Scotch yoke turn a rotating crank pin into straight motion for a reciprocating saw? Show what slides in the slot and what moves with the blade.",
+  focusStory:"How does an optical inspection stage focus a tiny specimen? Show a cutaway and a close-up of a lens cell sliding vertically with its attached objective and collar while the specimen stays still.",
+  dialStory:"How does a magnetic compass indicate heading? Show a cutaway and a close-up of the needle and its painted north tip rotating together over a fixed scale.",
   pinStory:"How does a dot matrix printer make a dot? Show a cutaway and a close-up of a single print pin striking the ink ribbon and returning.",
   spindleStory:"How does an optical encoder measure a motor's rotation? Show the interior in cross-section, then a close-up of the slotted disc and its attached timing mark turning together past a fixed sensor.",
   digitize:"How does a microphone signal become digital audio samples stored in memory?",
