@@ -270,7 +270,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
     else if(story && compressionQuestion(utterance))messages.push({role:"system",content:compressionBrief});
     else if(story)messages.push({role:"system",content:storyboardBrief+
       (/\bdot[ -]matrix\b/i.test(utterance) && /\bribbon\b/i.test(utterance)?
-        " Show a side cutaway of one print pin, not a count of rows. Name the print pin, ink ribbon, paper and printed dot separately. Show a closed pin facing right, ribbon just ahead, paper touching ribbon. Close slide on pin with meet ribbon, reveal dot. No invented row count.":"")+
+        " Show one print pin in side cutaway. Name the print pin, ink ribbon, paper and printed dot separately. Draw a closed pin facing right, ribbon just ahead, paper touching ribbon. Close slide on pin with meet ribbon, backing paper, reveal dot. Draw the dot on the paper in line with the tip. Use together for a translating armature. Omit profile and leaves. No invented row count.":"")+
       (/\b(?:strik\w*|hits?|taps?|touch\w*)\b/i.test(utterance)?
         " For a linear impact use meet on a single close slide. Draw two solid faces with a small visible gap. The focus touches the target and returns. Use reveal on this same shot for a new result like a printed dot. No leaves or opening. Keep the approach and return on the same axis.":"")+
       (/\bencoder\b/i.test(utterance) && /\bslotted\b/i.test(utterance) && /\bclose[ -]?up\b/i.test(utterance)?

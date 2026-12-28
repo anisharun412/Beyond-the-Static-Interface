@@ -1,12 +1,14 @@
 # Explanation Director
 
-## Contact-directed shots · 0.15.104–0.15.105
+## Contact-directed shots · 0.15.104–0.15.106
 
 In a free-form cutaway, the director can name a stationary receiver with `meet` on a close slide or press. For example, a print pin can approach an ink ribbon along x. Give the pin and ribbon separate ids and solid, closed contours with an initial gap. Put attachments in `together`. Exact part ids take priority. A unique normalized label can recover an id mismatch. Ambiguous labels go back for correction.
 
 The compiler measures clearance on the painted contours after prior reshaping. The camera frames the receiver and the full travel of the assembly. In an isolated shot the working surface rests against the target from sample 7 through sample 9 of 12 and returns to its original pose at sample 12. The compiler rejects a blocked approach if a passenger would arrive first. This check covers the specified participants along one axis. Other artwork can still occlude them. Force, deformation and the transfer of material need their own models.
 
 Starting with 0.15.105, adjacent section or close shots sliding the same part along the same axis can share a stroke. The lead shot covers 45% of the gap, the impact shot completes it, and the release shot starts at contact. The director may name a separate effect with `reveal`. The player keeps it hidden through contact and fades it in over the next two samples. The 45% split is illustrative timing. Contact uses the filled silhouette, so decorative strokes on the participating parts are removed. These decisions affect new generations only.
+
+In 0.15.106, `backing` names a stationary support behind the receiver. For a print head, the pin meets the ink ribbon and the paper supports the ribbon. The controller seats the ribbon on the paper in the front drawing before measuring pin travel. It checks the residual separation and rejects adjustments larger than one tenth of the stage dimension. The close shot includes the support and the revealed effect. Separate profile drawings remain illustrative. They do not inherit front-view alignment.
 
 For a cam or a slotted yoke, the contact camera follows the input point and the travel camera follows the output. A reciprocating saw has a selectable blade that shares the clamp and rod displacement. The controller accepts an extra layer of JSON encoding on a bounded vertex list and validates the decoded points before mounting. A rejection can identify the head, housing, engraving, mounting face, palette or direction settings. Only those codes reach the turn metrics.
 

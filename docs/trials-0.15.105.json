@@ -1,0 +1,44 @@
+{
+  "trials": [
+    {
+      "id": "27f4ae3c-a601-406d-9d8a-95f48a59f63c",
+      "version": "0.15.105",
+      "task": "pinStory",
+      "variant": "delegated",
+      "model": "deepseek-v4.1-flash:free",
+      "outcome": "scene",
+      "elapsedMs": 38582,
+      "openingMs": null,
+      "sceneMs": 37458,
+      "commitMs": 34413,
+      "input": 1885,
+      "output": 1178,
+      "calls": 1,
+      "specialist": "none",
+      "customMotion": true,
+      "correct": null,
+      "cues": 5,
+      "providerContactMs": 2928,
+      "drawingRejections": 0,
+      "modelRejections": 0,
+      "httpStatuses": [
+        200
+      ],
+      "voiceStartMs": 362,
+      "storyPlayed": 5,
+      "storyAnimated": 3,
+      "storyCameraSamples": 304,
+      "playbackVerified": true,
+      "views": 1,
+      "storyParts": 9,
+      "storySolids": 9,
+      "storyViews": 4,
+      "storyZoomPct": 354,
+      "spatialCamera": true,
+      "storyReveals": 3,
+      "storyRedraws": 3,
+      "storyFormChanges": 0,
+      "namedBodies": 0
+    }
+  ]
+}

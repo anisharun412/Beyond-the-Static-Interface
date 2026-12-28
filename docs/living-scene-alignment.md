@@ -1,5 +1,9 @@
 # Living Scene alignment
 
+## Receiving surfaces and timed effects · 0.15.104–0.15.106
+
+The agent can distinguish moving parts, the surface they touch, its support and the visible result. The controller computes their front-view spacing and the shot bounds. The player uses the same timeline for translation and effect visibility. A new generation can correct an illustration while the earlier scene remains replayable as saved. The controller still uses topic clues for some associations, including print pins and saw blades. Successful playback does not establish that a person can recognize an unlabeled object. Alternate viewpoints and undeclared interactions still need independent evaluation.
+
 ## Attached components and sliding interfaces · 0.15.102–0.15.103
 
 The director can keep a group together about a shared pivot while leaving a reader stationary. The controller also supports two ideal rotary-to-linear contacts. The pin can slide in the slot while driving the yoke. The eccentric disk can slide under a loaded flat follower. The working end, rod and carriage retain separate identities while sharing one motion track per part on the player clock. Local contour authorship and camera choices remain separate from host control of contact geometry.

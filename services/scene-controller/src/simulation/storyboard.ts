@@ -26,6 +26,7 @@ const shot=z.strictObject({
   reshape:outline.nullish(),axis:z.enum(["x","y"]).nullish(),
   together:z.array(id).max(3).nullish(),
   meet:id.nullish().describe("Fixed receiver id for a close slide or press that touches and returns."),
+  backing:id.nullish().describe("Optional fixed surface behind meet. The host seats the receiver against it."),
   reveal:id.nullish().describe("Optional separate effect that first appears on impact, such as an imprint."),
   opening:z.number().min(.1).max(.85).nullish()
 });
@@ -228,6 +229,7 @@ function identifyParts(parts:Part[],shots:Shot[],prompt:string,shapes:Shape[]){
   for(const shot of shots){
     shot.focus=resolve(shot.focus);
     if(shot.meet)shot.meet=resolve(shot.meet);
+    if(shot.backing)shot.backing=resolve(shot.backing);
     if(shot.reveal)shot.reveal=resolve(shot.reveal);
     if(shot.together)shot.together=[...new Set(shot.together.map(resolve))].filter(id=>id!==shot.focus);
     if(shot.motion && shot.motion!=="hold" && shot.motion!=="pulse" && shot.view!=="exploded" &&
@@ -294,12 +296,12 @@ function identifyParts(parts:Part[],shots:Shot[],prompt:string,shapes:Shape[]){
 
 // Adjacent shots that drive and release the same part share one stroke.
 // Don't replay a default slide through the receiver on either side.
-function linkStrokes(shots:Shot[],parts:Part[]){
+function linkStrokes(shots:Shot[],parts:Part[],shapes:Shape[]){
   const strokes=new Map<number,{shot:Shot;start:number;end:number}>();
   const effects=new Map<string,number>();
   for(const [i,s] of shots.entries()){
     if(!s.meet){
-      if(s.reveal)throw new ContactError("Use reveal on the impact shot with meet only.");
+      if(s.reveal || s.backing)throw new ContactError("Use reveal and backing only on the impact shot with meet.");
       continue;
     }
     if(!parts.some(p=>p.id===s.focus))throw new StoryError("Every focus must match an existing part id exactly.");
@@ -315,6 +317,28 @@ function linkStrokes(shots:Shot[],parts:Part[]){
       for(const id of [q.focus,...q.together??[]])if(id!==s.focus)attached.add(id);
     }
     const shot={...s,together:[...attached]};
+    if(s.backing){
+      const a=shapes[parts.findIndex(p=>p.id===s.focus)];
+      const receiver=parts.findIndex(p=>p.id===s.meet),support=parts.findIndex(p=>p.id===s.backing);
+      const b=shapes[receiver],c=shapes[support];
+      if(!b || !c || s.backing===s.meet || s.backing===s.focus || attached.has(s.backing) ||
+        shots.some(q=>q!==s && q.backing && q.meet===s.meet && q.backing!==s.backing) ||
+        s.reveal===s.backing || shots.some(q=>q.reshape && (q.focus===s.backing || q.focus===s.meet)))
+        throw new StoryError("Use separate rigid receiver and backing part ids outside the moving assembly.");
+      const axis=s.axis??(Math.abs(a.x-b.x)>Math.abs(a.y-b.y)?"x":"y");
+      const sign=a[axis]<b[axis]?1:-1;
+      if(!c.closed || parts[support].finish==="linework" || parts[support].leaves || sign*(c[axis]-b[axis])<=0)
+        throw new ContactError("Place a solid backing beyond the receiver in the direction of travel.");
+      const gap=sign>0?clearance(b,c,axis):clearance(c,b,axis);
+      if(Math.abs(gap)>(axis==="x"?48:24))
+        throw new ContactError("Draw the receiver directly against its backing, within a tenth of the stage.");
+      const seated=transformContour(b,axis,sign*gap);
+      if(Math.abs(sign>0?clearance(seated,c,axis):clearance(c,seated,axis))>.012)
+        throw new ContactError("Align the receiver with a continuous face of its backing.");
+      shapes[receiver]=seated;
+      parts[support].stroke=0;
+      shot.axis=axis;
+    }
     for(let k=start;k<=end;k++)strokes.set(k,{shot,start,end});
     // Filled outlines carry no extra rim at a mating surface.
     for(const p of parts)if(p.id===s.focus || p.id===s.meet || attached.has(p.id))p.stroke=0;
@@ -353,16 +377,19 @@ function approach(s:Shot,j:number,parts:Part[],shapes:Shape[]){
   if(gap<1)throw new ContactError("Leave a visible initial gap between focus and meet.");
   const travel=gap*sign;
   const bounds={l:b.l,r:b.r,t:b.t,b:b.b};
+  const include=(d:Shape)=>{
+    bounds.l=Math.min(bounds.l,d.l);bounds.r=Math.max(bounds.r,d.r);
+    bounds.t=Math.min(bounds.t,d.t);bounds.b=Math.max(bounds.b,d.b);
+  };
+  for(const [k,p] of parts.entries())if(p.id===s.reveal || p.id===s.backing)include(shapes[k]);
   for(const k of movers){
     const c=shapes[k];
     const overlaps=axis==="x"?c.t<b.b && c.b>b.t:c.l<b.r && c.r>b.l;
     if(k!==j && overlaps && distance(c)<gap-.01)
       throw new ContactError("Move the attached part behind the focus so it cannot strike the receiver first.");
     const end=transformContour(c,axis,travel);
-    for(const d of [c,end]){
-      bounds.l=Math.min(bounds.l,d.l);bounds.r=Math.max(bounds.r,d.r);
-      bounds.t=Math.min(bounds.t,d.t);bounds.b=Math.max(bounds.b,d.b);
-    }
+    include(c);
+    include(end);
   }
   if(bounds.l<0 || bounds.r>480 || bounds.t<25 || bounds.b>240)
     throw new ContactError("Keep the moving assembly within the stage for the full stroke.");
@@ -397,8 +424,15 @@ export function storyboardFilm(input:unknown,prompt=""){
     if(strike.meet && strike.meet!==ribbons[0].id)throw new StoryError("Use the ribbon part id as the print pin receiver.");
     strike.meet=ribbons[0].id;
     strike.motion="slide";
+    const paperParts=parts.filter(p=>/\b(?:paper|sheet)\b/i.test(p.label) && !/\b(?:dot|ribbon|platen|roller)\b/i.test(p.label));
+    if(!strike.backing && paperParts.length===1)strike.backing=paperParts[0].id;
+    const marks=parts.filter(p=>/\b(?:dot|imprint)\b/i.test(p.label) && !/\b(?:head|matrix|pin)\b/i.test(p.label));
+    if(!strike.reveal && marks.length===1)strike.reveal=marks[0].id;
+    const driver=parts.find(p=>/\barmature\b/i.test(p.label) && !/\b(?:fixed|stationary|immobile|pivot|spring)\b/i.test(p.label));
+    if(driver && shots.some(q=>q.focus===strike.focus && q.together?.includes(driver.id)))
+      strike.together=[...new Set([...(strike.together??[]),driver.id])];
   }
-  const {strokes,effects}=linkStrokes(shots,parts);
+  const {strokes,effects}=linkStrokes(shots,parts,original);
   const shapes=original.slice();
   const profiles=parts.map(p=>p.profile?shape(p.profile):undefined);
   if(!joint)checkParts(parts,shapes,shots);

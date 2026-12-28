@@ -2774,6 +2774,20 @@ test("a single stroke crosses shot boundaries without duplicating impact or prin
   assert.equal(track(2,"dot")[9][4],1);
 });
 
+test("a backing seats the ribbon across the sequence and the pin travels the corrected gap",()=>{
+  const p=impactStudy();
+  p.parts.push({id:"sheet",label:"Paper",role:"body",path:"M78 20L85 20L85 80L78 80Z",color:"#a42"});
+  const scene=spatialFilm(p,undefined,questions.pinStory);
+  for(const f of scene.frames)assert.match(f.find(m=>m[1]==="story-ink")[2],/L362 93/);
+  const stroke=scene.tracks.find(t=>t.frame===2 && t.id==="story-tip");
+  assert.equal(stroke.points[7][0],153);
+  p.shots[2].backing="case";
+  assert.throws(()=>spatialFilm(p,undefined,questions.pinStory),/beyond/);
+  p.shots[2].backing="sheet";
+  p.parts.at(-1).path="M95 20L99 20L99 80L95 80Z";
+  assert.throws(()=>spatialFilm(p,undefined,questions.pinStory),/tenth/);
+});
+
 test("rotary repairs identify a failed field without echoing provider content",()=>{
   const film=change=>spatialFilm({...rotaryStudy,...change},undefined,questions.camStory);
   for(const [field,issue] of [["head","head"],["housing","housing"],["engraving","engraving"],["accent","palette"],["view","direction"]])

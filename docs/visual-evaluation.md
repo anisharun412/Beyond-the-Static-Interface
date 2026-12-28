@@ -1,5 +1,9 @@
 # Step 33 · How to compare generated explanations
 
+## Installed Windows 0.15.105 · print pin retest
+
+The [printer trial](trials-0.15.105.json) reached a scene in 37.46 s on one call. The player visited five cues and the first voice start took 362 ms during replay. In the saved close shot the gap started at 8 drawing units, reached zero at samples 7–9 and returned to 8. The printed mark stayed hidden until the subsequent profile. The ribbon ended at x=388 and the paper started at x=410, leaving a second gap. The profile showed a moving armature and pin with the ribbon hidden. This exposed the need for a named support and framing the effect during the strike.
+
 ## Installed Windows 0.15.104 · camera tracking and impact
 
 The [three Auto trials](trials-0.15.104.json) used DeepSeek V4.1 Flash Free. No specialist ran. Each played five cues. Times run from submission to the visible scene.
