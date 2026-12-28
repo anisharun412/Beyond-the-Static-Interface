@@ -26,6 +26,7 @@ const shot=z.strictObject({
   reshape:outline.nullish(),axis:z.enum(["x","y"]).nullish(),
   together:z.array(id).max(3).nullish(),
   meet:id.nullish().describe("Fixed receiver id for a close slide or press that touches and returns."),
+  reveal:id.nullish().describe("Optional separate effect that first appears on impact, such as an imprint."),
   opening:z.number().min(.1).max(.85).nullish()
 });
 const plan=z.strictObject({title:text(80),paper:ink,square:z.boolean().nullish(),parts:z.array(part).min(3).max(10),
@@ -227,6 +228,7 @@ function identifyParts(parts:Part[],shots:Shot[],prompt:string,shapes:Shape[]){
   for(const shot of shots){
     shot.focus=resolve(shot.focus);
     if(shot.meet)shot.meet=resolve(shot.meet);
+    if(shot.reveal)shot.reveal=resolve(shot.reveal);
     if(shot.together)shot.together=[...new Set(shot.together.map(resolve))].filter(id=>id!==shot.focus);
     if(shot.motion && shot.motion!=="hold" && shot.motion!=="pulse" && shot.view!=="exploded" &&
       parts.some(p=>/\b(?:fixed|stationary|immobile)\b/i.test(p.label) &&
@@ -290,8 +292,46 @@ function identifyParts(parts:Part[],shots:Shot[],prompt:string,shapes:Shape[]){
   }
 }
 
-// Each approach is a local, reversible shot. Resolve the stroke against
-// the latest visible geometry, including any earlier permanent reshape.
+// Adjacent shots that drive and release the same part share one stroke.
+// Don't replay a default slide through the receiver on either side.
+function linkStrokes(shots:Shot[],parts:Part[]){
+  const strokes=new Map<number,{shot:Shot;start:number;end:number}>();
+  const effects=new Map<string,number>();
+  for(const [i,s] of shots.entries()){
+    if(!s.meet){
+      if(s.reveal)throw new ContactError("Use reveal on the impact shot with meet only.");
+      continue;
+    }
+    if(!parts.some(p=>p.id===s.focus))throw new StoryError("Every focus must match an existing part id exactly.");
+    const adjacent=(q:Shot|undefined)=>q && !q.meet && !q.reshape && !q.opening && !s.reshape &&
+      (q.view==="section" || q.view==="close") && (q.motion==="slide" || q.motion==="press") &&
+      (!s.axis || !q.axis || q.axis===s.axis) && (q.focus===s.focus || q.together?.includes(s.focus));
+    const lead=adjacent(shots[i-1]),release=adjacent(shots[i+1]);
+    const start=lead?i-1:i,end=release?i+1:i;
+    const attached=new Set<string>();
+    for(let k=start;k<=end;k++){
+      const q=shots[k];
+      if(strokes.has(k))throw new ContactError("Use one impact per moving assembly sequence.");
+      for(const id of [q.focus,...q.together??[]])if(id!==s.focus)attached.add(id);
+    }
+    const shot={...s,together:[...attached]};
+    for(let k=start;k<=end;k++)strokes.set(k,{shot,start,end});
+    // Filled outlines carry no extra rim at a mating surface.
+    for(const p of parts)if(p.id===s.focus || p.id===s.meet || attached.has(p.id))p.stroke=0;
+    if(!s.reveal){
+      const result=parts.filter(p=>/\b(?:imprint|printed dot|ink dot|impact mark|dent|new mark)\b/i.test(p.label));
+      if(result.length===1 && !shots.slice(0,i).some(q=>q.focus===result[0].id))s.reveal=result[0].id;
+    }
+    if(s.reveal){
+      if(!parts.some(p=>p.id===s.reveal) || s.reveal===s.focus || s.reveal===s.meet ||
+        attached.has(s.reveal) || effects.has(s.reveal) || shots.slice(0,i).some(q=>q.focus===s.reveal))
+        throw new StoryError("Use a distinct existing result part id for reveal. Show it only after impact.");
+      effects.set(s.reveal,i);
+    }
+  }
+  return {strokes,effects};
+}
+
 function approach(s:Shot,j:number,parts:Part[],shapes:Shape[]){
   const receiver=parts.findIndex(p=>p.id===s.meet);
   if(receiver<0 || j===receiver || s.together?.includes(s.meet!))
@@ -300,8 +340,8 @@ function approach(s:Shot,j:number,parts:Part[],shapes:Shape[]){
     throw new ContactError("Use meet only on a close slide or press without reshape or opening.");
   const movers=parts.flatMap((p,k)=>k===j || s.together?.includes(p.id)?[k]:[]);
   for(const k of [receiver,...movers]){
-    if(!shapes[k].closed || parts[k].finish==="linework" || parts[k].leaves || parts[k].stroke)
-      throw new ContactError("Give meet participants closed solid paths without strokes, leaves or linework.");
+    if(!shapes[k].closed || parts[k].finish==="linework" || parts[k].leaves)
+      throw new ContactError("Give part "+(k+1)+" a closed solid path without leaves or linework for contact.");
   }
   const a=shapes[j],b=shapes[receiver];
   const axis=s.axis??(Math.abs(a.x-b.x)>Math.abs(a.y-b.y)?"x":"y");
@@ -326,8 +366,10 @@ function approach(s:Shot,j:number,parts:Part[],shapes:Shape[]){
   }
   if(bounds.l<0 || bounds.r>480 || bounds.t<25 || bounds.b>240)
     throw new ContactError("Keep the moving assembly within the stage for the full stroke.");
-  return {receiver,movers,bounds,at(t:number):Pose{
-    const delta=travel*(ease((12*t-3)/4)-ease((12*t-9)/3));
+  return {receiver,movers,bounds,at(t:number,phase:"lead"|"release"|"impact",start:number,end:number):Pose{
+    const amount=phase==="lead" ? .45*ease(t) : phase==="release"?1-ease(t):
+      start+(1-start)*ease((12*t-3)/4)-(1-end)*ease((12*t-9)/3);
+    const delta=travel*amount;
     return axis==="x"?[delta,0,0]:[0,delta,0];
   }};
 }
@@ -335,12 +377,28 @@ function approach(s:Shot,j:number,parts:Part[],shapes:Shape[]){
 export function storyboardFilm(input:unknown,prompt=""){
   const joint=compressionQuestion(prompt)?jointStory(input,prompt):undefined;
   const {title:name,paper,parts,shots,square}=joint??plan.parse(input);
+  // A spurious leaf count on an enclosure must not turn it into an iris.
+  for(const p of parts)if(p.leaves && !/iris|aperture|blade|diaphragm|leaf|leaves|shutter/i.test(p.id+" "+p.label))
+    p.leaves=null;
   const inspection=joint?undefined:slottedProjection(parts,shots,prompt,paper);
   if([name,...shots.map(s=>s.caption),...parts.map(p=>p.label)].some(hasReading))
     throw new StoryError("Use qualitative explanations without invented measurements.");
   const proportional=!!square || parts.some(p=>p.leaves);
   const original=parts.map(p=>shape(p.path,proportional));
   const pair=joint?undefined:identifyParts(parts,shots,prompt,original);
+  if(!joint && /\bdot[ -]matrix\b/i.test(prompt) && /\bribbon\b/i.test(prompt) && /\bpin\b/i.test(prompt)){
+    const pins=parts.filter(p=>/\b(?:pin|needle|stylus)\b/i.test(p.label));
+    const ribbons=parts.filter(p=>/\bribbon\b/i.test(p.label));
+    const strike=shots.find(s=>s.view==="close" && pins.some(p=>p.id===s.focus));
+    if(!strike && shots.some(s=>!parts.some(p=>p.id===s.focus)))
+      throw new StoryError("Every focus must match an existing part id exactly.");
+    if(!strike || ribbons.length!==1)
+      throw new StoryError("Draw one ink ribbon and a separate print pin. Focus a close slide on that pin.");
+    if(strike.meet && strike.meet!==ribbons[0].id)throw new StoryError("Use the ribbon part id as the print pin receiver.");
+    strike.meet=ribbons[0].id;
+    strike.motion="slide";
+  }
+  const {strokes,effects}=linkStrokes(shots,parts);
   const shapes=original.slice();
   const profiles=parts.map(p=>p.profile?shape(p.profile):undefined);
   if(!joint)checkParts(parts,shapes,shots);
@@ -392,7 +450,8 @@ export function storyboardFilm(input:unknown,prompt=""){
       (oscillation.test(s.caption) && /\b(?:cone|membrane|diaphragm|coil|reed|transducer|piston)\b/i.test(parts[j].label));
     if(s.meet && (face || shots[i-1]?.view==="exploded"))
       throw new ContactError("Reassemble in front view before approaching a receiver.");
-    const contact=s.meet?approach(s,j,parts,visible):undefined;
+    const stroke=strokes.get(i);
+    const contact=stroke?approach(stroke.shot,parts.findIndex(p=>p.id===stroke.shot.focus),parts,visible):undefined;
     const motion=s.opening!=null ? "hold" : !contact && s.view!=="exploded" && !s.reshape && movingSubject && s.motion!=="hold" &&
       !/\b(?:rotat\w*|spin\w*|pivot\w*)\b/i.test(s.caption) ? "vibrate":s.motion;
     const partner=pair && (j===pair.a || j===pair.b)?(j===pair.a?pair.b:pair.a):-1;
@@ -430,7 +489,8 @@ export function storyboardFilm(input:unknown,prompt=""){
     last=target;
     for(const [k,p] of parts.entries()){
       const key=members[k],a=visible[k];
-      const active=!turns.length && (j===k || (s.together?.includes(p.id) && ["vibrate","press","slide"].includes(motion??"")));
+      const active=contact?contact.movers.includes(k):!turns.length &&
+        (j===k || (s.together?.includes(p.id) && ["vibrate","press","slide"].includes(motion??"")));
       const leaves=s.view!=="profile" && p.leaves;
       const width=leaves ? .9 : p.stroke || (a.closed?0:1.7);
       const wire=!face && !leaves && p.finish==="linework";
@@ -440,20 +500,23 @@ export function storyboardFilm(input:unknown,prompt=""){
       const [x,y]=offset(s.view,a,k),was=previous[k];
       const onScreen=Math.abs((a.x+x-240)*target[2]+target[0])<240+a.w*target[2]/2 &&
         Math.abs((a.y+y-130)*target[2]+target[1])<104+a.h*target[2]/2;
-      const opacity=face?Number(face.poses.has(p.id)):inspection?.added && p===inspection.marker?0:
-        onScreen?(joint || k===contact?.receiver || contact?.movers.includes(k) ||
+      const reveal=effects.get(p.id);
+      const opacity=reveal!==undefined && i<reveal?0:face?Number(face.poses.has(p.id)):inspection?.added && p===inspection.marker?0:
+        onScreen?(joint || reveal!==undefined || k===contact?.receiver || contact?.movers.includes(k) ||
           (k===partner && s.view==="close")?1:alpha(p,s.view,s.focus,!!profiles[k])):0;
       if(!i)was.a=opacity;
       const solo=stationary.length===1 && stationary[0]===key;
       if(solo || was.a!==1 || opacity!==1 || x || y || was.x || was.y || active && motion && motion!=="hold"){
         move(scene,i,{id:key},t=>{
-          const u=ease(t/.52),v=ease((t-.16)/.84);
+          const u=reveal===i?ease((12*t-7)/2):ease(t/.52),v=ease((t-.16)/.84);
           if(solo){
             const pan=ease(t/.58),z=mix(from[2],target[2],pan);
             return [mix(from[0],target[0],pan)+(a.x-240)*(z-1),
               mix(from[1],target[1],pan)+(a.y-130)*(z-1),0,z,mix(was.a,opacity,u)];
           }
-          const [dx,dy,turn]=contact && active?contact.at(t):gesture(active?motion:null,visible[j],v,s.axis);
+          const [dx,dy,turn]=contact && stroke && active?
+            contact.at(t,s.meet?"impact":i===stroke.start?"lead":"release",i>stroke.start ? .45 : 0,i<stroke.end?1:0):
+            gesture(active?motion:null,visible[j],v,s.axis);
           const pulse=active?Math.sin(Math.PI*v)**2:0;
           return [mix(was.x,x,u)+dx,mix(was.y,y,u)+dy,turn,
             motion==="expand"?1+pulse*.16:1,mix(was.a,opacity,u)*(motion==="pulse"?1-.65*pulse:1)];

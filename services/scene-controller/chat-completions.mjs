@@ -269,8 +269,10 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
     else if(story && rotaryIntent(utterance))messages.push({role:"system",content:rotaryBrief(rotaryIntent(utterance))});
     else if(story && compressionQuestion(utterance))messages.push({role:"system",content:compressionBrief});
     else if(story)messages.push({role:"system",content:storyboardBrief+
+      (/\bdot[ -]matrix\b/i.test(utterance) && /\bribbon\b/i.test(utterance)?
+        " Show a side cutaway of one print pin, not a count of rows. Name the print pin, ink ribbon, paper and printed dot separately. Show a closed pin facing right, ribbon just ahead, paper touching ribbon. Close slide on pin with meet ribbon, reveal dot. No invented row count.":"")+
       (/\b(?:strik\w*|hits?|taps?|touch\w*)\b/i.test(utterance)?
-        " For a linear impact, use meet on the single close shot. Start just short of the fixed target. Put the moving part in focus. Avoid implying another impact in the remaining shots.":"")+
+        " For a linear impact use meet on a single close slide. Draw two solid faces with a small visible gap. The focus touches the target and returns. Use reveal on this same shot for a new result like a printed dot. No leaves or opening. Keep the approach and return on the same axis.":"")+
       (/\bencoder\b/i.test(utterance) && /\bslotted\b/i.test(utterance) && /\bclose[ -]?up\b/i.test(utterance)?
         " Draw a shaft encoder assembly with distinctive housing, a separate inside disc (id disc), inside fixed sensor (id sensor) and index mark (id mark). Show a wide view, section on the sensor, then close on the disc rotating with the mark. The controller cuts illustrative slots in the face for this close-up. The fixed reader never rotates.":"")+
       (/\b(?:iris|aperture|diaphragm shutter)\b/i.test(utterance)?" For an iris, use square=true. Author a single body for the blade assembly with leaves:7 and a circular envelope path. The host draws the leaves and hole. Do not cover it with glass, a pivot or opening disk. In close focus the blades and set opening:0.22 (starts at 0.64). Show blades pivoting in their plane.":"")+

@@ -176,6 +176,16 @@ export const cutawayStory={
     {view:"exploded",focus:"cone",caption:"Here are the parts separated."}
   ]
 };
+export function impactStudy(){
+  const p=structuredClone(pinStudy);
+  p.parts[0].leaves=6;
+  p.parts[1].stroke=2;
+  p.parts.push({id:"dot",label:"Printed dot",role:"body",path:"M74 49L76 49L76 51L74 51Z",color:"#135"});
+  p.shots[1].motion="slide";
+  p.shots.push({...p.shots[1],caption:"The pin returns."});
+  return p;
+}
+
 export const pinStudy={
   title:"Impact printing",paper:"#fff",
   parts:[

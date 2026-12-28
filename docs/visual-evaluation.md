@@ -1,5 +1,17 @@
 # Step 33 · How to compare generated explanations
 
+## Installed Windows 0.15.104 · camera tracking and impact
+
+The [three Auto trials](trials-0.15.104.json) used DeepSeek V4.1 Flash Free. No specialist ran. Each played five cues. Times run from submission to the visible scene.
+
+| Prompt | Calls | Seconds | Observation |
+| --- | ---: | ---: | --- |
+| Eccentric cam | 1 | 27.09 | Voice start measured at 477 ms during playback. The disk remained against the follower. |
+| Reciprocating saw | 2 | 38.03 | One schema rejection. The blade, clamp and rod moved together. |
+| Dot matrix printer | 3 | 56.80 | Two contact rejections. The accepted scene showed the dot too soon and overshot the ribbon outside the close shot. |
+
+In a separate Edge replay of the two saved rotary scenes, each passed 97 contact and attachment samples. Their measured strokes were 24 and 64 drawing units respectively. Playback success alone missed the printer defect. In the saved tracks, the pin had a gap of 3 units and moved by 14.2 units during adjacent shots. The housing had also taken on an unrelated iris shape. This motivated the linked stroke, delayed effect and leaf checks in 0.15.105. The trial also illustrates a remaining narration risk. An unsupported pin-row count in the introduction passed review.
+
 ## Installed Windows 0.15.103 · rotary and optical retest
 
 The [four Auto trials](trials-0.15.103.json) used the saved DeepSeek V4.1 Flash Free connection. All four routed through the director without a specialist. These are repeated development prompts. They measure delivery on these examples only.

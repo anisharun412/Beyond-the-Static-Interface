@@ -2725,7 +2725,7 @@ test("signal payloads distinguish pressure, voltage and charge and omit unbound 
   assert.equal(signalFilm(p).steps[1],"Preamp + LPF sends Item 1 to Sink A.");
 });
 
-import {cutawayStory,compressedJoint,rotaryStudy,pinStudy} from "./model-fixtures.mjs";
+import {cutawayStory,compressedJoint,rotaryStudy,pinStudy,impactStudy} from "./model-fixtures.mjs";
 
 test("a named strike resolves unique labels and travels to the painted face, dwells and retracts",()=>{
   const film=p=>spatialFilm(p,undefined,questions.pinStory);
@@ -2757,6 +2757,21 @@ test("a vertical approach moves attachments together and rejects an early passen
   assert.deepEqual(track("tip"),track("shaft"));
   p.parts[3].path="M25 40L35 40L35 65L25 65Z";
   assert.throws(film,/attached part behind/);
+});
+
+test("a single stroke crosses shot boundaries without duplicating impact or printing early",()=>{
+  const p=impactStudy();
+  const scene=spatialFilm(p,undefined,questions.pinStory);
+  const track=(frame,id)=>scene.tracks.find(t=>t.id==="story-"+id && t.frame===frame).points;
+  const stroke=[1,2,3].map(i=>track(i,"tip").map(v=>v[0]));
+  assert.equal(stroke[0].at(-1),stroke[1][0]);
+  assert.equal(stroke[1].at(-1),stroke[2][0]);
+  assert.equal(stroke[2].at(-1),0);
+  assert.equal(Math.max(...stroke.flat()),131);
+  assert.ok(stroke[0].every(x=>x<131));
+  assert.ok(track(1,"dot").every(v=>v[4]===0));
+  assert.ok(track(2,"dot").slice(0,8).every(v=>v[4]===0));
+  assert.equal(track(2,"dot")[9][4],1);
 });
 
 test("rotary repairs identify a failed field without echoing provider content",()=>{
