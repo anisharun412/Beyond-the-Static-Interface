@@ -115,6 +115,12 @@ enum DrawingIssue {
     Illustration,
     BeatFields,
     ActorFields,
+    Head,
+    Housing,
+    Engraving,
+    Mount,
+    Palette,
+    Direction,
     Schema,
     Contour,
     Rect,
@@ -262,6 +268,7 @@ mod tests {
         for issue in [
             "rect", "rectschema", "rectempty", "rectbounds", "circle", "path", "outline",
             "causality", "payload", "placement", "preflight", "illustration", "beatfields", "actorfields",
+            "head", "housing", "engraving", "mount", "palette", "direction",
         ] {
             drawing["drawingIssues"] = json!([issue]);
             assert_eq!(checked(drawing.clone()).unwrap(), drawing);

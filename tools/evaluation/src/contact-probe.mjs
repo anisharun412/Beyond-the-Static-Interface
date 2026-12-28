@@ -250,7 +250,10 @@ export function inspectRotary(){
     return false;
   };
   const drive=pose(pin?path("crank"):round);
-  return {contact,attached:joined(false) && joined(true),slot:!!pin,
+  const blade=path("blade");
+  const socket=point(head,327.1,132);
+  const mounted=!blade || (inside(head,socket.x,socket.y) && inside(blade,socket.x,socket.y));
+  return {contact,attached:joined(false) && joined(true) && mounted,slot:!!pin,
     slide:face[axis],slip:c[tangent]-face[tangent],angle:Math.atan2(drive.b,drive.a)*180/Math.PI,
     head:center(head)[axis]-face[axis],rod:center(rod)[axis]-face[axis]};
 }

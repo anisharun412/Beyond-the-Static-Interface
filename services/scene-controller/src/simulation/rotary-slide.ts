@@ -31,9 +31,24 @@ const request=z.strictObject({
 });
 // Keep accepting existing bounded vector drawings. New proposals can
 // describe the same features directly as vertices, without SVG grammar.
-const outlineInput=z.union([polygon,line(480)]).transform(v=>typeof v==="string"?v:
-  v.map(([x,y],i)=>(i?"L":"M")+x+" "+y).join("")+"Z");
+const outlineInput=z.preprocess(v=>{
+  // Some compatible providers serialize nested tool arguments twice.
+  // Only a small numeric array may cross this boundary, even on repair.
+  if(typeof v==="string" && v.length<=640 && /^\s*\[/.test(v)){
+    try{return JSON.parse(v);}catch{return null;}
+  }
+  return v;
+},z.union([polygon,line(480).regex(/^M/i)])).transform(v=>typeof v==="string"?v:
+  v.map(([x,y],i)=>(i?"L":"M")+round(x)+" "+round(y)).join("")+"Z");
 const plan=request.extend({housing:outlineInput,head:outlineInput,engraving:outlineInput});
+type Field="housing"|"head"|"engraving";
+export class RotaryError extends Error{
+  readonly issue:Field|"mount"|"palette"|"direction";
+  constructor(issue:RotaryError["issue"],message:string){super(message);this.issue=issue;}
+}
+function invalid(field:Field):never{
+  throw new RotaryError(field,"Correct "+field+" only. Supply 5–14 ordered [x,y] pairs in 0..100 with positive width and height. No strings, paths or nested objects.");
+}
 export function rotaryTool(){
   const {$schema:_,...parameters}=z.toJSONSchema(request,{target:"draft-7"});
   return {type:"function",function:{name:"direct_mechanism",parameters,
@@ -46,7 +61,8 @@ export function rotaryBrief(kind:Kind){
       "An eccentric circular disk turns clockwise under a flat horizontal follower. Assume a return load keeps the follower against the cam. The tool on top rises and returns.",
     "Host draws the contact, guide and rod. paper, frame, drive, slider and accent are five #RRGGBB colors. housing, head and engraving are independent polygons. Each is an array of 5 to 14 numeric [x,y] pairs in a local 0..100 square. Give only the outer perimeter in order, like [[0,25],[30,0],[100,15],[95,100],[0,80]]. No SVG strings or code.",
     "housing is the stationary machine silhouette. Add distinctive shoulders. head is the solid working end of the rod. Give it a recognizable outline for this application, e.g. a toothed edge for cutting or a stepped die for forming.",
-    kind==="yoke"?"The rod enters head from the left at y=50.":"The rod enters head from below at x=50.",
+    kind==="yoke"?"The rod enters head from the left at y=50. For a saw draw the blade clamp. The host adds teeth.":
+      "The rod enters head from below at x=50. For stamping draw the stepped tool above the rod. A return load is assumed, not drawn.",
     "engraving is an asymmetric rotor inset. Choose short or long stroke, view for the second shot and finish for housing. Keep title under 55 characters, intro and application under 125 characters each. Identify the input and output, then explain a practical use or constraint. The host narrates travel. No numerical claims."
   ].join(" ");
 }
@@ -103,8 +119,29 @@ function disc(x:number,y:number,r:number){
     "C"+[x+k,y-r,x+r,y-k,x+r,y].join(" ")+"Z";
 }
 
+function decode(input:unknown){
+  const result=plan.safeParse(input);
+  if(result.success)return result.data;
+  const field=result.error.issues[0].path[0];
+  if(field==="housing" || field==="head" || field==="engraving")invalid(field);
+  if(["paper","frame","drive","slider","accent"].includes(String(field)))
+    throw new RotaryError("palette","Set the five material colors to six-digit hex strings starting with #.");
+  if(field==="view" || field==="finish" || field==="stroke")
+    throw new RotaryError("direction","Use view contact, travel or overview, finish solid or linework, and stroke short or long.");
+  throw result.error;
+}
+
+function fit(field:Field,...args:Parameters<typeof outline>){
+  try{return outline(...args);}
+  catch(error){
+    if(field==="head" && error instanceof ContactError && error.message.includes("mounting"))
+      throw new RotaryError("mount",error.message);
+    invalid(field);
+  }
+}
+
 export function rotaryFilm(input:unknown,kind:Kind,prompt:string){
-  const p=plan.parse(input),slot=kind==="yoke";
+  const p=decode(input),slot=kind==="yoke";
   const contradiction=slot?/\b(?:horizontal slot|vertical stroke|yoke (?:rotates|spins|rises)|roller follower)\b/i:
     /\b(?:roller follower|concentric|cam pulls|positively driven|return without|without a return)\b/i;
   const clean=(text:string,fallback:string)=>hasReading(text) || contradiction.test(text) ||
@@ -125,51 +162,68 @@ export function rotaryFilm(input:unknown,kind:Kind,prompt:string){
   const color=(s:string)=>silhouetteInk(s,p.paper);
   const [drive,slider,accent,frame]=[p.drive,p.slider,p.accent,p.frame].map(color);
   const cx=slot?163:240,cy=slot?132:166,r=slot?10:36;
-  const tool=slot && /\b(?:saw|sawing)\b/i.test(prompt)?"Saw blade":
+  const saw=slot && /\b(?:saw|sawing)\b/i.test(prompt);
+  const tool=saw?"Saw blade":
     !slot && /\bstamping\b/i.test(prompt)?"Stamping head":
     p.toolName && !hasReading(p.toolName)?p.toolName:"Working head";
   const names=slot?["Crank","Crank pin","Slotted yoke","Output rod",tool]:
     ["Shaft","Eccentric cam","Flat follower","Guided rod",tool];
+  const housing=fit("housing",p.housing,slot?62:80,45,slot?284:320,173);
+  const size=slot?38:29;
+  const inset=fit("engraving",p.engraving,cx-size/2,cy-size/2,size,size);
+  const head=slot?fit("head",p.head,326,saw?116:108,saw?29:103,saw?32:48,"left"):
+    fit("head",p.head,189,55,102,23,"bottom");
   const views=["Overview",p.view==="overview"?"Overview":p.view==="travel"?"Stroke":"Contact","Reversal","Return","Overview"];
-  const zoom=[1,p.view==="overview"?1:p.view==="travel"?1.14:1.66,1.18,1.38,1];
-  const pose=(i:number)=>{
-    const z=zoom[i];
-    return [(240-cx)*(z-1)*1.8,slot?0:(130-(i===1?130:111))*(z-1),z];
+  // A contact shot follows the sliding point, a travel shot follows the
+  // output. Keep the return and the next shot continuous at every cut.
+  const pose=(i:number,t:number)=>{
+    if(i===0)return [0,0,1];
+    const {x,y,dx,dy}=slidePose(kind,i,t,p.stroke==="short");
+    const z=i===1?(p.view==="overview"?1:p.view==="travel"?1.35:slot?1.71:1.85):
+      i===2?(slot?1.22:1.12):i===3?(slot?1.32:1.34):1;
+    if(z===1)return [0,0,1];
+    const contact=i===1 && p.view==="contact";
+    const fx=contact?cx+x:slot?(i===2?217:283)+dx:cx;
+    const fy=contact?cy+y-(slot?0:r):slot?cy:i===2?127:105+dy;
+    return [(240-fx)*z,(130-fy)*z,z];
   };
   for(const [i,marks] of scene.frames.entries()){
     const draw=pen(marks);
     const path=(key:string,d:string,c:string,w=0)=>draw.path("story-"+key,d,c,w);
-    const housing=outline(p.housing,slot?62:80,45,slot?284:320,173);
     path("housing",p.finish==="linework"?traceOutline(housing):housing,frame,p.finish==="linework"?1.4:0);
     if(slot)path("crank",disc(cx,cy,59)+disc(cx-36,cy,12)+disc(cx,cy-37,8)+disc(cx,cy+37,8),drive);
     const rotor=slot?"crank":"disk";
     if(!slot)path(rotor,disc(cx,cy,r),drive);
-    const size=slot?38:29;
-    path("inlay",outline(p.engraving,cx-size/2,cy-size/2,size,size),legibleInk(accent,drive));
+    path("inlay",inset,legibleInk(accent,drive));
     path("hub",disc(cx,cy,6),accent);
     if(slot){
       path("rod","M179 125L329 125L329 139L179 139Z",slider);
       path("guide","M242 106L272 106L272 125L242 125ZM242 139L272 139L272 158L242 158Z",frame);
       path("shoe","M141 78L185 78L185 186L141 186ZM153 88L173 88L173 176L153 176Z",slider);
       path("pin",disc(cx,cy,r),legibleInk(accent,drive));
-      path("head",outline(p.head,326,108,103,48,"left"),accent);
+      if(saw){
+        const teeth=Array.from({length:11},(_,j)=>"L"+(423-j*7)+" 145L"+(421-j*7)+" 139").join("");
+        path("blade","M327 125L429 125L429 139"+teeth+"L327 139Z",legibleInk(drive,p.paper));
+      }
+      path("head",head,accent);
     }else{
       path("rod","M232 76L248 76L248 125L232 125Z",slider);
       path("guide","M196 95L232 95L232 100L196 100ZM248 95L284 95L284 100L248 100Z",frame);
       path("shoe","M181 119L299 119L299 130L181 130Z",slider);
-      path("head",outline(p.head,189,55,102,23,"bottom"),accent);
+      path("head",head,accent);
     }
     const members=marks.map(m=>m[1]);
-    const focus=(slot?["crank","pin","shoe","rod","head"]:["hub","disk","shoe","rod","head"])[i];
+    const focus=(slot?["crank","pin","shoe","rod",saw?"blade":"head"]:["hub","disk","shoe","rod","head"])[i];
     draw.text("take-"+i,68,13,"0"+(i+1)+"   /   "+views[i],slider,9);
     draw.line("rule",140,13,308,13,slider,.8);
     draw.text("subject-"+i+"-"+focus,390,13,names[i],drive,10);
-    const start=pose(Math.max(0,i-1)),end=pose(i);
+    const start=pose(Math.max(0,i-1),1);
     move(scene,i,{members,pivot:[240,130]},t=>{
-      const u=t*t*(3-2*t),at=(j:number)=>start[j]+u*(end[j]-start[j]);
+      const end=pose(i,t),v=Math.min(1,t/(i===4?1:.58));
+      const u=v*v*(3-2*v),at=(j:number)=>start[j]+u*(end[j]-start[j]);
       return [at(0),at(1),0,at(2)];
     });
-    for(const id of [rotor,"inlay",...(slot?["pin"]:[]),"shoe","rod","head"]){
+    for(const id of [rotor,"inlay",...(slot?["pin"]:[]),"shoe","rod","head",...(saw?["blade"]:[])]){
       move(scene,i,{id:"story-"+id},t=>{
         const {x,y,dx,dy,angle}=slidePose(kind,i,t,p.stroke==="short");
         if(id==="pin")return [x,y,0];

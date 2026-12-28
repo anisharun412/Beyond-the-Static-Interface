@@ -18,7 +18,7 @@ import {normalizeRectangle,rectanglePath} from "./rectangle.ts";
 import {parsePath} from "./local-path.ts";
 import {normalizeSignalArt,signalFilm,signalQuestion,signalTool} from "./signal-film.ts";
 import {storyboardFilm,storyboardTool,StoryError} from "./storyboard.ts";
-import {rotaryIntent,rotaryFilm,rotaryTool} from "./rotary-slide.ts";
+import {rotaryIntent,rotaryFilm,rotaryTool,RotaryError} from "./rotary-slide.ts";
 import {ContactError,compressionQuestion} from "./compression.ts";
 import {reviewRelations} from "./scene-criticism.ts";
 import {indexedRequest,indexing,indexMotion,type Indexing} from "./indexed-motion.ts";
@@ -650,6 +650,7 @@ function compileAxis(input:unknown,details:AxisDetails,contactRequired:boolean){
 
 // Return only a bounded category. No provider strings enter telemetry.
 export function mechanismIssue(error:unknown){
+  if(error instanceof RotaryError)return error.issue;
   if(error instanceof ContactError)return "contact";
   if(error instanceof StoryError){
     if(/unique|identifier|part id|focus must/i.test(error.message))return "identity";
@@ -697,6 +698,7 @@ export function mechanismIssue(error:unknown){
 }
 
 export function mechanismFeedback(error:unknown){
+  if(error instanceof RotaryError)return error.message+" Preserve every valid layer. Resubmit the complete plan.";
   if(error instanceof ContactError)return error.message+" Keep the rest of the illustration unchanged.";
   if(error instanceof StoryError)return error.message;
   if(error instanceof RelationError)return error.feedback+" Keep unrelated artwork unchanged.";

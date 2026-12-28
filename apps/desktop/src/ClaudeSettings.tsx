@@ -55,6 +55,8 @@ const drawingReasons:Record<string,string>={
   causality:"Transfer order or delivery",payload:"Signal or payload mismatch",placement:"No clear route",
   preflight:"Rendered bounds or motion",illustration:"Illustration detail",beatfields:"Transfer fields",
   path:"Invalid drawing path",motion:"Moving part or animation",outline:"Outline or unclosed fill",
+  head:"Working head outline",housing:"Housing outline",engraving:"Rotor detail",
+  mount:"Rod attachment",palette:"Material colors",direction:"Shot or stroke settings",
   actorfields:"Component fields",identity:"Component identity",schema:"Scene fields"
 };
 function LastRequest({metrics:m}:{metrics:TurnMetrics}){
