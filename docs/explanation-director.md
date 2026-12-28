@@ -1,5 +1,13 @@
 # Explanation Director
 
+## Persistent mounts and caption review · 0.15.107
+
+For a rigid attachment, set the child part's `mountedOn` to its carrier id. Nested attachments share a root. A close shot can focus a detail and still rotate around the root. Linear motion includes the attached parts in the close framing. Use `together` for a temporary grouping. Use `meet` for a receiver. The compiler rejects cycles, missing parents, a fixed support moving with the group, or an impact effect that belongs to the moving group. An exploded view can separate the parts.
+
+Use `roundFace` only for a solid circular feature. It fits a circle into the projected outline bounds. Supply any directional marks as separate mounted parts. For print impact, an identifiable translating armature follows the pin and a printed dot uses the impact axis. The controller leaves hinged or rotating armatures to the authored mechanism.
+
+The storyboard critic examines the compiled tracks before the drawing is accepted. It looks for explicit English movement or stillness claims with unambiguous part names. It distinguishes camera transforms from part translation, rigid rotation and aperture contour changes. A mismatch identifies the cue and part numbers for repair. It cannot infer every paraphrase, check the intended physics of arbitrary machines or establish human recognition. The specialist rotary and compressed-joint routes retain their separate checks.
+
 ## Contact-directed shots · 0.15.104–0.15.106
 
 In a free-form cutaway, the director can name a stationary receiver with `meet` on a close slide or press. For example, a print pin can approach an ink ribbon along x. Give the pin and ribbon separate ids and solid, closed contours with an initial gap. Put attachments in `together`. Exact part ids take priority. A unique normalized label can recover an id mismatch. Ambiguous labels go back for correction.

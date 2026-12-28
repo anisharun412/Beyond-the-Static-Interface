@@ -49,6 +49,10 @@ const encoderPlan={
 };
 const encoder=spatialFilm(encoderPlan,undefined,"Show a motor in cross-section with a close-up of the disc.");
 const readerScene=spatialFilm(encoderPlan,undefined,questions.spindleStory);
+const coupled=impactStudy();
+coupled.parts.push({id:"arm",role:"inside",label:"Armature",path:"M9 43H18V57H9Z",color:"#a53"});
+coupled.shots[1].motion="hold";
+coupled.shots[1].caption="The coil drives the armature and print pin toward the ribbon.";
 const data=resolveStudio(scene);
 const relay=spatialFilm({title:"Sound pickup",paper:"#111827",
   scenery:[{path:"M0 90Q32 46 100 90L100 98H0Z",color:"#508",motion:"rise"}],
@@ -145,7 +149,7 @@ const bundle=await build({
     const sight=${JSON.stringify(spatialFilm(beamFixture,undefined,questions.interrupter))};
     const rotary=${JSON.stringify([questions.camStory,questions.yokeStory].map(q=>spatialFilm(rotaryStudy,undefined,q)))};
     const strike=${JSON.stringify(spatialFilm(pinStudy,undefined,questions.pinStory))};
-    const linked=${JSON.stringify(spatialFilm(impactStudy(),undefined,questions.pinStory))};
+    const linked=${JSON.stringify(spatialFilm(coupled,undefined,questions.pinStory))};
     window.gapAt=(p,shot)=>{
       flushSync(()=>root.render(<StudioView scene={shot?linked:strike} index={shot??2} time={1}
         progress={p} interactive hold={()=>{}}/>));
@@ -161,7 +165,9 @@ const bundle=await build({
       const gap=(b.left-a.right)/pin.getScreenCTM().a;
       if(!shot)return gap;
       const dot=path("dot").closest("[data-region]");
-      return {gap,opacity:Number(getComputedStyle(dot).opacity)};
+      const mark=path("dot").getBBox(),arm=path("arm").getBoundingClientRect();
+      return {gap,opacity:Number(getComputedStyle(dot).opacity),joint:a.left-arm.right,
+        aspect:mark.width/mark.height,round:path("dot").getAttribute("d").includes("C")};
     };
     window.rotaryAt=(kind,i,p)=>{
       flushSync(()=>root.render(<StudioView scene={rotary[kind]} index={i} time={1}
@@ -596,6 +602,7 @@ try{
   assert.ok(Math.abs(gaps[0]-131)<.02 && Math.abs(gaps.at(-1)-131)<.02);
   const sequence=await page.evaluate(()=>[1,2,3].flatMap(i=>Array.from({length:49},(_,k)=>window.gapAt(k/48,i))));
   assert.ok(sequence.every(s=>s.gap>-.02));
+  assert.ok(sequence.every(s=>Math.abs(s.joint)<.02 && s.round && Math.abs(s.aspect-1)<.01));
   assert.ok(sequence.slice(0,49+28).every(s=>s.opacity===0));
   assert.ok(sequence.slice(49+36).every(s=>s.opacity===1));
   assert.ok(sequence.slice(49+28,98).every(s=>Math.abs(s.gap)<.02));

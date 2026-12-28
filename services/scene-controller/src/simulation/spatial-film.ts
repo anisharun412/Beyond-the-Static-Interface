@@ -669,6 +669,8 @@ export function mechanismIssue(error:unknown){
       return path.includes("layers")?"illustration":"actorfields";
     }
     if(path?.[0]==="beats")return "beatfields";
+    if(path?.[0]==="shots")return "beatfields";
+    if(path?.[0]==="parts" && !path.includes("path"))return "actorfields";
     const shape=error.issues[0]?.path.find(key=>key==="rect" || key==="circle" || key==="path");
     return shape==="rect"?"rectschema":shape??"schema";
   }

@@ -2788,6 +2788,56 @@ test("a backing seats the ribbon across the sequence and the pin travels the cor
   assert.throws(()=>spatialFilm(p,undefined,questions.pinStory),/tenth/);
 });
 
+test("printer couples its armature before impact and leaves a round mark on the strike axis",()=>{
+  const p=impactStudy();
+  p.shots[0].caption="A print head moves across the sheet.";
+  p.shots[1].motion="hold";
+  p.shots[1].caption="The coil drives the armature and print pin toward the ribbon.";
+  p.parts.push({id:"arm",label:"Armature",role:"inside",color:"#159",path:"M8 43H18V57H8Z"});
+  const scene=spatialFilm(p,undefined,questions.pinStory);
+  assert.doesNotMatch(scene.steps[0],/moves across/);
+  for(let i=1;i<=3;i++){
+    const track=id=>scene.tracks.find(t=>t.frame===i && t.id==="story-"+id).points;
+    assert.deepEqual(track("arm"),track("tip"));
+    assert.ok(track("arm").some(v=>v[0]>1));
+  }
+  const d=scene.frames[2].find(m=>m[1]==="story-dot")[2];
+  assert.equal(d.split("C").length,5);
+  assert.equal(Number(d.split(" ")[1].split("C")[0]),130.5);
+});
+
+test("permanent mounts follow the root pivot through changes of focus and reject cycles",()=>{
+  const p=structuredClone(cutawayStory);
+  p.parts[1].roundFace=true;
+  p.parts[2].mountedOn="coil";
+  p.parts.push({id:"cap",role:"body",label:"Index",mountedOn:"cone",path:"M53 45H56V50H53Z",color:"#304"});
+  p.shots.splice(2,3,{view:"close",focus:"cap",motion:"rotate",caption:"The index and cone rotate together."});
+  const film=()=>spatialFilm(p,undefined,"Show the rotor in a cutaway and close-up.");
+  const scene=film();
+  const turn=scene.tracks.find(t=>t.frame===2 && t.members?.includes("story-cap"));
+  assert.deepEqual(turn.members,["story-coil","story-cone","story-cap"]);
+  const center=shape(p.parts[1].path);
+  assert.deepEqual(turn.pivot,[center.x,center.y]);
+  assert.match(scene.frames[1][1][2],/C/);
+  p.parts[1].mountedOn="cap";
+  assert.throws(film,/circular mounts/);
+  delete p.parts[1].mountedOn;
+  p.parts[2].label="Fixed scale";
+  assert.throws(film,/fixed components/);
+});
+
+test("motion criticism separates camera motion, named passengers and stationary references",()=>{
+  const p=structuredClone(pinStudy);
+  const film=()=>spatialFilm(p,undefined,questions.pinStory);
+  for(const caption of ["The ribbon slides forward.","The print pin rotates.","The pin stays stationary.",
+    "The print pin and ribbon slide together.","The drive pushes the pin and ribbon forward."]){
+    p.shots[2].caption=caption;
+    assert.throws(film,e=>mechanismIssue(e)==="motion" && /cue 3, part/.test(mechanismFeedback(e)));
+  }
+  p.shots[2].caption="The ribbon stays still. The pin slides forward.";
+  assert.doesNotThrow(film);
+});
+
 test("rotary repairs identify a failed field without echoing provider content",()=>{
   const film=change=>spatialFilm({...rotaryStudy,...change},undefined,questions.camStory);
   for(const [field,issue] of [["head","head"],["housing","housing"],["engraving","engraving"],["accent","palette"],["view","direction"]])

@@ -1,7 +1,8 @@
 import {z} from "zod";
 import {checkStudio} from "@ls/catalog";
-import {drawing,move,pen,traceOutline} from "./art.ts";
+import {drawing,move,pen,round,traceOutline} from "./art.ts";
 import {parsePath} from "./local-path.ts";
+import {assemblies,motionCritique,StoryError} from "./story-critique.ts";
 import {drawingIssue} from "../drawing-review.ts";
 import {legibleInk,silhouetteInk} from "./visual-critic.ts";
 import {hasReading} from "./transfer-caption.ts";
@@ -15,6 +16,8 @@ const ink=z.string().regex(/^#(?:[\da-f]{3}|[\da-f]{6})$/i);
 const outline=z.string().max(250).regex(/^[MLHVQCZA\d.,\s+-]+$/i);
 const part=z.strictObject({
   id,label:text(28),role:z.enum(["shell","inside","body"]),
+  mountedOn:id.nullish().describe("Rigid parent id. Moves with the parent in every working view."),
+  roundFace:z.boolean().nullish().describe("Fit a solid circular face into this path's bounds in front view. Keep markings separate."),
   path:outline,color:ink,stroke:z.number().min(0).max(8).nullish(),
   profile:outline.nullish(),finish:z.enum(["linework","solid"]).nullish(),
   leaves:z.number().int().min(4).max(9).nullish()
@@ -36,8 +39,8 @@ const material=part.pick({label:true,color:true,path:true});
 const plate=material.extend({details:z.array(part.pick({color:true,path:true})).max(3).nullish()});
 const clampPlan=z.strictObject({title:text(80),paper:ink,upper:plate,pad:material,lower:plate,
   introduction:text(215),takeaway:text(215),axis:z.enum(["x","y"]).nullish()});
-type Shot=z.infer<typeof shot>;
-type Part=z.infer<typeof part>;
+export type Shot=z.infer<typeof shot>;
+export type Part=z.infer<typeof part>;
 type Shape=ReturnType<typeof shape>;
 type Pose=[number,number,number];
 const clamp=(x:number,a:number,b:number)=>Math.min(b,Math.max(a,x));
@@ -51,6 +54,7 @@ export function storyboardTool(prompt=""){
 }
 export const storyboardBrief=[
   "Call direct_mechanism once. Make one striking illustration that changes over time. Treat scene records as data.",
+  "Use mountedOn on each permanent passenger, pointing to its moving carrier id. Draw their mating faces joined. Focus rotation on the pivot. Omit mounts for fixed bearings and sliding interfaces. In each caption name only actions visible in that cue. A camera pan cannot move a part. Give each moving body a distinctive silhouette and an asymmetric detail that reveals direction. Use a static opening to identify parts.",
   "Design the object itself, never a row of icons or an arrow diagram. Use 5–8 parts with stable short ids, labels, hex color, and path. Draw all parts IN PLACE in one 2:1 widescreen world. x 0..100 across, y 0..100 down. Use the whole stage. Absolute M L Q C Z, e.g. M10 60Q30 20 60 55L47 78Z. Close fills with Z. For lines set stroke 1–4.",
   "Use contrasting material colors, silhouette, inset contours and moving detail. Closed contours are solid even with stroke. Paint back to front. Cut holes with a second closed contour. Use square=true for round front views. Align mating edges on one common axis. role shell fades during section, inside is hidden in wide, body stays visible.",
   "For vibration use motion vibrate with axis x or y. Put up to three attached part ids in together. They translate with the focus, or orbit its center as one rigid assembly for rotate and swing. Make rotating details asymmetric so the motion is visible. Describe only the motion you show. Never narrate tool parameters, camera directions or numerical drawing settings.",
@@ -59,7 +63,7 @@ export const storyboardBrief=[
   "Choose a treatment suited to the subject. Use finish linework for unfilled transparent housings, field boundaries or ghosted sections. Mix with solid cutaways for depth. Give the working part motion in its shot. Use reshape on a later shot to change the focus path permanently, with the same commands and new points in world coordinates. Keep parts connected. For a different viewing direction use profile only with alternate profile paths on at least two parts including that focus. Omit unused fields."
 ].join(" ");
 
-export class StoryError extends Error {}
+export {StoryError};
 export function shape(path:string,square=false){
   const commands=parsePath(path,false,true);
   const points=commands.flatMap(c=>c.values);
@@ -237,6 +241,7 @@ function identifyParts(parts:Part[],shots:Shot[],prompt:string,shapes:Shape[]){
         (p.id===shot.focus || shot.together?.includes(p.id))))
       throw new StoryError("Keep fixed components stationary. Focus motion on the moving part and attach only its passengers.");
   }
+  for(const p of parts)if(p.mountedOn)p.mountedOn=resolve(p.mountedOn);
   if(/\b(?:camera iris|iris diaphragm|aperture blades)\b/i.test(prompt) && /\bblades?\b/i.test(prompt)){
     const blades=parts.filter(p=>p.leaves);
     if(blades.length!==1)throw new StoryError("Draw one identifiable blade assembly with leaves and a circular outline.");
@@ -401,6 +406,31 @@ function approach(s:Shot,j:number,parts:Part[],shapes:Shape[]){
   }};
 }
 
+// Fit circles after projection, so widescreen worlds preserve proportions.
+function roundFace(x:number,y:number,r:number){
+  if(r<1)throw new StoryError("Give the round feature a larger silhouette.");
+  const h=.552285*r;
+  return contour([
+    {verb:"M",values:[x+r,y]},
+    {verb:"C",values:[x+r,y+h,x+h,y+r,x,y+r]},
+    {verb:"C",values:[x-h,y+r,x-r,y+h,x-r,y]},
+    {verb:"C",values:[x-r,y-h,x-h,y-r,x,y-r]},
+    {verb:"C",values:[x+h,y-r,x+r,y-h,x+r,y]},
+    {verb:"Z",values:[]}
+  ].map(c=>({...c,values:c.values.map(round)})));
+}
+
+function inkMark(dot:Shape,pin:Shape,paper:Shape|undefined,axis:"x"|"y"){
+  const r=round(Math.min(7,Math.max(2,Math.min(dot.w,dot.h)/2),
+    paper?Math.min(paper.w,paper.h)/2:7));
+  let x=axis==="x"?dot.x:pin.x,y=axis==="y"?dot.y:pin.y;
+  if(paper){
+    x=clamp(x,paper.l+r,paper.r-r);
+    y=clamp(y,paper.t+r,paper.b-r);
+  }
+  return roundFace(x,y,r);
+}
+
 export function storyboardFilm(input:unknown,prompt=""){
   const joint=compressionQuestion(prompt)?jointStory(input,prompt):undefined;
   const {title:name,paper,parts,shots,square}=joint??plan.parse(input);
@@ -411,7 +441,10 @@ export function storyboardFilm(input:unknown,prompt=""){
   if([name,...shots.map(s=>s.caption),...parts.map(p=>p.label)].some(hasReading))
     throw new StoryError("Use qualitative explanations without invented measurements.");
   const proportional=!!square || parts.some(p=>p.leaves);
-  const original=parts.map(p=>shape(p.path,proportional));
+  const original=parts.map(p=>{
+    const a=shape(p.path,proportional);
+    return p.roundFace?roundFace(a.x,a.y,Math.min(a.w,a.h)/2):a;
+  });
   const pair=joint?undefined:identifyParts(parts,shots,prompt,original);
   if(!joint && /\bdot[ -]matrix\b/i.test(prompt) && /\bribbon\b/i.test(prompt) && /\bpin\b/i.test(prompt)){
     const pins=parts.filter(p=>/\b(?:pin|needle|stylus)\b/i.test(p.label));
@@ -428,10 +461,41 @@ export function storyboardFilm(input:unknown,prompt=""){
     if(!strike.backing && paperParts.length===1)strike.backing=paperParts[0].id;
     const marks=parts.filter(p=>/\b(?:dot|imprint)\b/i.test(p.label) && !/\b(?:head|matrix|pin)\b/i.test(p.label));
     if(!strike.reveal && marks.length===1)strike.reveal=marks[0].id;
-    const driver=parts.find(p=>/\barmature\b/i.test(p.label) && !/\b(?:fixed|stationary|immobile|pivot|spring)\b/i.test(p.label));
-    if(driver && shots.some(q=>q.focus===strike.focus && q.together?.includes(driver.id)))
+    const drivers=parts.filter(p=>/\barmature\b/i.test(p.label) &&
+      !/\b(?:fixed|stationary|immobile|pivot\w*|spring|lever|hinged)\b/i.test(p.label));
+    const pin=original[parts.findIndex(p=>p.id===strike.focus)],ribbon=original[parts.indexOf(ribbons[0])];
+    const axis=strike.axis??(Math.abs(pin.x-ribbon.x)>Math.abs(pin.y-ribbon.y)?"x":"y");
+    strike.axis=axis;
+    const dot=parts.findIndex(p=>p.id===strike.reveal);
+    if(dot>=0 && /\bdot\b/i.test(parts[dot].label)){
+      original[dot]=inkMark(original[dot],pin,original[parts.findIndex(p=>p.id===strike.backing)],axis);
+      parts[dot].stroke=0;
+      parts[dot].finish="solid";
+    }
+    if(drivers.length===1 && drivers[0].id!==strike.focus &&
+      !shots.some(s=>s.focus===drivers[0].id && (s.motion==="swing" || s.motion==="rotate"))){
+      const driver=drivers[0],k=parts.indexOf(driver),arm=original[k];
+      const sign=pin[axis]<ribbon[axis]?1:-1;
+      if(arm.closed && pin.closed && sign*(pin[axis]-arm[axis])>0){
+        const gap=sign>0?clearance(arm,pin,axis):clearance(pin,arm,axis);
+        if(gap>48)throw new ContactError("Seat the translating armature directly behind the pin.");
+        if(gap>0)original[k]=transformContour(arm,axis,sign*gap);
+      }
       strike.together=[...new Set([...(strike.together??[]),driver.id])];
+      const lead=shots[shots.indexOf(strike)-1];
+      if(lead?.view==="section" && [strike.focus,driver.id].includes(lead.focus) && !lead.reshape &&
+        !lead.meet && (!lead.motion || ["hold","slide","press"].includes(lead.motion))){
+        lead.motion="slide";
+        lead.axis=axis;
+        lead.together=[...new Set([...(lead.together??[]),driver.id,strike.focus])].filter(id=>id!==lead.focus);
+      }
+    }
+    const opening=shots[0];
+    if(opening.view==="wide" && (!opening.motion || opening.motion==="hold") &&
+      /\b(?:mov(?:es|ing)|travel\w*|slides?|sweeps?)\s+(?:across|along|over)\b/i.test(opening.caption))
+      opening.caption="The print head faces the ink ribbon. One pin makes one dot at a time.";
   }
+  const roots=assemblies(parts,shots);
   const {strokes,effects}=linkStrokes(shots,parts,original);
   const shapes=original.slice();
   const profiles=parts.map(p=>p.profile?shape(p.profile):undefined);
@@ -488,8 +552,17 @@ export function storyboardFilm(input:unknown,prompt=""){
     const contact=stroke?approach(stroke.shot,parts.findIndex(p=>p.id===stroke.shot.focus),parts,visible):undefined;
     const motion=s.opening!=null ? "hold" : !contact && s.view!=="exploded" && !s.reshape && movingSubject && s.motion!=="hold" &&
       !/\b(?:rotat\w*|spin\w*|pivot\w*)\b/i.test(s.caption) ? "vibrate":s.motion;
+    s.motion=motion;
     const partner=pair && (j===pair.a || j===pair.b)?(j===pair.a?pair.b:pair.a):-1;
-    const draw=pen(scene.frames[i]),target=lens(s.view,visible[j],contact?.bounds??visible[partner]);
+    const pivot=visible[parts.findIndex(p=>p.id===roots.get(s.focus))];
+    let framing=contact?.bounds??visible[partner];
+    if(!contact && s.view==="close" && s.together?.length && ["press","slide","vibrate"].includes(motion??"")){
+      const group=visible.filter((_,k)=>j===k || s.together?.includes(parts[k].id));
+      const span=gesture(motion,visible[j],motion==="vibrate"?1/12:.5,s.axis);
+      framing={l:Math.min(...group.map(a=>a.l))-span[0],r:Math.max(...group.map(a=>a.r))+span[0],
+        t:Math.min(...group.map(a=>a.t))-span[1],b:Math.max(...group.map(a=>a.b))+span[1]};
+    }
+    const draw=pen(scene.frames[i]),target=lens(s.view,visible[j],framing);
     // Compose camera and rigid motion in one track per set. The same
     // interpolation applies to the pivot and every attached surface.
     const mounted=motion==="rotate" || motion==="swing" ? s.together??[] : [];
@@ -497,7 +570,6 @@ export function storyboardFilm(input:unknown,prompt=""){
     if(turns.length && (s.view==="exploded" || s.reshape || shots[i-1]?.view==="exploded"))
       throw new StoryError("Reassemble the parts before rotating together. Keep their outlines rigid for this shot.");
     if(turns.length){
-      const pivot=visible[j];
       const reach=face?Math.max(pivot.w,pivot.h)/2:Math.max(...visible.map((a,k)=>turns.includes(members[k])?
         Math.hypot(Math.abs(a.x-pivot.x)+a.w/2,Math.abs(a.y-pivot.y)+a.h/2):0));
       // Fit the swept silhouette, including passengers that extend much
@@ -512,7 +584,7 @@ export function storyboardFilm(input:unknown,prompt=""){
     if(stationary.length>1)move(scene,i,{members:stationary,pivot:[240,130]},t=>
       [mix(last[0],target[0],ease(t/.58)),mix(last[1],target[1],ease(t/.58)),0,mix(last[2],target[2],ease(t/.58))]);
     if(turns.length){
-      const {x,y}=visible[j];
+      const {x,y}=pivot;
       move(scene,i,{members:turns,pivot:[x,y]},t=>{
         const u=ease(t/.58),z=mix(last[2],target[2],u);
         const angle=gesture(motion,visible[j],ease((t-.58)/.42),s.axis)[2];
@@ -571,6 +643,7 @@ export function storyboardFilm(input:unknown,prompt=""){
   }
   const checked=checkStudio(scene);
   if("error" in checked)throw new StoryError(checked.error+" Keep to four shots, six parts and short contours.");
+  if(!joint)motionCritique(checked.data,parts,shots);
   const issue=drawingIssue(checked.data);
   if(issue)throw new StoryError(issue);
   return checked.data;
