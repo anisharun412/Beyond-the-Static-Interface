@@ -1,5 +1,9 @@
 # DyUI · Dynamic UI with Agents
 
+## Impact and return · Step 33 · 0.15.106
+
+In a new **Auto** chat try “How does a dot matrix printer make a dot? Show a cutaway and a close-up of a single print pin striking the ink ribbon and returning.” Pause at the strike and follow the pin, ribbon and paper. The director can name the receiver, supporting surface and visible result. These are illustrative motions. The controller measures the drawn gaps and preserves part identity. It does not simulate ink transfer. See the [director guide](docs/explanation-director.md) and [installed trials](docs/visual-evaluation.md).
+
 ## Rotating and sliding assemblies · Step 33 · 0.15.103
 
 In **Auto**, ask “How does a Scotch yoke turn a rotating crank pin into straight motion for a reciprocating saw?” Follow the pin inside the slot. Pause at either stroke reversal and compare the blade and the rod. For a different contact, ask “How does an eccentric circular cam lift a flat-faced follower?” These are illustrative mechanisms with ideal contact. See the [director guide](docs/explanation-director.md) and [test evidence](docs/visual-evaluation.md).

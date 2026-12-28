@@ -1,5 +1,15 @@
 # Step 33 · How to compare generated explanations
 
+## Installed Windows 0.15.106 · supported impact
+
+The [saved DeepSeek trial](trials-0.15.106.json) used the same printer prompt in a new Auto chat. The first proposal failed schema validation. The second produced eight parts in three shots after 41.00 s. The player visited all three shots and recorded a 438 ms voice start on replay. Only the close shot had measured component motion.
+
+In the saved front view, pin-to-ribbon clearance went from 8.48 drawing units to zero, held through samples 7–9 of 12 and returned to 8.48. The ribbon-to-paper gap rounded to zero throughout. The dot was invisible through sample 7, half visible at sample 8 and opaque at sample 9. The end frame showed a rectangular mark and the armature remained stationary even though the cutaway narration described it driving the pin. The first caption also suggested carriage motion that was absent. These remain visual and semantic limitations.
+
+TypeScript, 421 tests, the film and scene browser checks and the Windows release build passed in sequence. Earlier concurrent builds of 0.15.104 and 0.15.105 coincided with guest evaluation timeouts. Both suites passed on rerun without changing deadlines. The Windows metrics test also passed. A full Windows release audit is still pending.
+
+All three installers were checked against the packaged executable and 21 controller files. The final comparison against the pre-0.15.104 backup retained all 531 original session ids with their heads and drafts, 1,506 messages and 532 event hashes. Database integrity and foreign keys passed. Five synthetic chats were added, with the last trial active. The original sessions remain available. The 0.15.106 installer SHA-256 is `F675DF9EF4B1D1EF0D5098199BADC4681769BC0E66A77A04E51CF2A8440EFB31`.
+
 ## Installed Windows 0.15.105 · print pin retest
 
 The [printer trial](trials-0.15.105.json) reached a scene in 37.46 s on one call. The player visited five cues and the first voice start took 362 ms during replay. In the saved close shot the gap started at 8 drawing units, reached zero at samples 7–9 and returned to 8. The printed mark stayed hidden until the subsequent profile. The ribbon ended at x=388 and the paper started at x=410, leaving a second gap. The profile showed a moving armature and pin with the ribbon hidden. This exposed the need for a named support and framing the effect during the strike.
