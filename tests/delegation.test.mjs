@@ -2757,6 +2757,10 @@ test("a clearance-bound section and closer view carry one unbroken trajectory",(
   const values=scene.tracks.filter(t=>t.id==="story-lens" && t.frame>=2).map(t=>t.points.map(v=>v[1]));
   assert.equal(values[0].at(-1),values[1][0]);
   assert.equal(values[1].at(-1),8);
+  p.shots[2].caption="The carriage begins its descent.";
+  p.shots[3].caption="The objective stops above the unmoving specimen.";
+  const retimed=spatialFilm(p,undefined,questions.focusStory);
+  assert.deepEqual(retimed.tracks,scene.tracks);
 });
 
 test("the leading mounted surface bounds approach across a focus change",()=>{
@@ -2963,6 +2967,37 @@ test("coordinate polygons support irregular tooling while refusing invalid numbe
   assert.equal(spatialTool(q).function.parameters.properties.head.type,"array");
   assert.equal(spatialFilm(p,undefined,q).steps.length,5);
   assert.throws(()=>spatialFilm({...p,head:[[0,1],[1,2],[Infinity,5]]},undefined,q));
+});
+
+test("a rejected instrument can retry with authored materials under the same validation and commit gate",async()=>{
+  for(const q of [questions.dialStory,questions.pinStory]){
+    let calls=0,saved;
+    const dial=q===questions.dialStory;
+    const study={title:"Cutaway",paper:"#fff",frame:"#325",metal:"#378",highlight:"#b32",detail:"#223",
+      width:5,perimeter:[[5,5],[85,5],[98,40],[80,95],[5,95]],
+      overview:"The case protects the moving parts.",
+      cutaway:dial?"The needle rests on the bearing.":"The armature and pin slide together.",
+      action:dial?"The needle swings and settles in the field.":"The pin slides forward and the dot appears."};
+    assert.throws(()=>spatialFilm(study,undefined,questions.focusStory));
+    assert.throws(()=>spatialFilm({...study,perimeter:[[0,0],[1,1],[2,2],[3,3]],width:55},undefined,q));
+    assert.equal(spatialFilm(study,undefined,q).frames.length,3);
+    const options=transferRuntime((_,opts)=>{
+      const {tools}=JSON.parse(opts.body);
+      const fields=tools[0].function.parameters.properties;
+      if(!calls++){
+        assert.ok(fields.parts && fields.shots);
+        return reply("direct_mechanism",{parts:[],shots:[]});
+      }
+      assert.ok(fields.perimeter && !fields.parts);
+      return reply("direct_mechanism",study);
+    },async beat=>{
+      saved=beat.ops[0].content;
+      return {revision:1,beatNo:1,refMap:{lesson:"film"},nodeId:"film"};
+    },q);
+    await runWindowsTurn(options);
+    assert.equal(calls,2);
+    assert.equal(saved.steps.at(-1),study.action);
+  }
 });
 
 test("the direct tool carries original mounted artwork into one committed mechanism",async()=>{

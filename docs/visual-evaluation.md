@@ -6,6 +6,10 @@ From the repository root, run `node --experimental-strip-types tests/review-stor
 
 The console reports the visible moving parts across 49 samples per cue. Translation spans use each part's local group coordinates. Rotation sums the absolute rendered angle changes. Zoom or pan of the camera group does not contribute to the local span. Shape changes, fades, occlusion and motion embedded in a singleton camera transform require manual review. Equal spans alone do not prove that two parts stay attached. Inspect the time samples and the actual drawing before attributing success to the director.
 
+## Installed Windows 0.15.109 · reference roles
+
+The [three live trials](trials-0.15.109.json) produced one optical scene in 45.93 s after two calls. Four mounted parts shared the vertical stroke. The last shot held 22 units below rest with a 10-unit gap to the specimen. The section still repeated the descent because only the final caption named the target. The compass received three identity rejections. The printer received two composition rejections and one contact rejection. Both returned text. The records identify categories, not the raw rejected drawings.
+
 ## Installed Windows 0.15.108 · two compass failures
 
 All [four DeepSeek trials](trials-0.15.108.json) are retained, including the failed repeat. The optical explanation appeared in 45.10 s after two calls. The collar and cell moved together and the nearest measured specimen gap was 8.01 drawing units. The model split the approach into a section and a close shot, repeating the descent and returning to rest. This result did not demonstrate a held focus position.

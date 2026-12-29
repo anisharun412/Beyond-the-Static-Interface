@@ -10,6 +10,7 @@ import {translationGuide} from "./src/simulation/travel-order.ts";
 import {usesTranslationTool,storyQuestion} from "./src/simulation/spatial-film.ts";
 import {signalBrief,signalQuestion} from "./src/simulation/signal-film.ts";
 import {storyboardBrief} from "./src/simulation/storyboard.ts";
+import {instrumentRepair} from "./src/simulation/instrument-repair.ts";
 import {rotaryIntent,rotaryBrief} from "./src/simulation/rotary-slide.ts";
 import {compressionBrief,compressionQuestion} from "./src/simulation/compression.ts";
 import {linearMode,linearGuide} from "./src/simulation/linear-drive.ts";
@@ -251,6 +252,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
       utterance && !/\d|\b(?:mermaid|dashboard|code|briefly|one sentence|table only)\b/i.test(utterance) &&
       !textOnlyRequest(utterance) && spatialQuestion(utterance);
     const story=mechanism && storyQuestion(utterance);
+    const repairStudy=story && previous.length?instrumentRepair(utterance):undefined;
     const handoffs=mechanism && !story && signalQuestion(utterance);
     const requireVisual=animate && firstRevision===0 && message.tools.length===1 &&
       ["openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b"].includes(model) && closedTransfer(utterance);
@@ -268,6 +270,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
       (retriedDirector?" Return compact valid JSON. Use only three actors and at most six steps.":"")});
     else if(story && rotaryIntent(utterance))messages.push({role:"system",content:rotaryBrief(rotaryIntent(utterance))});
     else if(story && compressionQuestion(utterance))messages.push({role:"system",content:compressionBrief});
+    else if(repairStudy)messages.push({role:"system",content:repairStudy.brief});
     else if(story)messages.push({role:"system",content:storyboardBrief+
       (/\b(?:needle|pointer)\b/i.test(utterance) && /\bfixed (?:scale|dial)\b/i.test(utterance)?
         " Use a square front view. Give the instrument a shell case, body scale with a clear center and visible radial ticks, inside pivot at 50,50, inside needle centered there, and separate colored tip mountedOn needle. Do not mount anything on the bearing. Use a wide still overview, a section focused on the pivot bearing at rest and a final close swing focused on needle. Describe the pointer deflecting and settling over the fixed scale. No full turns or measured readings.":"")+
@@ -394,7 +397,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
     else if(requireVisual)tools.splice(0,tools.length,cycleTool);
     else if(cache)tools.splice(0,tools.length,cacheTool);
     else if(directing)tools.splice(0,tools.length,directorTool);
-    else if(mechanism)tools.splice(0,tools.length,spatialTool(utterance));
+    else if(mechanism)tools.splice(0,tools.length,repairStudy?.tool??spatialTool(utterance));
     else if(compute){
       const tool=computationTool();
       if(schedule)Object.assign(tool.function.parameters.properties.steps,{minItems:schedule.times.length,maxItems:schedule.times.length});

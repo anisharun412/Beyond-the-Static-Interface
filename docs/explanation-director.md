@@ -1,5 +1,11 @@
 # Explanation Director
 
+## Compact repair and target lookahead · 0.15.110
+
+For a direct first-turn request, free-form design remains the first attempt. Two narrowly scoped cutaway requests support a second contract after a rejected tool call. These are a magnetic compass needle over a fixed scale and a dot matrix pin striking an ink ribbon. The agent supplies a case perimeter, material colors, width and captions. The controller builds a simpler illustration with named joints, marks and shot order, then applies the same schema, geometry and motion review before committing. This limits artistic variation on the repair attempt. It does not grant the model extra calls, execute provider code or modify old scenes. Profile, exploded, multi-instrument and unrelated requests remain outside this contract.
+
+When two adjacent slides share an assembly and a travel axis, the first can now use the fixed target identified in the next close-up. This prevents a section from completing a separate round trip before continuing toward that target.
+
 ## Fixed-scale pointers and continuing approaches · 0.15.109
 
 When a prompt identifies a pointer or needle over a fixed scale, the controller looks for one unambiguous pointer assembly. A painted end travels with its carrier. The scale and central bearing are independent references. The controller uses the center of the bearing, or the scale center when no bearing is present, for the pivot. The compass example uses a decaying angular swing that returns to the authored rest direction. The angle is illustrative and does not measure magnetic heading.

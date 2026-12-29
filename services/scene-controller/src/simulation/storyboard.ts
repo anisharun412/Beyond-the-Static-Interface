@@ -2,6 +2,7 @@ import {z} from "zod";
 import {checkStudio} from "@ls/catalog";
 import {drawing,move,pen,round,traceOutline} from "./art.ts";
 import {parsePath} from "./local-path.ts";
+import {expandInstrument} from "./instrument-repair.ts";
 import {approaches,assemblies,motionCritique,pointerMount,StoryError} from "./story-critique.ts";
 import {drawingIssue} from "../drawing-review.ts";
 import {legibleInk,silhouetteInk} from "./visual-critic.ts";
@@ -435,7 +436,7 @@ function inkMark(dot:Shape,pin:Shape,paper:Shape|undefined,axis:"x"|"y"){
 
 export function storyboardFilm(input:unknown,prompt=""){
   const joint=compressionQuestion(prompt)?jointStory(input,prompt):undefined;
-  const {title:name,paper,parts,shots,square}=joint??plan.parse(input);
+  const {title:name,paper,parts,shots,square}=joint??plan.parse(expandInstrument(input,prompt));
   // A spurious leaf count on an enclosure must not turn it into an iris.
   for(const p of parts)if(p.leaves && !/iris|aperture|blade|diaphragm|leaf|leaves|shutter/i.test(p.id+" "+p.label))
     p.leaves=null;

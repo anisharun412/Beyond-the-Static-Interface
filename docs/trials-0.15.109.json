@@ -1,0 +1,111 @@
+{
+  "trials": [
+    {
+      "id": "3a291d16-1d94-461a-91a3-e0df9f5e1844",
+      "version": "0.15.109",
+      "task": "pinStory",
+      "variant": "delegated",
+      "model": "deepseek-v4.1-flash:free",
+      "outcome": "text",
+      "elapsedMs": 46849,
+      "openingMs": null,
+      "sceneMs": null,
+      "commitMs": null,
+      "input": 9601,
+      "output": 2942,
+      "calls": 3,
+      "specialist": "none",
+      "customMotion": null,
+      "correct": null,
+      "cues": 0,
+      "providerContactMs": 3188,
+      "drawingRejections": 3,
+      "modelRejections": 0,
+      "drawingIssues": [
+        "composition",
+        "composition",
+        "contact"
+      ],
+      "httpStatuses": [
+        200,
+        200,
+        200
+      ]
+    },
+    {
+      "id": "65eab1cd-cfcc-49b0-82b6-c489310967b6",
+      "version": "0.15.109",
+      "task": "focusStory",
+      "variant": "delegated",
+      "model": "deepseek-v4.1-flash:free",
+      "outcome": "scene",
+      "elapsedMs": 47058,
+      "openingMs": null,
+      "sceneMs": 45929,
+      "commitMs": 42908,
+      "input": 5118,
+      "output": 2057,
+      "calls": 2,
+      "specialist": "none",
+      "customMotion": true,
+      "correct": null,
+      "cues": 3,
+      "providerContactMs": 2920,
+      "drawingRejections": 1,
+      "modelRejections": 0,
+      "drawingIssues": [
+        "composition"
+      ],
+      "httpStatuses": [
+        200,
+        200
+      ],
+      "storyPlayed": 3,
+      "storyAnimated": 2,
+      "storyCameraSamples": 156,
+      "playbackVerified": true,
+      "views": 1,
+      "storyParts": 8,
+      "storySolids": 8,
+      "storyViews": 3,
+      "storyZoomPct": 112,
+      "spatialCamera": true,
+      "storyReveals": 1,
+      "storyRedraws": 0,
+      "storyFormChanges": 0,
+      "namedBodies": 0
+    },
+    {
+      "id": "923d0ffa-7e09-4963-8e00-daabeba906b4",
+      "version": "0.15.109",
+      "task": "dialStory",
+      "variant": "delegated",
+      "model": "deepseek-v4.1-flash:free",
+      "outcome": "text",
+      "elapsedMs": 55295,
+      "openingMs": null,
+      "sceneMs": null,
+      "commitMs": null,
+      "input": 9613,
+      "output": 3662,
+      "calls": 3,
+      "specialist": "none",
+      "customMotion": null,
+      "correct": null,
+      "cues": 0,
+      "providerContactMs": 3087,
+      "drawingRejections": 3,
+      "modelRejections": 0,
+      "drawingIssues": [
+        "identity",
+        "identity",
+        "identity"
+      ],
+      "httpStatuses": [
+        200,
+        200,
+        200
+      ]
+    }
+  ]
+}

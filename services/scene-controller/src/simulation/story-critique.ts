@@ -97,15 +97,23 @@ export function approaches(parts:Part[],shots:Shot[],shapes:Contour[],impacts:Re
   const aliases=names(parts);
   const paths=new Map<number,{axis:"x"|"y";distance:number;target:number;start:number;end:number;hold:boolean}>();
   const settled=new Set<string>();
+  const namedTarget=(s:Shot)=>{
+    const phrase=words(s.caption).match(/\b(?:above|below|towards?|short of|clear of) (?:the )?(?:(?:stationary|still|fixed|unmoving) )?(.+)$/)?.[1];
+    const key=phrase && [...aliases.keys()].filter(k=>phrase===k || phrase.startsWith(k+" ")).sort((a,b)=>b.length-a.length)[0];
+    return s.stopBefore??(key?aliases.get(key)?.id:undefined);
+  };
   for(const [i,s] of shots.entries()){
     const previous=paths.get(i-1);
     if(!s.stopBefore && (s.motion!=="slide" || impacts.has(i) || !["close","section"].includes(s.view)))continue;
     const members=[s.focus,...s.together??[]];
-    const inferred=words(s.caption).match(/\b(?:above|below|towards?|short of|clear of) (?:the )?(?:(?:stationary|still|fixed) )?(.+)$/)?.[1];
-    const key=inferred && [...aliases.keys()].filter(k=>inferred===k || inferred.startsWith(k+" ")).sort((a,b)=>b.length-a.length)[0];
+    const next=shots[i+1];
+    const leading=next?.motion==="slide" && next.view==="close" && !impacts.has(i+1) &&
+      (!s.axis || !next.axis || next.axis===s.axis) && members.length===1+(next.together?.length??0) &&
+      [next.focus,...next.together??[]].every(id=>members.includes(id));
     const continuation=previous && members.length===1+(shots[i-1].together?.length??0) &&
       [shots[i-1].focus,...shots[i-1].together??[]].every(id=>members.includes(id));
-    const target=parts.findIndex(p=>p.id===(s.stopBefore??(key?aliases.get(key)?.id:continuation?parts[previous.target].id:undefined)));
+    const targetName=namedTarget(s)??(continuation?parts[previous.target].id:leading?namedTarget(next):undefined);
+    const target=parts.findIndex(p=>p.id===targetName);
     if(target<0 && !s.stopBefore)continue;
     if(target<0 || members.includes(parts[target].id))
       throw new StoryError("Use a stationary part id outside the assembly for stopBefore.");
