@@ -83,10 +83,12 @@ type Props = {
   surface:Surface; navigate:(v:Surface)=>void; active:boolean; blocked:boolean; asking:boolean;
   manage:(chat?:Chat)=>void; projects:()=>void; commands:()=>void; settings:()=>void; fullscreen:()=>void;
   create:()=>void; createWork:()=>void; select:(chat:Chat)=>void; chats:Chat[]; current?:Chat; project?:string;
-  messages:Message[]; earlier?:()=>void; error:string; retry:()=>void; work:ReactNode; loading:boolean;
+  messages:Message[]; earlier?:()=>void; error:string; retry:()=>void; work:ReactNode; projectAgent?:ReactNode; loading:boolean;
 };
 
 export function Desktop(p:Props){
+  const [tasks,setTasks]=useState(()=>localStorage.getItem("dyui.work.tab")==="tasks");
+  const background=tasks || !p.projectAgent;
   const [collapsed,setCollapsed]=useState(()=>localStorage.getItem("dyui.sidebar")==="closed");
   const [drawer,setDrawer]=useState(false);
   const [small,setSmall]=useState(()=>matchMedia("(max-width: 800px)").matches);
@@ -154,11 +156,16 @@ export function Desktop(p:Props){
     </div>
     {p.error && <div className="desk-error" role="alert">{p.error} <button type="button" onClick={p.retry}>Try again</button></div>}
     {p.opening}
-    {p.surface==="work" ? <div className="desk-work"><div>
-      <div className="work-heading"><h1><Glyph name="work"/>Work</h1>
-        <button type="button" disabled={p.blocked} onClick={p.createWork}><Glyph name="plus"/>New work session</button>
+    {p.surface==="work" ? <div className="desk-work"><div className="work-layout">
+      <div className="work-heading">
+        {p.projectAgent && <div className="work-tabs" role="group" aria-label="Work mode">
+          <button type="button" aria-pressed={!tasks} onClick={()=>{setTasks(false);localStorage.setItem("dyui.work.tab","agent");}}><Glyph name="folder"/>Project</button>
+          <button type="button" aria-pressed={tasks} onClick={()=>{setTasks(true);localStorage.setItem("dyui.work.tab","tasks");}}><Glyph name="flow"/>Background</button>
+        </div>}
+        <button type="button" aria-label="New work session" disabled={p.blocked} onClick={p.createWork}><Glyph name="plus"/>New work session</button>
       </div>
-      {p.work}
+      <div className="work-main" hidden={background}>{p.projectAgent}</div>
+      <div className="work-tasks" hidden={!background}>{p.work}</div>
     </div></div> : !p.opening && (p.messages.length>0 || p.active || p.asking) && <Thread messages={p.messages} earlier={p.earlier}
       active={p.active} waiting={p.asking} scene={()=>go("scene")}/>}
   </>;

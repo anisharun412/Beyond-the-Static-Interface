@@ -14,7 +14,7 @@ try{
   await page.addStyleTag({content:readFileSync("apps/desktop/src/desktop.css","utf8")});
   await page.evaluate(()=>{
     window.__TAURI_INTERNALS__={transformCallback:()=>1,invoke:async(command,args)=>{
-      if(command==="work_folder")return {token:"local",folder:"D:\\books",native:true};
+      if(command==="work_folder")return {token:"local",folder:"D:\\books",native:true,model:"test-model"};
       if(command==="work_reply"){
         window.lastReply=args;
         window.finish({type:"result",sessions:[{id:"x",title:"Test"}],id:"x",turns:[{prompt:"Test",answer:"Done"}]});
@@ -39,7 +39,13 @@ try{
   const permissions=page.getByLabel("Project permissions");
   assert.equal(await permissions.inputValue(),"read");
   await permissions.selectOption("approve");
+  await button("Switch model").click();
+  await page.getByLabel("Model ID").fill("different-model");
+  await button("Use model").click();
+  await button("Agent settings").click();
   await page.getByLabel("Specialists").check();
+  await page.getByLabel("Local plugin").fill("trees");
+  await button("Close").click();
   await page.getByLabel("Project request").fill("Test");
   await button("Run in project").click();
   await page.getByText("Reviewing").waitFor();
@@ -47,6 +53,8 @@ try{
   await page.getByText("second",{exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>window.lastReply),undefined);
   assert.equal(await page.evaluate(()=>window.lastRequest.specialists),true);
+  assert.equal(await page.evaluate(()=>window.lastRequest.model),"different-model");
+  assert.equal(await page.evaluate(()=>window.lastRequest.plugin),"trees");
   await button("Decline").click();
   await page.getByText("Done",{exact:true}).waitFor();
   assert.deepEqual(await page.evaluate(()=>window.lastReply),{id:"change",answer:null,token:"local"});
@@ -60,11 +68,13 @@ try{
   await page.getByLabel("Tag",{exact:true}).fill("field");
   await page.getByLabel("Archived",{exact:true}).check();
   await button("Save details").click();
+  await button("Save details").waitFor({state:"hidden"});
   assert.equal(await page.getByLabel("Project request").isDisabled(),true);
   assert.match(await page.getByLabel("Project agent session").innerText(),/Archived · Research files · field/);
   await button("Manage session").click();
   await page.getByLabel("Archived",{exact:true}).uncheck();
   await button("Save details").click();
+  await button("Save details").waitFor({state:"hidden"});
   assert.equal(await page.getByLabel("Project request").isEnabled(),true);
   assert.ok(await page.locator(".project-agent").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   console.log("Work permissions, approval, refusal, streaming, session management and narrow layout passed");

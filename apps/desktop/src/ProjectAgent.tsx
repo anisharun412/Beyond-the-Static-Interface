@@ -1,16 +1,20 @@
 import {Channel,invoke} from "@tauri-apps/api/core";
 import {useEffect,useRef,useState} from "react";
 import {Reply} from "./Reply";
+import {Glyph,Mark} from "./Desktop";
 import "./project-agent.css";
 
-type Folder={token:string;folder:string;native:boolean};
-type Request={id:string;name:"ask"|"write"|"edit"|"command"|"fetch"|"mcp";detail:string;before?:string|null;after?:string};
+type Folder={token:string;folder:string;native:boolean;model:string};
+type Request={id:string;name:"ask"|"write"|"edit"|"command"|"fetch"|"mcp"|"oauth"|"trace";detail:string;before?:string|null;after?:string};
 type Event=({type:"approval"}&Request)|{type:"status";calls:number;run:string;specialist?:boolean}|{type:"activity";phase:string;text:string};
 type Labels={title:string;tag:string;archived:boolean};
 type History={id?:string;sessions:{id:string;title:string;tag:string;archived:number}[];turns:{prompt:string;answer:string}[];undo?:string;calls?:number;
-  usage?:{input:number;output:number;turns?:number;cost?:number};updates?:number};
+  usage?:{input:number;output:number;turns?:number;cost?:number};updates?:number;exported?:boolean;model?:string;missedSwitch?:boolean};
 const empty:History={sessions:[],turns:[]};
 const errors:Record<string,string>={
+  model:"Enter a model ID for the current provider. Turn off the native cost limit before switching.",
+  plugin:"Check the project plugin manifest, name and Markdown files. Executable contributions are disabled.",
+  collector:"Use an HTTPS or loopback OpenTelemetry collector URL ending in /v1/traces.",
   requests:"The 24-request limit was reached. Resume with a smaller task.",
   provider_tool:"The model requested a tool outside this run’s tool list or sent an invalid call.",
   provider_tool_arguments:"The model supplied invalid tool arguments.",
@@ -27,7 +31,7 @@ const errors:Record<string,string>={
   changed:"The file or checkpoint changed. No rollback was applied.",mirror:"The transcript could not be saved. Check Work history before retrying.",
   capacity:"This transcript reached the resume limit. Start another session.",tools:"The SDK requested an unavailable tool."
 };
-const headings={ask:"A question for you",command:"Run a PowerShell command?",write:"Save this file?",edit:"Apply this edit?",fetch:"Contact this address?",mcp:"Allow this remote MCP request?"};
+const headings={ask:"A question for you",command:"Run a PowerShell command?",write:"Save this file?",edit:"Apply this edit?",fetch:"Contact this address?",mcp:"Allow this remote MCP request?",oauth:"Authorize this connection?",trace:"Export trace for this run?"};
 export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
   const [folder,setFolder]=useState<Folder>();
   const [history,setHistory]=useState(empty);
@@ -56,6 +60,21 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
   const [budget,setBudget]=useState("");
   const [mcp,setMcp]=useState("");
   const [skill,setSkill]=useState("");
+  const [plugin,setPlugin]=useState("");
+  const [oauth,setOauth]=useState(false);
+  const [clientId,setClientId]=useState("");
+  const [collector,setCollector]=useState("");
+  const [model,setModel]=useState("");
+  const [modelDraft,setModelDraft]=useState("");
+  const [pendingModel,setPendingModel]=useState("");
+  const [panel,setPanel]=useState<"options"|"model"|"sessions"|"activity">();
+  const modal=useRef<HTMLDialogElement>(null);
+  const textbox=useRef<HTMLTextAreaElement>(null);
+  const feed=useRef<HTMLDivElement>(null);
+  const stick=useRef(true);
+  const [running,setRunning]=useState(false);
+  useEffect(()=>{if(panel)modal.current?.showModal();else modal.current?.close();},[panel]);
+  useEffect(()=>{const el=feed.current;if(el && stick.current)el.scrollTop=el.scrollHeight;},[preview,history,busy,approval,status]);
   const [confirm,setConfirm]=useState(false);
   const current=useRef<Folder|undefined>(undefined);
   const alert=useRef<HTMLDivElement>(null);
@@ -67,18 +86,20 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
     try{
       const choice=await invoke<Folder|null>("work_folder",{view});
       if(choice){setFolder(choice);setHistory(empty);setPrompt("");setPreview("");setSteps([]);setTodos("");setConfirm(false);setReadOnly(true);setMcp("");setSkill("");
+        setModel(choice.model);setPendingModel("");setPlugin("");setCollector("");setOauth(false);setClientId("");setBudget("");
         drafts.current.clear();setSearch("");setLabels(undefined);await run("history",choice);}
     }catch(e){setError(String(e));}finally{setBusy(false);}
   }
   async function run(action:"send"|"history"|"undo"|"organize",target=folder,id?:string,fork=false){
     if(!target || current.current || disabled)return;
     current.current=target;
+    setRunning(action==="send");stick.current=true;
     setDirection("");setQueued(false);setApplied(0);sent.current=0;
     setError("");setBusy(true);setPreview("");setSteps([]);setTodos("");setConfirm(false);
     setStatus(action==="send"?"Starting project agent…":"Opening project history…");
     const events=new Channel<Event>(e=>{
       if(current.current!==target)return;
-      if(e.type==="approval"){setApproval(e);setReply("");setStatus("Waiting for you");return;}
+      if(e.type==="approval"){setPanel(undefined);setApproval(e);setReply("");setStatus("Waiting for you");return;}
       if(e.type==="status"){setStatus((e.specialist?"Specialist request ":"Provider request ")+e.calls);setRunId(e.run);return;}
       if(e.phase==="repair"){setSteps(p=>[...p.slice(-39),(errors[e.text]??"Unusable response.")+" Retrying once."]);return;}
       if(e.phase==="directionApplied"){
@@ -87,6 +108,9 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
       if(e.phase==="directionRejected"){setQueued(false);setError("This run cannot accept another update.");return;}
       if(e.phase==="answer"){setPreview(p=>(p+e.text).slice(-12000));return;}
       if(e.phase==="reset"){setPreview("");return;}
+      if(e.phase==="modelQueued"){setPendingModel(e.text);return;}
+      if(e.phase==="modelRejected"){setError(errors.model);setPendingModel("");return;}
+      if(e.phase==="switched"){setPendingModel("");setModel(e.text);setSteps(p=>[...p,"Switched to "+e.text]);return;}
       if(e.phase==="todos"){setTodos(e.text);return;}
       const label=e.phase==="tool"?"Using "+e.text:e.phase==="toolFailed"?"Tool failed · "+e.text:e.phase==="specialist"?"Specialist · "+e.text:e.phase==="compacting"?"Compacting context":"Tool completed";
       setStatus(label);setSteps(p=>[...p.slice(-39),label]);
@@ -97,13 +121,19 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
           labels:action==="organize"?labels:null,search:target===folder?search.trim():"",
           readOnly,specialists,structured,effort:target.native?effort||null:null,budget:target.native && budget?Number(budget):null,
           skill:action==="send"?skill.trim()||null:null,
+          plugin:action==="send"?plugin.trim()||null:null,
+          model:action==="send"?model||null:null,
+          collector:action==="send" && !readOnly?collector.trim()||null:null,
+          oauth:action==="send" && !readOnly && mcp.trim() && oauth?clientId.trim():null,
           mcp:action==="send" && !readOnly?mcp.trim()||null:null,path:action==="undo"?history.undo:null}});
       if(result.type==="error")setError(errors[result.code]??"Work stopped. Reopen the session to check saved activity before retrying.");
       else{
         setHistory(result);setLabels(undefined);
+        if(action==="organize")setPanel(undefined);
         if(action==="send"){
           drafts.current.delete(history.id??"");
           setPrompt("");
+          if(result.missedSwitch)setError("The run ended before the model change. Choose a model for your next message.");
           if(sent.current>(result.updates??0))setError("The task finished before the last update was applied. Send it as a follow-up.");
         }else if(action==="history" && target===folder && result.id!==history.id){
           drafts.current.set(history.id??"",prompt);
@@ -111,7 +141,16 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
         }
       }
     }catch(e){setError(String(e));}
-    finally{current.current=undefined;setBusy(false);setRunId("");setApproval(undefined);setStatus("");setPreview("");}
+    finally{current.current=undefined;setBusy(false);setRunning(false);setRunId("");setPendingModel("");setApproval(undefined);setStatus("");setPreview("");}
+  }
+  async function switchModel(){
+    const id=modelDraft.trim();
+    setPanel(undefined);
+    if(!id || budget || !/^[A-Za-z0-9][A-Za-z0-9.:_/@+-]{0,159}$/.test(id) || id.startsWith("sk-")){setError(errors.model);return;}
+    if(!busy){setModel(id);return;}
+    if(!runId)return;
+    try{await invoke("work_reply",{token:folder?.token,id:"model:"+runId,answer:id});}
+    catch{setError("The model change arrived after the run ended.");}
   }
   async function steer(){
     if(!runId || queued || !direction.trim() || sent.current>=4)return;
@@ -123,18 +162,20 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
     try{await invoke("work_reply",{token:folder?.token,id,answer});setApproval(undefined);setStatus(id?"Continuing…":"Stopping…");}
     catch{setError("That request is no longer active.");}
   }
+  const emptyFeed=!history.turns.length&&!running;
+  const starters=[
+    ["search","Review code","Check for bugs and missing tests. Start by listing the project files."],
+    ["flow","Trace a feature","Trace a feature from its entry point to its tests. Ask me which feature first."],
+    ["note","Plan a change","Inspect the project structure and help me plan a change. Ask about the change first."]
+  ] as const;
+  const openModel=()=>{setModelDraft(model);setPanel("model");};
+  const canSend=!!folder&&!disabled&&!busy&&!selected?.archived&&!!prompt.trim();
+  const showHistory=()=>{setLabels(undefined);setPanel("sessions");};
   return <div className="project-agent">
-    <div className="pa-row"><strong>Project agent</strong>
-      <button type="button" disabled={busy||disabled} onClick={()=>void choose()}>{folder?"Change folder":"Choose folder"}</button>
-    </div>
-    <p>{folder?.folder??"Choose a trusted folder without secrets. Project files can be read and shared with your configured model. Chat has no access to this folder."}</p>
-    {folder && <>
-      <div className="pa-row">
-        <input type="search" aria-label="Find agent sessions" placeholder="Find by title or tag" maxLength={120} value={search}
-          disabled={busy} onChange={e=>setSearch(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();void run("history");}}}/>
-        <button type="button" disabled={busy} onClick={()=>void run("history")}>Search sessions</button>
-      </div>
-      <div className="pa-row">
+    {folder && <div className="pa-bar">
+      <button type="button" title={folder.folder} aria-label="Change folder" disabled={busy||disabled} onClick={()=>void choose()}>
+        <Glyph name="folder"/><span>{folder.folder.split(/[\\/]/).pop()}</span></button>
+      <span aria-hidden="true">/</span>
         <select aria-label="Project agent session" disabled={busy} value={history.id??""} onChange={e=>{
           setLabels(undefined);setConfirm(false);setTodos("");setSteps([]);
           if(e.target.value)void run("history",folder,e.target.value);
@@ -143,69 +184,41 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
           <option value="">New agent session</option>
           {history.sessions.map(s=><option value={s.id} key={s.id}>{s.archived?"Archived · ":""}{s.title}{s.tag?" · "+s.tag:""}</option>)}
         </select>
-        <button type="button" disabled={busy} onClick={()=>void run("history",folder,history.id)}>Refresh</button>
-        {selected && <button type="button" disabled={busy} onClick={()=>{setConfirm(false);setLabels({title:selected.title.replace(/\s+/g," "),tag:selected.tag??"",archived:!!selected.archived});}}>Manage session</button>}
-        {history.undo && !selected?.archived && <button type="button" disabled={busy} onClick={()=>setConfirm(true)}>Undo last edit</button>}
-      </div>
-      {labels && <fieldset disabled={busy} className="pa-row">
-        <legend>Session details</legend>
-        <label>Title<input value={labels.title} maxLength={120} onChange={e=>setLabels({...labels,title:e.target.value})}/></label>
-        <label>Tag<input value={labels.tag} maxLength={40} onChange={e=>setLabels({...labels,tag:e.target.value})}/></label>
-        <label><input type="checkbox" checked={labels.archived} onChange={e=>setLabels({...labels,archived:e.target.checked})}/>Archived</label>
-        <button type="button" disabled={!labels.title.trim()} onClick={()=>void run("organize",folder,history.id)}>Save details</button>
-        <button type="button" onClick={()=>setLabels(undefined)}>Cancel</button>
-      </fieldset>}
+
+      <button type="button" aria-label="Search sessions" title="Search sessions" disabled={busy} onClick={showHistory}><Glyph name="search"/></button>
+      {selected && <button type="button" aria-label="Manage session" title="Manage session" disabled={busy} onClick={()=>{
+        setLabels({title:selected.title.replace(/\s+/g," "),tag:selected.tag??"",archived:!!selected.archived});setPanel("sessions");
+      }}><Glyph name="more"/></button>}
+    </div>}
+    <div className="pa-feed" ref={feed} onScroll={e=>{const el=e.currentTarget;stick.current=el.scrollHeight-el.scrollTop-el.clientHeight<60;}} role="log" aria-label="Work conversation" aria-live="off">
+      {emptyFeed && <div className="pa-welcome">
+        <div className="pa-brand"><Mark/> DyUI Work</div>
+        <h1>{folder?"What should we work on?":"Let’s work on a project."}</h1>
+        <p>{folder?"Ask about the code, plan a change or review a file.":"Choose a trusted folder without secrets. The agent can read files and share excerpts with your model."}</p>
+        {!folder && <button className="pa-primary" type="button" disabled={busy||disabled} onClick={()=>void choose()}><Glyph name="folder"/>{busy?"Opening…":"Choose folder"}</button>}
+        {folder && <div className="pa-ideas">{starters.map(([icon,title,text])=><button type="button" key={title} disabled={busy} onClick={()=>{setPrompt(text);textbox.current?.focus();}}>
+          <Glyph name={icon}/>{title}</button>)}</div>}
+      </div>}
+      {history.turns.map((t,i)=><div className="pa-turn" key={i}>
+        <strong>{t.prompt}</strong><div className="pa-by"><Mark/>DyUI</div><Reply text={t.answer}/>
+      </div>)}
+      {running && <div className="pa-turn"><strong>{prompt}</strong><div className="pa-by"><Mark/>DyUI</div>
+        {preview && <div className="pa-preview" aria-label="Partial response">{preview}</div>}
+        {todos && <pre>{todos}</pre>}
+      </div>}
+      {busy && <div className="pa-state" role="status"><i/>{status}</div>}
       {!!selected?.archived && <p>Archived. Open Manage session and clear Archived to resume.</p>}
       {confirm && <div className="pa-prompt">Restore the previous contents of {history.undo}? A file created by this edit will be removed.
         <div className="pa-row"><button type="button" onClick={()=>setConfirm(false)}>Keep file</button>
         <button type="button" onClick={()=>void run("undo",folder,history.id)}>Restore</button></div></div>}
-      {history.turns.map((t,i)=><div className="pa-turn" key={i}><strong>{t.prompt}</strong><Reply text={t.answer}/></div>)}
-      {!!history.calls && <p>Last run · {history.calls} provider requests
-        {history.usage && <> · {history.usage.input} input and {history.usage.output} output tokens
-          {history.usage.cost!==undefined && <> · {history.usage.turns} turns · Estimated USD {history.usage.cost.toFixed(4)}</>}</>}</p>}
-      <fieldset disabled={busy||disabled||!!selected?.archived}>
-        <div className="pa-row">
-          <select aria-label="Project permissions" value={readOnly?"read":"approve"} onChange={e=>setReadOnly(e.target.value==="read")}>
-            <option value="read">Read only</option><option value="approve">Ask before actions</option></select>
-          <label><input type="checkbox" checked={specialists} onChange={e=>setSpecialists(e.target.checked)}/> Specialists</label>
-          <label><input type="checkbox" checked={structured} onChange={e=>setStructured(e.target.checked)}/> JSON report</label>
-          {folder.native && <><select aria-label="Project reasoning effort" value={effort} onChange={e=>setEffort(e.target.value)}>
-            <option value="">Default effort</option>{["low","medium","high"].map(v=><option key={v}>{v}</option>)}</select>
-            <select aria-label="SDK budget" value={budget} onChange={e=>setBudget(e.target.value)}><option value="">SDK cost limit</option>
-              {["0.25","1","5"].map(v=><option key={v} value={v}>${v}</option>)}</select></>}
-        </div>
-        <p>Up to 12 turns · 24 requests · 10 minutes. Specialists may use additional tokens. Session transcripts stay in your local Work history.</p>
-        <details><summary>Project skill</summary>
-          <label>Skill folder name<input type="text" maxLength={49} value={skill} onChange={e=>setSkill(e.target.value)} placeholder="code-review"/></label>
-          <p>Load .claude/skills/NAME/SKILL.md as a text-only plugin. Ask the agent to use the skill by name.</p>
-        </details>
-        {!readOnly && <details><summary>Connect a remote tool server</summary>
-          <label>Streamable HTTP MCP endpoint<input type="url" maxLength={1024} value={mcp} onChange={e=>setMcp(e.target.value)} placeholder="https://example.org/mcp"/></label>
-          <p>Optional. Use an HTTPS endpoint without credentials or a query string. Approve discovery and individual tool calls separately.</p>
-        </details>}
-        <div className="task-composer">
-          <textarea aria-label="Project request" placeholder="Trace a bug, review changes or use a project skill…" value={prompt} maxLength={4096} onChange={e=>setPrompt(e.target.value)}/>
-          <button type="button" disabled={!prompt.trim()} onClick={()=>void run("send",folder,history.id)}>Run in project</button>
-          {history.id && <button type="button" disabled={!prompt.trim()} title="Continue with the same context in a separate session. Files are shared." onClick={()=>void run("send",folder,history.id,true)}>Fork and run</button>}
-        </div>
-      </fieldset>
-      {busy && <div className="pa-row"><span role="status">{status}</span><button type="button" onClick={()=>void respond(null,null)}>Stop</button></div>}
-      {busy && runId && !approval && applied<4 && <div className="task-composer">
-        <textarea aria-label="Update running task" disabled={queued} maxLength={800} value={direction} onChange={e=>setDirection(e.target.value)}
-          placeholder="Redirect at the next tool or answer…"/>
-        <button type="button" disabled={queued||!direction.trim()} onClick={()=>void steer()}>{queued?"Queued":"Send update"}</button>
-      </div>}
-      {!busy && direction && <button type="button" onClick={()=>{setPrompt(direction);setDirection("");}}>Use update as follow-up</button>}
-      {!!steps.length && <details><summary>Agent activity</summary>{steps.map((s,i)=><div key={i}>{s}</div>)}</details>}
-      {todos && <pre>{todos}</pre>}
-      {preview && <pre aria-label="Partial response">{preview}</pre>}
+
       {approval && <div className="pa-prompt" ref={alert} tabIndex={-1}>
         <strong>{headings[approval.name]}</strong>
         {approval.name==="command" && <p>This runs with your Windows account permissions. It can change files outside this folder, use the network and start other processes. Stopping Work may leave those processes running.</p>}
         {approval.name==="fetch" && <p>The response will be shared with the model.</p>}
         {approval.name==="mcp" && <p>A remote tool may change external data. Check the endpoint and arguments. The response will be shared with the model.</p>}
         <pre>{approval.detail}</pre>
-        {approval.name==="mcp" && <label>Optional MCP server token
+        {approval.name==="mcp" && !oauth && <label>Optional MCP server token
           <input ref={bearer} type="password" autoComplete="off" maxLength={2048} spellCheck={false}/>
           <small>Only enter a token issued by this server. It will be sent to this endpoint for this operation only. Never enter your model key.</small>
         </label>}
@@ -218,7 +231,96 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
           void respond(approval.id,approval.name==="ask"?reply:approval.name==="mcp" && token?"bearer:"+token:"yes");
         }}>{approval.name==="ask"?"Reply":"Allow once"}</button></div>
       </div>}
-    </>}
-    {error && <p role="alert">{error}</p>}
+
+    </div>
+    <div className="pa-bottom">
+      {error && <p role="alert">{error} <button type="button" onClick={()=>setError("")}>Dismiss</button></p>}
+      {pendingModel && <p role="status">Next provider request · {pendingModel}</p>}
+      <div className="pa-meta">
+        {!!steps.length && <button type="button" onClick={()=>setPanel("activity")}><Glyph name="flow"/>Agent activity</button>}
+        {!!history.calls && !busy && <span>Last run · {history.calls} provider requests{history.usage && <> · {history.usage.input} in / {history.usage.output} out
+          {history.usage.cost!==undefined && <> · USD {history.usage.cost.toFixed(4)}</>}</>}</span>}
+        {!busy && history.exported!==undefined && <span role="status">{history.exported?"Trace exported":"Trace export failed"}</span>}
+        {history.undo && !selected?.archived && <button type="button" disabled={busy} onClick={()=>{stick.current=true;setConfirm(true);feed.current?.scrollTo(0,feed.current.scrollHeight);}}>Undo last edit</button>}
+        {!busy && direction && <button type="button" onClick={()=>{setPrompt(direction);setDirection("");}}>Use update as follow-up</button>}
+      </div>
+      {folder && <div className="pa-compose">
+        <textarea ref={textbox} aria-label={running?"Update running task":"Project request"} rows={2}
+          disabled={disabled||!!selected?.archived||(busy && (!runId || !!approval || queued || applied>=4))}
+          placeholder={running?(queued?"Update queued…":"Redirect the agent at the next step…"):"Ask about this project or describe a change…"}
+          maxLength={running?800:4096} value={running?direction:prompt}
+          onChange={e=>running?setDirection(e.target.value):setPrompt(e.target.value)}
+          onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.nativeEvent.isComposing){
+            e.preventDefault();if(running)void steer();else if(canSend)void run("send",folder,history.id);
+          }}}/>
+        <div className="pa-actions">
+          <button type="button" title="Agent settings" aria-label="Agent settings" disabled={busy} onClick={()=>setPanel("options")}><Glyph name="settings"/></button>
+          <select aria-label="Project permissions" disabled={busy} value={readOnly?"read":"approve"} onChange={e=>setReadOnly(e.target.value==="read")}>
+            <option value="read">Read only</option><option value="approve">Ask before actions</option></select>
+          <button type="button" className="pa-model" disabled={!!budget || (busy&&!runId)} aria-label="Switch model" title={model} onClick={openModel}><span>{model||"Model"}</span><Glyph name="down"/></button>
+          {!busy && history.id && <button type="button" title="Fork and run" aria-label="Fork and run" disabled={!canSend} onClick={()=>void run("send",folder,history.id,true)}><Glyph name="flow"/></button>}
+          {busy && <button type="button" className="pa-stop" onClick={()=>void respond(null,null)}>Stop</button>}
+          <button className="pa-send" aria-label={running?"Send update":"Run in project"} type="button"
+            disabled={running?(!runId||queued||!direction.trim()||!!approval||applied>=4):!canSend}
+            onClick={()=>running?void steer():void run("send",folder,history.id)}><Glyph name="arrow"/></button>
+        </div>
+      </div>}
+      {folder && <div className="pa-hint">{[specialists&&"Specialists",structured&&"JSON report",skill&&"Skill · "+skill,plugin&&"Plugin · "+plugin,
+        !readOnly&&mcp&&"MCP",!readOnly&&collector&&"Tracing"].filter(Boolean).join("  ·  ")||"Enter to send   ·   Shift + Enter for a new line"}</div>}
+    </div>
+    <dialog ref={modal} className="pa-dialog" aria-label="Work controls" onCancel={()=>setPanel(undefined)}>
+      <div className="pa-row"><strong>{{options:"Agent settings",model:"Switch model",sessions:"Project sessions",activity:"Agent activity"}[panel??"options"]}</strong>
+        <button type="button" onClick={()=>setPanel(undefined)}>Close</button></div>
+      {panel==="activity" && <ol>{steps.map((s,i)=><li key={i}>{s}</li>)}</ol>}
+      {panel==="model" && <>
+        <p>Use a tool-capable model on the saved provider. The next request includes the current project conversation. This leaves the saved Chat model unchanged.</p>
+        <label>Model ID<input value={modelDraft} onChange={e=>setModelDraft(e.target.value)} maxLength={160}/></label>
+        <div className="pa-row"><button type="button" onClick={()=>setModelDraft(folder?.model??"")}>Saved model</button>
+        <button type="button" className="pa-primary" disabled={!modelDraft.trim()} onClick={()=>void switchModel()}>{busy?"Switch on next request":"Use model"}</button></div>
+      </>}
+      {panel==="sessions" && <>
+        {labels?<>
+      {labels && <fieldset disabled={busy} className="pa-row">
+        <legend>Session details</legend>
+        <label>Title<input value={labels.title} maxLength={120} onChange={e=>setLabels({...labels,title:e.target.value})}/></label>
+        <label>Tag<input value={labels.tag} maxLength={40} onChange={e=>setLabels({...labels,tag:e.target.value})}/></label>
+        <label><input type="checkbox" checked={labels.archived} onChange={e=>setLabels({...labels,archived:e.target.checked})}/>Archived</label>
+        <button type="button" disabled={!labels.title.trim()} onClick={()=>void run("organize",folder,history.id)}>Save details</button>
+        <button type="button" onClick={()=>setLabels(undefined)}>Cancel</button>
+      </fieldset>}
+
+        </>:<>
+          <label>Find agent sessions<input type="search" maxLength={120} value={search} placeholder="Title or tag" onChange={e=>setSearch(e.target.value)}
+            onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();void run("history");}}}/></label>
+          <div className="pa-row"><button type="button" disabled={busy} onClick={()=>void run("history")}>Search sessions</button>
+          <button type="button" disabled={busy} onClick={()=>void run("history",folder,history.id)}>Refresh</button></div>
+          {!history.sessions.length && <p>No matching sessions.</p>}
+          {history.sessions.map(s=><button className="pa-session" type="button" key={s.id} disabled={busy} onClick={()=>{setPanel(undefined);void run("history",folder,s.id);}}>
+            {s.title} {s.tag && " · "+s.tag}{!!s.archived&&" · Archived"}</button>)}
+        </>}
+      </>}
+      {panel==="options" && <fieldset disabled={busy}>
+        <p>Up to 12 turns and 24 requests in ten minutes. Specialists can use additional tokens.</p>
+        <div className="pa-row">
+          <label><input type="checkbox" checked={specialists} onChange={e=>setSpecialists(e.target.checked)}/> Specialists</label>
+          <label><input type="checkbox" checked={structured} onChange={e=>setStructured(e.target.checked)}/> JSON report</label>
+          {folder?.native && <><select aria-label="Project reasoning effort" value={effort} onChange={e=>setEffort(e.target.value)}>
+            <option value="">Default effort</option>{["low","medium","high"].map(v=><option key={v}>{v}</option>)}</select>
+            <select aria-label="SDK budget" value={budget} onChange={e=>setBudget(e.target.value)}><option value="">SDK cost limit</option>
+              {["0.25","1","5"].map(v=><option key={v} value={v}>${v}</option>)}</select></>}
+
+        </div>
+        <label>Project skill<input placeholder="code-review" value={skill} onChange={e=>setSkill(e.target.value)} maxLength={49}/></label>
+        <label>Local plugin<input placeholder="Folder under .claude/plugins" value={plugin} onChange={e=>setPlugin(e.target.value)} maxLength={39}/></label>
+        <p>Loads Markdown skills and commands. Enable Specialists for plugin agents. Scripts and hooks cannot run.</p>
+        {readOnly?<p>Choose Ask before actions to connect MCP tools or export OpenTelemetry traces.</p>:<>
+          <label>HTTPS MCP endpoint<input type="url" value={mcp} onChange={e=>setMcp(e.target.value)} placeholder="https://tools.example.org/mcp"/></label>
+          <label><input type="checkbox" checked={oauth} onChange={e=>setOauth(e.target.checked)}/> Sign in with OAuth</label>
+          {oauth && <label>Public client ID<input value={clientId} maxLength={256} placeholder="Leave empty for dynamic registration" onChange={e=>setClientId(e.target.value)}/></label>}
+          <label>OpenTelemetry collector<input value={collector} type="url" placeholder="http://127.0.0.1:4318/v1/traces" onChange={e=>setCollector(e.target.value)}/></label>
+          <p>Optional. Approve each export and remote operation separately.</p>
+        </>}
+      </fieldset>}
+    </dialog>
   </div>;
 }

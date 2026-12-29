@@ -280,6 +280,7 @@ if(process.argv.includes("--markdown")){
     await verify(page.locator("dialog[open] .reply"));
     await button("Close").click();
     await button("Work").click();
+    if(await button("Background").isVisible())await button("Background").click();
     await page.getByLabel("Background question").fill(prompt);
     await foreground();
     await button("Ask in background").click();
@@ -319,6 +320,7 @@ if(process.argv.includes("--shell-scenes")){
     await button("Scene").click();
     await settled("Crossing the sky");
     await button("Work").click();
+    if(await button("Background").isVisible())await button("Background").click();
     await page.getByLabel("Background question").fill("Explain the eclipse.");
     await foreground();
     await button("Ask in background").click();

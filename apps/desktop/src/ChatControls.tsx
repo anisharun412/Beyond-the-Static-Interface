@@ -163,10 +163,9 @@ export function ChatControls({ view, flush, onSwitch, choose, example, illustrat
       select={chat=>{if(chat.status!=="active")void change({type:"open",id:chat.id},surface==="work"?"work":undefined);}}
       chats={rows.filter(c=>!c.blank || c.hasDraft)} current={rows.find(c=>c.status==="active")} project={project?.name}
       fullscreen={()=>void invoke("scene_toggle_fullscreen").catch(()=>setError("Could not change the display."))}
-      messages={messages} earlier={older?()=>void earlier():undefined} work={<>
-        {connected && project?.allowed!==false && <ProjectAgent key={view+"-"+project?.id} view={view} disabled={disabled||busy}/>}
-        {open && panel==="tasks"?null:tasks}
-      </>}
+      messages={messages} earlier={older?()=>void earlier():undefined}
+      projectAgent={connected && project?.allowed!==false && <ProjectAgent key={view+"-"+project?.id} view={view} disabled={disabled||busy}/>}
+      work={open && panel==="tasks"?null:tasks}
       error={open?"":error} retry={()=>{setError(""); setRefresh(n=>n+1);}} loading={loading}/>
     {surface==="scene" && createPortal(<button className="chat-edge" aria-label="Open chat history" type="button" onClick={()=>show("chats")}
       onPointerEnter={()=>{dwell.current=setTimeout(()=>show("chats"),350);}}
