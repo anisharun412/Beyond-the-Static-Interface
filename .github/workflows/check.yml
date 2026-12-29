@@ -30,6 +30,7 @@ jobs:
       - run: cargo +stable build --locked -p dyui-desktop
       - run: node --test tests/agent-windows.test.mjs
       - run: node --test tests/work-windows.test.mjs
+      - run: node --test tests/work-specialists.test.mjs
       - run: npm run desktop:build
       - name: Verify shared provider bundle across Windows build profiles
         shell: pwsh

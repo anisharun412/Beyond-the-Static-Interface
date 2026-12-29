@@ -2,6 +2,7 @@ import {dirname,join,relative,isAbsolute,resolve} from "node:path";
 import {readdirSync,readFileSync,lstatSync,realpathSync,writeFileSync,renameSync,unlinkSync} from "node:fs";
 import {randomUUID} from "node:crypto";
 import {execFile} from "node:child_process";
+import {remoteTool} from "./remote-tools.mjs";
 
 const blocked=/^(?:\.git|\.ssh|\.aws|\.azure|\.gnupg|\.env.*|\.npmrc|\.netrc|\.pypirc|node_modules|\.venv|target|credentials.*|secrets?.*|id_rsa.*|id_ed25519.*|.*\.(?:pem|key|pfx|db|sqlite3?|kdbx)|con|nul|aux|prn|com\d|lpt\d)$/i;
 const valid=s=>typeof s==="string" && s.length>0 && s.length<=240 && !/[\x00-\x1f<>:"|?*\\\u202a-\u202e\u2066-\u2069]/.test(s);
@@ -16,9 +17,10 @@ const textFile=(path)=>{
   return text;
 };
 
-export function projectTools({root,readOnly,signal,approve,checkpoint,run=runCommand,get=fetch}){
-  root=realpathSync.native(root);
+export function projectTools({root,readOnly,signal,approve,checkpoint,run=runCommand,get=fetch,mcp}){
+  if(resolve(root)!==realpathSync.native(root) || lstatSync(root).isSymbolicLink())throw Error("Project changed");
   function pathOf(name,create=false){
+    if(root!==realpathSync.native(root) || lstatSync(root).isSymbolicLink())throw Error("Project changed");
     if(name===".")return root;
     if(!valid(name) || !name.split("/").every(clean))throw Error("Invalid path");
     const path=resolve(root,name);
@@ -87,6 +89,7 @@ export function projectTools({root,readOnly,signal,approve,checkpoint,run=runCom
     if(pending || (readOnly && name!=="ask"))return reject();
     pending=true;
     try{
+      if(name==="mcp" && mcp)return await remoteTool(mcp,args,approve,signal,get);
       if(name==="ask" && typeof args.question==="string"){
         const reply=await approve({name,detail:args.question.slice(0,400)});
         return reply?.trim()?result(reply):reject();
@@ -109,7 +112,7 @@ export function projectTools({root,readOnly,signal,approve,checkpoint,run=runCom
         args.command.length<=1024 && !/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/.test(args.command)){
         if(!await approve({name,detail:args.command}))return reject();
         signal.throwIfAborted();
-        return await run(root,args.command,signal);
+        return await run(pathOf("."),args.command,signal);
       }
       if(name==="fetch" && typeof args.url==="string" && args.url.length<=1024){
         const url=new URL(args.url);

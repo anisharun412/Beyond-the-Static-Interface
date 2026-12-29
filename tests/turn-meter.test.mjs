@@ -27,6 +27,45 @@ const model="deepseek-v4.1-flash:free";
 const settings={model,endpoint,protocol:"openai",sceneTurn:true,signal:new AbortController().signal};
 const options={body:JSON.stringify({max_tokens:100,stream:false})};
 const message={model:"test",max_tokens:100,system:"Auto",messages:[{role:"user",content:"hello"}]};
+
+test("parallel tool results precede the skill instructions carried alongside them",async()=>{
+  let sent;
+  const send=chatCompletions(endpoint,key,model,async(_,init)=>{
+    sent=JSON.parse(init.body).messages;
+    return Response.json({choices:[{finish_reason:"stop",message:{role:"assistant",content:"OK"}}]});
+  });
+  const names=["Skill","mcp__project__list"];
+  await send({...message,messages:[...message.messages,
+    {role:"assistant",content:names.map(name=>({type:"tool_use",id:name,name,input:{}}))},
+    {role:"user",content:[{type:"tool_result",tool_use_id:"Skill",content:"Launching"},
+      {type:"text",text:"Check the species and count."},
+      {type:"tool_result",tool_use_id:names[1],content:"design.txt"}]}
+  ]});
+  assert.deepEqual(sent.slice(-3),[
+    {role:"tool",tool_call_id:"Skill",content:"Launching"},
+    {role:"tool",tool_call_id:names[1],content:"design.txt"},
+    {role:"user",content:"Check the species and count."}]);
+});
+
+test("Messages streams visible Unicode text before the provider closes and excludes private blocks",async()=>{
+  const seen=[],arrival=Promise.withResolvers();
+  let writer;
+  const stream=new ReadableStream({start(c){writer=c;}});
+  const meter=createTurnMeter({...settings,protocol:"anthropic",preview:text=>{seen.push(text);if(text)arrival.resolve();},
+    request:async()=>new Response(stream)});
+  const pending=meter.generate(endpoint,{body:JSON.stringify({max_tokens:100,stream:true})});
+  const bytes=new TextEncoder().encode([
+    {type:"message_start",message:{usage:{input_tokens:1}}},
+    {type:"content_block_delta",delta:{type:"thinking_delta",text:"private"}},
+    {type:"content_block_delta",delta:{type:"input_json_delta",text:"tool"}},
+    {type:"content_block_delta",delta:{type:"text_delta",text:"Hello 👋"}}
+  ].map(e=>"data: "+JSON.stringify(e)+"\r\n\r\n").join(""));
+  for(const b of bytes)writer.enqueue(new Uint8Array([b]));
+  await arrival.promise;
+  assert.deepEqual(seen,[null,"Hello 👋"]);
+  writer.close();
+  await pending;
+});
 const reply=usage=>Response.json({usage,choices:[{finish_reason:"stop",message:{role:"assistant",content:"OK"}}]});
 
 test("route policy preserves provider restrictions and never grants delegation by model name",()=>{

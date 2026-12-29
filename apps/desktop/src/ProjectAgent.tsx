@@ -4,18 +4,20 @@ import {Reply} from "./Reply";
 import "./project-agent.css";
 
 type Folder={token:string;folder:string;native:boolean};
-type Request={id:string;name:"ask"|"write"|"edit"|"command"|"fetch";detail:string;before?:string|null;after?:string};
+type Request={id:string;name:"ask"|"write"|"edit"|"command"|"fetch"|"mcp";detail:string;before?:string|null;after?:string};
 type Event=({type:"approval"}&Request)|{type:"status";calls:number}|{type:"activity";phase:string;text:string};
-type History={id?:string;sessions:{id:string;title:string}[];turns:{prompt:string;answer:string}[];undo?:string;calls?:number};
+type History={id?:string;sessions:{id:string;title:string}[];turns:{prompt:string;answer:string}[];undo?:string;calls?:number;
+  usage?:{input:number;output:number;turns:number;cost:number}};
 const empty:History={sessions:[],turns:[]};
 const errors:Record<string,string>={
+  skill:"This skill is missing or unsupported. Check the name and use plain Markdown.",
   scope:"Choose a session for this project and provider.",auth:"The saved provider rejected the credentials.",
   rate:"The provider is rate limited. Try again later.",connection:"The provider could not complete this request. Check the model and its tool support.",
   budget:"The SDK cost limit was reached.",turns:"The SDK turn limit was reached.",format:"The structured result did not match the requested report.",
   changed:"The file or checkpoint changed. No rollback was applied.",mirror:"The transcript could not be saved. Check Work history before retrying.",
   capacity:"This transcript reached the resume limit. Start another session.",tools:"The SDK requested an unavailable tool."
 };
-const headings={ask:"A question for you",command:"Run a PowerShell command?",write:"Save this file?",edit:"Apply this edit?",fetch:"Contact this address?"};
+const headings={ask:"A question for you",command:"Run a PowerShell command?",write:"Save this file?",edit:"Apply this edit?",fetch:"Contact this address?",mcp:"Allow this remote MCP request?"};
 export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
   const [folder,setFolder]=useState<Folder>();
   const [history,setHistory]=useState(empty);
@@ -33,6 +35,8 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
   const [specialists,setSpecialists]=useState(false);
   const [effort,setEffort]=useState("");
   const [budget,setBudget]=useState("");
+  const [mcp,setMcp]=useState("");
+  const [skill,setSkill]=useState("");
   const [confirm,setConfirm]=useState(false);
   const current=useRef<Folder|undefined>(undefined);
   const alert=useRef<HTMLDivElement>(null);
@@ -42,11 +46,11 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
     setBusy(true);setError("");
     try{
       const choice=await invoke<Folder|null>("work_folder",{view});
-      if(choice){setFolder(choice);setHistory(empty);setPrompt("");setPreview("");setSteps([]);setTodos("");setConfirm(false);setReadOnly(true);
+      if(choice){setFolder(choice);setHistory(empty);setPrompt("");setPreview("");setSteps([]);setTodos("");setConfirm(false);setReadOnly(true);setMcp("");setSkill("");
         await run("history",choice);}
     }catch(e){setError(String(e));}finally{setBusy(false);}
   }
-  async function run(action:"send"|"history"|"undo",target=folder,id?:string){
+  async function run(action:"send"|"history"|"undo",target=folder,id?:string,fork=false){
     if(!target || current.current || disabled)return;
     current.current=target;
     setError("");setBusy(true);setPreview("");setSteps([]);setTodos("");setConfirm(false);
@@ -63,8 +67,10 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
     });
     try{
       const result=await invoke<(History&{type:"result"})|{type:"error";code:string}>("work_run",{
-        view,token:target.token,events,request:{action,id:id??null,prompt:action==="send"?prompt:null,
-          readOnly,specialists,structured,effort:effort||null,budget:budget?Number(budget):null,path:action==="undo"?history.undo:null}});
+        view,token:target.token,events,request:{action,fork,id:id??null,prompt:action==="send"?prompt:null,
+          readOnly,specialists,structured,effort:target.native?effort||null:null,budget:target.native && budget?Number(budget):null,
+          skill:action==="send"?skill.trim()||null:null,
+          mcp:action==="send" && !readOnly?mcp.trim()||null:null,path:action==="undo"?history.undo:null}});
       if(result.type==="error")setError(errors[result.code]??"Work stopped. Reopen the session to check saved activity before retrying.");
       else{setHistory(result);if(action==="send")setPrompt("");}
     }catch(e){setError(String(e));}
@@ -92,6 +98,8 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
         <div className="pa-row"><button type="button" onClick={()=>setConfirm(false)}>Keep file</button>
         <button type="button" onClick={()=>void run("undo",folder,history.id)}>Restore</button></div></div>}
       {history.turns.map((t,i)=><div className="pa-turn" key={i}><strong>{t.prompt}</strong><Reply text={t.answer}/></div>)}
+      {!!history.calls && <p>Last run · {history.calls} provider requests
+        {history.usage && <> · {history.usage.turns} turns · {history.usage.input} input and {history.usage.output} output tokens · Estimated USD {history.usage.cost.toFixed(4)}</>}</p>}
       <fieldset disabled={busy||disabled}>
         <div className="pa-row">
           <select aria-label="Project permissions" value={readOnly?"read":"approve"} onChange={e=>setReadOnly(e.target.value==="read")}>
@@ -104,9 +112,18 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
               {["0.25","1","5"].map(v=><option key={v} value={v}>${v}</option>)}</select></>}
         </div>
         <p>Up to 12 turns · 24 requests · 10 minutes. Specialists may use additional tokens. Session transcripts stay in your local Work history.</p>
+        <details><summary>Project skill</summary>
+          <label>Skill folder name<input type="text" maxLength={49} value={skill} onChange={e=>setSkill(e.target.value)} placeholder="code-review"/></label>
+          <p>Load .claude/skills/NAME/SKILL.md as a text-only plugin. Ask the agent to use the skill by name.</p>
+        </details>
+        {!readOnly && <details><summary>Connect a remote tool server</summary>
+          <label>Streamable HTTP MCP endpoint<input type="url" maxLength={1024} value={mcp} onChange={e=>setMcp(e.target.value)} placeholder="https://example.org/mcp"/></label>
+          <p>Optional. Use an HTTPS endpoint without credentials or a query string. Approve discovery and individual tool calls separately.</p>
+        </details>}
         <div className="task-composer">
           <textarea aria-label="Project request" placeholder="Trace a bug, review changes or use a project skill…" value={prompt} maxLength={4096} onChange={e=>setPrompt(e.target.value)}/>
           <button type="button" disabled={!prompt.trim()} onClick={()=>void run("send",folder,history.id)}>Run in project</button>
+          {history.id && <button type="button" disabled={!prompt.trim()} title="Continue with the same context in a separate session. Files are shared." onClick={()=>void run("send",folder,history.id,true)}>Fork and run</button>}
         </div>
       </fieldset>
       {busy && <div className="pa-row"><span role="status">{status}</span><button type="button" onClick={()=>void respond(null,null)}>Stop</button></div>}
@@ -117,6 +134,7 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
         <strong>{headings[approval.name]}</strong>
         {approval.name==="command" && <p>This runs with your Windows account permissions. It can change files outside this folder, use the network and start other processes. Stopping Work may leave those processes running.</p>}
         {approval.name==="fetch" && <p>The response will be shared with the model.</p>}
+        {approval.name==="mcp" && <p>A remote tool may change external data. Check the endpoint and arguments. The response will be shared with the model.</p>}
         <pre>{approval.detail}</pre>
         {approval.after!==undefined && <><b>Before</b><pre>{approval.before??"(new file)"}</pre><b>After</b><pre>{approval.after}</pre></>}
         {approval.name==="ask" && <textarea aria-label="Your reply" value={reply} onChange={e=>setReply(e.target.value)} maxLength={1024}/>}

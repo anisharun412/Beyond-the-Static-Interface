@@ -355,8 +355,10 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
       }
       const blocks=Array.isArray(item.content)?item.content:[];
       const calls=blocks.filter(b=>b.type==="tool_use");
-      const result=blocks.find(b=>b.type==="tool_result");
-      if(result){
+      // Claude can return several receipts and a skill's instructions in
+      // one user message. Reply to every tool call before forwarding text.
+      const results=blocks.filter(b=>b.type==="tool_result");
+      for(const result of results){
         const batch=animations.get(result.tool_use_id);
         if(batch){
           // One transaction covers every member. They all receive the same
@@ -364,7 +366,8 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
           for(const {id} of batch.calls)messages.push({role:"tool",tool_call_id:id,content:text(result.content)});
         }else messages.push(google ? google.result(result) : {role:"tool",tool_call_id:wireIds.get(result.tool_use_id)??result.tool_use_id,content:text(result.content)});
       }
-      else messages.push({role:item.role,content:text(item.content)||null,...(calls.length && {
+      if(results.length && !text(item.content).trim())continue;
+      messages.push({role:item.role,content:text(item.content)||null,...(calls.length && {
         tool_calls:calls.flatMap(b=>{
           if(google)return google.replay(b);
           const animation=animations.get(b.id);

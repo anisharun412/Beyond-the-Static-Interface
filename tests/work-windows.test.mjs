@@ -5,24 +5,28 @@ import {createServer} from "node:http";
 import {createInterface} from "node:readline";
 import {once} from "node:events";
 import {join,resolve} from "node:path";
-import {mkdtempSync,writeFileSync,rmSync,readFileSync} from "node:fs";
+import {mkdtempSync,writeFileSync,rmSync,readFileSync,mkdirSync} from "node:fs";
 import {tmpdir} from "node:os";
 
-test("isolated SDK Work reads a project, checks approval, streams and resumes its session", {timeout:360000},async t=>{
+test("isolated SDK Work reads a project, checks approval, streams, resumes and forks", {timeout:550000},async t=>{
   const root=mkdtempSync(join(tmpdir(),"dyui-work-test-"));
   t.after(()=>rmSync(root,{recursive:true,force:true}));
   const file=join(root,"state.sqlite3");
   writeFileSync(join(root,"design.txt"),"Pine tree");
+  const skillDir=join(root,".claude","skills","review");
+  mkdirSync(skillDir,{recursive:true});
+  writeFileSync(join(skillDir,"SKILL.md"),"Check the species and count.");
   const calls=[];
   const server=createServer(async(req,res)=>{
     const bytes=[];
     for await(const b of req)bytes.push(b);
     const body=JSON.parse(Buffer.concat(bytes));
     calls.push(body);
-    const tool=(id,name,args)=>({id,type:"function",function:{name:"mcp__project__"+name,arguments:JSON.stringify(args)}});
+    const tool=(id,name,args)=>({id,type:"function",function:{name:name==="Skill"?name:"mcp__project__"+name,arguments:JSON.stringify(args)}});
     const message=calls.length===1?{tool_calls:[tool("read1","read",{path:"design.txt"})]}:
       calls.length===2?{tool_calls:[tool("edit1","edit",{path:"design.txt",old:"Pine",text:"Pear"})]}:
-      {content:calls.length===3?"Pear tree.":"Resumed."};
+      calls.length===5?{tool_calls:[tool("skill1","Skill",{skill:"dyui:review"})]}:
+      {content:calls.length===3?"Pear tree.":calls.length===4?"Resumed.":"Forked."};
     res.writeHead(200,{"content-type":"application/json"});
     res.end(JSON.stringify({choices:[{finish_reason:message.content?"stop":"tool_calls",message:{role:"assistant",...message}}]}));
   });
@@ -31,7 +35,8 @@ test("isolated SDK Work reads a project, checks approval, streams and resumes it
   const events=[];
   const base=resolve("target",process.env.DYUI_TEST_RELEASE==="1"?"release":"debug");
   const dir=join(base,"controller");
-  async function run(id){
+  async function run(id,fork=false){
+    const start=events.length;
     const env={DYUI_PROVIDER_PROTOCOL:"openai",DYUI_PROVIDER_ENDPOINT:"http://127.0.0.1:"+server.address().port+"/v1/chat/completions",
       DYUI_AGENT_MODEL:"test-model",DYUI_ANTHROPIC_API_KEY:"fixture-only"};
     for(const k of ["SystemRoot","LOCALAPPDATA","APPDATA","USERPROFILE","TEMP","TMP"])env[k]=process.env[k];
@@ -40,7 +45,8 @@ test("isolated SDK Work reads a project, checks approval, streams and resumes it
       {env,stdio:["pipe","pipe","inherit"],timeout:170000,windowsHide:true});
     t.after(()=>p.kill());
     const input=frame=>p.stdin.write(JSON.stringify(frame)+"\n");
-    input({action:"send",id,root,chat:"test",project:"p",file,readOnly:false,specialists:true,structured:false,
+    input({action:"send",id,fork,root,chat:"test",project:"p",file,readOnly:false,specialists:true,structured:false,
+      skill:fork?"review":null,
       turn:"01J00000000000000000000001",prompt:id?"Continue.":"Read and update design.txt."});
     const exited=once(p,"close");
     for await(const line of createInterface({input:p.stdout})){
@@ -54,9 +60,12 @@ test("isolated SDK Work reads a project, checks approval, streams and resumes it
         input({id:e.id,answer:"yes"});
       }
     }
-    await exited;
-    const result=events.at(-1);
-    assert.equal(result?.type,"result",JSON.stringify({events,calls:calls.length}));
+    const [code,signal]=await exited;
+    const frames=events.slice(start);
+    const result=frames.at(-1);
+    const diagnostic=JSON.stringify({code,signal,frames,calls:calls.length});
+    assert.equal(code,0,diagnostic);
+    assert.equal(result?.type,"result",diagnostic);
     return result;
   }
   const first=await run(null);
@@ -69,4 +78,13 @@ test("isolated SDK Work reads a project, checks approval, streams and resumes it
   const next=await run(first.id);
   assert.equal(next.turns[1].answer,"Resumed.");
   assert.match(JSON.stringify(calls.at(-1).messages),/Pear tree/);
+  const fork=await run(first.id,true);
+  assert.notEqual(fork.id,first.id);
+  assert.equal(fork.sessions.length,2);
+  assert.equal(fork.turns.at(-1).answer,"Forked.");
+  assert.equal(fork.undo,null);
+  assert.match(JSON.stringify(calls.at(-1).messages),/Resumed/);
+  assert.ok(calls.at(-1).tools.some(t=>t.function.name==="Skill"));
+  assert.ok(events.some(e=>e.phase==="tool" && e.text==="Skill"));
+  assert.match(JSON.stringify(calls.at(-1).messages),/Check the species and count/);
 });

@@ -122,6 +122,9 @@ pub struct Request {
     structured: bool,
     effort: Option<String>,
     budget: Option<f64>,
+    mcp: Option<String>,
+    fork: bool,
+    skill: Option<String>,
 }
 #[tauri::command]
 pub async fn work_run(
@@ -140,6 +143,8 @@ pub async fn work_run(
            request.action=="send" && request.prompt.as_ref().is_none_or(|p|p.trim().is_empty() || p.len()>4096) ||
            request.id.as_ref().is_some_and(|id|id.len()!=36) ||
            request.effort.as_deref().is_some_and(|e|!matches!(e,"low"|"medium"|"high")) ||
+           request.skill.as_ref().is_some_and(|s|s.len()>49) ||
+           request.mcp.as_ref().is_some_and(|s|s.len()>1024 || request.read_only || !s.starts_with("https://")) ||
            request.budget.is_some_and(|b|!(0.01..=10.0).contains(&b)) {return Err("Invalid Work request.");}
         let (reply,input)=mpsc::channel();
         {
@@ -178,7 +183,7 @@ pub async fn work_run(
             });
             let message=json!({"action":request.action,"id":request.id,"prompt":request.prompt,"path":request.path,
               "readOnly":request.read_only,"structured":request.structured,"specialists":request.specialists,
-              "effort":request.effort,"budget":request.budget,"chat":chat,"project":project,"root":root,
+              "effort":request.effort,"budget":request.budget,"mcp":request.mcp,"skill":request.skill,"fork":request.fork,"chat":chat,"project":project,"root":root,
               "turn":ulid::Ulid::generate().to_string(),"file":state.profile.join("work.sqlite3")});
             let result=(||{
                 writeln!(pipe,"{message}").map_err(|_|"Work unavailable")?;

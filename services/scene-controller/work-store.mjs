@@ -51,8 +51,15 @@ export function openWorkStore(file,scope){
         try{tools.undo(JSON.parse(row.data));}catch{throw Error("changed");}
         run("UPDATE checkpoint SET applied=0 WHERE rowid=?",row.id);
       },
-      complete(prompt,answer){
-        transaction(()=>{run("INSERT INTO exchange VALUES(?,?,?)",id,prompt,answer);run("UPDATE work SET touched=? WHERE id=?",Date.now(),id);});
+      complete(prompt,answer,parent){
+        transaction(()=>{
+          if(parent){
+            if(parent===id || !one("SELECT 1 FROM work WHERE scope=? AND id=?",owner,parent))throw Error("scope");
+            run("INSERT INTO exchange SELECT ?,prompt,answer FROM exchange WHERE session=? ORDER BY rowid",id,parent);
+          }
+          run("INSERT INTO exchange VALUES(?,?,?)",id,prompt,answer);
+          run("UPDATE work SET touched=? WHERE id=?",Date.now(),id);
+        });
       }
     };
   }

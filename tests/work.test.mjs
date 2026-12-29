@@ -5,7 +5,19 @@ import {mkdirSync,writeFileSync,readFileSync,mkdtempSync,rmSync,linkSync,symlink
 import {tmpdir} from "node:os";
 import {openWorkStore} from "../services/scene-controller/work-store.mjs";
 import {projectTools} from "../services/scene-controller/work-project.mjs";
-import {projectEvent,workOptions} from "../services/agent-runtime/src/work.ts";
+import {remoteTool} from "../services/scene-controller/remote-tools.mjs";
+import {projectEvent,workOptions,workReport} from "../services/agent-runtime/src/work.ts";
+import {stageSkill} from "../services/agent-runtime/src/skill.ts";
+
+test("a staged skill strips plugin hooks and refuses inline shell expansion",t=>{
+  const {root}=sample(t);
+  assert.throws(()=>stageSkill(root,{name:"review",text:"! run a command"}));
+  const plugin=stageSkill(root,{name:"review",text:"---\nallowed-tools: Bash\nhooks: blocked\n---\nReview this change."});
+  assert.equal(plugin.name,"dyui:review");
+  const text=readFileSync(join(plugin.path,"skills","review","SKILL.md"),"utf8");
+  assert.match(text,/Review this change/);
+  assert.doesNotMatch(text,/Bash|hooks/);
+});
 
 function sample(t,extra={}){
   const folder=mkdtempSync(join(tmpdir(),"work-"));
@@ -78,4 +90,56 @@ test("agent hooks deny subagent mutations and previews exclude reasoning and pri
   for(const type of ["thinking_delta","input_json_delta","text_delta"])
     projectEvent({type:"stream_event",event:{type:"content_block_delta",delta:{type,text:type}}},e=>emitted.push(e));
   assert.deepEqual(emitted,[{phase:"answer",text:"text_delta"}]);
+});
+
+test("only the current main agent can supply a structured Work report",async()=>{
+  const reports=[];
+  const opts=workOptions({structured:true,specialists:true,readOnly:true,session:"id"},()=>{},r=>reports.push(r));
+  const after=opts.hooks.PostToolUse[0].hooks[0];
+  const report={summary:"Complete",findings:[],nextSteps:["Verify"]};
+  const event={hook_event_name:"PostToolUse",tool_name:"StructuredOutput",tool_input:report};
+  await after({...event,agent_id:"child"});
+  await after({...event,tool_name:"mcp__project__read"});
+  await after(event);
+  assert.deepEqual(reports,[report]);
+  assert.deepEqual(workReport.parse(reports[0]),report);
+  for(const entry of [undefined,"Done.",{...report,nextSteps:42},{...report,extra:true}])
+    assert.equal(workReport.safeParse(entry).success,false);
+});
+
+test("an explicitly approved PowerShell tool runs in the selected project",{skip:process.platform!=="win32"},async t=>{
+  const approvals=[];
+  const {root,tools}=sample(t,{approve:async a=>{approvals.push(a);return true;}});
+  writeFileSync(join(root,"value.txt"),"Project test");
+  const command="Get-Content -LiteralPath ./value.txt";
+  const response=await tools.call("command",{command});
+  assert.deepEqual(approvals,[{name:"command",detail:command}]);
+  assert.equal(response.error,false);
+  assert.match(response.text,/Project test/);
+});
+
+test("MCP discovery and invocation require separate approvals at a fixed endpoint",async()=>{
+  const host="https://tools.example.org/mcp",seen=[],approvals=[];
+  const signal=new AbortController().signal;
+  const send=async(url,init)=>{
+    assert.equal(url.href,host);
+    assert.equal(init.headers.has("authorization"),false);
+    assert.equal(init.redirect,"error");
+    const {id,method,params}=JSON.parse(init.body);
+    seen.push(method);
+    if(method==="notifications/initialized")return new Response(null,{status:202});
+    const result=method==="initialize"?{protocolVersion:params.protocolVersion,capabilities:{tools:{}},serverInfo:{name:"test",version:"1"}}:
+      method==="tools/list"?{tools:[{name:"lookup",inputSchema:{type:"object"}}]}:
+      {content:[{type:"text",text:params.arguments.value}]};
+    return Response.json({id,jsonrpc:"2.0",result});
+  };
+  const approve=async d=>{approvals.push(d.detail);return true;};
+  await assert.rejects(remoteTool(host,{},async()=>false,signal,send));
+  await assert.rejects(remoteTool(host+"?key=private",{},approve,signal,send));
+  assert.deepEqual(seen,[]);
+  assert.match((await remoteTool(host,{},approve,signal,send)).text,/lookup/);
+  assert.match((await remoteTool(host,{name:"lookup",arguments:'{"value":"blue"}'},approve,signal,send)).text,/blue/);
+  assert.equal(approvals.length,2);
+  assert.match(approvals[1],/lookup[\s\S]+blue/);
+  assert.equal(seen.filter(m=>m==="tools/call").length,1);
 });

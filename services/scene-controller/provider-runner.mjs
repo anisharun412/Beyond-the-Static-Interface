@@ -58,7 +58,8 @@ try {
   reportMetrics=inputTurn.reportMetrics===true;
   const protocol=process.env.DYUI_PROVIDER_PROTOCOL, endpoint=process.env.DYUI_PROVIDER_ENDPOINT;
   const model=process.env.DYUI_AGENT_MODEL, key=process.env.DYUI_ANTHROPIC_API_KEY;
-  meter=createTurnMeter({protocol,endpoint,model,sceneTurn,signal:controller.signal});
+  const preview=text=>process.stdout.write(JSON.stringify({kind:"preview",text})+"\n");
+  meter=createTurnMeter({protocol,endpoint,model,sceneTurn,signal:controller.signal,preview:reportProgress?preview:undefined});
   // The native host clears the environment and writes the outer envelope.
   // Never consult model messages, scene data or the user's prompt for this.
   const fixtureEnv=process.env.DYUI_OFFLINE_SCENE_SMOKE==="1";
@@ -122,9 +123,9 @@ try {
     return receipt;
   }
   const answer = await runWindowsTurn({ executable: process.argv[2], resources: process.argv[3],
-    activity:reportProgress && !offline?event=>{
+    activity:reportProgress && !offline && protocol==="openai"?event=>{
       if(["answer","reset"].includes(event.phase))
-        process.stdout.write(JSON.stringify({kind:"preview",text:event.phase==="reset"?null:event.text.slice(0,4096)})+"\n");
+        preview(event.phase==="reset"?null:event.text.slice(0,4096));
     }:undefined,
     geminiThinking:protocol==="openai" && usesGeminiThinking(endpoint,model),
     model:protocol ? "claude-sonnet-4-6" : model, send, completeBeat:upstream.completeBeat, meter, delegate,

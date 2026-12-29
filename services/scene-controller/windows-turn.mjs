@@ -449,7 +449,10 @@ export async function runWindowsTurn({ executable, resources, handoff, utterance
       } else if (event.kind === "done" && requests > 0 && event.answer?.turn === handoff.turn &&
           event.answer.revision === handoff.revision && typeof event.answer.text === "string" &&
           event.answer.text.length <= (work?24000:8192) && event.answer.text.trim()) {
-        return {turn:handoff.turn,revision:handoff.revision,text:event.answer.text};
+        const u=event.answer.usage;
+        const usage=work && u && [u.input,u.output,u.turns].every(v=>Number.isSafeInteger(v)&&v>=0) &&
+          Number.isFinite(u.cost) && u.cost>=0?{input:u.input,output:u.output,turns:u.turns,cost:u.cost}:undefined;
+        return {turn:handoff.turn,revision:handoff.revision,text:event.answer.text,...(usage && {usage})};
       } else throw new Error("Agent turn did not complete");
     }
     deadline.throwIfAborted();

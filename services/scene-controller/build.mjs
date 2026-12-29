@@ -39,7 +39,9 @@ const options = { absWorkingDir: root, bundle: true, platform: "node", target: "
 const provider = (await build({ ...options,
   entryPoints: ["services/scene-controller/provider-runner.mjs"] })).outputFiles[0].contents;
 publish("provider-runner.mjs", provider);
-const work = (await build({...options,entryPoints:["services/scene-controller/work-runner.mjs"]})).outputFiles[0].contents;
+const work = (await build({...options,entryPoints:["services/scene-controller/work-runner.mjs"],
+  banner:{js:'import {createRequire as nodeRequire} from "node:module";const require=nodeRequire(import.meta.url);'}
+})).outputFiles[0].contents;
 publish("work-runner.mjs",work);
 const sdkWorker = (await build({ ...options, entryPoints: ["services/agent-runtime/sdk-worker.mjs"],
   define:{DYUI_QUICKJS:JSON.stringify(readFileSync(resolve(root,
@@ -52,6 +54,7 @@ const cliHash = sha(cli);
 publish("sdk-worker.mjs", sdkWorker);
 publish("claude.exe", cli, cliHash);
 publish("CLAUDE-LICENSE.md", readFileSync(resolve(cliPackage, "LICENSE.md")));
+publish("MCP-LICENSE.txt", readFileSync(resolve(root, "node_modules/@modelcontextprotocol/sdk/LICENSE")));
 const agent = (await build({ ...options, entryPoints: ["services/agent-runtime/sidecar.mjs"] })).outputFiles[0].contents;
 writeFileSync(resolve(process.argv[2], "agent.base64"), Buffer.from(agent).toString("base64"));
 const prose = (await build({ ...options, entryPoints: ["packages/catalog/src/prose.ts"] })).outputFiles[0].contents;

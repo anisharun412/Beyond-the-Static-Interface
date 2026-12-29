@@ -6,6 +6,7 @@ import {cpSync,existsSync} from "node:fs";
 import { connect } from "node:net";
 import { openTurnGateway } from "./ingress.mjs";
 import { runAgentTurn,WorkFailure } from "./src/turn.ts";
+import {stageSkill} from "./src/skill.ts";
 
 const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
 const lines = input[Symbol.asyncIterator]();
@@ -97,7 +98,7 @@ function spawn(options) {
     // The SDK materializes the scoped transcript in a separate configuration
     // tree. Only copy project records inside the current disposable sandbox.
     const source=resolve(configDir,"projects","dyui-work");
-    if(!existsSync(resolve(source,work.session+".jsonl")))throw new WorkFailure("mirror");
+    if(!existsSync(resolve(source,(work.parent??work.session)+".jsonl")))throw new WorkFailure("mirror");
     cpSync(source,resolve(process.env.DYUI_CLI_CONFIG_DIR,"projects","dyui-work"),{recursive:true,errorOnExist:true,force:false});
   }
   send({ kind: "spawn", args: options.args, url: gateway.url, ticket: gateway.ticket });
@@ -158,6 +159,7 @@ const pump = receive().catch(() => {}).finally(() => {
   beatReply?.reject(new Error("Turn closed"));
 });
 try {
+  if(work?.skill)work.plugin=stageSkill(process.env.DYUI_CLI_CONFIG_DIR,work.skill);
   const answer = await runAgentTurn({ cliPath, workspace: process.env.DYUI_CLI_CONFIG_DIR, model,
     work:work?{...work,call}:undefined,
     activity:reportActivity?activity=>send({kind:"activity",activity}):undefined,

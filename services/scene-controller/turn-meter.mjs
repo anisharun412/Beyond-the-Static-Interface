@@ -33,9 +33,33 @@ function messageUsage(body,stream){
 
 export class TurnBudgetError extends Error {}
 
+// An early text-only preview is independent of accounting and the final
+// SDK result. Do not expose tool arguments, thinking or error payloads.
+function streamPreview(emit){
+  const decoder=new TextDecoder();
+  let partial="",left=8192;
+  return chunk=>{
+    if(left<=0)return;
+    const blocks=(partial+decoder.decode(chunk,{stream:true})).split(/\r?\n\r?\n/);
+    partial=blocks.pop();
+    if(partial.length>65536){left=0;return;}
+    for(const block of blocks){
+      const data=block.split(/\r?\n/).filter(l=>l.startsWith("data:")).map(l=>l.slice(5)).join("\n");
+      let e;
+      try{e=JSON.parse(data);}catch{continue;}
+      if(e?.type==="message_start")emit(null);
+      if(e?.type==="content_block_delta" && e.delta?.type==="text_delta" && typeof e.delta.text==="string" && left>0){
+        const text=e.delta.text.slice(0,Math.min(left,4096));
+        left-=text.length;
+        if(text)emit(text);
+      }
+    }
+  };
+}
+
 // This wraps the actual HTTP boundary. Adapter recovery, rate-limit retries
 // and separately authorized image reviews can each make another request.
-export function createTurnMeter({protocol,endpoint,model,sceneTurn,signal,request=fetch,
+export function createTurnMeter({protocol,endpoint,model,sceneTurn,signal,request=fetch,preview,
   now=()=>performance.now(),outputLimit=sceneTurn?98304:32768}){
   const policy=providerPolicy(protocol,endpoint,model);
   const start=now();
@@ -73,11 +97,14 @@ export function createTurnMeter({protocol,endpoint,model,sceneTurn,signal,reques
         // The bridge already requires a complete bounded response before
         // forwarding to the CLI. Keep the original bytes, including SSE.
         const chunks=[];
+        const project=preview && policy.adapter==="messages" && body.stream && !review && !specialist
+          ? streamPreview(preview) : undefined;
         let bytes=0;
         for await(const chunk of response.body){
           bytes+=chunk.byteLength;
           if(bytes>(review?16384:1024*1024))throw Error("Provider response too large");
           chunks.push(chunk);
+          project?.(chunk);
         }
         const raw=Buffer.concat(chunks);
         try{
