@@ -1,5 +1,9 @@
 # DyUI · Dynamic UI with Agents
 
+## Project agent · 0.16.0
+
+Open **Work → Choose folder** to use the Claude Agent SDK in a local project. Start with **Read only**. To review proposed file changes, PowerShell commands and HTTPS requests, select **Ask before actions**. Commands run with your Windows user rights. Chat stays isolated from the selected folder. See the [Work guide](docs/claude-agent-sdk.md) for supported tools, skills, specialist agents, limits and session recovery.
+
 ## Moving assemblies · Step 33 · 0.15.110
 
 In **Auto**, ask “How does a magnetic compass indicate heading? Show a cutaway and a close-up of the needle and its painted north tip rotating together over a fixed scale.” Pause on the close-up and compare the tip with the scale. The controller groups attached parts and checks supported motion claims against the animation. After a rejected drawing, this compass request and a single-pin dot matrix cutaway can use a simpler constrained design. [See the installed results and limitations](docs/visual-evaluation.md).

@@ -1,5 +1,9 @@
 # Living Scene runtime
 
+## Claude Agent SDK and project access · 0.16.0
+
+Chat uses the scene gateway. Work uses a separate native command and a verified project runner. Each starts a fresh AppContainer for the TypeScript SDK and CLI. The native host owns the selected directory and checks project permission. Only the trusted Work runner resolves file paths, issues approval requests, performs approved actions and stores scoped SDK transcripts. Work cannot submit scene beats. Chat cannot invoke the project tools. The [Work guide](docs/claude-agent-sdk.md) documents the APIs, operational boundaries and remaining coverage.
+
 ## Specialist contract and evaluation · Step 33
 
 ### Rotary contact and attached surfaces · 0.15.102–0.15.103

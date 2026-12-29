@@ -1,5 +1,17 @@
 # Living Scene implementation plan
 
+## Claude Agent SDK · Work surface
+
+- [x] Separate Chat and scene capabilities from a user-selected Work folder. Gate tools on the active view and project permission.
+- [x] Add read-only mode, one-use approvals, follow-up questions, text edits with checkpoints, search, command and network tools.
+- [x] Register SDK tools, specialist roles, event hooks, partial text, todo progress, effort, budget controls and structured report mode.
+- [x] Persist and resume SDK sessions across disposable Windows workers. Add fork controls, scoped history and approved remote MCP calls.
+- [x] Stage text-only project skills without importing project permissions or executable hooks.
+- [x] Exercise the Windows CLI with a local provider fixture. Verify approval before edits, cross-process resume, isolated forks, actual skill text, task updates, reviewer delegation and schema-checked output.
+- [ ] Verify specialist execution, native structured reports, skills, costs and authenticated service behavior with authorized live models.
+- [ ] Extend session management, in-flight steering, opt-in telemetry and approved server authentication. See [SDK coverage](docs/claude-agent-sdk.md).
+- [ ] Complete the Windows release tests for the picker, offline permissions, cancellation during approvals and profile upgrades. Step 34 remains open.
+
 ## Step 25 · Agent runtime foundation
 
 - [x] Document 0.9.0 behavior and the [agent communication, delegation and provider compatibility review](docs/agent-runtime-foundation.md).

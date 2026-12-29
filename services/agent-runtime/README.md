@@ -1,5 +1,7 @@
 # P3 agent runtime
 
+For **Work → Project agent**, see [Claude Agent SDK integration](../../docs/claude-agent-sdk.md). Work uses the same isolated launcher with its own tool allowlist and per-project session store. The scene and selection rules below apply to Chat and Scene.
+
 On Windows x64, **Ask Claude** returns text in the composer. **Send** in prompt mode opens a scene-capable turn. The [system prompt](src/prompt.ts) directs the model to answer greetings and clarifications as text and use a brokered tool for successive changes to registered text and flow objects. Both actions use the current foreground view, its durable revision, up to 24 node excerpts and an optional verified reference. You can open DyUI and use the local preview before configuring a provider.
 
 ## Running a turn
