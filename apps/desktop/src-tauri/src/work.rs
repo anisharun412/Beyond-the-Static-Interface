@@ -1,0 +1,224 @@
+use crate::{
+    host::{ChatAction, SceneHost},
+    provider_config, transport,
+};
+use serde_json::{json, Value};
+use std::{
+    fs::OpenOptions,
+    io::{BufRead, BufReader, Read, Write},
+    os::windows::{fs::OpenOptionsExt, process::CommandExt},
+    path::PathBuf,
+    process::{Command, Stdio},
+    sync::{mpsc, Mutex},
+    time::{Duration, Instant},
+};
+use tauri::{ipc::Channel, Manager, WebviewWindow};
+
+type Result<T> = std::result::Result<T, &'static str>;
+struct Folder {
+    view: String,
+    project: Value,
+    root: PathBuf,
+    token: String,
+}
+struct Active {
+    token: String,
+    reply: mpsc::Sender<Value>,
+}
+pub struct Work {
+    profile: PathBuf,
+    folder: Mutex<Option<Folder>>,
+    active: Mutex<Option<Active>>,
+}
+impl Work {
+    pub fn new(profile: PathBuf) -> Self {
+        Self {
+            profile,
+            folder: Mutex::new(None),
+            active: Mutex::new(None),
+        }
+    }
+}
+fn context(window: &WebviewWindow, view: &str) -> Result<(String, Value)> {
+    if window.label() != "main" {
+        return Err("Unavailable");
+    }
+    let state = window.state::<Mutex<SceneHost>>();
+    let mut host = state.lock().map_err(|_| "Chat unavailable")?;
+    host.check_view(view).map_err(|_| "Chat changed")?;
+    if !host.provider_allowed().unwrap_or(false) {
+        return Err("This project is offline. Allow model requests in Projects.");
+    }
+    let projects = host
+        .chat_command(view, ChatAction::Projects)
+        .map_err(|_| "Projects unavailable")?;
+    Ok((host.session_id().to_owned(), projects["current"].clone()))
+}
+
+#[tauri::command]
+pub async fn work_folder(window: WebviewWindow, view: String) -> Result<Value> {
+    tauri::async_runtime::spawn_blocking(move||{
+        let (_,project)=context(&window,&view)?;
+        let state=window.state::<Work>();
+        if state.active.lock().map_err(|_|"Busy")?.is_some(){return Err("Stop the current task first.");}
+        let system=PathBuf::from(std::env::var_os("SystemRoot").ok_or("Windows unavailable")?);
+        let out=Command::new(system.join(r"System32\WindowsPowerShell\v1.0\powershell.exe"))
+            .args(["-NoProfile","-NonInteractive","-STA","-Command",r#"
+Add-Type -AssemblyName System.Windows.Forms
+$d = New-Object System.Windows.Forms.FolderBrowserDialog
+$d.Description = 'DyUI Work can read files under this folder and send them to your configured provider. Choose a trusted project without secrets.'
+$d.ShowNewFolderButton = $false
+if ($d.ShowDialog() -eq 'OK') { [Console]::OutputEncoding=[System.Text.UTF8Encoding]::new($false); [Console]::Write($d.SelectedPath) }
+"#]).creation_flags(0x08000000).output().map_err(|_|"Folder picker unavailable")?;
+        if !out.status.success(){return Err("Windows could not select a folder");}
+        if out.stdout.is_empty(){return Ok(Value::Null);}
+        let selected=String::from_utf8(out.stdout).map_err(|_|"Invalid folder")?;
+        let root=dunce::canonicalize(selected).map_err(|_|"Folder unavailable")?;
+        if !root.is_dir() || root.parent().is_none() || root.starts_with(&system) ||
+            root.starts_with(&state.profile) || state.profile.starts_with(&root) ||
+            root.to_string_lossy().starts_with(r"\\"){return Err("Choose a local project directory outside Windows and the DyUI profile.");}
+        if context(&window,&view)?.1!=project{return Err("Project changed");}
+        let token=ulid::Ulid::generate().to_string();
+        let info=json!({"token":token,"folder":root,"native":provider_config::load().is_some_and(|p|p.route.is_none())});
+        *state.folder.lock().map_err(|_|"Busy")?=Some(Folder{root,view,token,project});
+        Ok(info)
+    }).await.map_err(|_|"Picker failed")?
+}
+
+#[tauri::command]
+pub fn work_reply(
+    window: WebviewWindow,
+    token: String,
+    id: Option<String>,
+    answer: Option<String>,
+) -> Result<()> {
+    if window.label() != "main" || answer.as_ref().is_some_and(|s| s.len() > 4096) {
+        return Err("Invalid response");
+    }
+    let state = window.state::<Work>();
+    let active = state.active.lock().map_err(|_| "Busy")?;
+    let task = active
+        .as_ref()
+        .filter(|v| v.token == token)
+        .ok_or("Task ended")?;
+    task.reply
+        .send(if let Some(id) = id {
+            json!({"id":id,"answer":answer})
+        } else {
+            Value::Null
+        })
+        .map_err(|_| "Task ended")
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Request {
+    action: String,
+    id: Option<String>,
+    prompt: Option<String>,
+    path: Option<String>,
+    read_only: bool,
+    specialists: bool,
+    structured: bool,
+    effort: Option<String>,
+    budget: Option<f64>,
+}
+#[tauri::command]
+pub async fn work_run(
+    window: WebviewWindow,
+    view: String,
+    token: String,
+    request: Request,
+    events: Channel<Value>,
+) -> Result<Value> {
+    tauri::async_runtime::spawn_blocking(move||{
+        let (chat,project)=context(&window,&view)?;
+        let state=window.state::<Work>();
+        let root=state.folder.lock().map_err(|_|"Busy")?.as_ref()
+          .filter(|f|f.token==token && f.view==view && f.project==project).ok_or("Select a folder for this project.")?.root.clone();
+        if !matches!(request.action.as_str(),"history"|"send"|"undo") ||
+           request.action=="send" && request.prompt.as_ref().is_none_or(|p|p.trim().is_empty() || p.len()>4096) ||
+           request.id.as_ref().is_some_and(|id|id.len()!=36) ||
+           request.effort.as_deref().is_some_and(|e|!matches!(e,"low"|"medium"|"high")) ||
+           request.budget.is_some_and(|b|!(0.01..=10.0).contains(&b)) {return Err("Invalid Work request.");}
+        let (reply,input)=mpsc::channel();
+        {
+            let mut active=state.active.lock().map_err(|_|"Busy")?;
+            if active.is_some(){return Err("Work is already running.");}
+            *active=Some(Active{token,reply});
+        }
+        let result=(||{
+            let provider=provider_config::load().ok_or("Connect a provider in Settings.")?;
+            let resources=window.path().resource_dir().map_err(|_|"Resources unavailable")?.join("controller");
+            let checks:Value=serde_json::from_str(include_str!(concat!(env!("OUT_DIR"),"/checksums.json"))).map_err(|_|"Invalid manifest")?;
+            let mut files=Vec::new();
+            for name in ["node.exe","work-runner.mjs"]{
+                let mut file=OpenOptions::new().read(true).share_mode(1).open(resources.join(name)).map_err(|_|"Missing Work resources")?;
+                transport::verify_resource(&mut file,&checks[name]).map_err(|_|"Work resources changed")?;
+                files.push(file);
+            }
+            let mut cmd=Command::new(resources.join("node.exe"));
+            cmd.env_clear();
+            for key in ["SystemRoot","LOCALAPPDATA","APPDATA","USERPROFILE","TEMP","TMP"]{
+                if let Some(v)=std::env::var_os(key){cmd.env(key,v);}
+            }
+            if let Some(route)=provider.route{cmd.env("DYUI_PROVIDER_PROTOCOL",route.protocol).env("DYUI_PROVIDER_ENDPOINT",route.endpoint);}
+            cmd.env("DYUI_AGENT_MODEL",provider.model);
+            if request.action=="send"{cmd.env("DYUI_ANTHROPIC_API_KEY",provider.key);}
+            let mut child=cmd.arg(resources.join("work-runner.mjs")).arg(std::env::current_exe().map_err(|_|"App missing")?).arg(resources)
+              .creation_flags(0x08000000).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|_|"Work could not start")?;
+            let mut pipe=child.stdin.take().unwrap();
+            let mut out=BufReader::new(child.stdout.take().unwrap());
+            let (tx,rx)=mpsc::sync_channel(64);
+            std::thread::spawn(move||loop{
+                let mut line=Vec::new();
+                if !matches!(out.by_ref().take(1048576).read_until(b'\n',&mut line),Ok(1..)) || !line.ends_with(b"\n"){break;}
+                let Ok(frame)=serde_json::from_slice::<Value>(&line)else{break;};
+                if tx.send(frame).is_err(){break;}
+            });
+            let message=json!({"action":request.action,"id":request.id,"prompt":request.prompt,"path":request.path,
+              "readOnly":request.read_only,"structured":request.structured,"specialists":request.specialists,
+              "effort":request.effort,"budget":request.budget,"chat":chat,"project":project,"root":root,
+              "turn":ulid::Ulid::generate().to_string(),"file":state.profile.join("work.sqlite3")});
+            let result=(||{
+                writeln!(pipe,"{message}").map_err(|_|"Work unavailable")?;
+                let started=Instant::now();
+                let mut last=started;
+                let mut approval=None;
+                loop{
+                    if started.elapsed()>Duration::from_secs(610){return Err("Work timed out.");}
+                    if last.elapsed()>Duration::from_millis(400){
+                        if context(&window,&view)?.1!=project{return Err("Project changed.");}
+                        last=Instant::now();
+                    }
+                    if let Ok(reply)=input.try_recv(){
+                        if reply.is_null(){return Err("Work cancelled.");}
+                        if approval.take()!=Some(reply["id"].clone()) || context(&window,&view)?.1!=project{return Err("Approval expired.");}
+                        writeln!(pipe,"{reply}").map_err(|_|"Approval expired.")?;
+                    }
+                    match rx.recv_timeout(Duration::from_millis(60)){
+                        Ok(frame)=>match frame["type"].as_str(){
+                            Some("result"|"error")=>return Ok(frame),
+                            Some("approval"|"activity"|"status")=>{
+                                if frame["type"]=="approval"{approval=Some(frame["id"].clone());}
+                                events.send(frame).map_err(|_|"Window closed")?;
+                            }
+                            _=>return Err("Invalid Work event"),
+                        },
+                        Err(mpsc::RecvTimeoutError::Timeout)=>continue,
+                        _=>return Err("Work stopped before completion."),
+                    }
+                }
+            })();
+            drop(pipe);
+            for _ in 0..30{
+                if matches!(child.try_wait(),Ok(Some(_))){break;}
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            let _=child.kill();let _=child.wait();
+            result
+        })();
+        *state.active.lock().map_err(|_|"Busy")?=None;
+        result
+    }).await.map_err(|_|"Work could not complete")?
+}

@@ -39,6 +39,8 @@ const options = { absWorkingDir: root, bundle: true, platform: "node", target: "
 const provider = (await build({ ...options,
   entryPoints: ["services/scene-controller/provider-runner.mjs"] })).outputFiles[0].contents;
 publish("provider-runner.mjs", provider);
+const work = (await build({...options,entryPoints:["services/scene-controller/work-runner.mjs"]})).outputFiles[0].contents;
+publish("work-runner.mjs",work);
 const sdkWorker = (await build({ ...options, entryPoints: ["services/agent-runtime/sdk-worker.mjs"],
   define:{DYUI_QUICKJS:JSON.stringify(readFileSync(resolve(root,
     "node_modules/@jitl/quickjs-wasmfile-release-sync/dist/emscripten-module.wasm")).toString("base64"))},
@@ -94,4 +96,5 @@ writeFileSync(resolve(process.argv[2], "checksums.json"), JSON.stringify({
   "node.exe": pinned, "controller.mjs": sha(controller), "prose.mjs": sha(prose), "flow.mjs": sha(flow), "csv.mjs":sha(csv), "story.mjs":sha(story), "portal.mjs":sha(portal), "mermaid.mjs":sha(mermaid), "stage.mjs":sha(stage), "performance.mjs":sha(performanceModule), "figure.mjs":sha(figure), "assembly.mjs":sha(assembly), "cinema.mjs":sha(cinema), "trace.mjs":sha(traceModule), "composition.mjs":sha(composition), "studio.mjs":sha(studio),
   "sdk-worker.mjs": sha(sdkWorker), "claude.exe": cliHash,
   "provider-runner.mjs": sha(provider),
+  "work-runner.mjs":sha(work),
 }));

@@ -157,6 +157,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
   const [asking, setAsking] = useState(false);
   const [metrics,setMetrics] = useState<TurnMetrics>();
   const [progress, setProgress] = useState("");
+  const [preview,setPreview]=useState("");
   const [answer, setAnswer] = useState("");
   const [answerError,setAnswerError]=useState(false);
   const [failedPrompt,setFailedPrompt]=useState("");
@@ -311,6 +312,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
     setFailedPrompt("");
     setAnswerError(false);
     setProgress("Starting the agent…");
+    setPreview("");
     setAsking(true);
     // Admission follows the durable user message. Consume its draft once,
     // so even a newly typed identical question survives a late reply.
@@ -322,9 +324,14 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
       setDraft(current=>current===draft?"":current);
     }
     setMetrics(undefined);
-    const started = new Channel<string | {metrics:TurnMetrics} | {opening:Opening} | {metricsRejected:true}>();
+    const started = new Channel<string | {metrics:TurnMetrics} | {opening:Opening} | {metricsRejected:true} | {preview:string|null}>();
     started.onmessage = turn => {
       if(typeof turn!=="string"){
+        if("preview" in turn){
+          if(questionPending.current===request && !request.cancelled && !committed && !request.previewing)
+            setPreview(p=>turn.preview===null?"":(p+turn.preview).slice(-8192));
+          return;
+        }
         if("metricsRejected" in turn){
           if(questionPending.current===request && !request.cancelled)performance.mark("dyui:metrics-rejected");
           return;
@@ -997,6 +1004,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
         {reviewNotice && !asking && <div className="notice" role="status">{reviewNotice}
           <button type="button" onClick={()=>setReviewNotice("")}>Dismiss</button></div>}
         {(asking || saving) && <span role="status" className="activity-state">{asking?progress:"Saving on this device…"}</span>}
+        {asking && preview && !studio && !opening && <div className="reply-preview" aria-label="Partial answer">{preview}</div>}
         {undisplayed && !opening && <div className="notice" role="status">Scene saved.
           {(!active || savedView) && <button type="button" disabled={asking || restoring || saving}
             onClick={() => void showSavedNote(undisplayed)}>Show saved item</button>}

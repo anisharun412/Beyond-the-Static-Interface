@@ -1,0 +1,129 @@
+import {Channel,invoke} from "@tauri-apps/api/core";
+import {useEffect,useRef,useState} from "react";
+import {Reply} from "./Reply";
+import "./project-agent.css";
+
+type Folder={token:string;folder:string;native:boolean};
+type Request={id:string;name:"ask"|"write"|"edit"|"command"|"fetch";detail:string;before?:string|null;after?:string};
+type Event=({type:"approval"}&Request)|{type:"status";calls:number}|{type:"activity";phase:string;text:string};
+type History={id?:string;sessions:{id:string;title:string}[];turns:{prompt:string;answer:string}[];undo?:string;calls?:number};
+const empty:History={sessions:[],turns:[]};
+const errors:Record<string,string>={
+  scope:"Choose a session for this project and provider.",auth:"The saved provider rejected the credentials.",
+  rate:"The provider is rate limited. Try again later.",connection:"The provider could not complete this request. Check the model and its tool support.",
+  budget:"The SDK cost limit was reached.",turns:"The SDK turn limit was reached.",format:"The structured result did not match the requested report.",
+  changed:"The file or checkpoint changed. No rollback was applied.",mirror:"The transcript could not be saved. Check Work history before retrying.",
+  capacity:"This transcript reached the resume limit. Start another session.",tools:"The SDK requested an unavailable tool."
+};
+const headings={ask:"A question for you",command:"Run a PowerShell command?",write:"Save this file?",edit:"Apply this edit?",fetch:"Contact this address?"};
+export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
+  const [folder,setFolder]=useState<Folder>();
+  const [history,setHistory]=useState(empty);
+  const [busy,setBusy]=useState(false);
+  const [prompt,setPrompt]=useState("");
+  const [status,setStatus]=useState("");
+  const [error,setError]=useState("");
+  const [approval,setApproval]=useState<Request>();
+  const [reply,setReply]=useState("");
+  const [preview,setPreview]=useState("");
+  const [todos,setTodos]=useState("");
+  const [steps,setSteps]=useState<string[]>([]);
+  const [readOnly,setReadOnly]=useState(true);
+  const [structured,setStructured]=useState(false);
+  const [specialists,setSpecialists]=useState(false);
+  const [effort,setEffort]=useState("");
+  const [budget,setBudget]=useState("");
+  const [confirm,setConfirm]=useState(false);
+  const current=useRef<Folder|undefined>(undefined);
+  const alert=useRef<HTMLDivElement>(null);
+  useEffect(()=>()=>{if(current.current)void invoke("work_reply",{token:current.current.token,id:null,answer:null}).catch(()=>{});current.current=undefined;},[]);
+  useEffect(()=>{if(approval)alert.current?.focus();},[approval]);
+  async function choose(){
+    setBusy(true);setError("");
+    try{
+      const choice=await invoke<Folder|null>("work_folder",{view});
+      if(choice){setFolder(choice);setHistory(empty);setPrompt("");setPreview("");setSteps([]);setTodos("");setConfirm(false);setReadOnly(true);
+        await run("history",choice);}
+    }catch(e){setError(String(e));}finally{setBusy(false);}
+  }
+  async function run(action:"send"|"history"|"undo",target=folder,id?:string){
+    if(!target || current.current || disabled)return;
+    current.current=target;
+    setError("");setBusy(true);setPreview("");setSteps([]);setTodos("");setConfirm(false);
+    setStatus(action==="send"?"Starting project agent…":"Opening project history…");
+    const events=new Channel<Event>(e=>{
+      if(current.current!==target)return;
+      if(e.type==="approval"){setApproval(e);setReply("");setStatus("Waiting for you");return;}
+      if(e.type==="status"){setStatus("Provider request "+e.calls);return;}
+      if(e.phase==="answer"){setPreview(p=>(p+e.text).slice(-12000));return;}
+      if(e.phase==="reset"){setPreview("");return;}
+      if(e.phase==="todos"){setTodos(e.text);return;}
+      const label=e.phase==="tool"?"Using "+e.text:e.phase==="specialist"?"Specialist · "+e.text:e.phase==="compacting"?"Compacting context":"Tool completed";
+      setStatus(label);setSteps(p=>[...p.slice(-39),label]);
+    });
+    try{
+      const result=await invoke<(History&{type:"result"})|{type:"error";code:string}>("work_run",{
+        view,token:target.token,events,request:{action,id:id??null,prompt:action==="send"?prompt:null,
+          readOnly,specialists,structured,effort:effort||null,budget:budget?Number(budget):null,path:action==="undo"?history.undo:null}});
+      if(result.type==="error")setError(errors[result.code]??"Work stopped. Reopen the session to check saved activity before retrying.");
+      else{setHistory(result);if(action==="send")setPrompt("");}
+    }catch(e){setError(String(e));}
+    finally{current.current=undefined;setBusy(false);setApproval(undefined);setStatus("");setPreview("");}
+  }
+  async function respond(id:string|null,answer:string|null){
+    try{await invoke("work_reply",{token:folder?.token,id,answer});setApproval(undefined);setStatus(id?"Continuing…":"Stopping…");}
+    catch{setError("That request is no longer active.");}
+  }
+  return <div className="project-agent">
+    <div className="pa-row"><strong>Project agent</strong>
+      <button type="button" disabled={busy||disabled} onClick={()=>void choose()}>{folder?"Change folder":"Choose folder"}</button>
+    </div>
+    <p>{folder?.folder??"Choose a trusted folder without secrets. Project files can be read and shared with your configured model. Chat has no access to this folder."}</p>
+    {folder && <>
+      <div className="pa-row">
+        <select aria-label="Project agent session" disabled={busy} value={history.id??""} onChange={e=>e.target.value?void run("history",folder,e.target.value):setHistory({...empty,sessions:history.sessions})}>
+          <option value="">New agent session</option>
+          {history.sessions.map(s=><option value={s.id} key={s.id}>{s.title}</option>)}
+        </select>
+        <button type="button" disabled={busy} onClick={()=>void run("history",folder,history.id)}>Refresh</button>
+        {history.undo && <button type="button" disabled={busy} onClick={()=>setConfirm(true)}>Undo last edit</button>}
+      </div>
+      {confirm && <div className="pa-prompt">Restore the previous contents of {history.undo}? A file created by this edit will be removed.
+        <div className="pa-row"><button type="button" onClick={()=>setConfirm(false)}>Keep file</button>
+        <button type="button" onClick={()=>void run("undo",folder,history.id)}>Restore</button></div></div>}
+      {history.turns.map((t,i)=><div className="pa-turn" key={i}><strong>{t.prompt}</strong><Reply text={t.answer}/></div>)}
+      <fieldset disabled={busy||disabled}>
+        <div className="pa-row">
+          <select aria-label="Project permissions" value={readOnly?"read":"approve"} onChange={e=>setReadOnly(e.target.value==="read")}>
+            <option value="read">Read only</option><option value="approve">Ask before actions</option></select>
+          <label><input type="checkbox" checked={specialists} onChange={e=>setSpecialists(e.target.checked)}/> Specialists</label>
+          <label><input type="checkbox" checked={structured} onChange={e=>setStructured(e.target.checked)}/> JSON report</label>
+          {folder.native && <><select aria-label="Project reasoning effort" value={effort} onChange={e=>setEffort(e.target.value)}>
+            <option value="">Default effort</option>{["low","medium","high"].map(v=><option key={v}>{v}</option>)}</select>
+            <select aria-label="SDK budget" value={budget} onChange={e=>setBudget(e.target.value)}><option value="">SDK cost limit</option>
+              {["0.25","1","5"].map(v=><option key={v} value={v}>${v}</option>)}</select></>}
+        </div>
+        <p>Up to 12 turns · 24 requests · 10 minutes. Specialists may use additional tokens. Session transcripts stay in your local Work history.</p>
+        <div className="task-composer">
+          <textarea aria-label="Project request" placeholder="Trace a bug, review changes or use a project skill…" value={prompt} maxLength={4096} onChange={e=>setPrompt(e.target.value)}/>
+          <button type="button" disabled={!prompt.trim()} onClick={()=>void run("send",folder,history.id)}>Run in project</button>
+        </div>
+      </fieldset>
+      {busy && <div className="pa-row"><span role="status">{status}</span><button type="button" onClick={()=>void respond(null,null)}>Stop</button></div>}
+      {!!steps.length && <details><summary>Agent activity</summary>{steps.map((s,i)=><div key={i}>{s}</div>)}</details>}
+      {todos && <pre>{todos}</pre>}
+      {preview && <pre aria-label="Partial response">{preview}</pre>}
+      {approval && <div className="pa-prompt" ref={alert} tabIndex={-1}>
+        <strong>{headings[approval.name]}</strong>
+        {approval.name==="command" && <p>This runs with your Windows account permissions. It can change files outside this folder, use the network and start other processes. Stopping Work may leave those processes running.</p>}
+        {approval.name==="fetch" && <p>The response will be shared with the model.</p>}
+        <pre>{approval.detail}</pre>
+        {approval.after!==undefined && <><b>Before</b><pre>{approval.before??"(new file)"}</pre><b>After</b><pre>{approval.after}</pre></>}
+        {approval.name==="ask" && <textarea aria-label="Your reply" value={reply} onChange={e=>setReply(e.target.value)} maxLength={1024}/>}
+        <div className="pa-row"><button type="button" onClick={()=>void respond(approval.id,null)}>Decline</button>
+        <button type="button" disabled={approval.name==="ask" && !reply.trim()} onClick={()=>void respond(approval.id,approval.name==="ask"?reply:"yes")}>{approval.name==="ask"?"Reply":"Allow once"}</button></div>
+      </div>}
+    </>}
+    {error && <p role="alert">{error}</p>}
+  </div>;
+}

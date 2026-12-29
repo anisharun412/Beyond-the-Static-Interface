@@ -1,0 +1,81 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {join} from "node:path";
+import {mkdirSync,writeFileSync,readFileSync,mkdtempSync,rmSync,linkSync,symlinkSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {openWorkStore} from "../services/scene-controller/work-store.mjs";
+import {projectTools} from "../services/scene-controller/work-project.mjs";
+import {projectEvent,workOptions} from "../services/agent-runtime/src/work.ts";
+
+function sample(t,extra={}){
+  const folder=mkdtempSync(join(tmpdir(),"work-"));
+  const root=join(folder,"project");
+  mkdirSync(root);
+  const store=openWorkStore(join(folder,"session.sqlite3"),["project"]);
+  t.after(()=>{store.close();rmSync(folder,{recursive:true,force:true});});
+  const s=store.select(null,"New project");
+  const controller=new AbortController();
+  const tools=projectTools({root,signal:controller.signal,approve:async()=>true,checkpoint:s.checkpoint,...extra});
+  return {root,folder,store,tools,s,controller};
+}
+test("project tools refuse path traversal, secret files, hard links and directory links",async t=>{
+  const {root,folder,tools}=sample(t);
+  writeFileSync(join(folder,"external"),"hidden");
+  writeFileSync(join(root,".env"),"secret");
+  linkSync(join(folder,"external"),join(root,"linked"));
+  symlinkSync(folder,join(root,"out"),"junction");
+  for(const path of ["../external","/external","out/external","linked",".env","x:stream","a\\b","sub/../other","bad."]){
+    assert.ok((await tools.call("read",{path})).error);
+    assert.ok((await tools.call("write",{path,text:"bad"})).error);
+  }
+  assert.equal(readFileSync(join(folder,"external"),"utf8"),"hidden");
+});
+test("every edit is approved once and undo refuses intervening file changes",async t=>{
+  const approvals=[];
+  const {tools,s,root}=sample(t,{approve:async a=>{approvals.push(a);return true;}});
+  const path="file.txt";
+  await tools.call("write",{path,text:"example"});
+  assert.equal((await tools.call("edit",{path,old:"amp",text:"plod"})).text,"Saved file.txt");
+  assert.equal(approvals[1].after,"explodle");
+  s.undo(tools,path);
+  assert.equal(readFileSync(join(root,path),"utf8"),"example");
+  writeFileSync(join(root,path),"another edit");
+  assert.throws(()=>s.undo(tools,path),/changed/);
+});
+test("read-only tools and rejected requests never run a command or contact a URL",async t=>{
+  let calls=0;
+  for(const readOnly of [true,false]){
+    const {tools}=sample(t,{readOnly,approve:async()=>false,run:()=>calls++,get:()=>calls++});
+    for(const [tool,args] of [["fetch",{url:"https://example.org"}],["command",{command:"Get-Location"}],["write",{path:"new",text:"x"}]]){
+      assert.ok((await tools.call(tool,args)).error);
+    }
+  }
+  assert.equal(calls,0);
+});
+test("one file approval cannot overwrite changes made while waiting",async t=>{
+  const {root,tools}=sample(t,{approve:async()=>{writeFileSync(join(root,"sample"),"mine");return true;}});
+  writeFileSync(join(root,"sample"),"before");
+  assert.ok((await tools.call("write",{path:"sample",text:"theirs"})).error);
+  assert.equal(readFileSync(join(root,"sample"),"utf8"),"mine");
+});
+test("scoped transcripts and project skill guidance have separate authority",async t=>{
+  const {folder,root,s,tools}=sample(t);
+  const skill=join(root,".claude","skills","review");
+  mkdirSync(skill,{recursive:true});
+  writeFileSync(join(skill,"SKILL.md"),"Check one invariant.");
+  assert.match((await tools.call("skill",{})).text,/review/);
+  assert.equal((await tools.call("skill",{name:"review"})).text,"Check one invariant.");
+  s.mirror({op:"append",entries:[{type:"assistant"}]});
+  assert.deepEqual(s.mirror({op:"load"}),[{type:"assistant"}]);
+  const other=openWorkStore(join(folder,"session.sqlite3"),["different"]);
+  assert.throws(()=>other.select(s.id),/scope/);other.close();
+});
+test("agent hooks deny subagent mutations and previews exclude reasoning and private inputs",async()=>{
+  const emitted=[];
+  const opts=workOptions({specialists:true,readOnly:false,session:"id"},a=>emitted.push(a));
+  const denied=await opts.hooks.PreToolUse[0].hooks[0]({hook_event_name:"PreToolUse",tool_name:"mcp__project__write",agent_id:"child"});
+  assert.equal(denied.hookSpecificOutput.permissionDecision,"deny");
+  for(const type of ["thinking_delta","input_json_delta","text_delta"])
+    projectEvent({type:"stream_event",event:{type:"content_block_delta",delta:{type,text:type}}},e=>emitted.push(e));
+  assert.deepEqual(emitted,[{phase:"answer",text:"text_delta"}]);
+});

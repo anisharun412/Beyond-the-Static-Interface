@@ -1,6 +1,7 @@
 import { createSdkMcpServer, query, tool, type Options } from "@anthropic-ai/claude-agent-sdk";
 import { acknowledgeHandoff } from "./index.ts";
 import { scenePrompt } from "./prompt.ts";
+import {projectEvent,workOptions,type Activity,type Work} from "./work.ts";
 import { z } from "zod";
 
 /** Supplied by the trusted launcher. Scene input cannot select an executable,
@@ -15,6 +16,8 @@ export interface TurnRuntime {
   readSelection?: () => Promise<string>;
   createNote?: boolean;
   submitBeat?: (beat:unknown)=>Promise<string>;
+  activity?: (event:Activity)=>void;
+  work?: Work;
 }
 
 export async function runAgentTurn(runtime: TurnRuntime, handoff: unknown, utterance: string, signal: AbortSignal) {
@@ -35,40 +38,57 @@ export async function runAgentTurn(runtime: TurnRuntime, handoff: unknown, utter
     throw new Error("Invalid turn message");
   }
   const allowedTools = [...(read?["mcp__scene__read_selection"]:[]),...(submit?["mcp__scene__submit_beat"]:[])];
-  const prompt = JSON.stringify({ scene: { ...handoff as Record<string, unknown>, tools: allowedTools }, message: utterance });
+  const prompt = runtime.work ? utterance : JSON.stringify({ scene: { ...handoff as Record<string, unknown>, tools: allowedTools }, message: utterance });
   if (new TextEncoder().encode(prompt).length > 64 * 1024) throw new Error("Turn too large");
   signal.throwIfAborted();
   const abortController = new AbortController();
   const abort = () => abortController.abort(signal.reason);
   signal.addEventListener("abort", abort, { once: true });
   // Leave room for repairs within the coordinator's 180 s deadline.
-  const timeout = setTimeout(() => abortController.abort(new Error("Agent turn timed out")), submit ? 165_000 : 90_000);
+  const timeout = setTimeout(() => abortController.abort(new Error("Agent turn timed out")), runtime.work?580_000:submit ? 165_000 : 90_000);
   let stream: ReturnType<typeof query> | undefined;
   try {
     stream = query({ prompt, options: {
       abortController, pathToClaudeCodeExecutable: runtime.cliPath, spawnClaudeCodeProcess: runtime.spawn,
-      cwd: runtime.workspace, model: runtime.model,
+      cwd: runtime.work?process.cwd():runtime.workspace, model: runtime.model,
       env: {
         ANTHROPIC_BASE_URL: runtime.gatewayUrl, ANTHROPIC_AUTH_TOKEN: runtime.gatewayTicket,
         CLAUDE_CONFIG_DIR: runtime.workspace, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+        CLAUDE_CODE_PROJECT_DIR_NAME:"dyui-work",
         DISABLE_AUTOUPDATER: "1",
       },
       systemPrompt: scenePrompt(!!submit, !!read, !!runtime.createNote),
       tools: [], allowedTools, permissionMode: "dontAsk", settingSources: [],
       mcpServers: server ? { scene: server } : {}, strictMcpConfig: true, plugins: [], skills: [], persistSession: false,
       maxTurns: submit ? 10 : server ? 2 : 1, promptSuggestions: false,
+      includePartialMessages:!!runtime.activity,
+      ...(runtime.work?workOptions(runtime.work,runtime.activity??(()=>{})):{}),
     } });
+    let workAnswer:string|undefined;
     for await (const event of stream) {
       abortController.signal.throwIfAborted();
+      if(runtime.activity)projectEvent(event,runtime.activity);
+      if(runtime.work && event.type==="system" && String(event.subtype).includes("mirror"))throw new WorkFailure("mirror");
       if (event.type !== "result") continue;
+      if(runtime.work && (event.subtype!=="success" || event.is_error)){
+        throw new WorkFailure(event.subtype==="error_max_turns"?"turns":event.subtype==="error_max_budget_usd"?"budget":"failed");
+      }
       if (event.subtype !== "success" || event.is_error) throw new Error("Agent turn failed");
+      if(runtime.work){
+        const text=runtime.work.structured?JSON.stringify(event.structured_output,null,2):event.result;
+        if(!text?.trim() || text.length>24000)throw new WorkFailure("format");
+        workAnswer=text;
+        continue;
+      }
       if (!event.result.trim() || event.result.length > 8192) throw new Error("Invalid agent answer");
       return { turn: admission.turn, revision: admission.revision, text: event.result };
     }
+    if(workAnswer)return {turn:admission.turn,revision:admission.revision,text:workAnswer};
     throw new Error("Agent exited before completing the turn");
   } catch (error) {
     abortController.signal.throwIfAborted();
     // SDK errors may include provider payloads. Surface a bounded application error.
+    if(error instanceof WorkFailure)throw error;
     throw new Error("Agent turn failed");
   } finally {
     clearTimeout(timeout);
@@ -76,3 +96,5 @@ export async function runAgentTurn(runtime: TurnRuntime, handoff: unknown, utter
     stream?.close();
   }
 }
+
+export class WorkFailure extends Error {}

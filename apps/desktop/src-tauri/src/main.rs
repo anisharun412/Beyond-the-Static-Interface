@@ -19,6 +19,8 @@ mod transport;
 #[cfg(windows)]
 mod turn_metrics;
 mod workflow;
+#[cfg(windows)]
+mod work;
 use tauri::Manager;
 
 #[tauri::command]
@@ -693,6 +695,12 @@ fn main() {
     }
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
+            #[cfg(windows)]
+            work::work_folder,
+            #[cfg(windows)]
+            work::work_run,
+            #[cfg(windows)]
+            work::work_reply,
             scene_chat,
             scene_background_question,
             scene_toggle_fullscreen,
@@ -740,6 +748,8 @@ fn main() {
                 host.focus(window.is_focused()?);
             }
             app.manage(host.view_clock());
+            #[cfg(windows)]
+            app.manage(work::Work::new(profile));
             app.manage(std::sync::Mutex::new(host));
             Ok(())
         })

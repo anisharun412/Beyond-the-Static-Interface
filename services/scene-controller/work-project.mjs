@@ -1,0 +1,145 @@
+import {dirname,join,relative,isAbsolute,resolve} from "node:path";
+import {readdirSync,readFileSync,lstatSync,realpathSync,writeFileSync,renameSync,unlinkSync} from "node:fs";
+import {randomUUID} from "node:crypto";
+import {execFile} from "node:child_process";
+
+const blocked=/^(?:\.git|\.ssh|\.aws|\.azure|\.gnupg|\.env.*|\.npmrc|\.netrc|\.pypirc|node_modules|\.venv|target|credentials.*|secrets?.*|id_rsa.*|id_ed25519.*|.*\.(?:pem|key|pfx|db|sqlite3?|kdbx)|con|nul|aux|prn|com\d|lpt\d)$/i;
+const valid=s=>typeof s==="string" && s.length>0 && s.length<=240 && !/[\x00-\x1f<>:"|?*\\\u202a-\u202e\u2066-\u2069]/.test(s);
+const clean=s=>valid(s) && s!=="." && s!==".." && !/[. ]$/.test(s) && !blocked.test(s);
+const result=(text,error=false)=>({text,error});
+const reject=()=>result("Project tool declined, unavailable or outside its limits.",true);
+const textFile=(path)=>{
+  const stat=lstatSync(path);
+  if(!stat.isFile() || stat.nlink!==1 || stat.size>256*1024)throw Error("Invalid file");
+  const text=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(readFileSync(path));
+  if(text.includes("\0"))throw Error("Binary file");
+  return text;
+};
+
+export function projectTools({root,readOnly,signal,approve,checkpoint,run=runCommand,get=fetch}){
+  root=realpathSync.native(root);
+  function pathOf(name,create=false){
+    if(name===".")return root;
+    if(!valid(name) || !name.split("/").every(clean))throw Error("Invalid path");
+    const path=resolve(root,name);
+    const rel=relative(root,path);
+    if(!rel || isAbsolute(rel) || rel.startsWith(".."))throw Error("Outside project");
+    let current=root;
+    for(const part of name.split("/")){
+      current=join(current,part);
+      const info=lstatSync(current,{throwIfNoEntry:false});
+      if(!info && create && current===path)return path;
+      if(!info || info.isSymbolicLink() || realpathSync.native(current)!==current)throw Error("Ineligible path");
+    }
+    return path;
+  }
+  function list(path){
+    return readdirSync(pathOf(path),{withFileTypes:true}).filter(d=>clean(d.name) && !d.isSymbolicLink() &&
+      (d.isDirectory() || d.isFile())).slice(0,200).map(d=>d.name+(d.isDirectory()?"/":""));
+  }
+  function replace(name,before,after){
+    signal.throwIfAborted();
+    const file=pathOf(name,true);
+    if(before===null)writeFileSync(file,after,{flag:"wx"});
+    else{
+      if(textFile(file)!==before)throw Error("Changed during approval");
+      if(after===null){unlinkSync(file);return;}
+      const tmp=join(dirname(file),".dyui-"+randomUUID());
+      writeFileSync(tmp,after,{flag:"wx"});
+      try{renameSync(tmp,file);}catch(e){unlinkSync(tmp);throw e;}
+    }
+  }
+  let pending=false;
+  async function call(name,args){
+    signal.throwIfAborted();
+    const {path}=args;
+    if(name==="list")return result(list(path).join("\n").slice(0,8192)||"Empty directory");
+    if(name==="read"){
+      const start=(args.line??1)-1;
+      if(!Number.isSafeInteger(start) || start<0)return reject();
+      const lines=textFile(pathOf(path)).split("\n");
+      const slice=lines.slice(start,start+160).map((l,i)=>(start+i+1)+" "+l).join("\n");
+      return result(slice.slice(0,12000)+(slice.length>12000||lines.length>start+160?"\n[partial file]":""));
+    }
+    if(name==="search"){
+      if(!valid(args.query))return reject();
+      const queue=["."],hits=[];
+      let examined=0;
+      while(queue.length && examined<500 && hits.length<40){
+        const dir=queue.shift();
+        for(const n of list(dir)){
+          if(++examined>500 || hits.length>=40)break;
+          const path=(dir==="."?"":dir+"/")+n;
+          if(n.endsWith("/")){queue.push(path.slice(0,-1));continue;}
+          let lines;
+          try{lines=textFile(pathOf(path)).split("\n");}catch{continue;}
+          const i=lines.findIndex(l=>l.includes(args.query));
+          if(i>=0)hits.push(path+":"+(i+1)+" "+lines[i].slice(0,150));
+        }
+      }
+      return result("Bounded search of up to 500 entries, first hit per file\n"+hits.join("\n").slice(0,10000));
+    }
+    if(name==="skill"){
+      if(!args.name)return result(list(".claude/skills").filter(n=>n.endsWith("/")).join("\n")||"No skills");
+      if(!/^[\w-]{1,64}$/.test(args.name))return reject();
+      return result(textFile(pathOf(".claude/skills/"+args.name+"/SKILL.md")).slice(0,12000));
+    }
+    if(pending || (readOnly && name!=="ask"))return reject();
+    pending=true;
+    try{
+      if(name==="ask" && typeof args.question==="string"){
+        const reply=await approve({name,detail:args.question.slice(0,400)});
+        return reply?.trim()?result(reply):reject();
+      }
+      if(name==="edit" || name==="write"){
+        const file=pathOf(path,true);
+        const before=lstatSync(file,{throwIfNoEntry:false})?textFile(file):null;
+        if(typeof args.text!=="string" || args.text.includes("\0") || (before?.length??0)>16000)return reject();
+        if(name==="edit" && (before===null || typeof args.old!=="string" || !args.old ||
+          before.indexOf(args.old)<0 || before.indexOf(args.old)!==before.lastIndexOf(args.old)))return reject();
+        const after=name==="write"?args.text:before.replace(args.old,()=>args.text);
+        if(after===before || after.length>16000)return reject();
+        if(!await approve({name,detail:path,before,after}))return reject();
+        const save=checkpoint({path,before,after});
+        replace(path,before,after);
+        save();
+        return result("Saved "+path);
+      }
+      if(name==="command" && typeof args.command==="string" && args.command.trim() &&
+        args.command.length<=1024 && !/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/.test(args.command)){
+        if(!await approve({name,detail:args.command}))return reject();
+        signal.throwIfAborted();
+        return await run(root,args.command,signal);
+      }
+      if(name==="fetch" && typeof args.url==="string" && args.url.length<=1024){
+        const url=new URL(args.url);
+        if(url.protocol!=="https:" || url.username || url.password || url.hash ||
+          !await approve({name,detail:url.href}))return reject();
+        const res=await get(url,{signal:AbortSignal.any([signal,AbortSignal.timeout(15000)]),redirect:"error",credentials:"omit"});
+        if(!res.ok || !/^(text\/|application\/json)/i.test(res.headers.get("content-type")??"")){
+          await res.body?.cancel();return reject();
+        }
+        const chunks=[];
+        let bytes=0;
+        for await(const chunk of res.body){chunks.push(chunk);if((bytes+=chunk.length)>=16000)break;}
+        return result(Buffer.concat(chunks).toString("utf8").slice(0,12000));
+      }
+      return reject();
+    }finally{pending=false;}
+  }
+  return {
+    call:async(name,args)=>{try{return await call(name,args);}catch{return reject();}},
+    undo:({path,before,after})=>replace(path,after,before)
+  };
+}
+
+// The user approves the complete command. This is a host action with normal
+// account rights. Never inherit the provider key, SDK ticket or CLI settings.
+function runCommand(cwd,command,signal){
+  const {SystemRoot,TEMP,TMP}=process.env;
+  const system=join(SystemRoot,"System32");
+  return new Promise(resolve=>execFile(join(system,"WindowsPowerShell","v1.0","powershell.exe"),
+    ["-NoProfile","-NonInteractive","-Command",command],
+    {cwd,windowsHide:true,timeout:30000,signal,maxBuffer:64000,env:{SystemRoot,TEMP,TMP,PATH:system+";"+SystemRoot}},
+    (e,out,err)=>resolve(result(((e?"Command failed":"Command succeeded")+"\n"+out+"\n"+err).slice(0,12000),!!e))));
+}

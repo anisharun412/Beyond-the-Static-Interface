@@ -2,9 +2,10 @@ import { EventEmitter } from "node:events";
 import { PassThrough, Writable } from "node:stream";
 import { createInterface } from "node:readline";
 import { resolve } from "node:path";
+import {cpSync,existsSync} from "node:fs";
 import { connect } from "node:net";
 import { openTurnGateway } from "./ingress.mjs";
-import { runAgentTurn } from "./src/turn.ts";
+import { runAgentTurn,WorkFailure } from "./src/turn.ts";
 
 const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
 const lines = input[Symbol.asyncIterator]();
@@ -27,10 +28,20 @@ send({ kind: "ready" });
 const controller = new AbortController();
 const first = await lines.next();
 if (first.done) throw new Error("Missing turn");
-const { handoff, utterance, model, canReadSelection, createNote,sceneTurn } = JSON.parse(first.value);
+const { handoff, utterance, model, canReadSelection, createNote,sceneTurn,work,reportActivity } = JSON.parse(first.value);
+const pendingWork=new Map();
+let nextCall=0;
+function call(name,input){
+  const id=++nextCall,p=Promise.withResolvers();
+  pendingWork.set(id,p);
+  send({kind:"work",id,name,input});
+  return p.promise;
+}
 const cliPath = resolve("claude.exe");
+if(work)process.env.CLAUDE_CONFIG_DIR=process.env.DYUI_CLI_CONFIG_DIR;
 let cli;
-let provider;
+let configDir;
+const providers=new Map();
 let selection;
 let beatReply;
 import {drawFrames,drawSimulation,drawModel} from "./src/author.ts";
@@ -64,10 +75,9 @@ function readSelection() {
   return selection.promise;
 }
 let sequence = 0;
-const gateway = await openTurnGateway({ model, sceneTurn, signal: controller.signal, send(message) {
-  if (provider) throw new Error("Provider already busy");
+const gateway = await openTurnGateway({ model, sceneTurn, work:!!work,signal: controller.signal, send(message) {
   return new Promise((resolve, reject) => {
-    provider = { resolve, reject, id: ++sequence };
+    providers.set(++sequence,{resolve,reject});
     send({ kind: "provider", id: sequence, message });
   });
 } });
@@ -82,6 +92,14 @@ function spawn(options) {
     }),
     kill() { this.killed = true; send({ kind: "cliKill" }); return true; },
   });
+  configDir=options.env.CLAUDE_CONFIG_DIR;
+  if(work?.resume){
+    // The SDK materializes the scoped transcript in a separate configuration
+    // tree. Only copy project records inside the current disposable sandbox.
+    const source=resolve(configDir,"projects","dyui-work");
+    if(!existsSync(resolve(source,work.session+".jsonl")))throw new WorkFailure("mirror");
+    cpSync(source,resolve(process.env.DYUI_CLI_CONFIG_DIR,"projects","dyui-work"),{recursive:true,errorOnExist:true,force:false});
+  }
   send({ kind: "spawn", args: options.args, url: gateway.url, ticket: gateway.ticket });
   return cli;
 }
@@ -89,12 +107,40 @@ function spawn(options) {
 async function receive() {
   for await (const line of { [Symbol.asyncIterator]: () => lines }) {
     const event = JSON.parse(line);
-    if (event.kind === "cliOutput") cli.stdout.write(event.text + "\n");
+    if(event.kind==="workReply" && pendingWork.has(event.id)){
+      const p=pendingWork.get(event.id);pendingWork.delete(event.id);
+      if(event.failed)p.reject(Error("Project request failed"));else p.resolve(event.result);
+    } else if (event.kind === "cliOutput") {
+      let text=event.text;
+      if(work && text.includes('"transcript_mirror"')){
+        const frame=JSON.parse(text);
+        if(frame.type==="transcript_mirror"){
+          // Windows can spell the sandbox directory differently in the CLI
+          // and Node. Only accept the current session's known transcript names.
+          const path=frame.filePath.replaceAll("\\","/");
+          const parts=path.split("/");
+          const name=parts.at(-1);
+          const main=name===work.session+".jsonl";
+          const agent=parts.at(-3)===work.session && parts.at(-2)==="subagents" && /^agent-[\w-]+\.jsonl$/.test(name);
+          if(main || agent){
+            const file=main?[name]:[work.session,"subagents",name];
+            frame.filePath=resolve(configDir,"projects","dyui-work",...file);
+            text=JSON.stringify(frame);
+          }
+        }
+      }
+      cli.stdout.write(text + "\n");
+    }
     else if (event.kind === "cliExit") {
       cli.stdout.end(); cli.exitCode = event.code; cli.emit("exit", event.code, null);
-    } else if (event.kind === "response" && provider?.id === event.id) {
-      const pending = provider;
-      provider = undefined;
+    } else if(event.kind==="stream" && providers.has(event.id)){
+      const p=providers.get(event.id);
+      if(!p.stream)p.resolve(new Response(new ReadableStream({start(c){p.stream=c;}})));
+      if(event.chunk)p.stream.enqueue(Buffer.from(event.chunk,"base64"));
+      else {providers.delete(event.id);p.stream.close();}
+    } else if (event.kind === "response" && providers.has(event.id)) {
+      const pending = providers.get(event.id);
+      providers.delete(event.id);
       pending.resolve(new Response(Buffer.from(event.bodyBase64, "base64"), { status: event.status }));
     } else if (event.kind === "selection" && selection && typeof event.text === "string") {
       selection.resolve(event.text);
@@ -106,17 +152,20 @@ async function receive() {
 }
 const pump = receive().catch(() => {}).finally(() => {
   controller.abort();
-  provider?.reject(new Error("Turn closed"));
+  for(const p of pendingWork.values())p.reject(Error("Turn closed"));
+  for(const p of providers.values())p.reject(new Error("Turn closed"));
   selection?.reject(new Error("Turn closed"));
   beatReply?.reject(new Error("Turn closed"));
 });
 try {
-  const answer = await runAgentTurn({ cliPath, workspace: process.env.LOCALAPPDATA, model,
+  const answer = await runAgentTurn({ cliPath, workspace: process.env.DYUI_CLI_CONFIG_DIR, model,
+    work:work?{...work,call}:undefined,
+    activity:reportActivity?activity=>send({kind:"activity",activity}):undefined,
     gatewayUrl: gateway.url, gatewayTicket: gateway.ticket, spawn, createNote,submitBeat:sceneTurn?submitBeat:undefined,
     readSelection: canReadSelection ? readSelection : undefined }, handoff, utterance, controller.signal);
   send({ kind: "done", answer });
-} catch {
-  send({ kind: "failed" });
+} catch(error) {
+  send({ kind: "failed",code:error instanceof WorkFailure?error.message:undefined });
 } finally {
   gateway.close();
   input.close();

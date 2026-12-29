@@ -299,6 +299,8 @@ try {
           args.started.onmessage("provider_request");
           await new Promise(resolve => { window.providerReplied = resolve; });
           args.started.onmessage("provider_response");
+          args.started.onmessage({preview:"Hello"});
+          args.started.onmessage({preview:" there"});
           args.started.onmessage({metrics:{version:1,adapter:"chat",elapsedMs:345,firstCommitMs:null,
             inputTokens:28,outputTokens:null,retries:1,rejections:{model:0,drawing:1,host:0},drawingIssues:["causality"],
             attempts:[{status:200,durationMs:50,startMs:0,review:false,input:8,output:10},
@@ -581,8 +583,10 @@ try {
   await input.fill("hi");
   await page.evaluate(() => window.providerReplied());
   await page.getByText("Provider responded. Preparing your answer…").waitFor();
+  assert.equal(await page.getByLabel("Partial answer").textContent(),"Hello there");
   await page.evaluate(() => window.finishGreeting());
   await page.getByText("Hello there!").waitFor();
+  assert.equal(await page.getByLabel("Partial answer").count(),0);
   await page.keyboard.press("Control+,");
   await page.getByText("Last request details").click();
   await page.getByText("Input tokens 28 · Output tokens unavailable").waitFor();

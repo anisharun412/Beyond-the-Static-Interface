@@ -122,6 +122,10 @@ try {
     return receipt;
   }
   const answer = await runWindowsTurn({ executable: process.argv[2], resources: process.argv[3],
+    activity:reportProgress && !offline?event=>{
+      if(["answer","reset"].includes(event.phase))
+        process.stdout.write(JSON.stringify({kind:"preview",text:event.phase==="reset"?null:event.text.slice(0,4096)})+"\n");
+    }:undefined,
     geminiThinking:protocol==="openai" && usesGeminiThinking(endpoint,model),
     model:protocol ? "claude-sonnet-4-6" : model, send, completeBeat:upstream.completeBeat, meter, delegate,
     signal: controller.signal, handoff, utterance, evidence, createNote,submitBeat:sceneTurn?submitDrawingOrBeat:undefined })

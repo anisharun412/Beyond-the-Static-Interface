@@ -230,6 +230,11 @@ impl Question {
                     Err(timeout) => Err(timeout),
                 };
                 match next {
+                    Ok(frame) if frame["kind"] == "preview" => {
+                        if frame["text"].is_null() || frame["text"].as_str().is_some_and(|s|s.len()<=16384) {
+                            progress(json!({"preview":frame["text"]}));
+                        }
+                    }
                     Ok(mut frame) if frame["kind"] == "opening" => {
                         if opened || !self.create_note || self.handoff["revision"] != 0 {
                             return Err(Error::Protocol);

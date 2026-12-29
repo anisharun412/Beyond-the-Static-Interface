@@ -317,8 +317,8 @@ async function directTransfer({utterance,model,send,deadline,admitBeat,summary,h
 
 // One native bridge per general turn. The caller owns admission, model selection and
 // the provider credential. The Windows child receives a private environment.
-export async function runWindowsTurn({ executable, resources, handoff, utterance, evidence, createNote = false, submitBeat, completeBeat, model, send, signal, geminiThinking = false, meter, delegate }) {
-  const deadline = AbortSignal.any([signal, AbortSignal.timeout(180_000)]);
+export async function runWindowsTurn({ executable, resources, handoff, utterance, evidence, createNote = false, submitBeat, completeBeat, model, send, signal, geminiThinking = false, meter, delegate,work,activity }) {
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(work?600_000:180_000)]);
   deadline.throwIfAborted();
   const scoped = evidence != null;
   if (scoped && (!handoff.scope || handoff.scope.revision !== handoff.revision ||
@@ -360,11 +360,31 @@ export async function runWindowsTurn({ executable, resources, handoff, utterance
   };
   deadline.addEventListener("abort", stop, { once: true });
   let requests = 0;
+  let pendingWork=0,activityBytes=0,bridgeFailure;
+  function concurrent(p){
+    if(++pendingWork>32)throw Error("Too many pending requests");
+    void p.catch(error=>{bridgeFailure=error;stop();}).finally(()=>pendingWork--);
+  }
+  async function forward(id,message){
+    const response=await send(message,deadline);
+    if(!response.ok){
+      await response.body?.cancel();
+      sdkInput({kind:"response",id,status:response.status,bodyBase64:"e30="});
+      return;
+    }
+    let size=0;
+    for await(const chunk of response.body){
+      if((size+=chunk.length)>1024*1024)throw Error("Provider response too large");
+      if(chunk.length)sdkInput({kind:"stream",id,chunk:Buffer.from(chunk).toString("base64")});
+    }
+    sdkInput({kind:"stream",id});
+  }
   let spawned = false;
   let ready = false;
   try {
     for await (const line of replies) {
       deadline.throwIfAborted();
+      if(bridgeFailure)throw bridgeFailure;
       const record = JSON.parse(line);
       if (record.error) throw new Error("Invalid worker frame");
       if (record.peer === "cli") {
@@ -378,7 +398,16 @@ export async function runWindowsTurn({ executable, resources, handoff, utterance
       if (["ready", "spawn", "provider", "done", "failed", "cliInput", "cliEnd", "cliKill"].includes(event.kind)) trace("SDK %s", event.kind);
       if (event.kind === "ready" && !ready) {
         ready = true;
-        sdkInput({ handoff, utterance, model, canReadSelection: scoped, createNote, sceneTurn:!!submitBeat });
+        sdkInput({ handoff, utterance, model, canReadSelection: scoped, createNote, sceneTurn:!!submitBeat,work:work?.config,reportActivity:!!activity });
+      } else if(ready && work && event.kind==="work" && Number.isSafeInteger(event.id)){
+        if(event.name==="store")trace("Session mirror operation");
+        concurrent(work.call(event.name,event.input).then(result=>sdkInput({kind:"workReply",id:event.id,result})));
+      } else if(spawned && event.kind==="activity" && activity){
+        const a=event.activity;
+        if(typeof a?.text==="string" && ["answer","reset","tool","finished","compacting","specialist","todos"].includes(a.phase)
+          && (activityBytes+=a.text.length+32)<=196608)activity({phase:a.phase,text:a.text.slice(0,8192)});
+      } else if(work && event.kind==="failed"){
+        throw Error(["budget","turns","format","mirror"].includes(event.code)?event.code:"worker");
       } else if (event.kind === "spawn" && ready && !spawned) {
         spawned = true;
         write(event);
@@ -398,6 +427,11 @@ export async function runWindowsTurn({ executable, resources, handoff, utterance
         beatHistory.push({beat:event.beat,text});
         sdkInput({kind:"beatReceipt",text});
       } else if (spawned && event.kind === "provider") {
+        if(work){
+          if(event.id!==++requests || requests>24 || event.message?.model!==model)throw Error("Unauthorized provider request");
+          concurrent(forward(event.id,event.message));
+          continue;
+        }
         const message = boundedMessages(event.message, model, scoped, releasedEvidence,beatHistory,geminiThinking);
         if (!message || event.id !== ++requests || requests > (submitBeat?12:4) ||
             Buffer.byteLength(JSON.stringify(message)) > 256 * 1024) throw new Error("Unauthorized provider request");
@@ -414,12 +448,12 @@ export async function runWindowsTurn({ executable, resources, handoff, utterance
           bodyBase64: response.ok ? Buffer.concat(chunks).toString("base64") : "e30=" });
       } else if (event.kind === "done" && requests > 0 && event.answer?.turn === handoff.turn &&
           event.answer.revision === handoff.revision && typeof event.answer.text === "string" &&
-          event.answer.text.length <= 8192 && event.answer.text.trim()) {
-        return event.answer;
+          event.answer.text.length <= (work?24000:8192) && event.answer.text.trim()) {
+        return {turn:handoff.turn,revision:handoff.revision,text:event.answer.text};
       } else throw new Error("Agent turn did not complete");
     }
     deadline.throwIfAborted();
-    throw new Error("Agent bridge exited without a result");
+    throw bridgeFailure??new Error("Agent bridge exited without a result");
   } finally {
     deadline.removeEventListener("abort", stop);
     stop();

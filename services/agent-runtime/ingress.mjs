@@ -4,7 +4,7 @@ import { once } from "node:events";
 
 // This package-local listener accepts the CLI capability for one
 // application turn and expires as soon as the turn is closed.
-export async function openTurnGateway({ model, signal, send, sceneTurn=false }) {
+export async function openTurnGateway({ model, signal, send, sceneTurn=false,work=false }) {
   signal.throwIfAborted();
   const ticket = randomBytes(32).toString("hex");
   const expected = Buffer.from("Bearer " + ticket);
@@ -16,7 +16,7 @@ export async function openTurnGateway({ model, signal, send, sceneTurn=false }) 
     const reject = status => { res.writeHead(status, { connection: "close" }); res.end(); };
     if (authorization.length !== expected.length || !timingSafeEqual(authorization, expected)) return reject(401);
     if (req.method !== "POST" || !["/v1/messages", "/v1/messages?beta=true"].includes(req.url)) return reject(404);
-    if (++count > (sceneTurn?12:4) || requests.size) return reject(429);
+    if (++count > (work?24:sceneTurn?12:4) || requests.size >= (work?3:1)) return reject(429);
     const request = new AbortController();
     requests.add(request);
     const stop = () => request.abort();

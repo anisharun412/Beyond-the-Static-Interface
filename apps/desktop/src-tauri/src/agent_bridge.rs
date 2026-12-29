@@ -132,7 +132,8 @@ pub fn serve(resources: &Path) -> Result<()> {
         runtime.launch(
             "node.exe",
             "node.exe --no-addons --preserve-symlinks --preserve-symlinks-main sdk-worker.mjs",
-            &[("DYUI_HOST_PORT", &port), ("DYUI_HOST_PORT_V6", &port_v6)],
+            &[("DYUI_HOST_PORT", &port), ("DYUI_HOST_PORT_V6", &port_v6),
+              ("DYUI_CLI_CONFIG_DIR",runtime.data_dir().to_str().ok_or(Error::Protocol)?)],
         )?,
         "sdk",
     );
@@ -175,6 +176,7 @@ pub fn serve(resources: &Path) -> Result<()> {
                     ("ANTHROPIC_BASE_URL", url),
                     ("ANTHROPIC_AUTH_TOKEN", ticket),
                     ("CLAUDE_CONFIG_DIR", config),
+                    ("CLAUDE_CODE_PROJECT_DIR_NAME","dyui-work"),
                     ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1"),
                     ("DISABLE_AUTOUPDATER", "1"),
                     ("ENABLE_TOOL_SEARCH", "false"),

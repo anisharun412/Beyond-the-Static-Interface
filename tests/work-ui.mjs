@@ -1,0 +1,56 @@
+import assert from "node:assert/strict";
+import {build} from "esbuild";
+import {chromium} from "playwright-core";
+import {readFileSync} from "node:fs";
+
+const bundle=await build({bundle:true,write:false,outdir:"target/work-ui",jsx:"automatic",define:{"process.env.NODE_ENV":'"production"'},
+  stdin:{resolveDir:process.cwd(),loader:"tsx",contents:
+    'import {createRoot} from "react-dom/client";import {ProjectAgent} from "./apps/desktop/src/ProjectAgent";createRoot(document.getElementById("root")).render(<ProjectAgent view="view" disabled={false}/>);'}});
+const browser=await chromium.launch({channel:process.env.DYUI_BROWSER||"msedge",headless:true});
+try{
+  const page=await browser.newPage({viewport:{width:420,height:800}});
+  page.setDefaultTimeout(8000);
+  await page.setContent('<main class="workspace" data-surface="work"><div class="desk-work"><div id="root"></div></div></main>');
+  await page.addStyleTag({content:readFileSync("apps/desktop/src/desktop.css","utf8")});
+  await page.evaluate(()=>{
+    window.__TAURI_INTERNALS__={transformCallback:()=>1,invoke:async(command,args)=>{
+      if(command==="work_folder")return {token:"local",folder:"D:\\books",native:true};
+      if(command==="work_reply"){
+        window.lastReply=args;
+        window.finish({type:"result",sessions:[{id:"x",title:"Test"}],id:"x",turns:[{prompt:"Test",answer:"Done"}]});
+        return;
+      }
+      if(args.request.action==="history")return {type:"result",sessions:[],turns:[]};
+      window.lastRequest=args.request;
+      args.events.onmessage({type:"status",calls:1});
+      args.events.onmessage({type:"activity",phase:"answer",text:"Reviewing"});
+      args.events.onmessage({type:"approval",name:"edit",detail:"readme.md",before:"first",after:"second",id:"change"});
+      return new Promise(resolve=>window.finish=resolve);
+    }};
+  });
+  for(const f of bundle.outputFiles)if(f.path.endsWith(".css"))await page.addStyleTag({content:f.text});
+  for(const f of bundle.outputFiles)if(f.path.endsWith(".js"))await page.addScriptTag({content:f.text});
+  const button=name=>page.getByRole("button",{name,exact:true});
+  await button("Choose folder").click();
+  const permissions=page.getByLabel("Project permissions");
+  assert.equal(await permissions.inputValue(),"read");
+  await permissions.selectOption("approve");
+  await page.getByLabel("Specialists").check();
+  await page.getByLabel("Project request").fill("Test");
+  await button("Run in project").click();
+  await page.getByText("Reviewing").waitFor();
+  await page.getByText("first",{exact:true}).waitFor();
+  await page.getByText("second",{exact:true}).waitFor();
+  assert.equal(await page.evaluate(()=>window.lastReply),undefined);
+  assert.equal(await page.evaluate(()=>window.lastRequest.specialists),true);
+  await button("Decline").click();
+  await page.getByText("Done",{exact:true}).waitFor();
+  assert.deepEqual(await page.evaluate(()=>window.lastReply),{id:"change",answer:null,token:"local"});
+  await page.getByLabel("Project request").fill("Test");
+  await button("Run in project").click();
+  await button("Allow once").click();
+  await button("Stop").waitFor({state:"hidden"});
+  assert.equal(await page.evaluate(()=>window.lastReply.answer),"yes");
+  assert.ok(await page.locator(".project-agent").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  console.log("Work permissions, approval, refusal, streaming and narrow layout passed");
+}finally{await browser.close();}
