@@ -451,6 +451,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
       const payload=JSON.parse(Buffer.concat(chunks).toString("utf8"));
       choice=payload?.choices?.[0];
       usage=chatUsage(payload?.usage);
+      message.reportUsage?.(usage);
     } catch(error) {
       if(google)throw new GeminiResponseError("gemini_format");
       if(groq)throw new GroqResponseError("groq_format");

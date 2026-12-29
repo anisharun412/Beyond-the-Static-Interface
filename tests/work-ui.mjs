@@ -22,6 +22,10 @@ try{
       }
       if(args.request.action==="history")return {type:"result",sessions:[],turns:[]};
       window.lastRequest=args.request;
+      if(args.request.action==="organize"){
+        const {title,tag,archived}=args.request.labels;
+        return {type:"result",sessions:[{id:"x",title,tag,archived:Number(archived)}],id:"x",turns:[]};
+      }
       args.events.onmessage({type:"status",calls:1});
       args.events.onmessage({type:"activity",phase:"answer",text:"Reviewing"});
       args.events.onmessage({type:"approval",name:"edit",detail:"readme.md",before:"first",after:"second",id:"change"});
@@ -51,6 +55,17 @@ try{
   await button("Allow once").click();
   await button("Stop").waitFor({state:"hidden"});
   assert.equal(await page.evaluate(()=>window.lastReply.answer),"yes");
+  await button("Manage session").click();
+  await page.getByLabel("Title",{exact:true}).fill("Research files");
+  await page.getByLabel("Tag",{exact:true}).fill("field");
+  await page.getByLabel("Archived",{exact:true}).check();
+  await button("Save details").click();
+  assert.equal(await page.getByLabel("Project request").isDisabled(),true);
+  assert.match(await page.getByLabel("Project agent session").innerText(),/Archived · Research files · field/);
+  await button("Manage session").click();
+  await page.getByLabel("Archived",{exact:true}).uncheck();
+  await button("Save details").click();
+  assert.equal(await page.getByLabel("Project request").isEnabled(),true);
   assert.ok(await page.locator(".project-agent").evaluate(el=>el.scrollWidth<=el.clientWidth+1));
-  console.log("Work permissions, approval, refusal, streaming and narrow layout passed");
+  console.log("Work permissions, approval, refusal, streaming, session management and narrow layout passed");
 }finally{await browser.close();}

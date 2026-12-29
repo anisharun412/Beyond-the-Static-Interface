@@ -30,6 +30,45 @@ function sample(t,extra={}){
   const tools=projectTools({root,signal:controller.signal,approve:async()=>true,checkpoint:s.checkpoint,...extra});
   return {root,folder,store,tools,s,controller};
 }
+test("Work session labels survive reopening without leaking across project scopes",t=>{
+  const {folder,s,store,tools}=sample(t);
+  const labels={title:"Queue design",tag:"Review",archived:true};
+  s.complete("First prompt","First answer");
+  s.organize(labels);
+  assert.equal(store.sessions("REVIEW")[0].id,s.id);
+  assert.equal(store.sessions("queue")[0].archived,1);
+  assert.equal(store.sessions("unknown").length,0);
+  assert.throws(()=>store.select(s.id,"Continue"),/archived/);
+  assert.throws(()=>s.undo(tools,"example"),/archived/);
+  for(const title of ["   ","bad\nname","x".repeat(121)])assert.throws(()=>s.organize({...labels,title}),/metadata/);
+  const again=openWorkStore(join(folder,"session.sqlite3"),["project"]);
+  const other=openWorkStore(join(folder,"session.sqlite3"),["another"]);
+  try{
+    assert.equal(other.sessions("queue").length,0);
+    assert.throws(()=>other.select(s.id),/scope/);
+    const resumed=again.select(s.id);
+    assert.equal(resumed.history().turns[0].answer,"First answer");
+    resumed.organize({...labels,archived:false,tag:""});
+    assert.equal(store.select(s.id,"Continue").history().sessions[0].tag,"");
+  }finally{again.close();other.close();}
+});
+
+test("steering redirects the parent at tool and answer boundaries and keeps specialist permissions",async()=>{
+  let reads=0;
+  const opts=workOptions({specialists:true,readOnly:false,session:"id",call:async name=>{
+    assert.equal(name,"direction");reads++;return "Inspect only";
+  }},()=>{});
+  const hook=(name,args)=>opts.hooks[name][0].hooks[0]({hook_event_name:name,...args});
+  const tool_name="mcp__project__edit";
+  assert.equal((await hook("PreToolUse",{tool_name,agent_id:"child"})).hookSpecificOutput.permissionDecision,"deny");
+  assert.equal(reads,0);
+  const before=await hook("PreToolUse",{tool_name});
+  assert.equal(before.hookSpecificOutput.permissionDecision,"deny");
+  assert.match(before.hookSpecificOutput.permissionDecisionReason,/Inspect only/);
+  assert.match((await hook("PostToolUse",{tool_name})).hookSpecificOutput.additionalContext,/Inspect only/);
+  assert.equal((await hook("Stop",{})).decision,"block");
+});
+
 test("project tools refuse path traversal, secret files, hard links and directory links",async t=>{
   const {root,folder,tools}=sample(t);
   writeFileSync(join(folder,"external"),"hidden");
@@ -94,7 +133,7 @@ test("agent hooks deny subagent mutations and previews exclude reasoning and pri
 
 test("only the current main agent can supply a structured Work report",async()=>{
   const reports=[];
-  const opts=workOptions({structured:true,specialists:true,readOnly:true,session:"id"},()=>{},r=>reports.push(r));
+  const opts=workOptions({structured:true,specialists:true,readOnly:true,session:"id",call:async()=>null},()=>{},r=>reports.push(r));
   const after=opts.hooks.PostToolUse[0].hooks[0];
   const report={summary:"Complete",findings:[],nextSteps:["Verify"]};
   const event={hook_event_name:"PostToolUse",tool_name:"StructuredOutput",tool_input:report};
@@ -142,4 +181,16 @@ test("MCP discovery and invocation require separate approvals at a fixed endpoin
   assert.equal(approvals.length,2);
   assert.match(approvals[1],/lookup[\s\S]+blue/);
   assert.equal(seen.filter(m=>m==="tools/call").length,1);
+  const grant=async()=>({bearer:"synthetic-mcp-token"});
+  const authenticated=async(url,init)=>{
+    assert.equal(init.headers.get("authorization"),"Bearer synthetic-mcp-token");
+    const headers=new Headers(init.headers);
+    headers.delete("authorization");
+    return send(url,{...init,headers});
+  };
+  const lookup=value=>remoteTool(host,{name:"lookup",arguments:JSON.stringify({value})},grant,signal,authenticated);
+  assert.match((await lookup("violet")).text,/violet/);
+  await assert.rejects(lookup("synthetic-mcp-token"),/Reflected credential/);
+  await assert.rejects(remoteTool(host,{},async()=>({bearer:"bad\nheader"}),signal,authenticated),/Not approved/);
+  assert.match((await remoteTool(host,{},approve,signal,send)).text,/lookup/);
 });

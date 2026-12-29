@@ -12,7 +12,18 @@ export async function remoteTool(endpoint,input,approve,signal,request=fetch){
   if((name!==undefined && !/^[\w.-]{1,100}$/.test(name)) || !args || typeof args!=="object" || Array.isArray(args))
     throw Error("Invalid tool request");
   const description=url.href+"\n"+(name?"Invoke "+name+"\n"+JSON.stringify(args,null,2):"List tools");
-  if(description.length>12000 || !await approve({name:"mcp",detail:description}))throw Error("Not approved");
+  if(description.length>12000)throw Error("Tool description too long");
+  const grant=await approve({name:"mcp",detail:description});
+  // Only the approval channel can supply a single-operation credential.
+  // Never accept auth material from a tool argument or provider settings.
+  const token=grant?.bearer;
+  if(grant!==true && (typeof token!=="string" || !/^[A-Za-z0-9._~+/-]{1,2048}={0,2}$/.test(token)))
+    throw Error("Not approved");
+  const project=value=>{
+    const text=JSON.stringify(value);
+    if(token && text.includes(token))throw Error("Reflected credential");
+    return text.slice(0,12000);
+  };
   signal.throwIfAborted();
   const stop=AbortSignal.any([signal,AbortSignal.timeout(20000)]);
   let count=0,received=0;
@@ -22,6 +33,7 @@ export async function remoteTool(endpoint,input,approve,signal,request=fetch){
       if(++count>6 || new URL(target).href!==url.href || init?.method!=="POST")throw Error("Unexpected MCP request");
       const headers=new Headers(init.headers);
       headers.delete("authorization");headers.delete("cookie");
+      if(token)headers.set("authorization","Bearer "+token);
       const response=await request(url,{...init,headers,redirect:"error",credentials:"omit",signal:AbortSignal.any([stop,...(init.signal?[init.signal]:[])])});
       if(!response.ok){await response.body?.cancel();throw Error("MCP connection failed");}
       if(!response.body)return response;
@@ -36,9 +48,9 @@ export async function remoteTool(endpoint,input,approve,signal,request=fetch){
     await client.connect(transport,{signal:stop});
     if(!name){
       const page=await client.listTools(undefined,{signal:stop});
-      return {text:JSON.stringify(page.tools.slice(0,40).map(({name,description,inputSchema})=>({name,description,inputSchema}))).slice(0,12000)};
+      return {text:project(page.tools.slice(0,40).map(({name,description,inputSchema})=>({name,description,inputSchema})))};
     }
     const result=await client.callTool({name,arguments:args},undefined,{signal:stop});
-    return {text:JSON.stringify(result.structuredContent??result.content.filter(c=>c.type==="text").map(c=>c.text)).slice(0,12000),error:!!result.isError};
+    return {text:project(result.structuredContent??result.content.filter(c=>c.type==="text").map(c=>c.text)),error:!!result.isError};
   }finally{await client.close();}
 }

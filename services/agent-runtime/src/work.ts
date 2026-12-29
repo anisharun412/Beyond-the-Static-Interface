@@ -1,7 +1,7 @@
 import {createSdkMcpServer,tool,type Options,type SDKMessage} from "@anthropic-ai/claude-agent-sdk";
 import {z} from "zod";
 
-export type Activity = {phase:"answer"|"tool"|"finished"|"specialist"|"compacting"|"reset"|"todos"; text:string};
+export type Activity = {phase:"answer"|"tool"|"finished"|"specialist"|"compacting"|"reset"|"todos"|"toolFailed"; text:string};
 export type Work = {
   session:string; resume:boolean; readOnly:boolean; specialists:boolean;
   mcp?:boolean; parent?:string;
@@ -53,6 +53,12 @@ export function workOptions(w:Work,emit:(a:Activity)=>void,onReport?:(value:unkn
   const builtins=[...w.specialists?["Agent"]:[],...w.plugin?["Skill"]:[]];
   const names=[...builtins,...tools.map(t=>"mcp__project__"+t.name),...w.structured?["StructuredOutput"]:[]];
   const safe=read.map(t=>"mcp__project__"+t.name);
+  const direction=async()=>{
+    const update=await w.call("direction",{});
+    return typeof update==="string" && update.trim()
+      ?"The user updated the task. Follow this request within existing permissions: "+update
+      :undefined;
+  };
   const store=(op:string,key:{sessionId:string;subpath?:string},entries?:unknown[])=>{
     // The host owns the sole transcript for this process. Never use a
     // worker-supplied path, project key or session ID to select a database row.
@@ -74,13 +80,28 @@ export function workOptions(w:Work,emit:(a:Activity)=>void,onReport?:(value:unkn
         const name=input.tool_name;
         if(!names.includes(name) || (input.agent_id && !safe.includes(name)))
           return {hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:"Outside project permissions."}};
+        // Do not execute a stale proposal after a user redirected this turn.
+        const change=!input.agent_id && await direction();
+        if(change)return {hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:change}};
         emit({phase:"tool",text:name.replace("mcp__project__","")});
         return {};
       }]}],
       PostToolUse:[{hooks:[async input=>{
         if(w.structured && input.hook_event_name==="PostToolUse" && !input.agent_id && input.tool_name==="StructuredOutput")
           onReport?.(input.tool_input);
-        emit({phase:"finished",text:""});return {};
+        emit({phase:"finished",text:""});
+        const change=input.hook_event_name==="PostToolUse" && !input.agent_id && await direction();
+        return change?{hookSpecificOutput:{hookEventName:"PostToolUse",additionalContext:change}}:{};
+      }]}],
+      PostToolUseFailure:[{hooks:[async input=>{
+        if(input.hook_event_name==="PostToolUseFailure" && names.includes(input.tool_name))
+          emit({phase:"toolFailed",text:input.tool_name.replace("mcp__project__","")});
+        return {};
+      }]}],
+      Stop:[{hooks:[async input=>{
+        if(input.hook_event_name!=="Stop" || input.agent_id)return {};
+        const change=await direction();
+        return change?{decision:"block",reason:change}:{};
       }]}],
       SubagentStart:[{hooks:[async()=>{emit({phase:"specialist",text:"Started"});return {}; }]}],
       SubagentStop:[{hooks:[async()=>{emit({phase:"specialist",text:"Finished"});return {}; }]}],

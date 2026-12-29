@@ -6,6 +6,7 @@ export function openWorkStore(file,scope){
   db.exec("PRAGMA busy_timeout=4000;PRAGMA foreign_keys=ON;"+
     "CREATE TABLE IF NOT EXISTS work(id TEXT PRIMARY KEY, scope TEXT, title TEXT, touched INTEGER);"+
     "CREATE INDEX IF NOT EXISTS work_scope ON work(scope,touched);"+
+    "CREATE TABLE IF NOT EXISTS work_label(session TEXT PRIMARY KEY REFERENCES work(id), tag TEXT NOT NULL, archived INTEGER NOT NULL CHECK(archived IN (0,1)));"+
     "CREATE TABLE IF NOT EXISTS transcript(session TEXT REFERENCES work(id), sub TEXT, entry TEXT);"+
     "CREATE INDEX IF NOT EXISTS transcript_session ON transcript(session,sub);"+
     "CREATE TABLE IF NOT EXISTS exchange(session TEXT REFERENCES work(id), prompt TEXT, answer TEXT);"+
@@ -18,17 +19,37 @@ export function openWorkStore(file,scope){
     db.exec("BEGIN IMMEDIATE");
     try{const r=fn();db.exec("COMMIT");return r;}catch(e){db.exec("ROLLBACK");throw e;}
   };
-  const sessions=()=>many("SELECT id,title,touched FROM work WHERE scope=? ORDER BY touched DESC LIMIT 100",owner);
+  // This SessionStore uses SQLite instead of the CLI's per-directory JSONL
+  // index. Keep private organizational data out of the model transcript.
+  const sessions=(search="",selected=null)=>{
+    if(typeof search!=="string" || search.length>120)throw Error("metadata");
+    return many("SELECT id,title,touched,COALESCE(tag,'') tag,COALESCE(archived,0) archived "+
+      "FROM work LEFT JOIN work_label ON work.id=work_label.session "+
+      "WHERE scope=? AND (id=? OR instr(lower(title || ' ' || COALESCE(tag,'')),lower(?))>0) "+
+      "ORDER BY (id=?) DESC,archived,touched DESC LIMIT 100",owner,selected,search.trim(),selected);
+  };
   function select(id,prompt){
     if(!id && prompt){
       id=randomUUID();
-      run("INSERT INTO work VALUES(?,?,?,?)",id,owner,prompt.slice(0,80),Date.now());
+      run("INSERT INTO work VALUES(?,?,?,?)",id,owner,prompt.trim().replace(/\s+/g," ").slice(0,80),Date.now());
     }
     if(!one("SELECT 1 FROM work WHERE scope=? AND id=?",owner,id))throw Error("scope");
+    const archived=()=>!!one("SELECT 1 FROM work_label WHERE session=? AND archived=1",id);
+    if(prompt && archived())throw Error("archived");
     const latest=()=>one("SELECT rowid AS id,data FROM checkpoint WHERE session=? AND applied=1 ORDER BY rowid DESC LIMIT 1",id);
     return {
       id, resume:!!one("SELECT 1 FROM transcript WHERE session=? AND sub=''",id),
-      history:()=>({sessions:sessions(),id,turns:many("SELECT prompt,answer FROM exchange WHERE session=? ORDER BY rowid DESC LIMIT 30",id).reverse(),
+      organize({title,tag,archived}){
+        if(typeof title!=="string" || !title.trim() || title.length>120 ||
+          typeof tag!=="string" || tag.length>40 || typeof archived!=="boolean" ||
+          /[\x00-\x1f\u202a-\u202e\u2066-\u2069]/.test(title+tag))throw Error("metadata");
+        transaction(()=>{
+          run("UPDATE work SET title=?,touched=? WHERE id=? AND scope=?",title.trim(),Date.now(),id,owner);
+          run("INSERT INTO work_label VALUES(?,?,?) ON CONFLICT(session) DO UPDATE SET tag=excluded.tag,archived=excluded.archived",
+            id,tag.trim(),Number(archived));
+        });
+      },
+      history:search=>({sessions:sessions(search,id),id,turns:many("SELECT prompt,answer FROM exchange WHERE session=? ORDER BY rowid DESC LIMIT 30",id).reverse(),
         undo:latest()?JSON.parse(latest().data).path:null}),
       mirror({op,subpath="",entries}){
         if(typeof subpath!=="string" || subpath.length>200 || /[\\:]|\.\.|^\//.test(subpath))throw Error("scope");
@@ -46,6 +67,7 @@ export function openWorkStore(file,scope){
         return ()=>run("UPDATE checkpoint SET applied=1 WHERE rowid=?",row.lastInsertRowid);
       },
       undo(tools,path){
+        if(archived())throw Error("archived");
         const row=latest();
         if(!row || JSON.parse(row.data).path!==path)throw Error("changed");
         try{tools.undo(JSON.parse(row.data));}catch{throw Error("changed");}

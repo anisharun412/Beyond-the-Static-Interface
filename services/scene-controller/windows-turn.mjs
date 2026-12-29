@@ -404,7 +404,7 @@ export async function runWindowsTurn({ executable, resources, handoff, utterance
         concurrent(work.call(event.name,event.input).then(result=>sdkInput({kind:"workReply",id:event.id,result})));
       } else if(spawned && event.kind==="activity" && activity){
         const a=event.activity;
-        if(typeof a?.text==="string" && ["answer","reset","tool","finished","compacting","specialist","todos"].includes(a.phase)
+        if(typeof a?.text==="string" && ["answer","reset","tool","finished","compacting","specialist","todos","toolFailed"].includes(a.phase)
           && (activityBytes+=a.text.length+32)<=196608)activity({phase:a.phase,text:a.text.slice(0,8192)});
       } else if(work && event.kind==="failed"){
         throw Error(["budget","turns","format","mirror"].includes(event.code)?event.code:"worker");

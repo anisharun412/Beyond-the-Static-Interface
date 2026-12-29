@@ -17,18 +17,23 @@ test("isolated SDK Work reads a project, checks approval, streams, resumes and f
   mkdirSync(skillDir,{recursive:true});
   writeFileSync(join(skillDir,"SKILL.md"),"Check the species and count.");
   const calls=[];
+  let redirect;
   const server=createServer(async(req,res)=>{
     const bytes=[];
     for await(const b of req)bytes.push(b);
     const body=JSON.parse(Buffer.concat(bytes));
     calls.push(body);
+    if(calls.length===4){
+      redirect();
+      await new Promise(resolve=>setTimeout(resolve,400));
+    }
     const tool=(id,name,args)=>({id,type:"function",function:{name:name==="Skill"?name:"mcp__project__"+name,arguments:JSON.stringify(args)}});
     const message=calls.length===1?{tool_calls:[tool("read1","read",{path:"design.txt"})]}:
       calls.length===2?{tool_calls:[tool("edit1","edit",{path:"design.txt",old:"Pine",text:"Pear"})]}:
-      calls.length===5?{tool_calls:[tool("skill1","Skill",{skill:"dyui:review"})]}:
-      {content:calls.length===3?"Pear tree.":calls.length===4?"Resumed.":"Forked."};
+      calls.length===6?{tool_calls:[tool("skill1","Skill",{skill:"dyui:review"})]}:
+      {content:calls.length===3?"Pear tree.":calls.length===4?"Initial response.":calls.length===5?"Resumed.":"Forked."};
     res.writeHead(200,{"content-type":"application/json"});
-    res.end(JSON.stringify({choices:[{finish_reason:message.content?"stop":"tool_calls",message:{role:"assistant",...message}}]}));
+    res.end(JSON.stringify({usage:{prompt_tokens:100,completion_tokens:15},choices:[{finish_reason:message.content?"stop":"tool_calls",message:{role:"assistant",...message}}]}));
   });
   server.listen(0,"127.0.0.1");await once(server,"listening");
   t.after(()=>server.close());
@@ -45,6 +50,7 @@ test("isolated SDK Work reads a project, checks approval, streams, resumes and f
       {env,stdio:["pipe","pipe","inherit"],timeout:170000,windowsHide:true});
     t.after(()=>p.kill());
     const input=frame=>p.stdin.write(JSON.stringify(frame)+"\n");
+    redirect=()=>input({id:"steer:01J00000000000000000000001",answer:"Use the resumed response."});
     input({action:"send",id,fork,root,chat:"test",project:"p",file,readOnly:false,specialists:true,structured:false,
       skill:fork?"review":null,
       turn:"01J00000000000000000000001",prompt:id?"Continue.":"Read and update design.txt."});
@@ -75,8 +81,12 @@ test("isolated SDK Work reads a project, checks approval, streams, resumes and f
   assert.ok(events.some(e=>e.phase==="answer" && e.text.includes("Pear")));
   assert.ok(events.some(e=>e.phase==="tool" && e.text==="read"));
   assert.equal(first.turns[0].answer,"Pear tree.");
+  assert.deepEqual(first.usage,{input:300,output:45});
   const next=await run(first.id);
   assert.equal(next.turns[1].answer,"Resumed.");
+  assert.equal(next.updates,1);
+  assert.match(next.turns[1].prompt,/Use the resumed response/);
+  assert.match(JSON.stringify(calls[4].messages),/Use the resumed response/);
   assert.match(JSON.stringify(calls.at(-1).messages),/Pear tree/);
   const fork=await run(first.id,true);
   assert.notEqual(fork.id,first.id);

@@ -11,12 +11,14 @@ const lines=input[Symbol.asyncIterator]();
 const controller=new AbortController(),{signal}=controller;
 const emit=frame=>process.stdout.write(JSON.stringify(frame)+"\n");
 let pending,db,session,prompt,failed,usage,calls=0;
+let direction;
+const updates=[];
 async function approve(detail){
   signal.throwIfAborted();
   if(pending)return false;
   const id=randomUUID();
   const reply=Promise.withResolvers();
-  pending={id,reply,question:detail.name==="ask"};
+  pending={id,reply,name:detail.name};
   emit({type:"approval",id,...detail});
   return reply.promise;
 }
@@ -29,18 +31,26 @@ try{
   void (async()=>{
     for await(const line of {[Symbol.asyncIterator]:()=>lines}){
       const msg=JSON.parse(line);
+      if(action==="send" && msg.id==="steer:"+turn && typeof msg.answer==="string" &&
+        msg.answer.trim() && msg.answer.length<=800){
+        if(direction || updates.length>=4)emit({type:"activity",phase:"directionRejected",text:""});
+        else direction=msg.answer.trim();
+        continue;
+      }
       if(!pending || msg.id!==pending.id)break;
-      pending.reply.resolve(pending.question?msg.answer:msg.answer==="yes");
+      const bearer=pending.name==="mcp" && typeof msg.answer==="string" && msg.answer.startsWith("bearer:");
+      pending.reply.resolve(pending.name==="ask"?msg.answer:bearer?{bearer:msg.answer.slice(7)}:msg.answer==="yes");
       pending=undefined;
     }
   })().catch(()=>{}).finally(()=>{controller.abort();pending?.reply.resolve(false);});
-  if(action==="history" && !req.id)emit({type:"result",sessions:db.sessions(),turns:[]});
+  if(action==="history" && !req.id)emit({type:"result",sessions:db.sessions(req.search),turns:[]});
   else{
     prompt=action==="send"?req.prompt:null;
     const parent=req.fork && prompt?db.select(req.id):undefined;
     if(parent && !parent.resume)throw Error("scope");
     session=db.select(parent?null:req.id,prompt);
-    const tools=projectTools({root,readOnly:req.readOnly,signal,approve,checkpoint:session.checkpoint,mcp:req.mcp});
+    if(action==="organize")session.organize(req.labels);
+    const tools=(prompt || action==="undo") && projectTools({root,readOnly:req.readOnly,signal,approve,checkpoint:session.checkpoint,mcp:req.mcp});
     if(action==="undo")session.undo(tools,req.path);
     if(prompt){
       if(!key || !model)throw Error("connection");
@@ -55,10 +65,19 @@ try{
         specialists:req.specialists,structured:req.structured,mcp:!!req.mcp,skill,
         ...(!protocol && {effort:req.effort??undefined,budget:req.budget??undefined})},
         async call(name,args){
+          if(name==="direction"){
+            if(!direction)return null;
+            const value=direction;
+            direction=undefined;
+            updates.push(value);
+            emit({type:"activity",phase:"directionApplied",text:""});
+            return value;
+          }
           if(name==="store")return (args.op==="append"?session:parent??session).mirror(args);
           return tools.call(name,args);
         }};
       const upstream=protocol==="openai"?chatCompletions(endpoint,key,model):anthropicMessages(key,endpoint,model);
+      const counts=[];
       const send=async(body,abort)=>{
         // The sandbox cannot select a destination or supply API credentials.
         if(!Array.isArray(body.messages) || body.mcp_servers || body.container ||
@@ -66,7 +85,8 @@ try{
         const payload={model:wireModel,system:body.system,messages:body.messages,tools:body.tools,
           stream:body.stream===true,max_tokens:Math.min(4096,body.max_tokens||4096)};
         if(!protocol && req.effort)payload.output_config={effort:req.effort};
-        emit({type:"status",calls:++calls});
+        if(protocol==="openai")payload.reportUsage=data=>counts.push(data);
+        emit({type:"status",calls:++calls,run:turn});
         let response;
         try{response=await upstream(payload,abort);}catch{failed="connection";throw Error(failed);}
         if(!response.ok)failed=response.status===429?"rate":response.status===401 || response.status===403?"auth":"connection";
@@ -76,13 +96,15 @@ try{
         handoff:{version:1,type:"open",revision:0,turn,nodes:[],scope:null,tools:[]},utterance:prompt,
         activity:event=>emit({type:"activity",...event})});
       if(!protocol)usage=answer.usage;
+      else if(protocol==="openai" && counts.length===calls && counts.every(c=>c.input!==null && c.output!==null))
+        usage={input:counts.reduce((n,c)=>n+c.input,0),output:counts.reduce((n,c)=>n+c.output,0)};
       if(!db.select(session.id).resume)throw Error("mirror");
-      session.complete(prompt,answer.text,parent?.id);
+      session.complete([prompt,...updates].join("\n\nFollow-up · "),answer.text,parent?.id);
     }
-    emit({type:"result",...session.history(),calls,usage});
+    emit({type:"result",...session.history(req.search),calls,usage,updates:updates.length});
   }
 }catch(e){
-  const code=failed??(["scope","budget","capacity","tools","connection","format","turns","changed","mirror","skill"].includes(e.message)?e.message:"worker");
+  const code=failed??(["scope","budget","capacity","tools","connection","format","turns","changed","mirror","skill","metadata","archived"].includes(e.message)?e.message:"worker");
   emit({type:"error",code,id:session?.id});
 }finally{
   controller.abort();

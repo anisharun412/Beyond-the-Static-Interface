@@ -111,6 +111,14 @@ pub fn work_reply(
 }
 
 #[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Labels {
+    title: String,
+    tag: String,
+    archived: bool,
+}
+
+#[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Request {
     action: String,
@@ -125,6 +133,8 @@ pub struct Request {
     mcp: Option<String>,
     fork: bool,
     skill: Option<String>,
+    labels: Option<Labels>,
+    search: Option<String>,
 }
 #[tauri::command]
 pub async fn work_run(
@@ -139,7 +149,10 @@ pub async fn work_run(
         let state=window.state::<Work>();
         let root=state.folder.lock().map_err(|_|"Busy")?.as_ref()
           .filter(|f|f.token==token && f.view==view && f.project==project).ok_or("Select a folder for this project.")?.root.clone();
-        if !matches!(request.action.as_str(),"history"|"send"|"undo") ||
+        if !matches!(request.action.as_str(),"history"|"send"|"undo"|"organize") ||
+           (request.action=="organize")!=request.labels.is_some() ||
+           request.labels.as_ref().is_some_and(|l|request.id.is_none() || l.title.trim().is_empty() || l.title.encode_utf16().count()>120 || l.tag.encode_utf16().count()>40) ||
+           request.search.as_ref().is_some_and(|q|q.encode_utf16().count()>120) ||
            request.action=="send" && request.prompt.as_ref().is_none_or(|p|p.trim().is_empty() || p.len()>4096) ||
            request.id.as_ref().is_some_and(|id|id.len()!=36) ||
            request.effort.as_deref().is_some_and(|e|!matches!(e,"low"|"medium"|"high")) ||
@@ -181,7 +194,9 @@ pub async fn work_run(
                 let Ok(frame)=serde_json::from_slice::<Value>(&line)else{break;};
                 if tx.send(frame).is_err(){break;}
             });
+            let labels=request.labels.map(|l|json!({"title":l.title,"tag":l.tag,"archived":l.archived}));
             let message=json!({"action":request.action,"id":request.id,"prompt":request.prompt,"path":request.path,
+              "labels":labels,"search":request.search.unwrap_or_default(),
               "readOnly":request.read_only,"structured":request.structured,"specialists":request.specialists,
               "effort":request.effort,"budget":request.budget,"mcp":request.mcp,"skill":request.skill,"fork":request.fork,"chat":chat,"project":project,"root":root,
               "turn":ulid::Ulid::generate().to_string(),"file":state.profile.join("work.sqlite3")});
@@ -198,7 +213,13 @@ pub async fn work_run(
                     }
                     if let Ok(reply)=input.try_recv(){
                         if reply.is_null(){return Err("Work cancelled.");}
-                        if approval.take()!=Some(reply["id"].clone()) || context(&window,&view)?.1!=project{return Err("Approval expired.");}
+                        if context(&window,&view)?.1!=project{return Err("Project changed.");}
+                        if reply["id"].as_str().is_some_and(|id|id.starts_with("steer:")){
+                            if request.action!="send" || reply["id"]!=format!("steer:{}",message["turn"].as_str().unwrap()) ||
+                                !reply["answer"].as_str().is_some_and(|s| !s.trim().is_empty() && s.encode_utf16().count()<=800){
+                                return Err("Direction expired.");
+                            }
+                        }else if approval.take()!=Some(reply["id"].clone()){return Err("Approval expired.");}
                         writeln!(pipe,"{reply}").map_err(|_|"Approval expired.")?;
                     }
                     match rx.recv_timeout(Duration::from_millis(60)){

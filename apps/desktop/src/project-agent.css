@@ -7,6 +7,10 @@
 .pa-row>strong,.pa-row>[role=status] { margin-right:auto }
 .pa-row label { display:flex; align-items:center; gap:5px; font-size:14px }
 .pa-row input { accent-color:var(--iris); width:auto }
+.pa-row label,.pa-row input { min-width:0; max-width:100%; box-sizing:border-box }
+.pa-row input:not([type=checkbox]) { background:white; color:var(--ink); border:1px solid var(--rule); border-radius:9px; padding:9px; font:inherit }
+.pa-row input[type=search] { flex:1 1 210px }
+.project-agent fieldset.pa-row { display:flex; flex-wrap:wrap }
 .desk-work .pa-row button,.pa-row select { color:var(--ink); font:inherit; font-size:14px; border:1px solid var(--rule); background:white; padding:8px 12px; border-radius:10px; max-width:100% }
 .pa-row select { max-width:min(320px,100%) }
 .project-agent .task-composer textarea,.pa-prompt textarea { width:100%; resize:vertical; background:none; border:none; font:inherit }
@@ -15,5 +19,6 @@
 .pa-turn>strong { display:block; color:#493abb; margin-bottom:10px }
 .pa-prompt { margin-top:18px; background:#fdf5e3; border:1px solid #d1a851; border-radius:14px; padding:18px }
 .pa-prompt textarea { background:white }
+.pa-prompt input[type=password] { display:block; box-sizing:border-box; width:100%; padding:9px; margin:5px 0; border-radius:8px; border:1px solid var(--rule) }
 .desk-work .pa-prompt button:last-child { color:white; background:#4036a8 }
 .reply-preview { font:inherit; font-size:15px; color:var(--ink); max-height:8em }
