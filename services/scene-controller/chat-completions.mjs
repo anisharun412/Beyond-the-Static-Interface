@@ -528,7 +528,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
         if(!google)throw new ChatResponseError("provider_tool_arguments");
         throw error;
       }
-      if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Invalid tool arguments");
+      if (!input || typeof input !== "object" || Array.isArray(input)) throw new ChatResponseError("provider_tool_arguments");
       if((cache && call.function.name==="direct_cache") || (directing && call.function.name==="direct_explanation") ||
          (mechanism && call.function.name==="direct_mechanism")){
         const beat={version:1,beatNo:1,baseRev:0,ops:[{type:"create",alias:cache?"cache":"lesson",

@@ -39,6 +39,11 @@ export function openWorkStore(file,scope){
     const latest=()=>one("SELECT rowid AS id,data FROM checkpoint WHERE session=? AND applied=1 ORDER BY rowid DESC LIMIT 1",id);
     return {
       id, resume:!!one("SELECT 1 FROM transcript WHERE session=? AND sub=''",id),
+      lastEdit(){
+        const row=one("SELECT data,applied FROM checkpoint WHERE session=? ORDER BY rowid DESC LIMIT 1",id);
+        if(!row)return;
+        return {path:JSON.parse(row.data).path,status:row.applied===1?"applied":row.applied===-1?"undone":"inactive"};
+      },
       organize({title,tag,archived}){
         if(typeof title!=="string" || !title.trim() || title.length>120 ||
           typeof tag!=="string" || tag.length>40 || typeof archived!=="boolean" ||
@@ -71,7 +76,8 @@ export function openWorkStore(file,scope){
         const row=latest();
         if(!row || JSON.parse(row.data).path!==path)throw Error("changed");
         try{tools.undo(JSON.parse(row.data));}catch{throw Error("changed");}
-        run("UPDATE checkpoint SET applied=0 WHERE rowid=?",row.id);
+        // Zero is reserved for an unconfirmed write or a pre-0.16.2 rollback.
+        run("UPDATE checkpoint SET applied=-1 WHERE rowid=?",row.id);
       },
       complete(prompt,answer,parent){
         transaction(()=>{

@@ -5,6 +5,7 @@ import {anthropicMessages} from "./provider-gateway.mjs";
 import {chatCompletions} from "./chat-completions.mjs";
 import {openWorkStore} from "./work-store.mjs";
 import {projectTools} from "./work-project.mjs";
+import {workProvider} from "./work-provider.mjs";
 
 const input=createInterface({input:process.stdin,crlfDelay:Infinity});
 const lines=input[Symbol.asyncIterator]();
@@ -62,6 +63,7 @@ try{
         skill={name:req.skill,text:result.text};
       }
       const work={config:{session:session.id,parent:parent?.id,resume:!!parent || session.resume,readOnly:req.readOnly,
+        lastEdit:(parent??session).lastEdit(),
         specialists:req.specialists,structured:req.structured,mcp:!!req.mcp,skill,
         ...(!protocol && {effort:req.effort??undefined,budget:req.budget??undefined})},
         async call(name,args){
@@ -77,7 +79,10 @@ try{
           return tools.call(name,args);
         }};
       const upstream=protocol==="openai"?chatCompletions(endpoint,key,model):anthropicMessages(key,endpoint,model);
-      const counts=[];
+      const provider=workProvider(upstream,event=>{
+        if(event.type==="status"){calls=event.calls;emit({...event,run:turn});}
+        else emit(event);
+      });
       const send=async(body,abort)=>{
         // The sandbox cannot select a destination or supply API credentials.
         if(!Array.isArray(body.messages) || body.mcp_servers || body.container ||
@@ -85,19 +90,18 @@ try{
         const payload={model:wireModel,system:body.system,messages:body.messages,tools:body.tools,
           stream:body.stream===true,max_tokens:Math.min(4096,body.max_tokens||4096)};
         if(!protocol && req.effort)payload.output_config={effort:req.effort};
-        if(protocol==="openai")payload.reportUsage=data=>counts.push(data);
-        emit({type:"status",calls:++calls,run:turn});
         let response;
-        try{response=await upstream(payload,abort);}catch{failed="connection";throw Error(failed);}
-        if(!response.ok)failed=response.status===429?"rate":response.status===401 || response.status===403?"auth":"connection";
+        try{response=await provider.send(payload,abort,protocol==="openai");}
+        catch(error){failed=abort.aborted?"connection":error.message;throw Error(failed);}
+        if(!response.ok)failed=response.status===429?"rate":response.status===401 || response.status===403?"auth":
+          response.status>=500?"provider_busy":response.status===400 || response.status===422?"provider_request":"connection";
         return response;
       };
       const answer=await runWindowsTurn({executable:process.argv[2],resources:process.argv[3],model:wireModel,signal,send,work,
         handoff:{version:1,type:"open",revision:0,turn,nodes:[],scope:null,tools:[]},utterance:prompt,
         activity:event=>emit({type:"activity",...event})});
       if(!protocol)usage=answer.usage;
-      else if(protocol==="openai" && counts.length===calls && counts.every(c=>c.input!==null && c.output!==null))
-        usage={input:counts.reduce((n,c)=>n+c.input,0),output:counts.reduce((n,c)=>n+c.output,0)};
+      else if(protocol==="openai")usage=provider.usage();
       if(!db.select(session.id).resume)throw Error("mirror");
       session.complete([prompt,...updates].join("\n\nFollow-up · "),answer.text,parent?.id);
     }

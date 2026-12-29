@@ -5,12 +5,20 @@ import "./project-agent.css";
 
 type Folder={token:string;folder:string;native:boolean};
 type Request={id:string;name:"ask"|"write"|"edit"|"command"|"fetch"|"mcp";detail:string;before?:string|null;after?:string};
-type Event=({type:"approval"}&Request)|{type:"status";calls:number;run:string}|{type:"activity";phase:string;text:string};
+type Event=({type:"approval"}&Request)|{type:"status";calls:number;run:string;specialist?:boolean}|{type:"activity";phase:string;text:string};
 type Labels={title:string;tag:string;archived:boolean};
 type History={id?:string;sessions:{id:string;title:string;tag:string;archived:number}[];turns:{prompt:string;answer:string}[];undo?:string;calls?:number;
   usage?:{input:number;output:number;turns?:number;cost?:number};updates?:number};
 const empty:History={sessions:[],turns:[]};
 const errors:Record<string,string>={
+  requests:"The 24-request limit was reached. Resume with a smaller task.",
+  provider_tool:"The model requested a tool outside this run’s tool list or sent an invalid call.",
+  provider_tool_arguments:"The model supplied invalid tool arguments.",
+  provider_tool_sequence:"The model returned an unsupported batch of tool calls.",
+  provider_empty:"The model returned no visible answer or usable tool call.",
+  provider_length:"The provider ran out of output space. Ask for a smaller result.",
+  provider_busy:"The provider is temporarily unavailable. Check saved changes before retrying.",
+  provider_request:"The service rejected the request format. Check its tool and model support.",
   metadata:"Check the session title and tag. Use a single line for each.",archived:"Restore this session to make changes.",
   skill:"This skill is missing or unsupported. Check the name and use plain Markdown.",
   scope:"Choose a session for this project and provider.",auth:"The saved provider rejected the credentials.",
@@ -71,7 +79,8 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
     const events=new Channel<Event>(e=>{
       if(current.current!==target)return;
       if(e.type==="approval"){setApproval(e);setReply("");setStatus("Waiting for you");return;}
-      if(e.type==="status"){setStatus("Provider request "+e.calls);setRunId(e.run);return;}
+      if(e.type==="status"){setStatus((e.specialist?"Specialist request ":"Provider request ")+e.calls);setRunId(e.run);return;}
+      if(e.phase==="repair"){setSteps(p=>[...p.slice(-39),(errors[e.text]??"Unusable response.")+" Retrying once."]);return;}
       if(e.phase==="directionApplied"){
         setApplied(n=>n+1);setQueued(false);setDirection("");setStatus("Updated request received");return;
       }

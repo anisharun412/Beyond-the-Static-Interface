@@ -5,6 +5,7 @@ import {mkdirSync,writeFileSync,readFileSync,mkdtempSync,rmSync,linkSync,symlink
 import {tmpdir} from "node:os";
 import {openWorkStore} from "../services/scene-controller/work-store.mjs";
 import {projectTools} from "../services/scene-controller/work-project.mjs";
+import {workProvider} from "../services/scene-controller/work-provider.mjs";
 import {remoteTool} from "../services/scene-controller/remote-tools.mjs";
 import {projectEvent,workOptions,workReport} from "../services/agent-runtime/src/work.ts";
 import {stageSkill} from "../services/agent-runtime/src/skill.ts";
@@ -81,6 +82,35 @@ test("project tools refuse path traversal, secret files, hard links and director
   }
   assert.equal(readFileSync(join(folder,"external"),"utf8"),"hidden");
 });
+test("one shared Work repair only reissues an invalid model response and counts both calls",async()=>{
+  const seen=[],events=[],signal=new AbortController().signal;
+  const provider=workProvider(async data=>{
+    seen.push(data);
+    data.reportUsage({input:7,output:2});
+    if(seen.length!==2)throw Object.assign(Error("private fixture"),{code:"provider_tool_arguments"});
+    return Response.json({ok:true});
+  },event=>events.push(event));
+  const body={system:[{type:"text",text:"Review"}],tools:[{name:"mcp__project__read"}]};
+  assert.ok((await provider.send(body,signal,true)).ok);
+  assert.deepEqual(provider.usage(),{input:14,output:4});
+  assert.equal(body.system.length,1);
+  assert.equal(seen[1].system.length,2);
+  assert.equal(events[0].specialist,true);
+  await assert.rejects(provider.send(body,signal,true),/provider_tool_arguments/);
+  assert.equal(seen.length,3);
+  assert.equal(events.filter(e=>e.phase==="repair").length,1);
+  assert.doesNotMatch(JSON.stringify([events,seen]),/private fixture/);
+});
+
+test("Work transport failures never replay requests or expose private diagnostics",async()=>{
+  let attempts=0;
+  const provider=workProvider(async()=>{attempts++;throw Error("private fixture");},()=>{});
+  const signal=new AbortController().signal;
+  await assert.rejects(provider.send({},signal,true),{message:"connection"});
+  assert.equal(attempts,1);
+  assert.equal(provider.usage(),undefined);
+});
+
 test("every edit is approved once and undo refuses intervening file changes",async t=>{
   const approvals=[];
   const {tools,s,root}=sample(t,{approve:async a=>{approvals.push(a);return true;}});
@@ -88,7 +118,15 @@ test("every edit is approved once and undo refuses intervening file changes",asy
   await tools.call("write",{path,text:"example"});
   assert.equal((await tools.call("edit",{path,old:"amp",text:"plod"})).text,"Saved file.txt");
   assert.equal(approvals[1].after,"explodle");
+  assert.deepEqual(s.lastEdit(),{path,status:"applied"});
   s.undo(tools,path);
+  assert.deepEqual(s.lastEdit(),{path,status:"undone"});
+  const options=workOptions({lastEdit:s.lastEdit(),specialists:true,session:s.id},()=>{});
+  for(const brief of [options.systemPrompt,options.agents.reviewer.prompt]){
+    assert.match(brief,/undone/);
+    assert.match(brief,/same user-selected folder/);
+    assert.doesNotMatch(brief,/explodle/);
+  }
   assert.equal(readFileSync(join(root,path),"utf8"),"example");
   writeFileSync(join(root,path),"another edit");
   assert.throws(()=>s.undo(tools,path),/changed/);
