@@ -6,6 +6,29 @@ From the repository root, run `node --experimental-strip-types tests/review-stor
 
 The console reports the visible moving parts across 49 samples per cue. Translation spans use each part's local group coordinates. Rotation sums the absolute rendered angle changes. Zoom or pan of the camera group does not contribute to the local span. Shape changes, fades, occlusion and motion embedded in a singleton camera transform require manual review. Equal spans alone do not prove that two parts stay attached. Inspect the time samples and the actual drawing before attributing success to the director.
 
+## Installed Windows 0.15.110 · assemblies and repair
+
+The [trial records](trials-0.15.110.json) come from new Auto chats on the installed executable using the saved DeepSeek V4.1 Flash Free connection. The delegation setting allowed specialists. The recorded runs used the direct route. The two repaired designs below are known subjects with a compact fallback. They test recovery and cannot establish transfer to unfamiliar objects.
+
+| Trial | Time to scene or text | Calls | Observed result |
+|---|---:|---:|---|
+| Compass | 46.40 s | 2 | Path rejected, compact repair played three cues |
+| Printer | 39.41 s | 2 | Contact rejected, compact repair played three cues |
+| Optical stage | 47.06 s | 3 | Text after contact and two composition rejections |
+| LVDT | 69.91 s | 3 | Text after illustration and two contact rejections |
+| LVDT repeat | 48.16 s | 2 | Four cues after one composition rejection |
+| Optical stage repeat | 79.05 s | 3 | Four cues after contact and composition rejections |
+
+Four of six trials played a scene. Zero succeeded on their first provider call. Each repeat was a new chat on the same build after a text result. This selection of repeats does not estimate a general success rate. All 15 provider requests returned HTTP 200. The categories identify local rejections, without retaining the raw provider responses.
+
+In the LVDT repeat the probe and core each travelled 21.79 units horizontally. The stationary winding looks like a featureless block. The scene does not distinguish the secondary windings or show the changing output. In the optical repeat all four mounted parts shared the same stored displacement, from zero to four and then to eight. The gap narrowed continuously from 14 to 10 to 6 drawing units. The detached guide pillar and pointed objective weaken the illustration. The captions describe motion but do not explain how focus is determined. All four saved scene replies matched their ordered captions.
+
+In Edge replay the needle and its red tip each accumulated 106° of angular travel in the close-up. The fixed bearing and twelve ticks stayed still. The scale lacks cardinal letters, and the narration omits the magnetic field that explains the alignment. A correct motion track alone cannot verify a causal explanation.
+
+The armature and pin shared a 30-unit stroke. Across the saved impact samples the gap went from 16.5 to zero, held at zero for three samples and reopened to 30. The round mark began appearing on the second contact sample. Voice startup was reported at 509 ms. The saved assistant messages matched the ordered captions on both scenes. The label-hidden printer view makes the strike visible, but the coil looks like a rectangular outline. This inspection is not a recognition study or a measurement of word-level synchronization.
+
+TypeScript, 428 tests, film playback and the Windows x64 release build passed. The scene UI check timed out waiting for the deferred question fixture on its first run and passed unchanged on rerun. The added LVDT question uses qualitative scoring. The 20 evaluation tests passed separately. Installer SHA-256 was `3AD18918B62593B0C831315A4D06A16E42638B41DF55FBAE18A7720607DFC9C3`. After the in-place upgrade from 0.15.109, the installed executable matched with the NSIS marker accounted for, all 21 controller files matched, and the original session heads and drafts (546), messages (1547) and event hashes (543) were intact.
+
 ## Installed Windows 0.15.109 · reference roles
 
 The [three live trials](trials-0.15.109.json) produced one optical scene in 45.93 s after two calls. Four mounted parts shared the vertical stroke. The last shot held 22 units below rest with a 10-unit gap to the specimen. The section still repeated the descent because only the final caption named the target. The compass received three identity rejections. The printer received two composition rejections and one contact rejection. Both returned text. The records identify categories, not the raw rejected drawings.

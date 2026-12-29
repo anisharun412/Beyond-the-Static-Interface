@@ -1,5 +1,9 @@
 # DyUI · Dynamic UI with Agents
 
+## Moving assemblies · Step 33 · 0.15.110
+
+In **Auto**, ask “How does a magnetic compass indicate heading? Show a cutaway and a close-up of the needle and its painted north tip rotating together over a fixed scale.” Pause on the close-up and compare the tip with the scale. The controller groups attached parts and checks supported motion claims against the animation. After a rejected drawing, this compass request and a single-pin dot matrix cutaway can use a simpler constrained design. [See the installed results and limitations](docs/visual-evaluation.md).
+
 ## Impact and return · Step 33 · 0.15.106
 
 In a new **Auto** chat try “How does a dot matrix printer make a dot? Show a cutaway and a close-up of a single print pin striking the ink ribbon and returning.” Pause at the strike and follow the pin, ribbon and paper. The director can name the receiver, supporting surface and visible result. These are illustrative motions. The controller measures the drawn gaps and preserves part identity. It does not simulate ink transfer. See the [director guide](docs/explanation-director.md) and [installed trials](docs/visual-evaluation.md).

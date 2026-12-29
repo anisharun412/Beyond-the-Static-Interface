@@ -1,5 +1,11 @@
 # Living Scene alignment
 
+## Coordinated motion and narration · 0.15.107–0.15.110
+
+The director describes local parts and their relationships. The controller resolves nested mounts, checks named actors against local motion across shots, and keeps a moving assembly clear of a declared stationary target. The renderer plays the saved tracks. Camera movement alone cannot satisfy a supported claim of object movement. An ambiguous noun or an unsupported verb may escape the English-language checks. Projected clearance along a slide axis does not establish three-dimensional contact.
+
+On the direct provider route, two narrow retry cases trade some visual freedom for reliable attachment. For a qualifying compass or single-pin printer cutaway, the model can supply a custom outline, palette, proportions and captions after a failed full drawing. The controller determines the joint, component identities and shot order. Count these as repaired examples. The separate LVDT evaluation question tests transfer outside those two designs. See the [recorded trials](visual-evaluation.md).
+
 ## Receiving surfaces and timed effects · 0.15.104–0.15.106
 
 The agent can distinguish moving parts, the surface they touch, its support and the visible result. The controller computes their front-view spacing and the shot bounds. The player uses the same timeline for translation and effect visibility. A new generation can correct an illustration while the earlier scene remains replayable as saved. The controller still uses topic clues for some associations, including print pins and saw blades. Successful playback does not establish that a person can recognize an unlabeled object. Alternate viewpoints and undeclared interactions still need independent evaluation.
