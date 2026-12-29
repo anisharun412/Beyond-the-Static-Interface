@@ -6,6 +6,12 @@ From the repository root, run `node --experimental-strip-types tests/review-stor
 
 The console reports the visible moving parts across 49 samples per cue. Translation spans use each part's local group coordinates. Rotation sums the absolute rendered angle changes. Zoom or pan of the camera group does not contribute to the local span. Shape changes, fades, occlusion and motion embedded in a singleton camera transform require manual review. Equal spans alone do not prove that two parts stay attached. Inspect the time samples and the actual drawing before attributing success to the director.
 
+## Installed Windows 0.15.108 · two compass failures
+
+All [four DeepSeek trials](trials-0.15.108.json) are retained, including the failed repeat. The optical explanation appeared in 45.10 s after two calls. The collar and cell moved together and the nearest measured specimen gap was 8.01 drawing units. The model split the approach into a section and a close shot, repeating the descent and returning to rest. This result did not demonstrate a held focus position.
+
+The printer appeared in 39.95 s after one call. Its round dot appeared only after contact, and the pin and armature shared a 31-unit translation. The narration called the armature a lever on a pivot and implied the pin started against the ribbon. The geometry instead showed an initial gap and linear travel. Both compass attempts fell back to text after three calls each, ending in motion rejections. The bounded records do not identify the precise rejected geometry. These failures motivated separating reference and pointer roles and adding explicit, still opening shots to the authoring guidance.
+
 ## Installed Windows 0.15.107 · movement audit
 
 The [three Auto trials](trials-0.15.107.json) used the saved DeepSeek V4.1 Flash Free connection without specialists. All reached four cues. The results below include a separate Edge replay with labels hidden and 49 samples per cue.

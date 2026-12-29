@@ -269,8 +269,12 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
     else if(story && rotaryIntent(utterance))messages.push({role:"system",content:rotaryBrief(rotaryIntent(utterance))});
     else if(story && compressionQuestion(utterance))messages.push({role:"system",content:compressionBrief});
     else if(story)messages.push({role:"system",content:storyboardBrief+
+      (/\b(?:needle|pointer)\b/i.test(utterance) && /\bfixed (?:scale|dial)\b/i.test(utterance)?
+        " Use a square front view. Give the instrument a shell case, body scale with a clear center and visible radial ticks, inside pivot at 50,50, inside needle centered there, and separate colored tip mountedOn needle. Do not mount anything on the bearing. Use a wide still overview, a section focused on the pivot bearing at rest and a final close swing focused on needle. Describe the pointer deflecting and settling over the fixed scale. No full turns or measured readings.":"")+
+      (/\b(?:focus|focusing)\b/i.test(utterance) && /\b(?:lens|objective)\b/i.test(utterance)?
+        " Use separate lens cell, attached objective, attached collar and stationary specimen. Leave an initial gap. Finish with a single close slide on the lens cell using stopBefore set to the specimen id. The stage stays still.":"")+
       (/\bdot[ -]matrix\b/i.test(utterance) && /\bribbon\b/i.test(utterance)?
-        " Show one print pin in side cutaway. Name the print pin, ink ribbon, paper and printed dot separately. Draw a closed pin facing right, ribbon just ahead, paper touching ribbon. Close slide on pin with meet ribbon, backing paper, reveal dot. Draw the dot on the paper in line with the tip. Use together for a translating armature. Omit profile and leaves. No invented row count.":"")+
+        " Show one print pin in side cutaway. Name the print pin, ink ribbon, paper and printed dot separately. Draw a closed pin facing right, ribbon just ahead, paper touching ribbon. Close slide on pin with meet ribbon, backing paper, reveal dot. Draw the dot on the paper in line with the tip. Use a translating armature mountedOn the pin, not a pivoted lever. Begin with the pin clear of the ribbon. Omit profile and leaves. No invented row count.":"")+
       (/\b(?:strik\w*|hits?|taps?|touch\w*)\b/i.test(utterance)?
         " For a linear impact use meet on a single close slide. Draw two solid faces with a small visible gap. The focus touches the target and returns. Use reveal on this same shot for a new result like a printed dot. No leaves or opening. Keep the approach and return on the same axis.":"")+
       (/\bencoder\b/i.test(utterance) && /\bslotted\b/i.test(utterance) && /\bclose[ -]?up\b/i.test(utterance)?

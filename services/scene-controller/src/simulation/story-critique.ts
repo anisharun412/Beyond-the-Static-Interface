@@ -8,6 +8,41 @@ const rotary=(s:Shot)=>s.motion==="rotate" || s.motion==="swing";
 const linear=(s:Shot)=>s.motion==="slide" || s.motion==="press" || s.motion==="vibrate";
 const words=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
 
+// A fixed scale and its central bearing are references, not passengers.
+// Correct the common reversed parent link only for a unique pointer.
+export function pointerMount(parts:Part[],shots:Shot[],prompt:string){
+  if(!/\b(?:needle|pointer)\b/i.test(prompt) || !/\bfixed (?:scale|dial)\b/i.test(prompt))return;
+  const named=(p:Part)=>words(p.id+" "+p.label);
+  const scale=parts.find(p=>/\b(?:dial|scale|graduations|bezel)\b/.test(named(p)));
+  const choices=parts.filter(p=>p!==scale && /\b(?:needle|pointer)\b/.test(named(p)) &&
+    !/\b(?:pivot|bearing|tip|mark|counterweight|support)\b/.test(words(p.label)));
+  if(!scale || choices.length!==1)
+    throw new StoryError("Use separate part ids needle for the moving pointer and scale for the stationary dial.");
+  const needle=choices[0];
+  const bearing=parts.find(p=>p!==needle && p!==scale && /\b(?:pivot|bearing|fulcrum)\b/.test(named(p)));
+  const markings=parts.filter(p=>p!==needle && p!==bearing && p!==scale && !fixed(p) &&
+    /\b(?:tip|counterbalance|counterweight|painted end)\b/.test(named(p)));
+  if(/\btip\b/i.test(prompt) && !markings.some(p=>/\b(?:tip|painted end)\b/.test(named(p))))
+    throw new StoryError("Give the colored tip a separate part id and mount it on needle.");
+  for(const p of [needle,scale,bearing])if(p)p.mountedOn=null;
+  for(const mark of markings)mark.mountedOn=needle.id;
+  const frame=parts.find(p=>p.role==="shell" && p!==scale && p!==needle && p!==bearing);
+  const moving=new Set([needle.id,...markings.map(p=>p.id)]);
+  const reference=new Set([scale.id,bearing?.id]);
+  for(const s of shots){
+    if(s.view==="wide" && frame && s===shots[0] && !s.motion)s.focus=frame.id;
+    if(s.view==="exploded")continue;
+    if(s.view==="close" && !s.reshape && !s.meet &&
+       (s.motion==="rotate" || s.motion==="swing" || /\b(?:rotat\w+|pivots|turns|swings|spins)\b/i.test(s.caption)) &&
+       (moving.has(s.focus) || reference.has(s.focus))){
+      s.focus=needle.id;
+      s.motion=/\bcompass\b/i.test(prompt)?"swing":s.motion==="swing"?"swing":"rotate";
+      s.together=s.together?.filter(id=>!reference.has(id) && id!==needle.id);
+    }
+  }
+  return {needle,scale,bearing};
+}
+
 // Resolve only unambiguous nouns. A shared suffix such as "shaft" is
 // insufficient to distinguish an input shaft from an output shaft.
 function names(parts:Part[]){
@@ -63,25 +98,25 @@ export function approaches(parts:Part[],shots:Shot[],shapes:Contour[],impacts:Re
   const paths=new Map<number,{axis:"x"|"y";distance:number;target:number;start:number;end:number;hold:boolean}>();
   const settled=new Set<string>();
   for(const [i,s] of shots.entries()){
-    if(!s.stopBefore && (s.motion!=="slide" || impacts.has(i) || s.view!=="close"))continue;
+    const previous=paths.get(i-1);
+    if(!s.stopBefore && (s.motion!=="slide" || impacts.has(i) || !["close","section"].includes(s.view)))continue;
     const members=[s.focus,...s.together??[]];
     const inferred=words(s.caption).match(/\b(?:above|below|towards?|short of|clear of) (?:the )?(?:(?:stationary|still|fixed) )?(.+)$/)?.[1];
     const key=inferred && [...aliases.keys()].filter(k=>inferred===k || inferred.startsWith(k+" ")).sort((a,b)=>b.length-a.length)[0];
-    const target=parts.findIndex(p=>p.id===(s.stopBefore??(key && aliases.get(key)?.id)));
+    const continuation=previous && members.length===1+(shots[i-1].together?.length??0) &&
+      [shots[i-1].focus,...shots[i-1].together??[]].every(id=>members.includes(id));
+    const target=parts.findIndex(p=>p.id===(s.stopBefore??(key?aliases.get(key)?.id:continuation?parts[previous.target].id:undefined)));
     if(target<0 && !s.stopBefore)continue;
     if(target<0 || members.includes(parts[target].id))
       throw new StoryError("Use a stationary part id outside the assembly for stopBefore.");
-    if(s.view!=="close" || impacts.has(i) || s.motion!=="slide" || s.reshape || s.opening!=null)
-      throw new ContactError("Use stopBefore on a close slide without meet, opening or reshape.");
+    if(!["close","section"].includes(s.view) || impacts.has(i) || s.motion!=="slide" || s.reshape || s.opening!=null)
+      throw new ContactError("Use stopBefore on a section or close slide without meet, opening or reshape.");
     const movers=parts.flatMap((p,k)=>members.includes(p.id)?[k]:[]);
     const focus=shapes[parts.findIndex(p=>p.id===s.focus)],surface=shapes[target];
     if(!focus)throw new StoryError("Every focus must match an existing part id exactly.");
-    const axis=s.axis??(/\b(?:above|below|vertical\w*|down|up)\b/i.test(s.caption)?"y":"x");
+    const axis=s.axis??(continuation?previous.axis:/\b(?:above|below|vertical\w*|down\w*|up\w*)\b/i.test(s.caption)?"y":"x");
     const sign=focus[axis]<surface[axis]?1:-1;
-    const previous=paths.get(i-1);
-    if(previous && previous.axis===axis && previous.target===target && previous.distance*sign>0 &&
-       members.length===1+(shots[i-1].together?.length??0) &&
-       [shots[i-1].focus,...shots[i-1].together??[]].every(id=>members.includes(id))){
+    if(previous && continuation && previous.axis===axis && previous.target===target && previous.distance*sign>0){
       previous.end=i;
       previous.hold=i===shots.length-1 && !/\b(?:return|retract|back)\w*\b/i.test(s.caption);
       paths.set(i,previous);
@@ -150,8 +185,7 @@ export function motionCritique(scene:Studio,parts:Part[],shots:Shot[]){
         const morph=i>0 && s.focus===p.id && (s.reshape || s.opening!=null) && path(i)!==path(i-1);
         const turns=(morph && p.leaves && s.opening!=null && /^pivot/.test(m[3])) ||
           [own,group].some(t=>t?.points.some(v=>Math.abs(v[2]-t.points[0][2])>.1));
-        const shifts=!!own && own.points.some(v=>Math.hypot(v[0]-own.points[0][0],v[1]-own.points[0][1])>.1)
-          && (linear(s) || s.motion==null && p.id===s.focus);
+        const shifts=!!own && linear(s) && own.points.some(v=>Math.hypot(v[0]-own.points[0][0],v[1]-own.points[0][1])>.1);
         const visible=(!own || own.points.some(v=>v[4]>.4)) && (!group || group.points.some(v=>v[4]>.4));
         const still=/fixed|still|stationary/.test(m[3]);
         const matches=still?!(turns || shifts || morph):/^rotat|^spin|^pivot|^swing/.test(m[3])?turns:

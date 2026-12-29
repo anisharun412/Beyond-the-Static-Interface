@@ -2,7 +2,7 @@ import {z} from "zod";
 import {checkStudio} from "@ls/catalog";
 import {drawing,move,pen,round,traceOutline} from "./art.ts";
 import {parsePath} from "./local-path.ts";
-import {approaches,assemblies,motionCritique,StoryError} from "./story-critique.ts";
+import {approaches,assemblies,motionCritique,pointerMount,StoryError} from "./story-critique.ts";
 import {drawingIssue} from "../drawing-review.ts";
 import {legibleInk,silhouetteInk} from "./visual-critic.ts";
 import {hasReading} from "./transfer-caption.ts";
@@ -449,6 +449,7 @@ export function storyboardFilm(input:unknown,prompt=""){
     const a=shape(p.path,proportional);
     return p.roundFace?roundFace(a.x,a.y,Math.min(a.w,a.h)/2):a;
   });
+  const pointer=joint?undefined:pointerMount(parts,shots,prompt);
   const pair=joint?undefined:identifyParts(parts,shots,prompt,original);
   if(!joint && /\bdot[ -]matrix\b/i.test(prompt) && /\bribbon\b/i.test(prompt) && /\bpin\b/i.test(prompt)){
     const pins=parts.filter(p=>/\b(?:pin|needle|stylus)\b/i.test(p.label));
@@ -560,7 +561,9 @@ export function storyboardFilm(input:unknown,prompt=""){
       !/\b(?:rotat\w*|spin\w*|pivot\w*)\b/i.test(s.caption) ? "vibrate":s.motion;
     s.motion=motion;
     const partner=pair && (j===pair.a || j===pair.b)?(j===pair.a?pair.b:pair.a):-1;
-    const pivot=visible[parts.findIndex(p=>p.id===roots.get(s.focus))];
+    const dialPivot=pointer && roots.get(s.focus)===pointer.needle.id && s.view!=="profile";
+    const pivot=dialPivot?visible[parts.indexOf(pointer.bearing??pointer.scale)]:
+      visible[parts.findIndex(p=>p.id===roots.get(s.focus))];
     let framing=contact?.bounds??visible[partner];
     if(!contact && s.view==="close" && (path || s.together?.length) && ["press","slide","vibrate"].includes(motion??"")){
       const group=visible.filter((_,k)=>j===k || s.together?.includes(parts[k].id));
@@ -598,7 +601,8 @@ export function storyboardFilm(input:unknown,prompt=""){
       const {x,y}=pivot;
       move(scene,i,{members:turns,pivot:[x,y]},t=>{
         const u=ease(t/.58),z=mix(last[2],target[2],u);
-        const angle=gesture(motion,visible[j],ease((t-.58)/.42),s.axis)[2];
+        const angle=dialPivot && motion==="swing"?
+          (t===1?0:76*Math.sin(2*Math.PI*t)*(1-t)**2):gesture(motion,visible[j],ease((t-.58)/.42),s.axis)[2];
         return [mix(last[0],target[0],u)+(x-240)*(z-1),mix(last[1],target[1],u)+(y-130)*(z-1),angle,z];
       });
     }
@@ -620,6 +624,7 @@ export function storyboardFilm(input:unknown,prompt=""){
       const reveal=effects.get(p.id);
       const opacity=reveal!==undefined && i<reveal?0:face?Number(face.poses.has(p.id)):inspection?.added && p===inspection.marker?0:
         onScreen?(joint || reveal!==undefined || k===contact?.receiver || contact?.movers.includes(k) || path && (active || k===path.target) ||
+          dialPivot && (turns.includes(key) || p===pointer.scale || p===pointer.bearing) ||
           (k===partner && s.view==="close")?1:alpha(p,s.view,s.focus,!!profiles[k])):0;
       if(!i)was.a=opacity;
       const solo=stationary.length===1 && stationary[0]===key;

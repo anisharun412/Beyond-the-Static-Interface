@@ -2727,6 +2727,38 @@ test("signal payloads distinguish pressure, voltage and charge and omit unbound 
 
 import {cutawayStory,compressedJoint,rotaryStudy,pinStudy,impactStudy,approachStudy} from "./model-fixtures.mjs";
 
+test("a dial swings on its fixed jewel with a painted tip even after a reversed mount",()=>{
+  const p={title:"Direction",paper:"#fff",parts:[
+    {id:"case",label:"Compass case",path:"M5 5H95V95H5Z",role:"shell",color:"#164"},
+    {id:"scale",label:"Fixed scale",path:"M9 9H91V91H9ZM12 12H88V88H12Z",role:"body",color:"#136"},
+    {id:"hub",label:"Fixed pivot",path:"M47 47H53V53H47Z",role:"inside",roundFace:true,color:"#256"},
+    {id:"needle",label:"Needle",path:"M50 15L54 50L50 85L46 50Z",role:"inside",color:"#333",mountedOn:"hub"},
+    {id:"tip",label:"Painted north tip",path:"M50 15L52 32H48Z",role:"inside",color:"#a23"}
+  ],shots:[
+    {view:"wide",focus:"case",caption:"The case contains a magnetic needle."},
+    {view:"section",focus:"hub",caption:"The jewel supports the needle."},
+    {view:"close",focus:"hub",motion:"rotate",together:["needle","tip","scale"],caption:"The needle and painted north tip swing together."}
+  ]};
+  const scene=spatialFilm(p,undefined,questions.dialStory);
+  const group=scene.tracks.find(t=>t.frame===2 && t.members?.includes("story-needle"));
+  assert.deepEqual(group.members,["story-needle","story-tip"]);
+  assert.equal(group.points.at(-1)[2],0);
+  assert.ok(group.points.some(v=>v[2]>20) && group.points.some(v=>v[2]<0));
+  assert.ok(scene.tracks.filter(t=>t.frame===2 && t.members?.includes("story-scale")).every(t=>t.points.every(v=>!v[2])));
+  p.parts.pop();
+  assert.throws(()=>spatialFilm(p,undefined,questions.dialStory),/colored tip/);
+});
+
+test("a clearance-bound section and closer view carry one unbroken trajectory",()=>{
+  const p=approachStudy();
+  p.shots[2].view="section";
+  p.shots[3].caption="The objective finishes its descent.";
+  const scene=spatialFilm(p,undefined,questions.focusStory);
+  const values=scene.tracks.filter(t=>t.id==="story-lens" && t.frame>=2).map(t=>t.points.map(v=>v[1]));
+  assert.equal(values[0].at(-1),values[1][0]);
+  assert.equal(values[1].at(-1),8);
+});
+
 test("the leading mounted surface bounds approach across a focus change",()=>{
   const p=approachStudy();
   const film=()=>spatialFilm(p,undefined,questions.focusStory);

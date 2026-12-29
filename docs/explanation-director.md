@@ -1,5 +1,11 @@
 # Explanation Director
 
+## Fixed-scale pointers and continuing approaches · 0.15.109
+
+When a prompt identifies a pointer or needle over a fixed scale, the controller looks for one unambiguous pointer assembly. A painted end travels with its carrier. The scale and central bearing are independent references. The controller uses the center of the bearing, or the scale center when no bearing is present, for the pivot. The compass example uses a decaying angular swing that returns to the authored rest direction. The angle is illustrative and does not measure magnetic heading.
+
+Compatible section and close slides can share the same approach when their parts and axis agree. The second shot can inherit the first target. Unrelated moves, a new view with different geometry, and later static shots do not carry a general mechanical state forward. Check the last pose against the caption separately.
+
 ## Non-contact travel · 0.15.108
 
 For a close slide toward a stationary surface, set `stopBefore` to that part's id. Set the axis explicitly. The controller can also infer a target from a clear phrase such as “above the stationary specimen” when the name is unique. Use `meet` for intentional impact. These constraints are mutually exclusive.
