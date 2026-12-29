@@ -5,7 +5,7 @@ import {mkdirSync,writeFileSync,readFileSync,mkdtempSync,rmSync,linkSync,symlink
 import {tmpdir} from "node:os";
 import {openWorkStore} from "../services/scene-controller/work-store.mjs";
 import {projectTools} from "../services/scene-controller/work-project.mjs";
-import {workProvider} from "../services/scene-controller/work-provider.mjs";
+import {workProvider,projectMessages} from "../services/scene-controller/work-provider.mjs";
 import {remoteTool} from "../services/scene-controller/remote-tools.mjs";
 import {projectEvent,workOptions,workReport} from "../services/agent-runtime/src/work.ts";
 import {stageSkill} from "../services/agent-runtime/src/skill.ts";
@@ -82,6 +82,21 @@ test("project tools refuse path traversal, secret files, hard links and director
   }
   assert.equal(readFileSync(join(folder,"external"),"utf8"),"hidden");
 });
+test("provider context excludes changing CLI roots and preserves tool output, skill reminders and source history",()=>{
+  const old="C:\\Temp\\dyui-agent-ABC123",next="C:\\Temp\\dyui-agent-DE456F";
+  const environment="<system-reminder>\n# Environment\n - Primary working directory: "+old+"\n</system-reminder>";
+  const change="<system-reminder>\n# Environment update\n - Primary working directory: "+next+" (was "+old+")\n</system-reminder>";
+  const skill="<system-reminder>Skill instructions</system-reminder>";
+  const messages=[{role:"user",content:environment+skill+"question"},
+    {role:"user",content:[{type:"text",text:change+"next"},{type:"tool_result",content:environment}]}];
+  const projected=projectMessages(messages);
+  assert.ok(projected[0].content.endsWith(skill+"question"));
+  assert.doesNotMatch(projected[0].content,/dyui-agent-/);
+  assert.doesNotMatch(projected[1].content[0].text,/dyui-agent-/);
+  assert.equal(projected[1].content[1].content,environment);
+  assert.equal(messages[0].content,environment+skill+"question");
+});
+
 test("one shared Work repair only reissues an invalid model response and counts both calls",async()=>{
   const seen=[],events=[],signal=new AbortController().signal;
   const provider=workProvider(async data=>{

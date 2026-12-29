@@ -5,7 +5,7 @@ import {anthropicMessages} from "./provider-gateway.mjs";
 import {chatCompletions} from "./chat-completions.mjs";
 import {openWorkStore} from "./work-store.mjs";
 import {projectTools} from "./work-project.mjs";
-import {workProvider} from "./work-provider.mjs";
+import {workProvider,projectMessages} from "./work-provider.mjs";
 
 const input=createInterface({input:process.stdin,crlfDelay:Infinity});
 const lines=input[Symbol.asyncIterator]();
@@ -87,7 +87,7 @@ try{
         // The sandbox cannot select a destination or supply API credentials.
         if(!Array.isArray(body.messages) || body.mcp_servers || body.container ||
           body.tools?.some(t=>t.type || !/^(?:mcp__project__(?:read|list|search|skill|command|ask|fetch|edit|write|mcp|todos)|Skill|Agent|StructuredOutput)$/.test(t.name)))throw Error("tools");
-        const payload={model:wireModel,system:body.system,messages:body.messages,tools:body.tools,
+        const payload={model:wireModel,system:body.system,messages:projectMessages(body.messages),tools:body.tools,
           stream:body.stream===true,max_tokens:Math.min(4096,body.max_tokens||4096)};
         if(!protocol && req.effort)payload.output_config={effort:req.effort};
         let response;

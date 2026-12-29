@@ -94,6 +94,7 @@ test("isolated SDK Work reads a project, checks approval, streams, resumes and f
   assert.equal(fork.turns.at(-1).answer,"Forked.");
   assert.equal(fork.undo,null);
   assert.match(JSON.stringify(calls.at(-1).messages),/same user-selected folder/);
+  assert.doesNotMatch(JSON.stringify(calls.at(-1).messages),/dyui-agent-/);
   assert.match(JSON.stringify(calls.at(-1).messages),/Resumed/);
   assert.ok(calls.at(-1).tools.some(t=>t.function.name==="Skill"));
   assert.ok(events.some(e=>e.phase==="tool" && e.text==="Skill"));

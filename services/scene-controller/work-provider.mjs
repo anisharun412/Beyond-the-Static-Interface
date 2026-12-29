@@ -2,6 +2,22 @@
 // proposal is discarded before the CLI can execute it. Never replay a tool.
 const repairable=new Set(["provider_tool_sequence","provider_empty","provider_tool","provider_tool_arguments"]);
 const reason=error=>repairable.has(error?.code) || error?.code==="provider_length"?error.code:"connection";
+
+// The SDK emits environment attachments as user text, including a fresh CLI
+// working directory for each process. A change there says nothing about the
+// folder selected in DyUI. Project tool results and persisted records stay exact.
+export function projectMessages(messages){
+  const normalize=text=>text.replace(/<system-reminder>\s*# Environment\b[\s\S]*?<\/system-reminder>/gi,
+    reminder=>/Primary working directory: [^\r\n]*[\\/]dyui-agent-[a-z0-9_-]+/i.test(reminder)
+      ?"<system-reminder>Work project unchanged. Use the selected project root (.) and project-relative paths. Command and file tools operate in that folder.</system-reminder>"
+      :reminder);
+  return messages.map(message=>{
+    if(message.role!=="user")return message;
+    if(typeof message.content==="string")return {...message,content:normalize(message.content)};
+    return {...message,content:message.content.map(block=>block.type==="text" && typeof block.text==="string"
+      ?{...block,text:normalize(block.text)}:block)};
+  });
+}
 export function workProvider(upstream,notify){
   let repaired=false,attempts=0;
   const counts=[];
