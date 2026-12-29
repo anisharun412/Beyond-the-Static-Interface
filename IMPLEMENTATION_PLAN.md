@@ -8,9 +8,12 @@
 - [x] Persist and resume SDK sessions across disposable Windows workers. Add fork controls, scoped history and approved remote MCP calls.
 - [x] Stage text-only project skills without importing project permissions or executable hooks.
 - [x] Exercise the Windows CLI with a local provider fixture. Verify approval before edits, cross-process resume, isolated forks, actual skill text, task updates, reviewer delegation and schema-checked output.
-- [ ] Verify specialist execution, native structured reports, skills, costs and authenticated service behavior with authorized live models.
-- [ ] Extend session management, in-flight steering, opt-in telemetry and approved server authentication. See [SDK coverage](docs/claude-agent-sdk.md).
-- [ ] Complete the Windows release tests for the picker, offline permissions, cancellation during approvals and profile upgrades. Step 34 remains open.
+- [x] Verify the installed Windows picker, Chat and Work, reviewer delegation, a structured report and upgrades against the saved DeepSeek connection and a synthetic project.
+- [ ] Verify skills, native Anthropic costs and authenticated MCP behavior with live services.
+- [x] Add session title and tag search, archiving and restoration, user updates at SDK hook boundaries, reported token totals and per-operation MCP bearer authentication.
+- [x] Ground reviewer prompts in the selected project and last edit state. Retry malformed proposals once before dispatch and report bounded failure categories.
+- [ ] Extend opt-in telemetry, server authentication via OAuth and SDK administration. See [SDK coverage](docs/claude-agent-sdk.md).
+- [ ] Complete Windows checks for offline permissions, cancellation during approvals and interrupted profile upgrades. Step 34 remains open.
 
 ## Step 25 · Agent runtime foundation
 

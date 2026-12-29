@@ -1,8 +1,10 @@
 # DyUI · Dynamic UI with Agents
 
-## Project agent · 0.16.0
+## Project agent · 0.16.3
 
 Open **Work → Choose folder** to use the Claude Agent SDK in a local project. Start with **Read only**. To review proposed file changes, PowerShell commands and HTTPS requests, select **Ask before actions**. Commands run with your Windows user rights. Chat stays isolated from the selected folder. See the [Work guide](docs/claude-agent-sdk.md) for supported tools, skills, specialist agents, limits and session recovery.
+
+Use **Manage session** to rename, tag or archive a Work session. Search by title or tag in the same chat, folder and provider. During generation, **Send update** redirects the main agent at the next tool or answer boundary. Use **Stop** to cancel the task.
 
 ## Moving assemblies · Step 33 · 0.15.110
 
