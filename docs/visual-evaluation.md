@@ -2,9 +2,21 @@
 
 ### Inspecting a saved storyboard locally
 
-From the repository root, run `node --experimental-strip-types tools/evaluation/src/review-story.mjs target/scene.json` with a single exported Studio object. Additional file arguments are accepted. This command needs Edge and the repository development dependencies. It does not read the profile or call a model. The output directory under `target` contains one label-hidden screenshot at two thirds of each cue. Treat these files as private. Hiding labels does not remove identifying artwork.
+From the repository root, run `node --experimental-strip-types tests/review-story.mjs target/scene.json` with a single exported Studio object. Additional file arguments are accepted. This command needs Edge and the repository development dependencies. It does not read the profile or call a model. The output directory under `target` contains one label-hidden screenshot at two thirds of each cue. Treat these files as private. Hiding labels does not remove identifying artwork.
 
 The console reports the visible moving parts across 49 samples per cue. Translation spans use each part's local group coordinates. Rotation sums the absolute rendered angle changes. Zoom or pan of the camera group does not contribute to the local span. Shape changes, fades, occlusion and motion embedded in a singleton camera transform require manual review. Equal spans alone do not prove that two parts stay attached. Inspect the time samples and the actual drawing before attributing success to the director.
+
+## Installed Windows 0.15.107 · movement audit
+
+The [three Auto trials](trials-0.15.107.json) used the saved DeepSeek V4.1 Flash Free connection without specialists. All reached four cues. The results below include a separate Edge replay with labels hidden and 49 samples per cue.
+
+| Prompt | Calls | Time to scene | Observations |
+| --- | ---: | ---: | --- |
+| Optical inspection stage | 3 | 80.53 s | Two shots moved the lens cell, objective, collar and bridge vertically by 21.99 units while the specimen stayed still. The lens overlapped the specimen. |
+| Magnetic compass | 2 | 48.30 s | The needle and north and south details rotated together through 360 degrees. The scale stayed fixed but appeared elliptical and lacked readable ticks. This is a rotation example, not a heading measurement. |
+| Dot matrix printer | 2 | 41.73 s | The pin and armature moved together. The ink mark was round. Voice start took 502 ms during replay. The spring moved as a rigid block. |
+
+For the optical trial the saved contours already overlapped by 2 drawing units at rest. Peak overlap was 23.99 units. Running the 0.15.108 travel planner on the same contours and two captions produced a starting gap of 14.25 and a final gap of 6.25 before subtracting stroke allowances. This is a local regression check, separate from a fresh provider response. Existing saved scenes retain their original geometry.
 
 ## Installed Windows 0.15.106 · supported impact
 

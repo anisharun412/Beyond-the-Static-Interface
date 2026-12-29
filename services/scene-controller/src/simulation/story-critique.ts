@@ -1,5 +1,6 @@
 import type {Studio} from "@ls/catalog";
 import type {Part,Shot} from "./storyboard.ts";
+import {clearance,ContactError,transformContour,type Contour} from "./compression.ts";
 
 export class StoryError extends Error {}
 const fixed=(p:Part)=>/\b(?:fixed|stationary|immobile)\b/i.test(p.label);
@@ -53,6 +54,75 @@ export function assemblies(parts:Part[],shots:Shot[]){
     s.together=attached.map(p=>p.id).filter(id=>id!==s.focus);
   }
   return roots;
+}
+
+// A non-contact approach is constrained by the nearest painted surface of
+// the whole assembly. A focus change does not restart an unfinished slide.
+export function approaches(parts:Part[],shots:Shot[],shapes:Contour[],impacts:ReadonlySet<number>){
+  const aliases=names(parts);
+  const paths=new Map<number,{axis:"x"|"y";distance:number;target:number;start:number;end:number;hold:boolean}>();
+  const settled=new Set<string>();
+  for(const [i,s] of shots.entries()){
+    if(!s.stopBefore && (s.motion!=="slide" || impacts.has(i) || s.view!=="close"))continue;
+    const members=[s.focus,...s.together??[]];
+    const inferred=words(s.caption).match(/\b(?:above|below|towards?|short of|clear of) (?:the )?(?:(?:stationary|still|fixed) )?(.+)$/)?.[1];
+    const key=inferred && [...aliases.keys()].filter(k=>inferred===k || inferred.startsWith(k+" ")).sort((a,b)=>b.length-a.length)[0];
+    const target=parts.findIndex(p=>p.id===(s.stopBefore??(key && aliases.get(key)?.id)));
+    if(target<0 && !s.stopBefore)continue;
+    if(target<0 || members.includes(parts[target].id))
+      throw new StoryError("Use a stationary part id outside the assembly for stopBefore.");
+    if(s.view!=="close" || impacts.has(i) || s.motion!=="slide" || s.reshape || s.opening!=null)
+      throw new ContactError("Use stopBefore on a close slide without meet, opening or reshape.");
+    const movers=parts.flatMap((p,k)=>members.includes(p.id)?[k]:[]);
+    const focus=shapes[parts.findIndex(p=>p.id===s.focus)],surface=shapes[target];
+    if(!focus)throw new StoryError("Every focus must match an existing part id exactly.");
+    const axis=s.axis??(/\b(?:above|below|vertical\w*|down|up)\b/i.test(s.caption)?"y":"x");
+    const sign=focus[axis]<surface[axis]?1:-1;
+    const previous=paths.get(i-1);
+    if(previous && previous.axis===axis && previous.target===target && previous.distance*sign>0 &&
+       members.length===1+(shots[i-1].together?.length??0) &&
+       [shots[i-1].focus,...shots[i-1].together??[]].every(id=>members.includes(id))){
+      previous.end=i;
+      previous.hold=i===shots.length-1 && !/\b(?:return|retract|back)\w*\b/i.test(s.caption);
+      paths.set(i,previous);
+      continue;
+    }
+    if(!surface.closed || parts[target].finish==="linework"){
+      if(!s.stopBefore)continue;
+      throw new ContactError("Draw a filled boundary for the stationary clearance target.");
+    }
+    if(shots.some(q=>q.reshape && (members.includes(q.focus) || q.focus===parts[target].id)))
+      throw new ContactError("Keep the approaching shapes rigid and use one fixed target.");
+    let gap=Infinity;
+    for(const k of movers){
+      const c=shapes[k];
+      const overlaps=axis==="y"?c.l<surface.r && c.r>surface.l:c.t<surface.b && c.b>surface.t;
+      if(!overlaps || !c.closed)continue;
+      const measured=sign>0?clearance(c,surface,axis):clearance(surface,c,axis);
+      gap=Math.min(gap,measured-((parts[k].stroke??0)+(parts[target].stroke??0))/2);
+    }
+    if(!Number.isFinite(gap)){
+      if(!s.stopBefore)continue;
+      throw new ContactError("Align a solid moving face with the clearance target.");
+    }
+    const shift=Math.max(0,12-gap);
+    if(shift>24 || shift && (members.some(id=>settled.has(id)) ||
+      [...impacts].some(n=>[shots[n].focus,shots[n].meet,shots[n].backing,...shots[n].together??[]].some(id=>id && members.includes(id)))))
+      throw new ContactError("Leave a clear starting gap in front of the whole assembly.");
+    const distance=sign*Math.min(22,gap+shift-4);
+    for(const k of movers){
+      const rest=transformContour(shapes[k],axis,-shift*sign);
+      const end=transformContour(rest,axis,distance);
+      if([rest,end].some(c=>c.l<0 || c.r>480 || c.t<26 || c.b>238))
+        throw new ContactError("Leave enough room at both ends of the slide.");
+      shapes[k]=rest;
+      settled.add(parts[k].id);
+    }
+    settled.add(parts[target].id);
+    paths.set(i,{axis,distance,target,start:i,end:i,hold:i===shots.length-1 &&
+      !/\b(?:return|retract|back)\w*\b/i.test(s.caption)});
+  }
+  return paths;
 }
 
 // Test local motion in the compiled result. A group pan or zoom cannot

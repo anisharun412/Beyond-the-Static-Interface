@@ -176,6 +176,24 @@ export const cutawayStory={
     {view:"exploded",focus:"cone",caption:"Here are the parts separated."}
   ]
 };
+export function approachStudy(){
+  return {
+    title:"Focus adjustment",paper:"#fff",
+    parts:[
+      {id:"frame",role:"shell",label:"Housing",color:"#369",path:"M20 10H80V60H20Z"},
+      {id:"cell",role:"inside",label:"Lens cell",color:"#a64",path:"M36 36H64V56H36Z"},
+      {id:"lens",role:"inside",label:"Objective lens",mountedOn:"cell",color:"#185",path:"M40 56H60V66Q50 70 40 66Z"},
+      {id:"sample",role:"body",label:"Specimen",color:"#819",path:"M32 67H68V78H32Z"}
+    ],
+    shots:[
+      {view:"wide",focus:"frame",caption:"The specimen lies beneath the objective."},
+      {view:"section",focus:"cell",caption:"The lens fits inside the cell."},
+      {view:"close",focus:"cell",motion:"slide",axis:"y",caption:"The lens cell slides toward the specimen."},
+      {view:"close",focus:"lens",motion:"slide",axis:"y",caption:"The objective hovers above the stationary specimen."}
+    ]
+  };
+}
+
 export function impactStudy(){
   const p=structuredClone(pinStudy);
   p.parts[0].leaves=6;

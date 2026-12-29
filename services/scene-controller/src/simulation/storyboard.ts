@@ -2,7 +2,7 @@ import {z} from "zod";
 import {checkStudio} from "@ls/catalog";
 import {drawing,move,pen,round,traceOutline} from "./art.ts";
 import {parsePath} from "./local-path.ts";
-import {assemblies,motionCritique,StoryError} from "./story-critique.ts";
+import {approaches,assemblies,motionCritique,StoryError} from "./story-critique.ts";
 import {drawingIssue} from "../drawing-review.ts";
 import {legibleInk,silhouetteInk} from "./visual-critic.ts";
 import {hasReading} from "./transfer-caption.ts";
@@ -29,6 +29,7 @@ const shot=z.strictObject({
   reshape:outline.nullish(),axis:z.enum(["x","y"]).nullish(),
   together:z.array(id).max(3).nullish(),
   meet:id.nullish().describe("Fixed receiver id for a close slide or press that touches and returns."),
+  stopBefore:id.nullish().describe("Fixed part id a close slide approaches without touching. Never combine with meet."),
   backing:id.nullish().describe("Optional fixed surface behind meet. The host seats the receiver against it."),
   reveal:id.nullish().describe("Optional separate effect that first appears on impact, such as an imprint."),
   opening:z.number().min(.1).max(.85).nullish()
@@ -233,6 +234,7 @@ function identifyParts(parts:Part[],shots:Shot[],prompt:string,shapes:Shape[]){
   for(const shot of shots){
     shot.focus=resolve(shot.focus);
     if(shot.meet)shot.meet=resolve(shot.meet);
+    if(shot.stopBefore)shot.stopBefore=resolve(shot.stopBefore);
     if(shot.backing)shot.backing=resolve(shot.backing);
     if(shot.reveal)shot.reveal=resolve(shot.reveal);
     if(shot.together)shot.together=[...new Set(shot.together.map(resolve))].filter(id=>id!==shot.focus);
@@ -440,7 +442,9 @@ export function storyboardFilm(input:unknown,prompt=""){
   const inspection=joint?undefined:slottedProjection(parts,shots,prompt,paper);
   if([name,...shots.map(s=>s.caption),...parts.map(p=>p.label)].some(hasReading))
     throw new StoryError("Use qualitative explanations without invented measurements.");
-  const proportional=!!square || parts.some(p=>p.leaves);
+  const dial=parts.some(p=>/\b(?:dial|scale)\b/i.test(p.label)) &&
+    parts.some(p=>/\b(?:needle|pointer)\b/i.test(p.label)) && shots.some(s=>s.motion==="rotate");
+  const proportional=!!square || dial || parts.some(p=>p.leaves);
   const original=parts.map(p=>{
     const a=shape(p.path,proportional);
     return p.roundFace?roundFace(a.x,a.y,Math.min(a.w,a.h)/2):a;
@@ -497,6 +501,7 @@ export function storyboardFilm(input:unknown,prompt=""){
   }
   const roots=assemblies(parts,shots);
   const {strokes,effects}=linkStrokes(shots,parts,original);
+  const paths=approaches(parts,shots,original,new Set(strokes.keys()));
   const shapes=original.slice();
   const profiles=parts.map(p=>p.profile?shape(p.profile):undefined);
   if(!joint)checkParts(parts,shapes,shots);
@@ -550,15 +555,21 @@ export function storyboardFilm(input:unknown,prompt=""){
       throw new ContactError("Reassemble in front view before approaching a receiver.");
     const stroke=strokes.get(i);
     const contact=stroke?approach(stroke.shot,parts.findIndex(p=>p.id===stroke.shot.focus),parts,visible):undefined;
-    const motion=s.opening!=null ? "hold" : !contact && s.view!=="exploded" && !s.reshape && movingSubject && s.motion!=="hold" &&
+    const path=paths.get(i);
+    const motion=s.opening!=null ? "hold" : !contact && !path && s.view!=="exploded" && !s.reshape && movingSubject && s.motion!=="hold" &&
       !/\b(?:rotat\w*|spin\w*|pivot\w*)\b/i.test(s.caption) ? "vibrate":s.motion;
     s.motion=motion;
     const partner=pair && (j===pair.a || j===pair.b)?(j===pair.a?pair.b:pair.a):-1;
     const pivot=visible[parts.findIndex(p=>p.id===roots.get(s.focus))];
     let framing=contact?.bounds??visible[partner];
-    if(!contact && s.view==="close" && s.together?.length && ["press","slide","vibrate"].includes(motion??"")){
+    if(!contact && s.view==="close" && (path || s.together?.length) && ["press","slide","vibrate"].includes(motion??"")){
       const group=visible.filter((_,k)=>j===k || s.together?.includes(parts[k].id));
       const span=gesture(motion,visible[j],motion==="vibrate"?1/12:.5,s.axis);
+      if(path){
+        group.push(visible[path.target]);
+        span[0]=path.axis==="x"?Math.abs(path.distance):0;
+        span[1]=path.axis==="y"?Math.abs(path.distance):0;
+      }
       framing={l:Math.min(...group.map(a=>a.l))-span[0],r:Math.max(...group.map(a=>a.r))+span[0],
         t:Math.min(...group.map(a=>a.t))-span[1],b:Math.max(...group.map(a=>a.b))+span[1]};
     }
@@ -608,7 +619,7 @@ export function storyboardFilm(input:unknown,prompt=""){
         Math.abs((a.y+y-130)*target[2]+target[1])<104+a.h*target[2]/2;
       const reveal=effects.get(p.id);
       const opacity=reveal!==undefined && i<reveal?0:face?Number(face.poses.has(p.id)):inspection?.added && p===inspection.marker?0:
-        onScreen?(joint || reveal!==undefined || k===contact?.receiver || contact?.movers.includes(k) ||
+        onScreen?(joint || reveal!==undefined || k===contact?.receiver || contact?.movers.includes(k) || path && (active || k===path.target) ||
           (k===partner && s.view==="close")?1:alpha(p,s.view,s.focus,!!profiles[k])):0;
       if(!i)was.a=opacity;
       const solo=stationary.length===1 && stationary[0]===key;
@@ -620,7 +631,9 @@ export function storyboardFilm(input:unknown,prompt=""){
             return [mix(from[0],target[0],pan)+(a.x-240)*(z-1),
               mix(from[1],target[1],pan)+(a.y-130)*(z-1),0,z,mix(was.a,opacity,u)];
           }
-          const [dx,dy,turn]=contact && stroke && active?
+          const phase=path?(i-path.start+t)/(path.end-path.start+1):0;
+          const travel=path?path.distance*(path.hold?ease(phase):Math.sin(Math.PI*phase)**2):0;
+          const [dx,dy,turn]=path && active?(path.axis==="x"?[travel,0,0]:[0,travel,0]):contact && stroke && active?
             contact.at(t,s.meet?"impact":i===stroke.start?"lead":"release",i>stroke.start ? .45 : 0,i<stroke.end?1:0):
             gesture(active?motion:null,visible[j],v,s.axis);
           const pulse=active?Math.sin(Math.PI*v)**2:0;

@@ -14,7 +14,7 @@ import {opposedFilm,slideFixture,seatedValve,shutter,beamFixture} from "./model-
 import {questions,seatCycle,roundedContact} from "../tools/evaluation/src/score.mjs";
 import {crossSlide,recessFixture,cutawayStory,compressedJoint} from "./model-fixtures.mjs";
 import {inspectCompression,inspectRotary} from "../tools/evaluation/src/contact-probe.mjs";
-import {rotaryStudy,pinStudy,impactStudy} from "./model-fixtures.mjs";
+import {rotaryStudy,pinStudy,impactStudy,approachStudy} from "./model-fixtures.mjs";
 import {inspectSeat,inspectProfile} from "../tools/evaluation/src/contact-probe.mjs";
 
 function namedRecess(){
@@ -150,6 +150,14 @@ const bundle=await build({
     const rotary=${JSON.stringify([questions.camStory,questions.yokeStory].map(q=>spatialFilm(rotaryStudy,undefined,q)))};
     const strike=${JSON.stringify(spatialFilm(pinStudy,undefined,questions.pinStory))};
     const linked=${JSON.stringify(spatialFilm(coupled,undefined,questions.pinStory))};
+    const approach=${JSON.stringify(spatialFilm(approachStudy(),undefined,questions.focusStory))};
+    window.clearanceAt=(i,p)=>{
+      flushSync(()=>root.render(<StudioView scene={approach} index={i} time={1}
+        progress={p} interactive hold={()=>{}}/>));
+      const get=id=>document.querySelector('[data-region$="-story-'+id+'"] path');
+      const lens=get("lens"),sample=get("sample");
+      return (sample.getBoundingClientRect().top-lens.getBoundingClientRect().bottom)/lens.getScreenCTM().d;
+    };
     window.gapAt=(p,shot)=>{
       flushSync(()=>root.render(<StudioView scene={shot?linked:strike} index={shot??2} time={1}
         progress={p} interactive hold={()=>{}}/>));
@@ -597,6 +605,9 @@ try{
   assert.equal(transitions,20);
   assert.ok(reads.every(s=>Math.abs(s.radius-reads[0].radius)<.04 &&
     Math.hypot(s.x-reads[0].x,s.y-reads[0].y)<.04));
+  const spaces=await page.evaluate(()=>[2,3].flatMap(i=>Array.from({length:49},(_,n)=>window.clearanceAt(i,n/48))));
+  assert.ok(spaces.every((s,i)=>s>3.98 && (!i || s<=spaces[i-1]+.02)),JSON.stringify(spaces));
+  assert.ok(Math.abs(spaces.at(-1)-4)<.02);
   const gaps=await page.evaluate(()=>Array.from({length:49},(_,k)=>window.gapAt(k/48)));
   assert.ok(gaps.every(g=>g>-.02) && gaps.slice(28,37).every(g=>Math.abs(g)<.02),JSON.stringify(gaps));
   assert.ok(Math.abs(gaps[0]-131)<.02 && Math.abs(gaps.at(-1)-131)<.02);

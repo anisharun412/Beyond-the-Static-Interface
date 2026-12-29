@@ -2725,7 +2725,23 @@ test("signal payloads distinguish pressure, voltage and charge and omit unbound 
   assert.equal(signalFilm(p).steps[1],"Preamp + LPF sends Item 1 to Sink A.");
 });
 
-import {cutawayStory,compressedJoint,rotaryStudy,pinStudy,impactStudy} from "./model-fixtures.mjs";
+import {cutawayStory,compressedJoint,rotaryStudy,pinStudy,impactStudy,approachStudy} from "./model-fixtures.mjs";
+
+test("the leading mounted surface bounds approach across a focus change",()=>{
+  const p=approachStudy();
+  const film=()=>spatialFilm(p,undefined,questions.focusStory);
+  const scene=film();
+  const track=(i,id)=>scene.tracks.find(t=>t.frame===i && t.id==="story-"+id).points;
+  for(const i of [2,3])assert.deepEqual(track(i,"cell"),track(i,"lens"));
+  const travel=[...track(2,"lens"),...track(3,"lens")].map(v=>v[1]);
+  assert.ok(travel.every((n,i)=>!i || n>=travel[i-1]));
+  assert.equal(travel[12],travel[13]);
+  assert.equal(travel.at(-1),8);
+  p.shots[2].stopBefore="sample";
+  assert.deepEqual(film(),scene);
+  p.shots[2].stopBefore="lens";
+  assert.throws(film,/stationary part/);
+});
 
 test("a named strike resolves unique labels and travels to the painted face, dwells and retracts",()=>{
   const film=p=>spatialFilm(p,undefined,questions.pinStory);

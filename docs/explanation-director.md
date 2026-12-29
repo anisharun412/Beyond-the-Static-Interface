@@ -1,5 +1,11 @@
 # Explanation Director
 
+## Non-contact travel · 0.15.108
+
+For a close slide toward a stationary surface, set `stopBefore` to that part's id. Set the axis explicitly. The controller can also infer a target from a clear phrase such as “above the stationary specimen” when the name is unique. Use `meet` for intentional impact. These constraints are mutually exclusive.
+
+The controller measures the nearest closed surface in the moving assembly, including passengers, with allowance for stroke width. It may shift the starting assembly by up to 24 drawing units to create room. Travel is capped at 22 units and reserves four units of separation. Compatible consecutive close slides share a trajectory across focus changes. A final approach holds unless a return is requested in the caption. These limits apply to a qualitative drawing. They do not establish a real focal length or certify clearance against undeclared objects.
+
 ## Persistent mounts and caption review · 0.15.107
 
 For a rigid attachment, set the child part's `mountedOn` to its carrier id. Nested attachments share a root. A close shot can focus a detail and still rotate around the root. Linear motion includes the attached parts in the close framing. Use `together` for a temporary grouping. Use `meet` for a receiver. The compiler rejects cycles, missing parents, a fixed support moving with the group, or an impact effect that belongs to the moving group. An exploded view can separate the parts.
