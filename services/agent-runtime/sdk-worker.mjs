@@ -6,7 +6,7 @@ import {cpSync,existsSync} from "node:fs";
 import { connect } from "node:net";
 import { openTurnGateway } from "./ingress.mjs";
 import { runAgentTurn,WorkFailure } from "./src/turn.ts";
-import {stageSkill} from "./src/skill.ts";
+import {stageSkill,stagePlugin} from "./src/skill.ts";
 
 const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
 const lines = input[Symbol.asyncIterator]();
@@ -160,6 +160,7 @@ const pump = receive().catch(() => {}).finally(() => {
 });
 try {
   if(work?.skill)work.plugin=stageSkill(process.env.DYUI_CLI_CONFIG_DIR,work.skill);
+  if(work?.bundle)work.extension=stagePlugin(process.env.DYUI_CLI_CONFIG_DIR,work.bundle);
   const answer = await runAgentTurn({ cliPath, workspace: process.env.DYUI_CLI_CONFIG_DIR, model,
     work:work?{...work,call}:undefined,
     activity:reportActivity?activity=>send({kind:"activity",activity}):undefined,

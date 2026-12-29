@@ -17,7 +17,7 @@ const textFile=(path)=>{
   return text;
 };
 
-export function projectTools({root,readOnly,signal,approve,checkpoint,run=runCommand,get=fetch,mcp}){
+export function projectTools({root,readOnly,signal,approve,checkpoint,run=runCommand,get=fetch,mcp,oauth}){
   if(resolve(root)!==realpathSync.native(root) || lstatSync(root).isSymbolicLink())throw Error("Project changed");
   function pathOf(name,create=false){
     if(root!==realpathSync.native(root) || lstatSync(root).isSymbolicLink())throw Error("Project changed");
@@ -89,7 +89,7 @@ export function projectTools({root,readOnly,signal,approve,checkpoint,run=runCom
     if(pending || (readOnly && name!=="ask"))return reject();
     pending=true;
     try{
-      if(name==="mcp" && mcp)return await remoteTool(mcp,args,approve,signal,get);
+      if(name==="mcp" && mcp)return await remoteTool(mcp,args,approve,signal,get,oauth);
       if(name==="ask" && typeof args.question==="string"){
         const reply=await approve({name,detail:args.question.slice(0,400)});
         return reply?.trim()?result(reply):reject();
@@ -131,6 +131,31 @@ export function projectTools({root,readOnly,signal,approve,checkpoint,run=runCom
     }finally{pending=false;}
   }
   return {
+    // Only selected by the user. Never mount folders from the project in the CLI.
+    plugin(name){
+      try{
+        if(!/^[a-z][a-z0-9-]{0,38}$/.test(name) || name==="dyui")throw Error();
+        const base=".claude/plugins/"+name;
+        const manifest=JSON.parse(textFile(pathOf(base+"/.claude-plugin/plugin.json")));
+        if(manifest.name!==name || Object.keys(manifest).some(k=>!["name","author","description","version","license","homepage","keywords","repository"].includes(k)))throw Error();
+        const entries=list(base);
+        if(entries.some(e=>![".claude-plugin/","commands/","skills/","agents/","README.md","LICENSE"].includes(e)))throw Error();
+        const files=[];
+        for(const kind of ["skills","commands","agents"]){
+          if(!entries.includes(kind+"/"))continue;
+          for(const file of list(base+"/"+kind)){
+            const suffix=kind==="skills"?"/":".md";
+            const id=file.slice(0,-suffix.length);
+            if(!file.endsWith(suffix) || !/^[a-z][a-z0-9-]{0,38}$/.test(id) || files.length>=12 || files.some(f=>f.id===id))throw Error();
+            const text=textFile(pathOf(base+"/"+kind+"/"+file+(kind==="skills"?"SKILL.md":"")));
+            if(text.length>12000 || !text.trim() || /(^|\n)\s*!|!\s*\x60/.test(text))throw Error();
+            files.push({kind,id,text});
+          }
+        }
+        if(!files.length || JSON.stringify(files).length>36000)throw Error();
+        return {name,files};
+      }catch{throw Error("plugin");}
+    },
     call:async(name,args)=>{try{return await call(name,args);}catch{return reject();}},
     undo:({path,before,after})=>replace(path,after,before)
   };

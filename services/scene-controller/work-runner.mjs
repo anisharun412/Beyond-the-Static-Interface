@@ -6,13 +6,15 @@ import {chatCompletions} from "./chat-completions.mjs";
 import {openWorkStore} from "./work-store.mjs";
 import {projectTools} from "./work-project.mjs";
 import {workProvider,projectMessages} from "./work-provider.mjs";
+import {oauthConnection} from "./work-oauth.mjs";
+import {workTrace} from "./work-trace.mjs";
 
 const input=createInterface({input:process.stdin,crlfDelay:Infinity});
 const lines=input[Symbol.asyncIterator]();
 const controller=new AbortController(),{signal}=controller;
 const emit=frame=>process.stdout.write(JSON.stringify(frame)+"\n");
 let pending,db,session,prompt,failed,usage,calls=0;
-let direction;
+let direction,trace;
 const updates=[];
 async function approve(detail){
   signal.throwIfAborted();
@@ -28,10 +30,24 @@ try{
   const {root,chat,project,file,action,turn}=req;
   const {DYUI_PROVIDER_ENDPOINT:endpoint,DYUI_PROVIDER_PROTOCOL:protocol,DYUI_AGENT_MODEL:model,DYUI_ANTHROPIC_API_KEY:key}=process.env;
   delete process.env.DYUI_ANTHROPIC_API_KEY;
+  const validModel=value=>typeof value==="string" && value!==key && !value.startsWith("sk-") && /^[A-Za-z0-9][A-Za-z0-9.:_/@+-]{0,159}$/.test(value);
+  let selected=model,queuedModel,switched=false;
+  if(action==="send" && req.model && req.model!==model){
+    if(!validModel(req.model) || req.budget)throw Error("model");
+    selected=req.model;switched=true;
+  }
   db=openWorkStore(file,[chat,project,root,protocol,endpoint,model]);
   void (async()=>{
     for await(const line of {[Symbol.asyncIterator]:()=>lines}){
       const msg=JSON.parse(line);
+      if(action==="send" && msg.id==="model:"+turn){
+        if(req.budget || !validModel(msg.answer))emit({type:"activity",phase:"modelRejected",text:""});
+        else{
+          queuedModel=msg.answer;
+          emit({type:"activity",phase:"modelQueued",text:queuedModel});
+        }
+        continue;
+      }
       if(action==="send" && msg.id==="steer:"+turn && typeof msg.answer==="string" &&
         msg.answer.trim() && msg.answer.length<=800){
         if(direction || updates.length>=4)emit({type:"activity",phase:"directionRejected",text:""});
@@ -51,10 +67,16 @@ try{
     if(parent && !parent.resume)throw Error("scope");
     session=db.select(parent?null:req.id,prompt);
     if(action==="organize")session.organize(req.labels);
-    const tools=(prompt || action==="undo") && projectTools({root,readOnly:req.readOnly,signal,approve,checkpoint:session.checkpoint,mcp:req.mcp});
+    const oauth=prompt && req.mcp && req.oauth!=null && !req.readOnly?
+      oauthConnection(req.mcp,req.oauth,approve,signal):undefined;
+    const tools=(prompt || action==="undo") && projectTools({root,readOnly:req.readOnly,signal,approve,checkpoint:session.checkpoint,mcp:req.mcp,oauth});
     if(action==="undo")session.undo(tools,req.path);
     if(prompt){
       if(!key || !model)throw Error("connection");
+      if(req.collector && !req.readOnly){
+        const candidate=workTrace(req.collector);
+        if(await approve({name:"trace",detail:"Send one OpenTelemetry trace to "+req.collector+"? Includes timing, request and token counts. No file contents, names, keys or prompts."}))trace=candidate;
+      }
       const wireModel=protocol?"claude-sonnet-4-6":model;
       let skill;
       if(req.skill){
@@ -63,6 +85,7 @@ try{
         skill={name:req.skill,text:result.text};
       }
       const work={config:{session:session.id,parent:parent?.id,resume:!!parent || session.resume,readOnly:req.readOnly,
+        bundle:req.plugin?tools.plugin(req.plugin):undefined,
         lastEdit:(parent??session).lastEdit(),
         specialists:req.specialists,structured:req.structured,mcp:!!req.mcp,skill,
         ...(!protocol && {effort:req.effort??undefined,budget:req.budget??undefined})},
@@ -78,10 +101,22 @@ try{
           if(name==="store")return (args.op==="append"?session:parent??session).mirror(args);
           return tools.call(name,args);
         }};
-      const upstream=protocol==="openai"?chatCompletions(endpoint,key,model):anthropicMessages(key,endpoint,model);
+      // Preserve the SDK's admission identity. Change only the model sent to the
+      // already approved upstream endpoint at the next provider boundary.
+      const adapters=new Map();
+      const upstream=(request,abort)=>{
+        if(queuedModel){
+          selected=queuedModel;queuedModel=undefined;switched=true;
+          trace?.activity("switched");
+          emit({type:"activity",phase:"switched",text:selected});
+        }
+        if(!adapters.has(selected))adapters.set(selected,protocol==="openai"?chatCompletions(endpoint,key,selected):anthropicMessages(key,endpoint,selected));
+        const adapter=adapters.get(selected);
+        return trace?trace.provider(()=>adapter(request,abort)):adapter(request,abort);
+      };
       const provider=workProvider(upstream,event=>{
         if(event.type==="status"){calls=event.calls;emit({...event,run:turn});}
-        else emit(event);
+        else {trace?.activity(event.phase);emit(event);}
       });
       const send=async(body,abort)=>{
         // The sandbox cannot select a destination or supply API credentials.
@@ -99,16 +134,21 @@ try{
       };
       const answer=await runWindowsTurn({executable:process.argv[2],resources:process.argv[3],model:wireModel,signal,send,work,
         handoff:{version:1,type:"open",revision:0,turn,nodes:[],scope:null,tools:[]},utterance:prompt,
-        activity:event=>emit({type:"activity",...event})});
-      if(!protocol)usage=answer.usage;
+        activity:event=>{
+          if(event.phase!=="specialist" || event.text==="Started")trace?.activity(event.phase);
+          emit({type:"activity",...event});
+        }});
+      if(!protocol && !switched)usage=answer.usage;
       else if(protocol==="openai")usage=provider.usage();
       if(!db.select(session.id).resume)throw Error("mirror");
       session.complete([prompt,...updates].join("\n\nFollow-up · "),answer.text,parent?.id);
     }
-    emit({type:"result",...session.history(req.search),calls,usage,updates:updates.length});
+    const exported=trace?await trace.finish(true,usage,signal):undefined;
+    emit({type:"result",...session.history(req.search),calls,usage,updates:updates.length,exported,model:selected,missedSwitch:!!queuedModel});
   }
 }catch(e){
-  const code=failed??(["scope","budget","capacity","tools","connection","format","turns","changed","mirror","skill","metadata","archived"].includes(e.message)?e.message:"worker");
+  if(trace)await trace.finish(false,usage,signal);
+  const code=failed??(["scope","budget","capacity","tools","connection","format","turns","changed","mirror","skill","metadata","archived","plugin","collector","model"].includes(e.message)?e.message:"worker");
   emit({type:"error",code,id:session?.id});
 }finally{
   controller.abort();

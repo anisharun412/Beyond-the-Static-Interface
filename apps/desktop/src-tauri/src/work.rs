@@ -79,7 +79,8 @@ if ($d.ShowDialog() -eq 'OK') { [Console]::OutputEncoding=[System.Text.UTF8Encod
             root.to_string_lossy().starts_with(r"\\"){return Err("Choose a local project directory outside Windows and the DyUI profile.");}
         if context(&window,&view)?.1!=project{return Err("Project changed");}
         let token=ulid::Ulid::generate().to_string();
-        let info=json!({"token":token,"folder":root,"native":provider_config::load().is_some_and(|p|p.route.is_none())});
+        let provider=provider_config::load().ok_or("Connect a provider in Settings.")?;
+        let info=json!({"token":token,"folder":root,"native":provider.route.is_none(),"model":provider.model});
         *state.folder.lock().map_err(|_|"Busy")?=Some(Folder{root,view,token,project});
         Ok(info)
     }).await.map_err(|_|"Picker failed")?
@@ -133,6 +134,10 @@ pub struct Request {
     mcp: Option<String>,
     fork: bool,
     skill: Option<String>,
+    plugin: Option<String>,
+    collector: Option<String>,
+    oauth: Option<String>,
+    model: Option<String>,
     labels: Option<Labels>,
     search: Option<String>,
 }
@@ -157,6 +162,10 @@ pub async fn work_run(
            request.id.as_ref().is_some_and(|id|id.len()!=36) ||
            request.effort.as_deref().is_some_and(|e|!matches!(e,"low"|"medium"|"high")) ||
            request.skill.as_ref().is_some_and(|s|s.len()>49) ||
+           request.plugin.as_ref().is_some_and(|s|s.len()>39) ||
+           request.collector.as_ref().is_some_and(|s|s.len()>1024 || request.read_only) ||
+           request.oauth.as_ref().is_some_and(|s|s.len()>256 || request.mcp.is_none()) ||
+           request.model.as_ref().is_some_and(|s|s.is_empty() || s.len()>160 || s.starts_with("sk-") || s.chars().any(char::is_control)) ||
            request.mcp.as_ref().is_some_and(|s|s.len()>1024 || request.read_only || !s.starts_with("https://")) ||
            request.budget.is_some_and(|b|!(0.01..=10.0).contains(&b)) {return Err("Invalid Work request.");}
         let (reply,input)=mpsc::channel();
@@ -196,6 +205,7 @@ pub async fn work_run(
             });
             let labels=request.labels.map(|l|json!({"title":l.title,"tag":l.tag,"archived":l.archived}));
             let message=json!({"action":request.action,"id":request.id,"prompt":request.prompt,"path":request.path,
+              "plugin":request.plugin,"collector":request.collector,"oauth":request.oauth,"model":request.model,
               "labels":labels,"search":request.search.unwrap_or_default(),
               "readOnly":request.read_only,"structured":request.structured,"specialists":request.specialists,
               "effort":request.effort,"budget":request.budget,"mcp":request.mcp,"skill":request.skill,"fork":request.fork,"chat":chat,"project":project,"root":root,
@@ -214,7 +224,12 @@ pub async fn work_run(
                     if let Ok(reply)=input.try_recv(){
                         if reply.is_null(){return Err("Work cancelled.");}
                         if context(&window,&view)?.1!=project{return Err("Project changed.");}
-                        if reply["id"].as_str().is_some_and(|id|id.starts_with("steer:")){
+                        if reply["id"].as_str().is_some_and(|id|id.starts_with("model:")){
+                            if request.action!="send" || reply["id"]!=format!("model:{}",message["turn"].as_str().unwrap()) ||
+                                !reply["answer"].as_str().is_some_and(|s| !s.trim().is_empty() && s.len()<=160 && !s.starts_with("sk-")){
+                                return Err("Invalid model change.");
+                            }
+                        }else if reply["id"].as_str().is_some_and(|id|id.starts_with("steer:")){
                             if request.action!="send" || reply["id"]!=format!("steer:{}",message["turn"].as_str().unwrap()) ||
                                 !reply["answer"].as_str().is_some_and(|s| !s.trim().is_empty() && s.encode_utf16().count()<=800){
                                 return Err("Direction expired.");

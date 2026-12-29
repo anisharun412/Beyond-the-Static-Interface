@@ -3,7 +3,7 @@ import {StreamableHTTPClientTransport} from "@modelcontextprotocol/sdk/client/st
 
 // Bind a discovery or invocation to one user-entered endpoint and one approval.
 // No project credentials, CLI environment, OAuth handshakes or redirects.
-export async function remoteTool(endpoint,input,approve,signal,request=fetch){
+export async function remoteTool(endpoint,input,approve,signal,request=fetch,oauth){
   const url=new URL(endpoint);
   if(url.protocol!=="https:" || url.username || url.password || url.search || url.hash ||
     url.href.length>1024)throw Error("Invalid MCP URL");
@@ -16,8 +16,9 @@ export async function remoteTool(endpoint,input,approve,signal,request=fetch){
   const grant=await approve({name:"mcp",detail:description});
   // Only the approval channel can supply a single-operation credential.
   // Never accept auth material from a tool argument or provider settings.
-  const token=grant?.bearer;
-  if(grant!==true && (typeof token!=="string" || !/^[A-Za-z0-9._~+/-]{1,2048}={0,2}$/.test(token)))
+  if(grant!==true && !grant?.bearer)throw Error("Declined");
+  const token=oauth?await oauth():grant?.bearer;
+  if((oauth || grant!==true) && (typeof token!=="string" || !/^[A-Za-z0-9._~+/-]{1,4096}={0,2}$/.test(token)))
     throw Error("Not approved");
   const project=value=>{
     const text=JSON.stringify(value);

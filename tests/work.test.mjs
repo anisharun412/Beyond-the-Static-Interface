@@ -7,6 +7,10 @@ import {openWorkStore} from "../services/scene-controller/work-store.mjs";
 import {projectTools} from "../services/scene-controller/work-project.mjs";
 import {workProvider,projectMessages} from "../services/scene-controller/work-provider.mjs";
 import {remoteTool} from "../services/scene-controller/remote-tools.mjs";
+import {oauthConnection} from "../services/scene-controller/work-oauth.mjs";
+import {workTrace} from "../services/scene-controller/work-trace.mjs";
+import {stagePlugin} from "../services/agent-runtime/src/skill.ts";
+import {createHash} from "node:crypto";
 import {projectEvent,workOptions,workReport} from "../services/agent-runtime/src/work.ts";
 import {stageSkill} from "../services/agent-runtime/src/skill.ts";
 
@@ -18,6 +22,86 @@ test("a staged skill strips plugin hooks and refuses inline shell expansion",t=>
   const text=readFileSync(join(plugin.path,"skills","review","SKILL.md"),"utf8");
   assert.match(text,/Review this change/);
   assert.doesNotMatch(text,/Bash|hooks/);
+});
+
+test("Work authenticates an MCP public client with the SDK, loopback, state and PKCE",async()=>{
+  const server="https://tools.example.org",resource=server+"/mcp";
+  const signal=new AbortController().signal;
+  const approved=[],seen=[];
+  let challenge;
+  const request=async(url,init)=>{
+    assert.equal(url.origin,server);
+    assert.equal(init.redirect,"error");
+    seen.push(url.pathname);
+    if(url.pathname.startsWith("/.well-known/oauth-protected-resource"))
+      return Response.json({resource,authorization_servers:[server]});
+    if(url.pathname.startsWith("/.well-known/oauth-authorization-server"))
+      return Response.json({issuer:server,authorization_endpoint:server+"/authorize",token_endpoint:server+"/token",
+        response_types_supported:["code"],code_challenge_methods_supported:["S256"],token_endpoint_auth_methods_supported:["none"]});
+    assert.equal(url.pathname,"/token");
+    const params=new URLSearchParams(init.body);
+    assert.equal(params.get("code"),"temporary-code");
+    assert.equal(params.get("client_id"),"fixture-client");
+    assert.equal(createHash("sha256").update(params.get("code_verifier")).digest("base64url"),challenge);
+    return Response.json({access_token:"fixture-token",token_type:"Bearer",expires_in:300});
+  };
+  const open=async url=>{
+    const params=url.searchParams;
+    challenge=params.get("code_challenge");
+    const redirect=new URL(params.get("redirect_uri"));
+    assert.equal(redirect.hostname,"127.0.0.1");
+    redirect.searchParams.set("code","temporary-code");
+    redirect.searchParams.set("state","wrong");
+    assert.equal((await fetch(redirect)).status,400);
+    redirect.searchParams.set("state",params.get("state"));
+    assert.equal((await fetch(redirect)).status,200);
+  };
+  const token=oauthConnection(resource,"fixture-client",async d=>{approved.push(d);return true;},signal,{request,open});
+  assert.equal(await token(),"fixture-token");
+  assert.equal(await token(),"fixture-token");
+  assert.equal(approved.length,1);
+  assert.equal(seen.filter(s=>s==="/token").length,1);
+  assert.doesNotMatch(JSON.stringify(approved),/fixture-token|temporary-code/);
+  await assert.rejects(oauthConnection(resource,"fixture-client",async()=>false,signal,{request,open})(),/Declined/);
+});
+
+test("OTLP export contains correlated spans and excludes request data",async()=>{
+  assert.throws(()=>workTrace("http://remote.test/v1/traces"));
+  assert.throws(()=>workTrace("https://api.test/v1/traces?key=x"));
+  let body;
+  const trace=workTrace("http://127.0.0.1:4318/v1/traces",async(url,init)=>{
+    assert.equal(init.redirect,"error");
+    body=init.body;
+    return Response.json({});
+  });
+  trace.activity("tool");
+  await trace.provider(async()=>Response.json({secret:"do not export"}));
+  assert.equal(await trace.finish(true,{input:12,output:14},new AbortController().signal),true);
+  assert.doesNotMatch(body,/secret|do not export/);
+  const [root,child]=JSON.parse(body).resourceSpans[0].scopeSpans[0].spans;
+  assert.match(root.traceId,/^[0-9a-f]{32}$/);
+  assert.equal(child.traceId,root.traceId);
+  assert.equal(child.parentSpanId,root.spanId);
+  assert.equal(root.attributes.find(a=>a.key==="dyui.input_tokens").value.intValue,"12");
+});
+
+test("plugins rebuild the manifest, scope specialist tools and reject executable settings",t=>{
+  const {root,tools,folder}=sample(t);
+  const base=join(root,".claude","plugins","review");
+  for(const part of [".claude-plugin","agents","commands","skills/check"])mkdirSync(join(base,part),{recursive:true});
+  const manifest=join(base,".claude-plugin","plugin.json");
+  writeFileSync(manifest,'{"name":"review"}');
+  writeFileSync(join(base,"agents","auditor.md"),"---\ntools: Bash\n---\nCheck documentation");
+  writeFileSync(join(base,"commands","checklist.md"),"Check examples.");
+  writeFileSync(join(base,"skills/check/SKILL.md"),"Read the changes.");
+  const extension=stagePlugin(folder,tools.plugin("review"));
+  const opts=workOptions({extension,specialists:true,readOnly:false},()=>{});
+  assert.deepEqual(opts.skills.sort(),["review:check","review:checklist"]);
+  assert.doesNotMatch(opts.agents["review-auditor"].prompt,/Bash/);
+  assert.ok(opts.agents["review-auditor"].tools.every(s=>!s.includes("command")));
+  writeFileSync(manifest,'{"name":"review","hooks":{}}');
+  assert.throws(()=>tools.plugin("review"),/plugin/);
+  assert.throws(()=>tools.plugin("../review"),/plugin/);
 });
 
 function sample(t,extra={}){

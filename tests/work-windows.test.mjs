@@ -16,6 +16,11 @@ test("isolated SDK Work reads a project, checks approval, streams, resumes and f
   const skillDir=join(root,".claude","skills","review");
   mkdirSync(skillDir,{recursive:true});
   writeFileSync(join(skillDir,"SKILL.md"),"Check the species and count.");
+  const plugin=join(root,".claude","plugins","trees");
+  for(const part of [".claude-plugin","agents","commands"])mkdirSync(join(plugin,part),{recursive:true});
+  writeFileSync(join(plugin,".claude-plugin","plugin.json"),'{"name":"trees"}');
+  writeFileSync(join(plugin,"agents","botanist.md"),"Check the species.");
+  writeFileSync(join(plugin,"commands","review.md"),"Check the tree height.");
   const calls=[];
   let redirect;
   const server=createServer(async(req,res)=>{
@@ -31,6 +36,7 @@ test("isolated SDK Work reads a project, checks approval, streams, resumes and f
     const message=calls.length===1?{tool_calls:[tool("read1","read",{path:"design.txt"})]}:
       calls.length===2?{tool_calls:[tool("edit1","edit",{path:"design.txt",old:"Pine",text:"Pear"})]}:
       calls.length===6?{tool_calls:[tool("skill1","Skill",{skill:"dyui:review"})]}:
+      calls.length===7?{tool_calls:[tool("skill2","Skill",{skill:"trees:review"})]}:
       {content:calls.length===3?"Pear tree.":calls.length===4?"Initial response.":calls.length===5?"Resumed.":"Forked."};
     res.writeHead(200,{"content-type":"application/json"});
     res.end(JSON.stringify({usage:{prompt_tokens:100,completion_tokens:15},choices:[{finish_reason:message.content?"stop":"tool_calls",message:{role:"assistant",...message}}]}));
@@ -50,9 +56,12 @@ test("isolated SDK Work reads a project, checks approval, streams, resumes and f
       {env,stdio:["pipe","pipe","inherit"],timeout:170000,windowsHide:true});
     t.after(()=>p.kill());
     const input=frame=>p.stdin.write(JSON.stringify(frame)+"\n");
-    redirect=()=>input({id:"steer:01J00000000000000000000001",answer:"Use the resumed response."});
+    redirect=()=>{
+      input({id:"model:01J00000000000000000000001",answer:"next-model"});
+      input({id:"steer:01J00000000000000000000001",answer:"Use the resumed response."});
+    };
     input({action:"send",id,fork,root,chat:"test",project:"p",file,readOnly:false,specialists:true,structured:false,
-      skill:fork?"review":null,
+      skill:fork?"review":null,plugin:fork?"trees":null,
       turn:"01J00000000000000000000001",prompt:id?"Continue.":"Read and update design.txt."});
     const exited=once(p,"close");
     for await(const line of createInterface({input:p.stdout})){
@@ -85,6 +94,9 @@ test("isolated SDK Work reads a project, checks approval, streams, resumes and f
   const next=await run(first.id);
   assert.equal(next.turns[1].answer,"Resumed.");
   assert.equal(next.updates,1);
+  assert.equal(calls[3].model,"test-model");
+  assert.equal(calls[4].model,"next-model");
+  assert.equal(next.model,"next-model");
   assert.match(next.turns[1].prompt,/Use the resumed response/);
   assert.match(JSON.stringify(calls[4].messages),/Use the resumed response/);
   assert.match(JSON.stringify(calls.at(-1).messages),/Pear tree/);
@@ -99,4 +111,5 @@ test("isolated SDK Work reads a project, checks approval, streams, resumes and f
   assert.ok(calls.at(-1).tools.some(t=>t.function.name==="Skill"));
   assert.ok(events.some(e=>e.phase==="tool" && e.text==="Skill"));
   assert.match(JSON.stringify(calls.at(-1).messages),/Check the species and count/);
+  assert.match(JSON.stringify(calls.at(-1).messages),/Check the tree height/);
 });
