@@ -1,6 +1,8 @@
 # DyUI · Dynamic UI with Agents
 
-## Project agent · 0.16.3
+## Project agent · 0.17.0
+
+**Work → Project** now has a conversation, pinned composer and session selector. **Background** opens the job queue. Use the model picker to redirect the next request to another model on the saved connection. Open **Agent settings** for local plugins, specialists, structured reports, MCP OAuth and opt-in OpenTelemetry tracing.
 
 Open **Work → Choose folder** to use the Claude Agent SDK in a local project. Start with **Read only**. To review proposed file changes, PowerShell commands and HTTPS requests, select **Ask before actions**. Commands run with your Windows user rights. Chat stays isolated from the selected folder. See the [Work guide](docs/claude-agent-sdk.md) for supported tools, skills, specialist agents, limits and session recovery.
 

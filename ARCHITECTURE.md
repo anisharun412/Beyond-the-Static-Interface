@@ -1,8 +1,12 @@
 # Living Scene runtime
 
-## Claude Agent SDK and project access · 0.16.0
+## Claude Agent SDK and project access · 0.17.0
 
 Chat uses the scene gateway. Work uses a separate native command and a verified project runner. Each starts a fresh AppContainer for the TypeScript SDK and CLI. The native host owns the selected directory and checks project permission. Only the trusted Work runner resolves file paths, issues approval requests, performs approved actions and stores scoped SDK transcripts. Work cannot submit scene beats. Chat cannot invoke the project tools. The [Work guide](docs/claude-agent-sdk.md) documents the APIs, operational boundaries and remaining coverage.
+
+The Work command captures the user's project, model override, extension names and optional collector endpoint. Its private control channel binds changes to the active turn ID. The broker resolves model IDs against the same saved endpoint. A new adapter receives the next upstream request without changing the isolated worker's gateway ticket or the session scope. Local Markdown extensions are reconstructed inside that worker. Project manifests cannot introduce script hooks or new network routes.
+
+The broker handles MCP authorization, loopback callbacks, per-run tokens and transport approval. Trace export is independently approved and receives only span timings, status and numeric counters. Credentials, chat text, tool arguments and workspace paths are excluded from the trace schema. Terminating a task destroys the in-memory authorization state.
 
 ## Specialist contract and evaluation · Step 33
 

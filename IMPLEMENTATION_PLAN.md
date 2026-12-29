@@ -9,10 +9,13 @@
 - [x] Stage text-only project skills without importing project permissions or executable hooks.
 - [x] Exercise the Windows CLI with a local provider fixture. Verify approval before edits, cross-process resume, isolated forks, actual skill text, task updates, reviewer delegation and schema-checked output.
 - [x] Verify the installed Windows picker, Chat and Work, reviewer delegation, a structured report and upgrades against the saved DeepSeek connection and a synthetic project.
-- [ ] Verify skills, native Anthropic costs and authenticated MCP behavior with live services.
+- [x] Verify the installed Work workspace, plugin invocation and project read with DeepSeek and a local OTLP receiver. Test different model IDs through the Windows CLI with a fixture.
+- [ ] Verify native Anthropic costs and authenticated MCP behavior with live services.
 - [x] Add session title and tag search, archiving and restoration, user updates at SDK hook boundaries, reported token totals and per-operation MCP bearer authentication.
 - [x] Ground reviewer prompts in the selected project and last edit state. Retry malformed proposals once before dispatch and report bounded failure categories.
-- [ ] Extend opt-in telemetry, server authentication via OAuth and SDK administration. See [SDK coverage](docs/claude-agent-sdk.md).
+- [x] Separate the foreground project chat from the background queue and move advanced controls into Agent settings.
+- [x] Implement approval-gated MCP OAuth, local Markdown plugin bundles, optional OTLP trace export and in-run switching on the configured provider. See [SDK coverage](docs/claude-agent-sdk.md).
+- [ ] Extend SDK administration, verify third-party OAuth providers and evaluate additional telemetry signals.
 - [ ] Complete Windows checks for offline permissions, cancellation during approvals and interrupted profile upgrades. Step 34 remains open.
 
 ## Step 25 · Agent runtime foundation

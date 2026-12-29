@@ -1,6 +1,6 @@
 # Claude Agent SDK in DyUI
 
-DyUI 0.16.3 uses the bundled TypeScript Agent SDK and Windows CLI. The integration targets SDK 0.3.337, pinned by the workspace. [Anthropic's Agent SDK reference](https://code.claude.com/docs/en/agent-sdk/typescript) describes the library. This page describes the capabilities exposed by DyUI.
+DyUI 0.17.0 uses the bundled TypeScript Agent SDK and Windows CLI. The integration targets SDK 0.3.337, pinned by the workspace. [Anthropic's Agent SDK reference](https://code.claude.com/docs/en/agent-sdk/typescript) describes the library. This page describes the capabilities exposed by DyUI.
 
 ## Start with a disposable project
 
@@ -9,6 +9,37 @@ DyUI 0.16.3 uses the bundled TypeScript Agent SDK and Windows CLI. The integrati
 3. Leave **Read only** selected. Ask “Find where requests are validated and list the checks with file and line references.” Check the activity list and the answer. An optional specialist can inspect code or review the result. Extra model requests can increase latency and cost.
 4. Choose **Ask before actions** to make edits, commands and network tools available. Ask “Change just the heading in README.md to Project notes.” Read the entire proposed file, then decline or allow it once. A stale edit fails if the file changed while waiting. **Undo last edit** checks the current contents before reverting one approved text operation. Reverting a newly created file removes it.
 5. Select a prior agent session after choosing the same folder from the same chat and provider. **Fork and run** starts a separate transcript. Both branches work on the same disk files. Checkpoints belong to the branch that made the change. **Refresh** reloads local history. Switching away from Work requests cancellation. Check the disk after stopping a tool.
+
+## Work workspace
+
+**Project** opens the agent conversation. The folder name and session selector are at the top. The magnifying glass opens search and the adjacent menu manages the selected session. The composer stays at the bottom. Enter submits and Shift + Enter adds a line. During a run it accepts a direction. Previous answers, task updates and approval requests appear in the scrollable conversation. **Background** keeps the separate job queue and its draft. Switching between the tabs preserves the mounted workspace. Leaving Work stops an active foreground task.
+
+### Change the model
+
+Use the model selector in the composer. Enter an ID available on the saved provider. During a run, choose **Switch on next request**. The in-flight response finishes on the current model, then the next upstream request, including specialist work or a repair, uses the new ID. If no further request occurs DyUI reports the missed switch. A new provider or endpoint must be configured separately in Settings.
+
+The broker changes the upstream model while retaining the original SDK query and sandbox identity. This also supports compatible non-Anthropic models and keeps the session tied to the saved connection. It does not call the CLI streaming-only `setModel()` method. The selected model receives conversation history and approved tool results. No price estimate is shown for switched native runs. Switching is disabled under a native cost cap. A provider may reject an ID or an unsupported tool call.
+
+### Plugins
+
+In the composer, open **Agent settings**. Use **Project skill** for a single skill or **Local plugin** for a bundle. For example, use the value `sample` with this structure in the selected folder.
+
+```text
+.claude/plugins/sample/
+  .claude-plugin/plugin.json
+  skills/explain/SKILL.md
+  commands/review.md
+  agents/auditor.md
+```
+
+Use `{"name":"sample","version":"1.0.0"}` for the manifest. Each Markdown file contains the instructions for that contribution. Ask the agent to invoke `sample:review` or `sample:explain`. Enable **Specialists** for `sample-auditor`. The CLI receives a new local manifest and namespaced skills. Slash commands are mapped to skills. Agents receive read-only tools and four turns each. The host strips front matter, rejects inline shell expansion and never loads an arbitrary plugin directory into the CLI. Keep names lowercase, start with a letter, and use only letters, digits and hyphens. Use distinct contribution names. The bundle limit is 12 files, 12,000 characters per file and 36,000 serialized characters total. [Agent SDK plugin reference](https://code.claude.com/docs/en/agent-sdk/plugins).
+
+### OAuth and OpenTelemetry
+
+Choose **Ask before actions**, then **Agent settings**. Both connections are optional.
+
+* For MCP enter a trusted HTTPS Streamable HTTP endpoint and select **Sign in with OAuth**. A public client ID is optional for servers supporting dynamic registration. Use a native public client supporting a loopback redirect to `http://127.0.0.1:<port>/callback`. Review the server, any additional authorization origin and requested scopes. Approve opening the sign-in page in the system browser. Each tool call still needs approval. The MCP SDK performs discovery and a PKCE code exchange. The host checks callback state and limits sign-in to 150 seconds. Access tokens are reused only within the current Work run. New runs require authorization. Public and manual bearer modes remain available. [MCP authorization specification](https://modelcontextprotocol.io/specification/latest/basic/authorization).
+* For tracing enter the complete OTLP HTTP JSON endpoint, for example `http://127.0.0.1:4318/v1/traces`. Only HTTPS or local loopback HTTP endpoints are supported. Approve the export for this run. Declining continues without tracing. DyUI exports a Work span with child provider-request spans, timestamps, status and numeric counts. It omits content, paths, identities, model names and credentials. Export failures are separate from the saved answer. The collector must accept unauthenticated JSON POST requests. Forced process termination can prevent export. [OpenTelemetry protocol](https://opentelemetry.io/docs/specs/otlp/).
 
 ### Managing and redirecting Work
 
@@ -72,12 +103,22 @@ The first suite checks that a file remains unchanged until approval, the edited 
 
 ## Local verification record
 
+### 0.17.0
+
+All 448 automated tests, TypeScript checks, the Work UI harness, the Chromium scene smoke test and the optimized Windows build passed locally. The native CLI fixture switched between two distinct model IDs during the same query and loaded both a standalone skill and a plugin command. The OAuth test used the installed MCP SDK, injected identity service responses and a real local HTTP callback. It exercised PKCE, invalid state rejection, refusal and token reuse. An external identity service and interactive browser consent were not tested.
+
+The 0.16.3 to 0.17.0 installation retained 555 sessions, 1,569 Chat messages, 547 event hashes, 7 Work sessions and 428 transcript records. SQLite integrity, foreign keys and all 23 packaged controller files were checked.
+
+The installed app used the saved DeepSeek Flash Free connection. Chat answered an arithmetic question and cleared the composer. Work ran the synthetic sample plugin and read a project file. Switching between the Project and Background tabs retained the conversation. The live check reselected the same model to stay within the saved connection. The local OTLP receiver collected one run span and three provider spans. The check verified that the trace omitted the known prompt markers, test filename, model identifier and local path.
+
+### 0.16.3
+
 The 0.16.3 release build and 445 automated tests passed locally. The Windows SDK fixture verified that the agent received skill text on a fork, a late direction triggered a new model request, and CLI environment reminders no longer disclosed changing worker roots in the projected conversation. The provider adapter normalizes the SDK environment reminder before sending model input. It leaves stored transcripts and tool results intact.
 
 The live Windows checks used DeepSeek V4.1 Flash Free and synthetic content. The native folder picker, a project read, an approved text edit, undo, mid-run steering, session organization, restart and a structured reviewer fork were exercised. An earlier reviewer attempt failed at the provider. A later 0.16.2 attempt recovered from an unsupported call batch but attributed the file change to separate CLI directories. On 0.16.3 the reviewer read the restored value, recognized the shared project and returned a structured report. These are individual smoke tests. They do not establish provider reliability or guarantee factual accuracy.
 
-For the final upgrade, the checks compared 554 sessions, 1,567 chat messages, 547 event hashes and 302 Work transcript records before and after installation. Existing Work session, exchange, label and checkpoint rows were retained. SQLite integrity and foreign key checks passed. MCP bearer authentication was tested against an injected transport with synthetic tokens only.
+For the 0.16.3 upgrade, the checks compared 554 sessions, 1,567 chat messages, 547 event hashes and 302 Work transcript records before and after installation. Existing Work session, exchange, label and checkpoint rows were retained. SQLite integrity and foreign key checks passed. MCP bearer authentication was tested against an injected transport with synthetic tokens only.
 
 ## Remaining coverage
 
-The integration is a selected application surface of the [TypeScript SDK](https://code.claude.com/docs/en/agent-sdk/typescript). General plugin installation, MCP OAuth, raw stdio servers, automatic project shell hooks, terminal passthrough, arbitrary file system access, native file rewind outside brokered edits, OpenTelemetry export, live model switching within a run, unrestricted streaming input, cloud credential backends and the full SDK administration API are outside the implemented surface. The SDK and provider change independently. Verify specialist invocation, structured output, cost reporting and skills against each supported live model before relying on them.
+The integration is a selected application surface of the [TypeScript SDK](https://code.claude.com/docs/en/agent-sdk/typescript). Arbitrary executable plugins, raw stdio servers, automatic project shell hooks, terminal passthrough, arbitrary file system access, native file rewind outside brokered edits, unrestricted streaming input, cloud credential backends and the full SDK administration API remain outside the implemented surface. Telemetry currently covers Work traces. OAuth does not persist credentials between runs. Verify specialist invocation, structured output, cost reporting and skills against each live model before relying on them.
