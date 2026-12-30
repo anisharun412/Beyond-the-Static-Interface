@@ -1,17 +1,19 @@
 import {Channel,invoke} from "@tauri-apps/api/core";
 import {useEffect,useRef,useState} from "react";
 import {Reply} from "./Reply";
+import {Review,sections,WorkInspector,type Section,type TaskChange,type Records,type AgentEvent} from "./WorkInspector";
 import {Glyph,Mark} from "./Desktop";
 import "./project-agent.css";
 
 type Folder={token:string;folder:string;native:boolean;model:string};
 type Request={id:string;name:"ask"|"write"|"edit"|"command"|"fetch"|"mcp"|"oauth"|"trace";detail:string;before?:string|null;after?:string};
-type Event=({type:"approval"}&Request)|{type:"status";calls:number;run:string;specialist?:boolean}|{type:"activity";phase:string;text:string};
+type Event=({type:"approval"}&Request)|{type:"status";calls:number;run:string;specialist?:boolean}|({type:"activity"}&({phase:string;text:string}|AgentEvent));
 type Labels={title:string;tag:string;archived:boolean};
-type History={id?:string;tools?:string[];sessions:{id:string;title:string;tag:string;archived:number}[];turns:{prompt:string;answer:string}[];undo?:string;calls?:number;
+type History=Records & {id?:string;tools?:string[];sessions:{id:string;title:string;tag:string;archived:number}[];turns:{prompt:string;answer:string}[];undo?:string;calls?:number;
   usage?:{input:number;output:number;turns?:number;cost?:number};updates?:number;exported?:boolean;model?:string;missedSwitch?:boolean};
 const empty:History={sessions:[],turns:[]};
 const errors:Record<string,string>={
+  task:"Could not save the checklist. Refresh this session and try again.",
   mcp:"MCP connection failed. Check the HTTPS address, sign-in and server support for listing tools.",
   declined:"Connection check declined. No model request was made.",
   model:"Enter a model ID for the current provider. Turn off the native cost limit before switching.",
@@ -54,6 +56,8 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
   const [reply,setReply]=useState("");
   const [preview,setPreview]=useState("");
   const [todos,setTodos]=useState("");
+  const [section,setSection]=useState<Section>();
+  const [agents,setAgents]=useState<AgentEvent[]>([]);
   const [steps,setSteps]=useState<string[]>([]);
   const [readOnly,setReadOnly]=useState(true);
   const [structured,setStructured]=useState(false);
@@ -93,24 +97,25 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
     setBusy(true);setError("");
     try{
       const choice=await invoke<Folder|null>("work_folder",{view});
-      if(choice){setFolder(choice);setHistory(empty);setPrompt("");setPreview("");setSteps([]);setTodos("");setConfirm(false);setReadOnly(true);setMcp("");setSkill("");
+      if(choice){setSection(undefined);setAgents([]);setFolder(choice);setHistory(empty);setPrompt("");setPreview("");setSteps([]);setTodos("");setConfirm(false);setReadOnly(true);setMcp("");setSkill("");
         setModel(choice.model);setRecent([]);setCatalog(undefined);setPendingModel("");setPlugin("");setCollector("");setOauth(false);setClientId("");setBudget("");
         drafts.current.clear();setSearch("");setLabels(undefined);await run("history",choice);}
     }catch(e){setError(String(e));}finally{setBusy(false);}
   }
-  async function run(action:"send"|"history"|"undo"|"organize"|"connect",target=folder,id?:string,fork=false){
-    if(!target || current.current || disabled)return;
+  async function run(action:"send"|"history"|"undo"|"organize"|"connect"|"task",target=folder,id?:string,fork=false,task?:TaskChange){
+    if(!target || current.current || disabled)return false;
     current.current=target;
     setRunning(action==="send");stick.current=true;
     const check=action==="connect",external=(check||action==="send")&&!readOnly;
     setChecking(check);
     if(check){setPanel(undefined);setCatalog(undefined);}
-    else{setDirection("");setQueued(false);setApplied(0);sent.current=0;setSteps([]);setTodos("");}
+    else if(action!=="task"){setDirection("");setQueued(false);setApplied(0);sent.current=0;setSteps([]);}
+    if(action==="send"){setAgents([]);if(fork)setTodos("");}
     setError("");setBusy(true);setPreview("");setConfirm(false);
     setStatus(check?"Checking MCP connection…":action==="send"?"Starting project agent…":"Opening project history…");
     const events=new Channel<Event>(e=>{
       if(current.current!==target)return;
-      if(e.type==="approval"){stick.current=true;setPanel(undefined);setApproval(e);setReply("");setStatus("Waiting for you");return;}
+      if(e.type==="approval"){stick.current=true;setSection(undefined);setPanel(undefined);setApproval(e);setReply("");setStatus("Waiting for you");return;}
       if(e.type==="status"){setStatus((e.specialist?"Specialist request ":"Provider request ")+e.calls);setRunId(e.run);return;}
       if(e.phase==="repair"){setSteps(p=>[...p.slice(-39),(errors[e.text]??"Unusable response.")+" Retrying once."]);return;}
       if(e.phase==="directionApplied"){
@@ -127,12 +132,13 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
         setSteps(p=>[...p.slice(-39),(e.phase==="confirmed"?"Provider confirmed · ":"Provider alias · ")+e.text]);return;
       }
       if(e.phase==="todos"){setTodos(e.text);return;}
+      if("agent" in e)setAgents(previous=>[...previous.slice(-99),e]);
       const label=e.phase==="tool"?"Using "+e.text:e.phase==="toolFailed"?"Tool failed · "+e.text:e.phase==="specialist"?"Specialist · "+e.text:e.phase==="compacting"?"Compacting context":"Tool completed";
       setStatus(label);setSteps(p=>[...p.slice(-39),label]);
     });
     try{
       const result=await invoke<(History&{type:"result"})|{type:"error";code:string}>("work_run",{
-        view,token:target.token,events,request:{action,fork,id:id??null,prompt:action==="send"?prompt:null,
+        view,token:target.token,events,request:{action,task,fork,id:id??null,prompt:action==="send"?prompt:null,
           labels:action==="organize"?labels:null,search:target===folder?search.trim():"",
           readOnly,specialists,structured,effort:target.native?effort||null:null,budget:target.native && budget?Number(budget):null,
           skill:action==="send"?skill.trim()||null:null,
@@ -141,10 +147,11 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
           collector:action==="send" && !readOnly?collector.trim()||null:null,
           oauth:external && mcp.trim() && oauth?clientId.trim():null,
           mcp:external?mcp.trim()||null:null,path:action==="undo"?history.undo:null}});
-      if(result.type==="error")setError(errors[result.code]??"Work stopped. Reopen the session to check saved activity before retrying.");
+      if(result.type==="error"){setSection(undefined);setError(errors[result.code]??"Work stopped. Reopen the session to check saved activity before retrying.");}
       else if(check)setCatalog(result.tools??[]);
       else{
-        setHistory(result);setLabels(undefined);
+        setHistory(action==="task"?{...history,tasks:result.tasks}:result);setLabels(undefined);
+        setTodos(result.plan??"");setAgents(result.agents??[]);
         if(action==="organize")setPanel(undefined);
         if(action==="send"){
           const accepted=result.model??model;
@@ -159,7 +166,8 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
           setPrompt(drafts.current.get(result.id??"")??"");
         }
       }
-    }catch(e){setError(String(e));}
+      return result.type==="result";
+    }catch(e){setError(String(e));return false;}
     finally{current.current=undefined;setBusy(false);setRunning(false);setChecking(false);setRunId("");setPendingModel("");setSwitching("");setApproval(undefined);setStatus("");setPreview("");}
   }
   async function switchModel(){
@@ -199,7 +207,7 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
         <Glyph name="folder"/><span>{folder.folder.split(/[\\/]/).pop()}</span></button>
       <span aria-hidden="true">/</span>
         <select aria-label="Project agent session" disabled={busy} value={history.id??""} onChange={e=>{
-          setLabels(undefined);setConfirm(false);setTodos("");setSteps([]);
+          setLabels(undefined);setConfirm(false);setSection(undefined);setAgents([]);setTodos("");setSteps([]);
           if(e.target.value)void run("history",folder,e.target.value);
           else{drafts.current.set(history.id??"",prompt);setPrompt(drafts.current.get("")??"");setHistory({...empty,sessions:history.sessions});}
         }}>
@@ -212,6 +220,17 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
         setLabels({title:selected.title.replace(/\s+/g," "),tag:selected.tag??"",archived:!!selected.archived});setPanel("sessions");
       }}><Glyph name="more"/></button>}
     </div>}
+    {folder && <nav className="wi-tabs" aria-label="Project tools">
+      {sections.map((name,i)=>{
+        const count=[0,history.changes?.length,(history.tasks?.filter(t=>!t.done).length??0)+tasks.length-complete,
+          new Set(agents.map(e=>e.turn+e.agent)).size][i];
+        return <button key={name} type="button" disabled={!!approval||disabled} aria-label={name}
+          aria-pressed={section===name} onClick={()=>setSection(section===name?undefined:name)}>
+          <Glyph name={(["folder","note","work","flow"] as const)[i]}/>{name}{!!count && <span>{count}</span>}</button>;
+      })}
+    </nav>}
+    <div className="wi-body">
+    <div className="wi-chat">
     <div className="pa-feed" ref={feed} onScroll={e=>{const el=e.currentTarget;stick.current=el.scrollHeight-el.scrollTop-el.clientHeight<60;setBehind(!stick.current);}} role="log" aria-label="Work conversation" aria-live="off">
       {emptyFeed && <div className="pa-welcome">
         <div className="pa-brand"><Mark/> DyUI Work</div>
@@ -227,7 +246,7 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
       {running && <div className="pa-turn"><strong>{prompt}</strong><div className="pa-by"><Mark/>DyUI</div>
         {preview && <div className="pa-preview" aria-label="Partial response">{preview}</div>}
       </div>}
-      {tasks.length>0 && <details className="pa-plan" open={running}>
+      {tasks.length>0 && section!=="Tasks" && <details className="pa-plan" open={running}>
         <summary>Task plan <progress value={complete} max={tasks.length}/>{complete} of {tasks.length}</summary>
         <ol>{tasks.map((line,i)=>{
           const [state,...words]=line.split(" · ");
@@ -254,7 +273,7 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
           <input ref={bearer} type="password" autoComplete="off" maxLength={2048} spellCheck={false}/>
           <small>Only enter a token issued by this server. It will be sent to this endpoint for this operation only. Never enter your model key.</small>
         </label>}
-        {approval.after!==undefined && <><b>Before</b><pre>{approval.before??"(new file)"}</pre><b>After</b><pre>{approval.after}</pre></>}
+        {approval.after!==undefined && <Review before={approval.before??null} after={approval.after}/>}
         {approval.name==="ask" && <textarea aria-label="Your reply" value={reply} onChange={e=>setReply(e.target.value)} maxLength={1024}/>}
         <div className="pa-row"><button type="button" onClick={()=>void respond(approval.id,null)}>Decline</button>
         <button type="button" disabled={approval.name==="ask" && !reply.trim()} onClick={()=>{
@@ -277,7 +296,7 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
         {!!history.calls && !busy && <span>Last run · {history.calls} provider requests{history.usage && <> · {history.usage.input} in / {history.usage.output} out
           {history.usage.cost!==undefined && <> · USD {history.usage.cost.toFixed(4)}</>}</>}</span>}
         {!busy && history.exported!==undefined && <span role="status">{history.exported?"Trace exported":"Trace export failed"}</span>}
-        {history.undo && !selected?.archived && <button type="button" disabled={busy} onClick={()=>{stick.current=true;setConfirm(true);feed.current?.scrollTo(0,feed.current.scrollHeight);}}>Undo last edit</button>}
+        {history.undo && !selected?.archived && <button type="button" disabled={busy} onClick={()=>{setSection(undefined);stick.current=true;setConfirm(true);feed.current?.scrollTo(0,feed.current.scrollHeight);}}>Undo last edit</button>}
         {!busy && direction && <button type="button" onClick={()=>{setPrompt(direction);setDirection("");}}>Use update as follow-up</button>}
       </div>
       {folder && <div className="pa-compose">
@@ -303,6 +322,13 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
       </div>}
       {folder && <div className="pa-hint">{[specialists&&"Specialists",structured&&"JSON report",skill&&"Skill · "+skill,plugin&&"Plugin · "+plugin,
         !readOnly&&mcp&&"MCP",!readOnly&&collector&&"Tracing"].filter(Boolean).join("  ·  ")||"Enter to send   ·   Shift + Enter for a new line"}</div>}
+    </div>
+    </div>
+    {folder && section && <WorkInspector key={folder.token+section+history.id} section={section} token={folder.token} view={view}
+      history={history} session={history.id} agents={agents} busy={busy} running={running} locked={!!selected?.archived||disabled}
+      enabled={specialists} settings={()=>setPanel("options")} plan={tasks} close={()=>setSection(undefined)}
+      mention={path=>{setPrompt(value=>value+(value?" ":"")+JSON.stringify(path)+" ");setSection(undefined);requestAnimationFrame(()=>textbox.current?.focus());}}
+      update={task=>run("task",folder,history.id,false,task)}/>}
     </div>
     <dialog ref={modal} className="pa-dialog" aria-label="Work controls" onCancel={()=>setPanel(undefined)}>
       <div className="pa-row"><strong>{{options:"Agent settings",model:"Switch model",sessions:"Project sessions",activity:"Agent activity"}[panel??"options"]}</strong>

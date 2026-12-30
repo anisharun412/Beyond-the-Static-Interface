@@ -73,6 +73,50 @@
 .pa-dialog p,.pa-prompt p,.pa-bottom p {font-size:14px;color:var(--muted);margin:5px 0}
 .pa-dialog button.pa-session {width:100%;text-align:left;justify-content:flex-start;margin-bottom:6px}
 .reply-preview {font:inherit;font-size:15px;color:var(--ink);max-height:8em;overflow:auto}
+.wi-body,.wi-chat {display:flex;min-height:0;min-width:0;flex:1}
+.wi-chat {flex-direction:column;container-type:inline-size}
+.wi-tabs {display:flex;align-items:center;gap:5px;padding:0 clamp(8px,3vw,38px) 8px;border-bottom:1px solid var(--rule)}
+.wi-tabs button {font-weight:500;font-size:13px;padding:6px 10px}
+.wi-tabs button[aria-pressed=true],.wi-tabs button:hover,.wi button:hover {color:var(--iris);background:#e3e6ff}
+.wi-tabs span {font-size:11px;padding:1px 6px;background:#dde3f4;color:#34365b;border-radius:12px}
+.wi {display:flex;flex-direction:column;width:clamp(300px,34%,490px);min-height:0;min-width:0;border-left:1px solid var(--rule);background:#f8faff;color:var(--ink);font-size:14px}
+.wi header,.wi-line {display:flex;align-items:center;justify-content:space-between;gap:8px}
+.wi header {padding:9px 16px;background:white;border-bottom:1px solid var(--rule)}
+.wi h2,.wi h3 {font-size:16px;font-weight:600;margin:0;color:var(--ink)}
+.wi h2:focus {outline:none}
+.wi h3 {font-size:14px;margin:14px 0 6px}
+.wi header button {font-size:22px;padding:2px 10px}
+.wi-scroll {overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;min-height:0;padding:10px 16px 20px}
+.wi p,.wi small,.wi time {color:var(--muted)}
+.wi p {margin:8px 0 14px}
+.wi button {color:var(--iris);text-align:left;padding:7px 9px}
+.wi button.wi-item {justify-content:flex-start;width:100%;color:var(--ink);min-height:38px}
+.wi-item svg {flex:none;color:var(--iris)}
+.wi-item small {margin-left:auto}
+.wi-line label {flex:1}
+.wi-line input[type=checkbox] {accent-color:var(--iris);margin:0 9px 0 0}
+.wi-line label:has(:checked) {color:var(--muted);text-decoration:line-through}
+.wi input:not([type=checkbox]) {min-width:0;box-sizing:border-box;width:100%;background:white;border:1px solid #cdd4ed;color:var(--ink);border-radius:10px;padding:10px 12px;font:inherit;margin:10px 0}
+.wi pre,.wi-review pre {white-space:pre-wrap;tab-size:2;overflow-wrap:anywhere;font:13px/1.65 Consolas,monospace;border-radius:8px;background:white;overflow:auto;padding:9px}
+.wi-review pre {padding:0}
+.wi-review ins,.wi-review del {display:block;padding:4px 8px;text-decoration:none}
+.wi-review ins {background:#dcf7ef;color:#125e4d}
+.wi-review del {background:#ffe6e9;color:#912d3f}
+.wi-review summary {color:var(--iris);cursor:pointer}
+.wi-agent {border:1px solid var(--rule);background:white;border-radius:14px;padding:12px;margin-top:12px}
+.wi-agent strong {text-transform:capitalize;color:var(--iris)}
+.wi-agent small {display:block;font-size:12px}
+.wi-agent ol {list-style:none;margin:12px 0 0;padding:0 0 0 10px;border-left:2px solid #7ad7c5}
+.wi-agent time {font-size:12px;margin-right:8px}
+@container (max-width:760px){
+ .wi-body:has(.wi) .wi-chat {display:none}
+ .wi {width:100%;border:0}
+ .wi-tabs {justify-content:space-evenly;gap:2px}
+ .wi-tabs button {padding:6px 4px;font-size:12px;gap:3px}
+}
+@container (max-width:475px){
+ .wi-tabs svg {display:none}
+}
 @container (max-width:540px) {
  .pa-bar,.pa-actions {gap:3px}
  .pa-actions button,.pa-bar button,.pa-actions select {font-size:12px;padding:6px}

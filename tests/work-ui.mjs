@@ -28,6 +28,9 @@ try{
         window.finish({type:"result",sessions:[{id:"x",title:"Test"}],id:"x",turns:[{prompt:"Test",answer:"Done"}]});
         return;
       }
+      if(args.request.action==="inspect")return {type:"result",file:args.request.path==="."?
+        {path:".",entries:[{name:"design.txt",directory:false}]}:{path:"design.txt",text:"Project notes"}};
+      if(args.request.action==="task")return {type:"result",tasks:[{id:"t",title:args.request.task.title,done:0}]};
       if(args.request.action==="history")return {type:"result",sessions:[],turns:[]};
       window.lastRequest=args.request;
       window.channel=args.events;
@@ -50,6 +53,14 @@ try{
   for(const f of bundle.outputFiles)if(f.path.endsWith(".js"))await page.addScriptTag({content:f.text});
   const button=name=>page.getByRole("button",{name,exact:true});
   await button("Choose folder").click();
+  await button("Files").click();
+  await button("design.txt").click();
+  await page.getByText("Project notes").waitFor();
+  await button("Add path to prompt").click();
+  assert.match(await page.getByLabel("Project request").inputValue(),/design.txt/);
+  await button("Agents").click();
+  await page.getByText(/No delegation recorded/).waitFor();
+  await button("Close inspector").click();
   const permissions=page.getByLabel("Project permissions");
   assert.equal(await permissions.inputValue(),"read");
   await permissions.selectOption("approve");
@@ -74,6 +85,9 @@ try{
   await page.getByLabel("Project request").fill("Test");
   await button("Run in project").click();
   await page.getByText("Reviewing").waitFor();
+  await page.getByText("− first",{exact:true}).waitFor();
+  await page.getByText("+ second",{exact:true}).waitFor();
+  await page.getByText("Full comparison").click();
   await page.getByText("first",{exact:true}).waitFor();
   await page.getByText("second",{exact:true}).waitFor();
   await page.getByText(/1 of 2/).waitFor();
@@ -97,6 +111,11 @@ try{
   await button("Allow once").click();
   await button("Stop").waitFor({state:"hidden"});
   assert.equal(await page.evaluate(()=>window.lastReply.answer),"yes");
+  await button("Tasks").click();
+  await page.getByLabel("New task").fill("Check dates");
+  await button("Add").click();
+  await page.getByLabel("Check dates",{exact:true}).waitFor();
+  await button("Close inspector").click();
   await button("Manage session").click();
   await page.getByLabel("Title",{exact:true}).fill("Research files");
   await page.getByLabel("Tag",{exact:true}).fill("field");
