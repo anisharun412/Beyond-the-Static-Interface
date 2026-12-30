@@ -26,12 +26,19 @@ export function oauthConnection(endpoint,clientId,approve,signal,{request=fetch,
     const stop=AbortSignal.any([signal,AbortSignal.timeout(150000)]);
     const state=randomBytes(32).toString("hex");
     const callback=Promise.withResolvers();
-    let redirect,info=clientId?{client_id:clientId}:undefined,verifier,tokens,discovery;
+    let redirect,info=clientId?{client_id:clientId}:undefined,verifier,tokens,discovery,issuer,requireIssuer;
     const listener=createServer((req,res)=>{
       const reject=()=>res.writeHead(400).end("Invalid authorization callback.");
       if(!redirect || req.method!=="GET" || req.headers.host!==redirect.host || !req.url?.startsWith("/callback?"))return reject();
       const params=new URL(req.url,redirect).searchParams;
       if(params.get("state")!==state || params.getAll("state").length!==1)return reject();
+      // RFC 9207 binds this browser response to the discovered authorization
+      // server, including errors. Never redeem a code after a mismatch.
+      const issuers=params.getAll("iss");
+      if(!issuer || issuers.length>1 || (issuers.length?issuers[0]!==issuer:requireIssuer)){
+        callback.resolve(null);
+        return reject();
+      }
       const code=params.get("code");
       res.writeHead(200,{"Content-Type":"text/plain","Cache-Control":"no-store","Referrer-Policy":"no-referrer"});
       if(!code || params.has("error") || params.getAll("code").length!==1){
@@ -57,7 +64,16 @@ export function oauthConnection(endpoint,clientId,approve,signal,{request=fetch,
       state:()=>state,clientInformation:()=>info,saveClientInformation:value=>{info=value;},
       tokens:()=>tokens,saveTokens:value=>{tokens=value;},
       saveCodeVerifier:value=>{verifier=value;},codeVerifier:()=>verifier,
-      saveDiscoveryState:value=>{discovery=value;},discoveryState:()=>discovery,
+      saveDiscoveryState:value=>{
+        const metadata=value.authorizationServerMetadata;
+        if(!metadata?.issuer || https(metadata.issuer).href!==https(value.authorizationServerUrl).href ||
+          new URL(metadata.issuer).search || !metadata.code_challenge_methods_supported?.includes("S256"))
+          throw Error("Unverified authorization server");
+        if(issuer && metadata.issuer!==issuer)throw Error("Authorization server changed");
+        issuer=metadata.issuer;
+        requireIssuer=metadata.authorization_response_iss_parameter_supported===true;
+        discovery=value;
+      },discoveryState:()=>discovery,
       async redirectToAuthorization(target){
         const url=await trusted(target);
         const params=url.searchParams;

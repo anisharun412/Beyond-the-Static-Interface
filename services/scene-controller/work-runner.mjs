@@ -5,7 +5,8 @@ import {anthropicMessages} from "./provider-gateway.mjs";
 import {chatCompletions} from "./chat-completions.mjs";
 import {openWorkStore} from "./work-store.mjs";
 import {projectTools} from "./work-project.mjs";
-import {workProvider,projectMessages} from "./work-provider.mjs";
+import {workProvider,projectMessages,workModels} from "./work-provider.mjs";
+import {remoteTool} from "./remote-tools.mjs";
 import {oauthConnection} from "./work-oauth.mjs";
 import {workTrace} from "./work-trace.mjs";
 
@@ -31,7 +32,7 @@ try{
   const {DYUI_PROVIDER_ENDPOINT:endpoint,DYUI_PROVIDER_PROTOCOL:protocol,DYUI_AGENT_MODEL:model,DYUI_ANTHROPIC_API_KEY:key}=process.env;
   delete process.env.DYUI_ANTHROPIC_API_KEY;
   const validModel=value=>typeof value==="string" && value!==key && !value.startsWith("sk-") && /^[A-Za-z0-9][A-Za-z0-9.:_/@+-]{0,159}$/.test(value);
-  let selected=model,queuedModel,switched=false;
+  let selected=model,models,switched=false;
   if(action==="send" && req.model && req.model!==model){
     if(!validModel(req.model) || req.budget)throw Error("model");
     selected=req.model;switched=true;
@@ -41,11 +42,8 @@ try{
     for await(const line of {[Symbol.asyncIterator]:()=>lines}){
       const msg=JSON.parse(line);
       if(action==="send" && msg.id==="model:"+turn){
-        if(req.budget || !validModel(msg.answer))emit({type:"activity",phase:"modelRejected",text:""});
-        else{
-          queuedModel=msg.answer;
-          emit({type:"activity",phase:"modelQueued",text:queuedModel});
-        }
+        if(!models || req.budget || !validModel(msg.answer))emit({type:"activity",phase:"modelRejected",text:""});
+        else models.queue(msg.answer);
         continue;
       }
       if(action==="send" && msg.id==="steer:"+turn && typeof msg.answer==="string" &&
@@ -60,15 +58,22 @@ try{
       pending=undefined;
     }
   })().catch(()=>{}).finally(()=>{controller.abort();pending?.reply.resolve(false);});
-  if(action==="history" && !req.id)emit({type:"result",sessions:db.sessions(req.search),turns:[]});
+  const oauth=(action==="send" || action==="connect") && req.mcp && req.oauth!=null && !req.readOnly?
+    oauthConnection(req.mcp,req.oauth,approve,signal):undefined;
+  if(action==="connect"){
+    if(req.readOnly || !req.mcp)throw Error("mcp");
+    try{
+      const result=await remoteTool(req.mcp,{},approve,signal,fetch,oauth);
+      emit({type:"result",tools:result.names});
+    }catch(e){throw Error(e.message==="Declined"?"declined":"mcp");}
+  }
+  else if(action==="history" && !req.id)emit({type:"result",sessions:db.sessions(req.search),turns:[]});
   else{
     prompt=action==="send"?req.prompt:null;
     const parent=req.fork && prompt?db.select(req.id):undefined;
     if(parent && !parent.resume)throw Error("scope");
     session=db.select(parent?null:req.id,prompt);
     if(action==="organize")session.organize(req.labels);
-    const oauth=prompt && req.mcp && req.oauth!=null && !req.readOnly?
-      oauthConnection(req.mcp,req.oauth,approve,signal):undefined;
     const tools=(prompt || action==="undo") && projectTools({root,readOnly:req.readOnly,signal,approve,checkpoint:session.checkpoint,mcp:req.mcp,oauth});
     if(action==="undo")session.undo(tools,req.path);
     if(prompt){
@@ -104,17 +109,15 @@ try{
       // Preserve the SDK's admission identity. Change only the model sent to the
       // already approved upstream endpoint at the next provider boundary.
       const adapters=new Map();
-      const upstream=(request,abort)=>{
-        if(queuedModel){
-          selected=queuedModel;queuedModel=undefined;switched=true;
-          trace?.activity("switched");
-          emit({type:"activity",phase:"switched",text:selected});
-        }
+      models=workModels(selected,(selected,request,abort)=>{
         if(!adapters.has(selected))adapters.set(selected,protocol==="openai"?chatCompletions(endpoint,key,selected):anthropicMessages(key,endpoint,selected));
         const adapter=adapters.get(selected);
         return trace?trace.provider(()=>adapter(request,abort)):adapter(request,abort);
-      };
-      const provider=workProvider(upstream,event=>{
+      },(phase,text)=>{
+        if(phase==="switched"){switched=true;trace?.activity(phase);}
+        emit({type:"activity",phase,text});
+      });
+      const provider=workProvider(models.send,event=>{
         if(event.type==="status"){calls=event.calls;emit({...event,run:turn});}
         else {trace?.activity(event.phase);emit(event);}
       });
@@ -144,11 +147,11 @@ try{
       session.complete([prompt,...updates].join("\n\nFollow-up · "),answer.text,parent?.id);
     }
     const exported=trace?await trace.finish(true,usage,signal):undefined;
-    emit({type:"result",...session.history(req.search),calls,usage,updates:updates.length,exported,model:selected,missedSwitch:!!queuedModel});
+    emit({type:"result",...session.history(req.search),calls,usage,updates:updates.length,exported,model:models?.current()??selected,missedSwitch:models?.queued()??false});
   }
 }catch(e){
   if(trace)await trace.finish(false,usage,signal);
-  const code=failed??(["scope","budget","capacity","tools","connection","format","turns","changed","mirror","skill","metadata","archived","plugin","collector","model"].includes(e.message)?e.message:"worker");
+  const code=failed??(["scope","budget","capacity","tools","connection","format","turns","changed","mirror","skill","metadata","archived","plugin","collector","model","declined","mcp"].includes(e.message)?e.message:"worker");
   emit({type:"error",code,id:session?.id});
 }finally{
   controller.abort();

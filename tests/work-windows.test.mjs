@@ -39,7 +39,7 @@ test("isolated SDK Work reads a project, checks approval, streams, resumes and f
       calls.length===7?{tool_calls:[tool("skill2","Skill",{skill:"trees:review"})]}:
       {content:calls.length===3?"Pear tree.":calls.length===4?"Initial response.":calls.length===5?"Resumed.":"Forked."};
     res.writeHead(200,{"content-type":"application/json"});
-    res.end(JSON.stringify({usage:{prompt_tokens:100,completion_tokens:15},choices:[{finish_reason:message.content?"stop":"tool_calls",message:{role:"assistant",...message}}]}));
+    res.end(JSON.stringify({model:body.model,usage:{prompt_tokens:100,completion_tokens:15},choices:[{finish_reason:message.content?"stop":"tool_calls",message:{role:"assistant",...message}}]}));
   });
   server.listen(0,"127.0.0.1");await once(server,"listening");
   t.after(()=>server.close());
@@ -97,6 +97,7 @@ test("isolated SDK Work reads a project, checks approval, streams, resumes and f
   assert.equal(calls[3].model,"test-model");
   assert.equal(calls[4].model,"next-model");
   assert.equal(next.model,"next-model");
+  assert.ok(events.some(e=>e.phase==="confirmed" && e.text==="ID 2 · next-model"));
   assert.match(next.turns[1].prompt,/Use the resumed response/);
   assert.match(JSON.stringify(calls[4].messages),/Use the resumed response/);
   assert.match(JSON.stringify(calls.at(-1).messages),/Pear tree/);

@@ -154,7 +154,8 @@ pub async fn work_run(
         let state=window.state::<Work>();
         let root=state.folder.lock().map_err(|_|"Busy")?.as_ref()
           .filter(|f|f.token==token && f.view==view && f.project==project).ok_or("Select a folder for this project.")?.root.clone();
-        if !matches!(request.action.as_str(),"history"|"send"|"undo"|"organize") ||
+        if !matches!(request.action.as_str(),"history"|"send"|"undo"|"organize"|"connect") ||
+           request.action=="connect" && (request.mcp.is_none() || request.read_only || request.prompt.is_some()) ||
            (request.action=="organize")!=request.labels.is_some() ||
            request.labels.as_ref().is_some_and(|l|request.id.is_none() || l.title.trim().is_empty() || l.title.encode_utf16().count()>120 || l.tag.encode_utf16().count()>40) ||
            request.search.as_ref().is_some_and(|q|q.encode_utf16().count()>120) ||

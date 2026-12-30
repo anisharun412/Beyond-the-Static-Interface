@@ -5,7 +5,7 @@ import {mkdirSync,writeFileSync,readFileSync,mkdtempSync,rmSync,linkSync,symlink
 import {tmpdir} from "node:os";
 import {openWorkStore} from "../services/scene-controller/work-store.mjs";
 import {projectTools} from "../services/scene-controller/work-project.mjs";
-import {workProvider,projectMessages} from "../services/scene-controller/work-provider.mjs";
+import {workModels,workProvider,projectMessages} from "../services/scene-controller/work-provider.mjs";
 import {remoteTool} from "../services/scene-controller/remote-tools.mjs";
 import {oauthConnection} from "../services/scene-controller/work-oauth.mjs";
 import {workTrace} from "../services/scene-controller/work-trace.mjs";
@@ -22,6 +22,40 @@ test("a staged skill strips plugin hooks and refuses inline shell expansion",t=>
   const text=readFileSync(join(plugin.path,"skills","review","SKILL.md"),"utf8");
   assert.match(text,/Review this change/);
   assert.doesNotMatch(text,/Bash|hooks/);
+});
+
+test("Work confirms accepted switches only and ignores out-of-order switch completions",async()=>{
+  const phases=[],delayed=Promise.withResolvers();
+  const models=workModels("first",async(model,request)=>{
+    if(model==="bad")return new Response(null,{status:403});
+    if(model==="slow")await delayed.promise;
+    request.reportModel(model);
+    return new Response(null);
+  },(phase,text)=>phases.push([phase,text]));
+  models.queue("bad");
+  await models.send({});
+  assert.equal(models.current(),"first");
+  assert.ok(!phases.some(([phase])=>phase==="switched"));
+  models.queue("slow");
+  const slow=models.send({});
+  models.queue("new");
+  await models.send({});
+  delayed.resolve();
+  await slow;
+  assert.equal(models.current(),"new");
+  assert.deepEqual(phases.filter(([phase])=>phase==="switched"),[["switched","new"]]);
+  assert.ok(phases.some(([phase,text])=>phase==="confirmed" && text==="ID 1 · new"));
+});
+
+test("provider aliases keep a stable label across model changes without exposing response strings",async()=>{
+  const events=[];
+  const models=workModels("first",async(model,request)=>{
+    request.reportModel(model==="third"?"private-B":"private-A");
+    return new Response(null);
+  },(phase,text)=>{if(phase==="alias")events.push(text);});
+  await models.send({});
+  for(const name of ["second","third"]){models.queue(name);await models.send({});}
+  assert.deepEqual(events,["ID 1 · first","ID 1 · second","ID 2 · third"]);
 });
 
 test("Work authenticates an MCP public client with the SDK, loopback, state and PKCE",async()=>{
@@ -63,6 +97,25 @@ test("Work authenticates an MCP public client with the SDK, loopback, state and 
   assert.equal(seen.filter(s=>s==="/token").length,1);
   assert.doesNotMatch(JSON.stringify(approved),/fixture-token|temporary-code/);
   await assert.rejects(oauthConnection(resource,"fixture-client",async()=>false,signal,{request,open})(),/Declined/);
+  for(const iss of [null,"https://unrelated.example",server]){
+    const metadata=async(url,init)=>{
+      const response=await request(url,init);
+      return url.pathname.includes("oauth-authorization-server")?
+        Response.json({...await response.json(),authorization_response_iss_parameter_supported:true}):response;
+    };
+    const login=oauthConnection(resource,"fixture-client",async()=>true,signal,{request:metadata,open:async url=>{
+      const params=url.searchParams;
+      const callback=new URL(params.get("redirect_uri"));
+      challenge=params.get("code_challenge");
+      callback.searchParams.set("code","temporary-code");
+      callback.searchParams.set("state",params.get("state"));
+      if(iss)callback.searchParams.set("iss",iss);
+      assert.equal((await fetch(callback)).status,iss===server?200:400);
+    }});
+    if(iss===server)assert.equal(await login(),"fixture-token");
+    else await assert.rejects(login(),/Sign-in failed/);
+  }
+  assert.equal(seen.filter(s=>s==="/token").length,2);
 });
 
 test("OTLP export contains correlated spans and excludes request data",async()=>{
@@ -304,7 +357,9 @@ test("MCP discovery and invocation require separate approvals at a fixed endpoin
     const {id,method,params}=JSON.parse(init.body);
     seen.push(method);
     if(method==="notifications/initialized")return new Response(null,{status:202});
-    const result=method==="initialize"?{protocolVersion:params.protocolVersion,capabilities:{tools:{}},serverInfo:{name:"test",version:"1"}}:
+    const result=method==="initialize"?{protocolVersion:params.protocolVersion,capabilities:{tools:{},resources:{}},serverInfo:{name:"test",version:"1"}}:
+      method==="resources/list"?{resources:[{name:"Manual",uri:"manual://guide"}]}:
+      method==="resources/read"?{contents:[{uri:"manual://guide",text:"Remote manual"}]}:
       method==="tools/list"?{tools:[{name:"lookup",inputSchema:{type:"object"}}]}:
       {content:[{type:"text",text:params.arguments.value}]};
     return Response.json({id,jsonrpc:"2.0",result});
@@ -318,6 +373,13 @@ test("MCP discovery and invocation require separate approvals at a fixed endpoin
   assert.equal(approvals.length,2);
   assert.match(approvals[1],/lookup[\s\S]+blue/);
   assert.equal(seen.filter(m=>m==="tools/call").length,1);
+  assert.match((await remoteTool(host,{operation:"resources"},approve,signal,send)).text,/Manual/);
+  assert.match((await remoteTool(host,{operation:"read",uri:"manual://guide"},approve,signal,send)).text,/Remote manual/);
+  assert.match(approvals[3],/Read resource\nmanual:\/\/guide/);
+  await assert.rejects(remoteTool(host,{operation:"read",uri:"manual://wrong"},approve,signal,send),/matching text/);
+  await assert.rejects(remoteTool(host,{operation:"read",uri:"manual://guide",name:"erase"},approve,signal,send),/Invalid MCP/);
+  await assert.rejects(remoteTool(host,{operation:"resources"},async()=>false,signal,send),/Declined/);
+  assert.equal(seen.filter(m=>m==="resources/list").length,1);
   const grant=async()=>({bearer:"synthetic-mcp-token"});
   const authenticated=async(url,init)=>{
     assert.equal(init.headers.get("authorization"),"Bearer synthetic-mcp-token");

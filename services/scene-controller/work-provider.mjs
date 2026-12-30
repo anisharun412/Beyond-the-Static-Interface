@@ -18,6 +18,41 @@ export function projectMessages(messages){
       ?{...block,text:normalize(block.text)}:block)};
   });
 }
+// Capture the model per attempt. A slower specialist response cannot confirm
+// or undo a newer switch. Only a successful reply acknowledges the change.
+export function workModels(initial,adapter,activity){
+  let selected=initial,accepted=initial,queued,pending;
+  // Stable, run-local IDs let the user distinguish aliases without relaying
+  // arbitrary provider metadata to the renderer or telemetry.
+  const identities=new Map();
+  return {
+    queue(model){queued=model;activity("modelQueued",model);},
+    current:()=>accepted,
+    queued:()=>!!queued,
+    async send(request,signal){
+      if(queued){
+        selected=queued;queued=undefined;pending={model:selected};
+        activity("switching",selected);
+      }
+      const attempt=pending,model=selected;
+      let reported;
+      const response=await adapter(model,{...request,reportModel:value=>{reported=value;}},signal);
+      if(response.ok){
+        if(attempt && pending===attempt){
+          accepted=model;
+          pending=undefined;
+          activity("switched",model);
+        }
+        if(typeof reported==="string" && reported.trim() && reported.length<=512){
+          if(!identities.has(reported))identities.set(reported,identities.size+1);
+          const identity="ID "+identities.get(reported)+" · "+model;
+          activity(reported===model?"confirmed":"alias",identity);
+        }
+      }
+      return response;
+    }
+  };
+}
 export function workProvider(upstream,notify){
   let repaired=false,attempts=0;
   const counts=[];
