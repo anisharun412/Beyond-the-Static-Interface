@@ -7,6 +7,7 @@ import {openWorkStore} from "../services/scene-controller/work-store.mjs";
 import {projectTools} from "../services/scene-controller/work-project.mjs";
 import {workModels,workProvider,projectMessages} from "../services/scene-controller/work-provider.mjs";
 import {remoteTool} from "../services/scene-controller/remote-tools.mjs";
+import {chatCompletions} from "../services/scene-controller/chat-completions.mjs";
 import {oauthConnection} from "../services/scene-controller/work-oauth.mjs";
 import {workTrace} from "../services/scene-controller/work-trace.mjs";
 import {stagePlugin} from "../services/agent-runtime/src/skill.ts";
@@ -308,6 +309,23 @@ test("one shared Work repair only reissues an invalid model response and counts 
   assert.equal(seen.length,3);
   assert.equal(events.filter(e=>e.phase==="repair").length,1);
   assert.doesNotMatch(JSON.stringify([events,seen]),/private fixture/);
+});
+
+test("Work accepts a bounded plan and delegation batch, never parallel approvals or duplicate IDs",async()=>{
+  const response=async(names,projectBatch=true,duplicate=false)=>{
+    const calls=names.map((name,i)=>({id:"id"+(duplicate?0:i),type:"function",function:{name,arguments:"{}"}}));
+    const send=chatCompletions("https://test.example/v1/chat/completions","test","test",async(url,init)=>{
+      assert.equal(JSON.parse(init.body).projectBatch,undefined);
+      return Response.json({choices:[{finish_reason:"tool_calls",message:{tool_calls:calls}}]});
+    });
+    return send({projectBatch,model:"test",messages:[{role:"user",content:"Review"}],
+      tools:names.map(name=>({name,input_schema:{type:"object"}}))},new AbortController().signal);
+  };
+  const plan=["mcp__project__todos","Agent"];
+  assert.deepEqual((await (await response(plan)).json()).content.map(c=>c.name),plan);
+  for(const result of [()=>response(plan,false),()=>response(plan,true,true),()=>response(["mcp__project__edit","mcp__project__command"]),
+    ()=>response(["mcp__project__read","mcp__project__edit"]),()=>response(Array(7).fill("mcp__project__list"))])
+    await assert.rejects(result(),e=>e.code==="provider_tool_sequence");
 });
 
 test("Work transport failures never replay requests or expose private diagnostics",async()=>{

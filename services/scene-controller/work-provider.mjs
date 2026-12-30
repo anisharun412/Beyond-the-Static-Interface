@@ -59,7 +59,7 @@ export function workProvider(upstream,notify){
   async function send(payload,signal,compatible){
     const specialist=payload.tools?.length>0 && payload.tools.every(t=>/^mcp__project__(read|search|list|skill)$/.test(t.name));
     let request=payload;
-    if(compatible)request={...payload,reportUsage:count=>counts.push(count)};
+    if(compatible)request={...payload,projectBatch:true,reportUsage:count=>counts.push(count)};
     for(;;){
       signal.throwIfAborted();
       if(attempts>=24)throw Error("requests");

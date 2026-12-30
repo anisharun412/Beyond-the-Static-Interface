@@ -203,6 +203,21 @@ function closedTransfer(prompt){
       /^\s*(?:please )?explain (?:how )?the [\w -]{1,48} cycle\b/i.test(prompt));
 }
 
+// Some compatible endpoints ignore parallel_tool_calls=false. Keep every
+// receipt in the SDK conversation, but never run two approval paths at once.
+function projectBatch(calls){
+  if(!Array.isArray(calls) || calls.length>6 || calls.length<2 ||
+    new Set(calls.map(c=>c?.id)).size!==calls.length)return false;
+  const names=calls.map(c=>c?.function?.name);
+  if(names.filter(n=>n==="mcp__project__todos").length>1)return false;
+  const operations=names.filter(n=>n!=="mcp__project__todos");
+  // A task-list update can accompany a single action. Otherwise the batch
+  // must consist entirely of local reads and limited read-only delegation.
+  return (operations.length===1 && operations[0]!=="StructuredOutput") ||
+    (operations.filter(n=>n==="Agent").length<=2 &&
+      operations.every(n=>n==="Agent" || /^mcp__project__(list|read|search|skill)$/.test(n)));
+}
+
 export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,utterance,delegateArt=false,director) {
   const policy=providerPolicy("openai",endpoint,model);
   const google=policy.adapter==="gemini" ? geminiTurn() : undefined;
@@ -487,7 +502,8 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
       throw new ChatResponseError("provider_length");
     const figures=animate && Array.isArray(calls) && calls.length>=1 && calls.length<=6 &&
       calls.every(c=>c?.function?.name===figureTool.function.name);
-    if (!google && (!Array.isArray(calls) || (calls.length > 1 && !figures) ||
+    const workBatch=message.projectBatch===true && !direct && projectBatch(calls);
+    if (!google && (!Array.isArray(calls) || (calls.length > 1 && !figures && !workBatch) ||
         (structured || choice.finish_reason === "tool_calls") !== (calls.length > 0))) {
       if(endpoint===groqEndpoint)throw new GroqResponseError("groq_sequence");
       throw new ChatResponseError("provider_tool_sequence");

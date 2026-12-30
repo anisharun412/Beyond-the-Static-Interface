@@ -22,8 +22,10 @@ test("the Work CLI invokes a reviewer, reports todos and returns a schema-checke
     const last=body.messages.at(-1);
     if(process.env.DYUI_TEST_TRACE)console.log("Tools",names,"Last",last.role,last.role==="tool"?last.content?.slice(0,160):"");
     const tool=(name,args)=>({tool_calls:[{id:"call_"+calls.length,type:"function",function:{name,arguments:JSON.stringify(args)}}]});
-    const message=calls.length===1?tool("mcp__project__todos",{todos:[{content:"Review project",status:"in_progress"}]}):
-      calls.length===2?tool("Agent",{description:"Review project",prompt:"Review the design briefly.",subagent_type:"reviewer"}):
+    const message=calls.length===1?{tool_calls:[
+      ...tool("mcp__project__todos",{todos:[{content:"Review project",status:"in_progress"}]}).tool_calls,
+      {...tool("Agent",{description:"Review project",prompt:"Review the design briefly.",subagent_type:"reviewer"}).tool_calls[0],id:"delegate_1"}
+    ]}:
       !names.includes("Agent")?{content:"One item"}:
       !body.messages.some(m=>m.tool_calls?.some(c=>c.function.name==="StructuredOutput"))?tool("StructuredOutput",report):
       {content:"Done."};
