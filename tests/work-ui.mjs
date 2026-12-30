@@ -17,16 +17,30 @@ try{
       if(command==="work_folder")return {token:"local",folder:"D:\\books",native:true,model:"test-model"};
       if(command==="work_reply"){
         window.lastReply=args;
+        if(args.id==="list"){
+          window.finish({type:"result",tools:["check_status"]});return;
+        }
+        if(args.id==="model:run"){
+          for(const phase of ["modelQueued","switching","switched","confirmed"])
+            window.channel.onmessage({type:"activity",phase,text:phase==="confirmed"?"ID 2 · "+args.answer:args.answer});
+          return;
+        }
         window.finish({type:"result",sessions:[{id:"x",title:"Test"}],id:"x",turns:[{prompt:"Test",answer:"Done"}]});
         return;
       }
       if(args.request.action==="history")return {type:"result",sessions:[],turns:[]};
       window.lastRequest=args.request;
+      window.channel=args.events;
+      if(args.request.action==="connect"){
+        args.events.onmessage({type:"approval",name:"mcp",detail:"List tools",id:"list"});
+        return new Promise(resolve=>window.finish=resolve);
+      }
       if(args.request.action==="organize"){
         const {title,tag,archived}=args.request.labels;
         return {type:"result",sessions:[{id:"x",title,tag,archived:Number(archived)}],id:"x",turns:[]};
       }
-      args.events.onmessage({type:"status",calls:1});
+      args.events.onmessage({type:"status",calls:1,run:"run"});
+      args.events.onmessage({type:"activity",phase:"todos",text:"completed · Inspect\nin_progress · Review"});
       args.events.onmessage({type:"activity",phase:"answer",text:"Reviewing"});
       args.events.onmessage({type:"approval",name:"edit",detail:"readme.md",before:"first",after:"second",id:"change"});
       return new Promise(resolve=>window.finish=resolve);
@@ -42,21 +56,41 @@ try{
   await button("Switch model").click();
   await page.getByLabel("Model ID").fill("different-model");
   await button("Use model").click();
+  await page.getByLabel("Project request").fill("Keep my draft");
   await button("Agent settings").click();
   await page.getByLabel("Specialists").check();
   await page.getByLabel("Local plugin").fill("trees");
-  await button("Close").click();
+  await page.getByLabel("HTTPS MCP endpoint").fill("https://tools.example.org/mcp");
+  await page.getByLabel("Sign in with OAuth").check();
+  await button("Test connection").click();
+  await page.getByText(/Only list tools/).waitFor();
+  assert.equal(await page.evaluate(()=>window.lastRequest.prompt),null);
+  assert.equal(await page.evaluate(()=>window.lastRequest.oauth),"");
+  await button("Allow once").click();
+  await page.getByText(/MCP checked/).click();
+  await page.getByText("check_status").waitFor();
+  assert.equal(await page.getByLabel("Project request").inputValue(),"Keep my draft");
+  assert.equal(await page.evaluate(()=>window.lastReply.id),"list");
   await page.getByLabel("Project request").fill("Test");
   await button("Run in project").click();
   await page.getByText("Reviewing").waitFor();
   await page.getByText("first",{exact:true}).waitFor();
   await page.getByText("second",{exact:true}).waitFor();
-  assert.equal(await page.evaluate(()=>window.lastReply),undefined);
+  await page.getByText(/1 of 2/).waitFor();
+  assert.equal(await page.evaluate(()=>window.lastReply.id),"list");
+  await button("Switch model").click();
+  assert.equal(await button("Switch on next request").isDisabled(),true);
+  await page.getByLabel("Model ID").fill("next-model");
+  await button("Switch on next request").click();
+  await page.getByText("Run activity",{exact:false}).click();
+  await page.locator(".pa-plan li").filter({hasText:"Provider confirmed · ID 2 · next-model"}).waitFor();
+  assert.equal(await button("Switch model").getAttribute("title"),"next-model");
+  assert.deepEqual(await page.evaluate(()=>window.lastReply),{id:"model:run",answer:"next-model",token:"local"});
   assert.equal(await page.evaluate(()=>window.lastRequest.specialists),true);
   assert.equal(await page.evaluate(()=>window.lastRequest.model),"different-model");
   assert.equal(await page.evaluate(()=>window.lastRequest.plugin),"trees");
   await button("Decline").click();
-  await page.getByText("Done",{exact:true}).waitFor();
+  await page.locator(".pa-turn").getByText("Done",{exact:true}).waitFor();
   assert.deepEqual(await page.evaluate(()=>window.lastReply),{id:"change",answer:null,token:"local"});
   await page.getByLabel("Project request").fill("Test");
   await button("Run in project").click();

@@ -33,6 +33,17 @@
 .pa-turn>strong {display:block;width:fit-content;max-width:87%;margin:0 0 18px auto;padding:12px 17px;border-radius:19px 19px 5px 19px;background:#e5e6ff;color:#252552;font-weight:450;white-space:pre-wrap}
 .pa-by {font-size:14px;gap:7px;margin-bottom:8px}
 .pa-by svg {width:25px;height:25px}
+.pa-plan {font-size:14px;border:1px solid var(--rule);border-radius:14px;background:#ffffffb0;margin:8px 0;color:var(--ink);overflow:hidden}
+.pa-plan summary {padding:11px 16px;cursor:pointer;font-weight:600}
+.pa-plan progress {width:24%;height:7px;margin:0 12px;vertical-align:middle;accent-color:#10756c}
+.pa-plan ol {list-style:none;padding:0 16px;margin:0 0 10px;max-height:20vh;overflow:auto}
+.pa-plan li {display:flex;align-items:baseline;gap:12px;padding:6px 0;border-top:1px solid var(--rule)}
+.pa-plan li span {color:var(--muted);font-size:12px;width:58px;flex:none}
+.pa-plan li[data-state=completed] span {color:#10605f}
+.pa-plan li[data-state=in_progress] {font-weight:600;color:var(--iris)}
+.pa-bottom .pa-latest {display:flex;margin:0 auto 6px;padding:5px 12px;background:#fff;color:var(--iris);font-size:13px;border:1px solid var(--rule);border-radius:18px}
+.pa-plan p {padding:0 16px}
+.pa-dialog button {overflow-wrap:anywhere}
 .pa-state {color:#116a66;font-size:14px;margin:8px 0}
 .pa-state i {width:8px;height:8px;border-radius:50%;background:#11867c;box-shadow:0 0 0 4px #05999220}
 .pa-preview,.reply-preview,.pa-prompt pre,.pa-feed>pre {white-space:pre-wrap;overflow-wrap:anywhere}
@@ -41,6 +52,7 @@
 .pa-meta button {font-size:13px;padding:5px;color:var(--iris)}
 .pa-compose {padding:15px 14px 11px;background:white;border:1px solid #cdd4ed;border-radius:21px;box-shadow:0 6px 24px #1a315810}
 .pa-compose:focus-within {border-color:#8176df;box-shadow:0 4px 24px #5144cd19}
+.pa-compose textarea {field-sizing:content;min-height:48px;max-height:min(22vh,200px);height:auto!important}
 .pa-compose textarea,.pa-prompt textarea {display:block;font:inherit;line-height:1.5;width:100%;height:66px;resize:none;border:0;background:transparent;color:var(--ink);box-sizing:border-box;outline:none;padding:1px 5px}
 .pa-actions {gap:4px;flex-wrap:wrap;margin-top:6px}
 .pa-actions .pa-model {max-width:min(42%,280px);margin-left:auto}
@@ -65,6 +77,11 @@
  .pa-bar,.pa-actions {gap:3px}
  .pa-actions button,.pa-bar button,.pa-actions select {font-size:12px;padding:6px}
  .pa-actions .pa-model {max-width:34%}
+ .pa-actions {display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:4px}
+ .pa-actions select {min-width:0;width:100%}
+ .pa-actions .pa-model {grid-row:2;grid-column:1/3;margin-left:0;justify-self:start;max-width:100%}
+ .pa-actions .pa-send {grid-area:2/4}
+ .pa-actions .pa-stop,.pa-actions [aria-label="Fork and run"] {grid-area:2/3}
  .pa-bottom {width:calc(100% - 20px);padding-bottom:8px}
  .pa-hint {display:none}
  .pa-ideas {gap:5px}
