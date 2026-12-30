@@ -1,6 +1,8 @@
 # DyUI · Dynamic UI with Agents
 
-## Project agent · 0.17.2
+## Project agent · 0.18.1
+
+After choosing a Work folder, open **Files** to browse project text and insert a relative path into your draft. **Changes** reviews the session's saved file edits. **Tasks** keeps your local checklist separate from the agent's published plan. **Agents** tracks delegated reviews and investigations. On narrow windows, close the inspector to return to the conversation.
 
 Work shows a live task plan when the agent publishes one. Expand **Run activity** to inspect tools and model acknowledgements. Use **Agent settings → Test connection** to check a remote MCP server without a model request. The agent can list resources and read approved text resources on that server.
 

@@ -1,6 +1,10 @@
 # Living Scene runtime
 
-## Claude Agent SDK and project access · 0.17.2
+## Claude Agent SDK and project access · 0.18.1
+
+The Work inspector uses the existing native folder grant. Rust admits a single independent reader alongside a foreground run and checks the current folder token and project again before returning its result. The reader starts the verified Work broker without a model key or approval channel. File inspection shares the project path and text checks. Change details use session-bound checkpoint row IDs. Only the selected checkpoint is sent to the inspector.
+
+Work SQLite adds three tables on first open. `work_task` stores local checklist entries, `work_plan` stores the latest complete agent plan, and `specialist_event` keeps a bounded log by session. Specialist activity comes from SDK lifecycle and tool hooks. The Windows bridge limits attached identity fields and tool names. The UI correlates activity by turn and agent, without storing specialist transcripts or private reasoning in the activity log.
 
 Chat uses the scene gateway. Work uses a separate native command and a verified project runner. Each starts a fresh AppContainer for the TypeScript SDK and CLI. The native host owns the selected directory and checks project permission. Only the trusted Work runner resolves file paths, issues approval requests, performs approved actions and stores scoped SDK transcripts. Work cannot submit scene beats. Chat cannot invoke the project tools. The [Work guide](docs/claude-agent-sdk.md) documents the APIs, operational boundaries and remaining coverage.
 

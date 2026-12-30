@@ -30,7 +30,14 @@ try{
       }
       if(args.request.action==="inspect")return {type:"result",file:args.request.path==="."?
         {path:".",entries:[{name:"design.txt",directory:false}]}:{path:"design.txt",text:"Project notes"}};
-      if(args.request.action==="task")return {type:"result",tasks:[{id:"t",title:args.request.task.title,done:0}]};
+      if(args.request.action==="task"){
+        await new Promise(resolve=>setTimeout(resolve,100));
+        const task=args.request.task;
+        if(task.action==="add")window.task={id:"t",title:task.title,done:0};
+        else if(task.action==="toggle")window.task.done=1-window.task.done;
+        else window.task=null;
+        return {type:"result",tasks:window.task?[window.task]:[]};
+      }
       if(args.request.action==="history")return {type:"result",sessions:[],turns:[]};
       window.lastRequest=args.request;
       window.channel=args.events;
@@ -115,6 +122,10 @@ try{
   await page.getByLabel("New task").fill("Check dates");
   await button("Add").click();
   await page.getByLabel("Check dates",{exact:true}).waitFor();
+  await page.getByLabel("Check dates",{exact:true}).click();
+  await page.getByRole("checkbox",{name:"Check dates",checked:true}).waitFor();
+  await button("Remove Check dates").click();
+  await page.getByLabel("Check dates",{exact:true}).waitFor({state:"hidden"});
   await button("Close inspector").click();
   await button("Manage session").click();
   await page.getByLabel("Title",{exact:true}).fill("Research files");

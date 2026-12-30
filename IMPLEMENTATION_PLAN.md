@@ -2,6 +2,12 @@
 
 ## Claude Agent SDK · Work surface
 
+- [x] Add a folder-scoped explorer, local text previews, draft path insertion and independently gated reads during agent work.
+- [x] Show a changed block and complete versions before approval, plus a session checkpoint history for review after an edit or undo.
+- [x] Persist the latest agent plan, user-managed checklist and bounded specialist activity by session. Restrict the logged hook data to role, identity, phase, tool and time.
+- [x] Reproduce a compatible provider batching plan and delegation in the Windows SDK fixture. Permit bounded read-only combinations and test rejection of parallel actions and duplicate IDs.
+- [x] Verify all four panels in installed 0.18.1 with DeepSeek, reopen the synthetic session after restart, and confirm the approved test edit and its rollback on disk.
+
 - [x] Separate Chat and scene capabilities from a user-selected Work folder. Gate tools on the active view and project permission.
 - [x] Add read-only mode, one-use approvals, follow-up questions, text edits with checkpoints, search, command and network tools.
 - [x] Register SDK tools, specialist roles, event hooks, partial text, todo progress, effort, budget controls and structured report mode.

@@ -1,6 +1,6 @@
 # Claude Agent SDK in DyUI
 
-DyUI 0.17.2 uses the bundled TypeScript Agent SDK and Windows CLI. The integration targets SDK 0.3.337, pinned by the workspace. [Anthropic's Agent SDK reference](https://code.claude.com/docs/en/agent-sdk/typescript) describes the library. This page describes the capabilities exposed by DyUI.
+DyUI 0.18.1 uses the bundled TypeScript Agent SDK and Windows CLI. The integration targets SDK 0.3.337, pinned by the workspace. [Anthropic's Agent SDK reference](https://code.claude.com/docs/en/agent-sdk/typescript) describes the library. This page describes the capabilities exposed by DyUI.
 
 ## Start with a disposable project
 
@@ -13,6 +13,17 @@ DyUI 0.17.2 uses the bundled TypeScript Agent SDK and Windows CLI. The integrati
 ## Work workspace
 
 **Project** opens the agent conversation. The folder name and session selector are at the top. The magnifying glass opens search and the adjacent menu manages the selected session. The composer stays at the bottom. Enter submits and Shift + Enter adds a line. During a run it accepts a direction. Previous answers, task updates and approval requests appear in the scrollable conversation. **Background** keeps the separate job queue and its draft. Switching between the tabs preserves the mounted workspace. Leaving Work stops an active foreground task.
+
+### Project inspector
+
+After choosing the folder, the four project tools open beside the conversation. At narrow widths they use the conversation area. Close the panel to return. An approval request brings the conversation back automatically.
+
+* **Files** shows the first 500 eligible entries per folder. Filter this listing by name, navigate up or refresh, and preview up to 64,000 characters of eligible UTF-8 files. **Add path to prompt** inserts only a quoted relative path. Opening a file does not contact the provider.
+* **Changes** shows up to 100 saved edits for this session. Review the changed block and expand **Full comparison** for both complete versions. Separate changes within a file share a single block with intervening lines. These are historical checkpoints. Commands, outside changes and Git working tree status are outside this list. **Undo last edit** in the conversation checks the current contents before reverting. An unconfirmed checkpoint may be an interrupted write or an older rollback. Inspect the file before continuing.
+* **Tasks** saves up to 64 checklist entries per agent session. After the first request, add, check, reopen or remove an item while idle. This list stays local. The latest agent plan appears separately and is replaced when the agent publishes a new plan. A saved in-progress item indicates the last published state. It does not restart a task.
+* **Agents** shows the latest 100 specialist events with roles, status, time and project tool names. Enable specialists before requesting a review. The agent chooses whether to delegate. A finish event means the specialist stopped. Check the actual answer for the outcome. See [SDK hooks](https://code.claude.com/docs/en/agent-sdk/hooks).
+
+Choose the same chat, project, provider, folder and agent session after restart to recover its checklist, latest plan and activity. Forks have their own task and edit histories.
 
 ### Change the model
 
@@ -78,6 +89,8 @@ The agent and specialists receive the project-relative path and status of the mo
 
 For Chat Completions the parent and specialists share one repair attempt per run for an empty answer, unsupported call sequence, invalid tool name or malformed arguments. Repair happens before the SDK receives a proposal. A retry counts against the 24-request limit. The repair path does not retry network failures or execute a tool twice. Provider error messages in the app use local categories.
 
+Work asks compatible providers for one tool per response. A provider may still return several calls together. The adapter accepts up to six calls with distinct IDs for local reads and up to two read-only delegations. One task update may accompany either a read batch or a single action, which keeps its own approval. Parallel edits and commands remain blocked. Chat does not opt into this Work behavior.
+
 ## Verification
 
 Run from the repository root on Windows x64 with Node 24, Rust stable, the MSVC build tools and Edge WebView2.
@@ -112,6 +125,14 @@ Remove-Item Env:DYUI_TEST_RELEASE
 The first suite checks that a file remains unchanged until approval, the edited file is visible on disk, and a new CLI process receives prior context. It forks the resumed session, invokes a staged skill, checks for the instruction text in the next model request and verifies that the fork has no inherited undo operation. The second suite exercises the project task list, a reviewer with a reduced tool set and a structured report. The post-tool hook retains the main agent's report while background completion events drain. DyUI checks the report against the same schema used for generation.
 
 ## Local verification record
+
+### 0.18.1
+
+All 454 regression tests, TypeScript, Rust checking, the narrow Work harness, Chromium scene smoke test and both optimized Windows Work suites passed. A first 0.18.0 live attempt stopped on an unsupported tool sequence before editing. The 0.18.1 regression fixture submits a task update and a reviewer invocation in one response. It checks that the actual SDK ran the requested specialist and returned the plan and lifecycle events. Separate tests reject conflicting actions and duplicate IDs.
+
+The installer preserved 559 sessions, 1,577 chat messages, 547 event hashes, 12 Work sessions and 579 transcript records during the final upgrade. The installed application and 23 controller files passed verification. Using the saved DeepSeek Flash Free connection, Chat returned 377 for 13 × 29 and cleared its composer. Work previewed a synthetic file, inserted its path, delegated to a reviewer and proposed a one-word status change. The test compared both versions before approving that exact edit and checked the file on disk.
+
+After restarting the installed executable, the test reopened the same chat, folder and agent session. A completed checklist item, four completed plan entries, the reviewer's start, read and finish events, and the saved comparison were present. Undo restored the original text on disk and changed the checkpoint status to Undone. The UI regression harness waits for the asynchronous checklist response before checking completion and removal.
 
 ### 0.17.2
 
