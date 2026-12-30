@@ -26,6 +26,7 @@ struct Active {
     reply: mpsc::Sender<Value>,
 }
 pub struct Work {
+    inspect: Mutex<()>,
     profile: PathBuf,
     folder: Mutex<Option<Folder>>,
     active: Mutex<Option<Active>>,
@@ -33,6 +34,7 @@ pub struct Work {
 impl Work {
     pub fn new(profile: PathBuf) -> Self {
         Self {
+            inspect: Mutex::new(()),
             profile,
             folder: Mutex::new(None),
             active: Mutex::new(None),
@@ -119,9 +121,18 @@ struct Labels {
     archived: bool,
 }
 
+#[derive(serde::Deserialize,serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct TaskChange {
+    action: String,
+    title: Option<String>,
+    id: Option<String>,
+}
+
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Request {
+    task: Option<TaskChange>,
     action: String,
     id: Option<String>,
     prompt: Option<String>,
@@ -154,7 +165,13 @@ pub async fn work_run(
         let state=window.state::<Work>();
         let root=state.folder.lock().map_err(|_|"Busy")?.as_ref()
           .filter(|f|f.token==token && f.view==view && f.project==project).ok_or("Select a folder for this project.")?.root.clone();
-        if !matches!(request.action.as_str(),"history"|"send"|"undo"|"organize"|"connect") ||
+        let inspect=matches!(request.action.as_str(),"inspect"|"review");
+        if !matches!(request.action.as_str(),"history"|"send"|"undo"|"organize"|"connect"|"inspect"|"review"|"task") ||
+           (request.action=="task")!=request.task.is_some() ||
+           request.task.as_ref().is_some_and(|t|request.id.is_none() || t.title.as_ref().is_some_and(|s|s.len()>640) ||
+             t.id.as_ref().is_some_and(|s|s.len()>36) || !matches!(t.action.as_str(),"add"|"toggle"|"remove")) ||
+           inspect && request.path.as_ref().is_none_or(|p|p.is_empty() || p.len()>960) ||
+           request.action=="review" && request.id.is_none() ||
            request.action=="connect" && (request.mcp.is_none() || request.read_only || request.prompt.is_some()) ||
            (request.action=="organize")!=request.labels.is_some() ||
            request.labels.as_ref().is_some_and(|l|request.id.is_none() || l.title.trim().is_empty() || l.title.encode_utf16().count()>120 || l.tag.encode_utf16().count()>40) ||
@@ -170,10 +187,13 @@ pub async fn work_run(
            request.mcp.as_ref().is_some_and(|s|s.len()>1024 || request.read_only || !s.starts_with("https://")) ||
            request.budget.is_some_and(|b|!(0.01..=10.0).contains(&b)) {return Err("Invalid Work request.");}
         let (reply,input)=mpsc::channel();
-        {
+        // A bounded read may run alongside the agent. It never owns the
+        // approval channel and cannot displace the foreground task.
+        let _reader=if inspect {Some(state.inspect.try_lock().map_err(|_|"A file is opening. Try again.")?)}else{None};
+        if !inspect {
             let mut active=state.active.lock().map_err(|_|"Busy")?;
             if active.is_some(){return Err("Work is already running.");}
-            *active=Some(Active{token,reply});
+            *active=Some(Active{token:token.clone(),reply});
         }
         let result=(||{
             let provider=provider_config::load().ok_or("Connect a provider in Settings.")?;
@@ -205,7 +225,7 @@ pub async fn work_run(
                 if tx.send(frame).is_err(){break;}
             });
             let labels=request.labels.map(|l|json!({"title":l.title,"tag":l.tag,"archived":l.archived}));
-            let message=json!({"action":request.action,"id":request.id,"prompt":request.prompt,"path":request.path,
+            let message=json!({"action":request.action,"id":request.id,"prompt":request.prompt,"path":request.path,"task":request.task,
               "plugin":request.plugin,"collector":request.collector,"oauth":request.oauth,"model":request.model,
               "labels":labels,"search":request.search.unwrap_or_default(),
               "readOnly":request.read_only,"structured":request.structured,"specialists":request.specialists,
@@ -240,7 +260,13 @@ pub async fn work_run(
                     }
                     match rx.recv_timeout(Duration::from_millis(60)){
                         Ok(frame)=>match frame["type"].as_str(){
-                            Some("result"|"error")=>return Ok(frame),
+                            Some("result"|"error")=>{
+                                if inspect && (context(&window,&view)?.1!=project ||
+                                    !state.folder.lock().map_err(|_|"Busy")?.as_ref().is_some_and(|f|f.token==token)){
+                                    return Err("Project changed.");
+                                }
+                                return Ok(frame);
+                            },
                             Some("approval"|"activity"|"status")=>{
                                 if frame["type"]=="approval"{approval=Some(frame["id"].clone());}
                                 events.send(frame).map_err(|_|"Window closed")?;
@@ -260,7 +286,7 @@ pub async fn work_run(
             let _=child.kill();let _=child.wait();
             result
         })();
-        *state.active.lock().map_err(|_|"Busy")?=None;
+        if !inspect {*state.active.lock().map_err(|_|"Busy")?=None;}
         result
     }).await.map_err(|_|"Work could not complete")?
 }

@@ -168,6 +168,62 @@ function sample(t,extra={}){
   const tools=projectTools({root,signal:controller.signal,approve:async()=>true,checkpoint:s.checkpoint,...extra});
   return {root,folder,store,tools,s,controller};
 }
+test("local inspector lists folders first and uses the broker's file restrictions",t=>{
+  const {root,tools}=sample(t);
+  mkdirSync(join(root,"src"));
+  writeFileSync(join(root,".env"),"private");
+  writeFileSync(join(root,"src","main.ts"),"export {}");
+  writeFileSync(join(root,"zero.txt"),"a\0b");
+  writeFileSync(join(root,"big.txt"),"a".repeat(64001));
+  const entries=tools.inspect(".").entries;
+  assert.deepEqual(entries[0],{name:"src",directory:true});
+  assert.ok(!entries.some(e=>e.name===".env"));
+  assert.equal(tools.inspect("src/main.ts").text,"export {}");
+  assert.equal(tools.inspect("big.txt").partial,true);
+  linkSync(join(root,"big.txt"),join(root,"link.txt"));
+  for(const name of ["../session.sqlite3","src/../.env",".env","zero.txt","link.txt"])assert.throws(()=>tools.inspect(name));
+});
+
+test("Work tasks, edits and specialist events survive reopen and remain session scoped",async t=>{
+  const {folder,s,store,root,tools}=sample(t);
+  s.task({action:"add",title:"Check fixtures"});
+  const task=s.history().tasks[0];
+  s.task({action:"toggle",id:task.id});
+  s.plan("in_progress · Review");
+  assert.throws(()=>s.plan("invalid"));
+  for(let i=0;i<101;i++)s.specialist({role:"reviewer",at:i});
+  writeFileSync(join(root,"x.txt"),"before");
+  assert.equal((await tools.call("edit",{path:"x.txt",old:"before",text:"after"})).error,false);
+  const other=store.select(null,"Separate session");
+  const fresh=openWorkStore(join(folder,"session.sqlite3"),["project"]);
+  try{
+    const now=fresh.select(s.id),h=now.history();
+    assert.equal(h.plan,"in_progress · Review");assert.equal(h.tasks[0].done,1);
+    assert.equal(h.agents.length,100);assert.equal(h.agents[0].at,1);
+    const key=String(h.changes[0].key);
+    assert.deepEqual(now.review(key),{path:"x.txt",before:"before",after:"after",status:"Applied"});
+    assert.throws(()=>other.review(key),/scope/);
+    assert.throws(()=>other.task({action:"remove",id:task.id}));
+    assert.deepEqual(other.history().tasks,[]);assert.deepEqual(other.history().agents,[]);
+    now.undo(tools,"x.txt");assert.equal(now.review(key).status,"Undone");
+    now.organize({title:"Review",tag:"",archived:true});
+    assert.throws(()=>now.task({action:"toggle",id:task.id}),/archived/);
+    now.organize({title:"Review",tag:"",archived:false});
+    now.task({action:"remove",id:task.id});assert.deepEqual(now.history().tasks,[]);
+  }finally{fresh.close();}
+});
+
+test("specialist hooks correlate activity without exposing private inputs",async()=>{
+  const events=[];
+  const {hooks}=workOptions({readOnly:true,specialists:true,session:"test",call:async()=>null},e=>events.push(e));
+  for(const hook_event_name of ["SubagentStart","PreToolUse","SubagentStop"]){
+    await hooks[hook_event_name][0].hooks[0]({hook_event_name,agent_id:"a123",agent_type:"reviewer",
+      tool_name:"mcp__project__read",tool_input:{path:"sensitive"},last_assistant_message:"sensitive"});
+  }
+  assert.ok(events.every(e=>e.role==="reviewer" && e.agent==="a123"));
+  assert.deepEqual(events.map(e=>e.text),["Started","read","Finished"]);
+  assert.doesNotMatch(JSON.stringify(events),/sensitive/);
+});
 test("Work session labels survive reopening without leaking across project scopes",t=>{
   const {folder,s,store,tools}=sample(t);
   const labels={title:"Queue design",tag:"Review",archived:true};

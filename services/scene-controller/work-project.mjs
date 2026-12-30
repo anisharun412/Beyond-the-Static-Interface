@@ -131,6 +131,20 @@ export function projectTools({root,readOnly,signal,approve,checkpoint,run=runCom
     }finally{pending=false;}
   }
   return {
+    // Local inspector reads never enter the model transcript. Reuse the
+    // project tools' path, symlink and text checks for every navigation.
+    inspect(path){
+      const target=pathOf(path);
+      if(!lstatSync(target).isDirectory()){
+        const text=textFile(target);
+        return {path,text:text.slice(0,64000),partial:text.length>64000};
+      }
+      const entries=readdirSync(target,{withFileTypes:true})
+        .filter(d=>clean(d.name) && !d.isSymbolicLink() && (d.isFile() || d.isDirectory()))
+        .map(d=>({name:d.name,directory:d.isDirectory()}))
+        .sort((a,b)=>Number(b.directory)-Number(a.directory)||a.name.localeCompare(b.name));
+      return {path,entries:entries.slice(0,500),partial:entries.length>500};
+    },
     // Only selected by the user. Never mount folders from the project in the CLI.
     plugin(name){
       try{

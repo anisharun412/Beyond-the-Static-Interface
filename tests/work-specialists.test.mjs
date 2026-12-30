@@ -50,6 +50,10 @@ test("the Work CLI invokes a reviewer, reports todos and returns a schema-checke
   assert.ok(events.some(e=>e.phase==="todos"));
   assert.ok(events.some(e=>e.phase==="specialist" && e.text==="Started"));
   assert.ok(events.some(e=>e.phase==="specialist" && e.text==="Finished"));
+  const result=events.at(-1);
+  assert.match(result.plan,/in_progress · Review project/);
+  assert.deepEqual(result.agents.map(a=>[a.role,a.text]),[["reviewer","Started"],["reviewer","Finished"]]);
+  assert.equal(result.agents[0].agent,result.agents[1].agent);
   assert.ok(calls.some(names=>names.includes("mcp__project__read")&&!names.includes("Agent")));
   assert.ok(calls.every(names=>!names.includes("mcp__project__edit")));
 });

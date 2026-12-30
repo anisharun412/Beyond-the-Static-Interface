@@ -10,7 +10,13 @@ export function openWorkStore(file,scope){
     "CREATE TABLE IF NOT EXISTS transcript(session TEXT REFERENCES work(id), sub TEXT, entry TEXT);"+
     "CREATE INDEX IF NOT EXISTS transcript_session ON transcript(session,sub);"+
     "CREATE TABLE IF NOT EXISTS exchange(session TEXT REFERENCES work(id), prompt TEXT, answer TEXT);"+
-    "CREATE TABLE IF NOT EXISTS checkpoint(session TEXT REFERENCES work(id), data TEXT, applied INTEGER);");
+    "CREATE TABLE IF NOT EXISTS checkpoint(session TEXT REFERENCES work(id), data TEXT, applied INTEGER);"+
+    "CREATE INDEX IF NOT EXISTS checkpoint_session ON checkpoint(session);"+
+    "CREATE TABLE IF NOT EXISTS work_plan(session TEXT PRIMARY KEY REFERENCES work(id), tasks TEXT NOT NULL);"+
+    "CREATE TABLE IF NOT EXISTS work_task(id TEXT PRIMARY KEY,session TEXT NOT NULL REFERENCES work(id),title TEXT NOT NULL,done INTEGER NOT NULL);"+
+    "CREATE INDEX IF NOT EXISTS task_session ON work_task(session);"+
+    "CREATE TABLE IF NOT EXISTS specialist_event(session TEXT NOT NULL REFERENCES work(id),data TEXT NOT NULL);"+
+    "CREATE INDEX IF NOT EXISTS specialist_session ON specialist_event(session);");
   const owner=createHash("sha256").update(JSON.stringify(scope)).digest("hex");
   const many=(sql,...args)=>db.prepare(sql).all(...args);
   const one=(sql,...args)=>db.prepare(sql).get(...args);
@@ -37,7 +43,36 @@ export function openWorkStore(file,scope){
     const archived=()=>!!one("SELECT 1 FROM work_label WHERE session=? AND archived=1",id);
     if(prompt && archived())throw Error("archived");
     const latest=()=>one("SELECT rowid AS id,data FROM checkpoint WHERE session=? AND applied=1 ORDER BY rowid DESC LIMIT 1",id);
+    const tasks=()=>many("SELECT id,title,done FROM work_task WHERE session=? ORDER BY rowid",id);
+    const status=n=>n===1?"Applied":n===-1?"Undone":"Unconfirmed";
     return {
+      plan(text){
+        if(typeof text!=="string" || text.length>8192 || text && (text.split("\n").length>32 ||
+          text.split("\n").some(t=>!/^(pending|completed|in_progress) · .{1,120}$/u.test(t))))throw Error("task");
+        run("INSERT OR REPLACE INTO work_plan VALUES(?,?)",id,text);
+      },
+      task(change){
+        if(archived())throw Error("archived");
+        const title=change?.title?.trim();
+        if(change?.action==="add" && title && title.length<=160 && !/[\x00-\x1f]/.test(title) && tasks().length<64)
+          run("INSERT INTO work_task VALUES(?,?,?,0)",randomUUID(),id,title);
+        else if(change?.action==="toggle" || change?.action==="remove"){
+          const sql=change.action==="toggle"?"UPDATE work_task SET done=1-done":"DELETE FROM work_task";
+          if(!run(sql+" WHERE session=? AND id=?",id,change.id).changes)throw Error("task");
+        }else throw Error("task");
+      },
+      specialist(event){
+        transaction(()=>{
+          run("INSERT INTO specialist_event VALUES(?,?)",id,JSON.stringify(event));
+          run("DELETE FROM specialist_event WHERE session=? AND rowid NOT IN (SELECT rowid FROM specialist_event WHERE session=? ORDER BY rowid DESC LIMIT 100)",id,id);
+        });
+      },
+      review(key){
+        const row=one("SELECT data,applied FROM checkpoint WHERE session=? AND rowid=?",id,key);
+        if(!row)throw Error("scope");
+        const {path,before,after}=JSON.parse(row.data);
+        return {path,before,after,status:status(row.applied)};
+      },
       id, resume:!!one("SELECT 1 FROM transcript WHERE session=? AND sub=''",id),
       lastEdit(){
         const row=one("SELECT data,applied FROM checkpoint WHERE session=? ORDER BY rowid DESC LIMIT 1",id);
@@ -55,6 +90,10 @@ export function openWorkStore(file,scope){
         });
       },
       history:search=>({sessions:sessions(search,id),id,turns:many("SELECT prompt,answer FROM exchange WHERE session=? ORDER BY rowid DESC LIMIT 30",id).reverse(),
+        tasks:tasks(),plan:one("SELECT tasks FROM work_plan WHERE session=?",id)?.tasks??"",
+        agents:many("SELECT data FROM specialist_event WHERE session=? ORDER BY rowid",id).map(r=>JSON.parse(r.data)),
+        changes:many("SELECT rowid AS key,data,applied FROM checkpoint WHERE session=? ORDER BY rowid DESC LIMIT 100",id)
+          .map(({key,data,applied})=>({key,path:JSON.parse(data).path,status:status(applied)})),
         undo:latest()?JSON.parse(latest().data).path:null}),
       mirror({op,subpath="",entries}){
         if(typeof subpath!=="string" || subpath.length>200 || /[\\:]|\.\.|^\//.test(subpath))throw Error("scope");

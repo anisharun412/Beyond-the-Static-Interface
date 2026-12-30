@@ -1,7 +1,7 @@
 import {createSdkMcpServer,tool,type Options,type SDKMessage} from "@anthropic-ai/claude-agent-sdk";
 import {z} from "zod";
 
-export type Activity = {phase:"answer"|"tool"|"finished"|"specialist"|"compacting"|"reset"|"todos"|"toolFailed"; text:string};
+export type Activity = {phase:"answer"|"tool"|"finished"|"specialist"|"compacting"|"reset"|"todos"|"toolFailed"; text:string;agent?:string;role?:string};
 export type Work = {
   session:string; resume:boolean; readOnly:boolean; specialists:boolean;
   mcp?:boolean; parent?:string;
@@ -25,6 +25,8 @@ export function projectEvent(event:SDKMessage, emit:(a:Activity)=>void){
 export const workReport=z.strictObject({summary:z.string(),findings:z.array(z.string()),nextSteps:z.array(z.string())});
 
 export function workOptions(w:Work,emit:(a:Activity)=>void,onReport?:(value:unknown)=>void):Options {
+  const roles=new Map<string,string>();
+  const actor=(id?:string)=>id && roles.has(id)?{agent:id,role:roles.get(id)}:{};
   const file=z.string().min(1).max(240);
   const rpc=(name:string)=>async(input:unknown)=>{
     const result=await w.call(name,input);
@@ -40,7 +42,7 @@ export function workOptions(w:Work,emit:(a:Activity)=>void,onReport?:(value:unkn
     tool("todos","Show the user the current plan. Replace the full list on each update.",{
       todos:z.array(z.object({content:z.string().min(1).max(120),status:z.enum(["pending","in_progress","completed"])})).max(32)
     },async ({todos})=>{
-      emit({phase:"todos",text:todos.map(t=>t.status+" · "+t.content).join("\n")});
+      emit({phase:"todos",text:todos.map(t=>t.status+" · "+t.content.replace(/\s+/g," ")).join("\n")});
       return {content:[{type:"text" as const,text:"Plan updated."}]};
     }),
     tool("ask","Ask the user a clarifying question and wait for a reply.",{question:z.string().min(1).max(400)},rpc("ask")),
@@ -94,7 +96,7 @@ export function workOptions(w:Work,emit:(a:Activity)=>void,onReport?:(value:unkn
         // Do not execute a stale proposal after a user redirected this turn.
         const change=!input.agent_id && await direction();
         if(change)return {hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:change}};
-        emit({phase:"tool",text:name.replace("mcp__project__","")});
+        emit({phase:"tool",text:name.replace("mcp__project__",""),...actor(input.agent_id)});
         return {};
       }]}],
       PostToolUse:[{hooks:[async input=>{
@@ -106,7 +108,7 @@ export function workOptions(w:Work,emit:(a:Activity)=>void,onReport?:(value:unkn
       }]}],
       PostToolUseFailure:[{hooks:[async input=>{
         if(input.hook_event_name==="PostToolUseFailure" && names.includes(input.tool_name))
-          emit({phase:"toolFailed",text:input.tool_name.replace("mcp__project__","")});
+          emit({phase:"toolFailed",text:input.tool_name.replace("mcp__project__",""),...actor(input.agent_id)});
         return {};
       }]}],
       Stop:[{hooks:[async input=>{
@@ -114,8 +116,21 @@ export function workOptions(w:Work,emit:(a:Activity)=>void,onReport?:(value:unkn
         const change=await direction();
         return change?{decision:"block",reason:change}:{};
       }]}],
-      SubagentStart:[{hooks:[async()=>{emit({phase:"specialist",text:"Started"});return {}; }]}],
-      SubagentStop:[{hooks:[async()=>{emit({phase:"specialist",text:"Finished"});return {}; }]}],
+      SubagentStart:[{hooks:[async input=>{
+        if(input.hook_event_name==="SubagentStart"){
+          const role=input.agent_type;
+          roles.set(input.agent_id,role==="researcher" || role==="reviewer" || Object.hasOwn(w.extension?.agents??{},role)?role:"specialist");
+          emit({phase:"specialist",text:"Started",...actor(input.agent_id)});
+        }
+        return {};
+      }]}],
+      SubagentStop:[{hooks:[async input=>{
+        if(input.hook_event_name==="SubagentStop"){
+          emit({phase:"specialist",text:"Finished",...actor(input.agent_id)});
+          roles.delete(input.agent_id);
+        }
+        return {};
+      }]}],
       PreCompact:[{hooks:[async()=>{emit({phase:"compacting",text:""});return {}; }]}],
     },
     persistSession:true,...(w.parent?{resume:w.parent,forkSession:true,sessionId:w.session}:

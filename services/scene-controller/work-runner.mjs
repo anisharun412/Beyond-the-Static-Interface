@@ -60,7 +60,14 @@ try{
   })().catch(()=>{}).finally(()=>{controller.abort();pending?.reply.resolve(false);});
   const oauth=(action==="send" || action==="connect") && req.mcp && req.oauth!=null && !req.readOnly?
     oauthConnection(req.mcp,req.oauth,approve,signal):undefined;
-  if(action==="connect"){
+  if(action==="inspect"){
+    try{
+      const project=projectTools({root,readOnly:true,signal});
+      emit({type:"result",file:project.inspect(req.path)});
+    }catch{throw Error("inspect");}
+  }
+  else if(action==="review")emit({type:"result",change:db.select(req.id).review(req.path)});
+  else if(action==="connect"){
     if(req.readOnly || !req.mcp)throw Error("mcp");
     try{
       const result=await remoteTool(req.mcp,{},approve,signal,fetch,oauth);
@@ -73,6 +80,7 @@ try{
     const parent=req.fork && prompt?db.select(req.id):undefined;
     if(parent && !parent.resume)throw Error("scope");
     session=db.select(parent?null:req.id,prompt);
+    if(action==="task")session.task(req.task);
     if(action==="organize")session.organize(req.labels);
     const tools=(prompt || action==="undo") && projectTools({root,readOnly:req.readOnly,signal,approve,checkpoint:session.checkpoint,mcp:req.mcp,oauth});
     if(action==="undo")session.undo(tools,req.path);
@@ -138,6 +146,11 @@ try{
       const answer=await runWindowsTurn({executable:process.argv[2],resources:process.argv[3],model:wireModel,signal,send,work,
         handoff:{version:1,type:"open",revision:0,turn,nodes:[],scope:null,tools:[]},utterance:prompt,
         activity:event=>{
+          if(event.phase==="todos")session.plan(event.text);
+          if(event.agent){
+            event={...event,at:Date.now(),turn};
+            session.specialist(event);
+          }
           if(event.phase!=="specialist" || event.text==="Started")trace?.activity(event.phase);
           emit({type:"activity",...event});
         }});
@@ -151,7 +164,7 @@ try{
   }
 }catch(e){
   if(trace)await trace.finish(false,usage,signal);
-  const code=failed??(["scope","budget","capacity","tools","connection","format","turns","changed","mirror","skill","metadata","archived","plugin","collector","model","declined","mcp"].includes(e.message)?e.message:"worker");
+  const code=failed??(["scope","budget","capacity","tools","connection","format","turns","changed","mirror","skill","metadata","archived","plugin","collector","model","declined","mcp","task","inspect"].includes(e.message)?e.message:"worker");
   emit({type:"error",code,id:session?.id});
 }finally{
   controller.abort();

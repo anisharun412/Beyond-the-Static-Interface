@@ -405,7 +405,13 @@ export async function runWindowsTurn({ executable, resources, handoff, utterance
       } else if(spawned && event.kind==="activity" && activity){
         const a=event.activity;
         if(typeof a?.text==="string" && ["answer","reset","tool","finished","compacting","specialist","todos","toolFailed"].includes(a.phase)
-          && (activityBytes+=a.text.length+32)<=196608)activity({phase:a.phase,text:a.text.slice(0,8192)});
+          && (activityBytes+=a.text.length+32)<=196608){
+          const scoped=typeof a.agent==="string" && /^[\w-]{1,100}$/.test(a.agent) &&
+            typeof a.role==="string" && /^[\w-]{1,100}$/.test(a.role) &&
+            (a.phase==="specialist"?["Started","Finished"].includes(a.text):
+              ["tool","toolFailed"].includes(a.phase) && ["list","read","search","skill"].includes(a.text));
+          activity({phase:a.phase,text:a.text.slice(0,8192),...(scoped?{agent:a.agent,role:a.role}:{})});
+        }
       } else if(work && event.kind==="failed"){
         throw Error(["budget","turns","format","mirror"].includes(event.code)?event.code:"worker");
       } else if (event.kind === "spawn" && ready && !spawned) {
