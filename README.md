@@ -1,6 +1,8 @@
 # DyUI · Dynamic UI with Agents
 
-## Project agent · 0.17.0
+## Project agent · 0.17.2
+
+Work shows a live task plan when the agent publishes one. Expand **Run activity** to inspect tools and model acknowledgements. Use **Agent settings → Test connection** to check a remote MCP server without a model request. The agent can list resources and read approved text resources on that server.
 
 **Work → Project** now has a conversation, pinned composer and session selector. **Background** opens the job queue. Use the model picker to redirect the next request to another model on the saved connection. Open **Agent settings** for local plugins, specialists, structured reports, MCP OAuth and opt-in OpenTelemetry tracing.
 

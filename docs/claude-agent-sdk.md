@@ -1,6 +1,6 @@
 # Claude Agent SDK in DyUI
 
-DyUI 0.17.0 uses the bundled TypeScript Agent SDK and Windows CLI. The integration targets SDK 0.3.337, pinned by the workspace. [Anthropic's Agent SDK reference](https://code.claude.com/docs/en/agent-sdk/typescript) describes the library. This page describes the capabilities exposed by DyUI.
+DyUI 0.17.2 uses the bundled TypeScript Agent SDK and Windows CLI. The integration targets SDK 0.3.337, pinned by the workspace. [Anthropic's Agent SDK reference](https://code.claude.com/docs/en/agent-sdk/typescript) describes the library. This page describes the capabilities exposed by DyUI.
 
 ## Start with a disposable project
 
@@ -15,6 +15,8 @@ DyUI 0.17.0 uses the bundled TypeScript Agent SDK and Windows CLI. The integrati
 **Project** opens the agent conversation. The folder name and session selector are at the top. The magnifying glass opens search and the adjacent menu manages the selected session. The composer stays at the bottom. Enter submits and Shift + Enter adds a line. During a run it accepts a direction. Previous answers, task updates and approval requests appear in the scrollable conversation. **Background** keeps the separate job queue and its draft. Switching between the tabs preserves the mounted workspace. Leaving Work stops an active foreground task.
 
 ### Change the model
+
+The composer grows with your draft. Scroll up during a run to read earlier messages and select **Jump to latest** to follow progress again. When the agent publishes tasks, expand **Task plan** to inspect progress. **Run activity** shows the latest 40 events. A pending switch moves from queued to waiting, then the selected model changes on a successful response. **Provider confirmed** means the compatible API returned the exact requested model ID. A number identifies each distinct provider response ID in order of first appearance within this run. The same number for two requested models means the provider returned the same ID. Aliases and missing IDs cannot establish which model actually ran on the provider’s hardware. The model picker includes up to five recent successful choices while this folder remains open.
 
 Use the model selector in the composer. Enter an ID available on the saved provider. During a run, choose **Switch on next request**. The in-flight response finishes on the current model, then the next upstream request, including specialist work or a repair, uses the new ID. If no further request occurs DyUI reports the missed switch. A new provider or endpoint must be configured separately in Settings.
 
@@ -37,6 +39,10 @@ Use `{"name":"sample","version":"1.0.0"}` for the manifest. Each Markdown file c
 ### OAuth and OpenTelemetry
 
 Choose **Ask before actions**, then **Agent settings**. Both connections are optional.
+
+Use **Test connection** to list up to 40 tools from the first page, without creating a conversation or calling the model. Check the URL in the approval. The check runs separately and does not keep its credentials for a later run. The OAuth client checks the metadata issuer against the discovered authorization server, requires S256 and validates callback issuer parameters as described in the [MCP authorization specification](https://modelcontextprotocol.io/specification/latest/basic/authorization). A server advertising issuer responses must supply one.
+
+During a run, you can also ask the agent to list remote resources or read a specific text resource. Each operation requires approval. A URI identifies content served by that MCP server. DyUI never opens it as a local path or sends a request to the URI itself. Binary resources and responses with mismatched identifiers are rejected. Approved text can enter the model context and Work transcript.
 
 * For MCP enter a trusted HTTPS Streamable HTTP endpoint and select **Sign in with OAuth**. A public client ID is optional for servers supporting dynamic registration. Use a native public client supporting a loopback redirect to `http://127.0.0.1:<port>/callback`. Review the server, any additional authorization origin and requested scopes. Approve opening the sign-in page in the system browser. Each tool call still needs approval. The MCP SDK performs discovery and a PKCE code exchange. The host checks callback state and limits sign-in to 150 seconds. Access tokens are reused only within the current Work run. New runs require authorization. Public and manual bearer modes remain available. [MCP authorization specification](https://modelcontextprotocol.io/specification/latest/basic/authorization).
 * For tracing enter the complete OTLP HTTP JSON endpoint, for example `http://127.0.0.1:4318/v1/traces`. Only HTTPS or local loopback HTTP endpoints are supported. Approve the export for this run. Declining continues without tracing. DyUI exports a Work span with child provider-request spans, timestamps, status and numeric counts. It omits content, paths, identities, model names and credentials. Export failures are separate from the saved answer. The collector must accept unauthenticated JSON POST requests. Forced process termination can prevent export. [OpenTelemetry protocol](https://opentelemetry.io/docs/specs/otlp/).
@@ -81,6 +87,10 @@ npm ci
 npm run check
 npm run test:scene-ui
 node tests/work-ui.mjs
+node tests/work-oauth-browser.mjs
+# Optional after installing the new build, in a fresh PowerShell session
+$env:DYUI_TEST_INSTALLED_WORK = "1"
+node tests/work-oauth-browser.mjs
 cargo +stable build --locked -p dyui-desktop
 node --test tests/agent-windows.test.mjs
 node --test tests/work-windows.test.mjs
@@ -88,7 +98,7 @@ node --test tests/work-specialists.test.mjs
 npm run desktop:dev
 ```
 
-Build the Windows installer with `npm run desktop:build`. The automated SDK tests use a temporary project and local HTTP fixture with dummy credentials. The UI harness simulates the native channel. Neither is a real provider evaluation. Repeat approval, refusal, session recovery and cancellation manually on a disposable folder before production use.
+The OAuth browser check uses Edge and Git for Windows OpenSSL (override its executable with `OPENSSL`). It generates a disposable certificate and runs a local HTTPS authorization and MCP service. It does not install a root certificate. Build the Windows installer with `npm run desktop:build`. The automated SDK tests use a temporary project and local HTTP fixture with dummy credentials. The UI harness simulates the native channel. Neither is a real provider evaluation. Repeat approval, refusal, session recovery and cancellation manually on a disposable folder before production use.
 
 To exercise the packaged resources and optimized executable directly after building, run the following in PowerShell. Run each suite separately because each test stages private CLI files and competes with concurrent builds for disk and CPU time.
 
@@ -102,6 +112,16 @@ Remove-Item Env:DYUI_TEST_RELEASE
 The first suite checks that a file remains unchanged until approval, the edited file is visible on disk, and a new CLI process receives prior context. It forks the resumed session, invokes a staged skill, checks for the instruction text in the next model request and verifies that the fork has no inherited undo operation. The second suite exercises the project task list, a reviewer with a reduced tool set and a structured report. The post-tool hook retains the main agent's report while background completion events drain. DyUI checks the report against the same schema used for generation.
 
 ## Local verification record
+
+### 0.17.2
+
+Both optimized Windows CLI tests passed, covering an approved edit, streaming, resume, fork, model response IDs, plugin use, task updates, delegation and structured output. The NSIS upgrade preserved all 557 sessions, 1,573 messages, 547 event hashes, 10 Work sessions and 506 transcript rows present immediately before the final installation. SQLite integrity, foreign keys, the executable and 23 controller files were checked.
+
+In the installed app, Chat answered 23 × 11 with 253 and cleared the input. Work declined a connection check, then started a synthetic project turn on `deepseek-v4.1-flash:free`. After the agent asked a question, Work switched to `deepseek-v4-flash:free` and continued the same task with the reply. Returned model IDs changed from local label 1 to label 2. The agent invoked the sample skill, read the test file and preserved both the reply and the file value. Chat retained its original model. Work recorded four provider calls, 9,182 input tokens and 407 output tokens. The local collector received five spans. Both model names were aliases according to the response comparison.
+
+The regression suite passed 450 tests. TypeScript, the Work UI harness and Chromium scene smoke test passed. The UI harness checks pending edits, model changes, a retained draft during connection checks, task progress, session controls and narrow layout.
+
+An isolated HTTPS service exercised the MCP SDK with dynamic registration, an Edge browser consent form, the actual loopback callback, PKCE exchange, issuer validation and separately approved tool discovery and invocation. The test injects the browser opener and uses generated credentials. A separate check starts the installed broker against the fixture with a temporary bearer token. It verifies a bounded result without a provider key or new session. These checks do not establish compatibility with a particular third-party identity service or exercise the Windows default browser handoff.
 
 ### 0.17.0
 

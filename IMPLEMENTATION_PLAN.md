@@ -10,7 +10,11 @@
 - [x] Exercise the Windows CLI with a local provider fixture. Verify approval before edits, cross-process resume, isolated forks, actual skill text, task updates, reviewer delegation and schema-checked output.
 - [x] Verify the installed Windows picker, Chat and Work, reviewer delegation, a structured report and upgrades against the saved DeepSeek connection and a synthetic project.
 - [x] Verify the installed Work workspace, plugin invocation and project read with DeepSeek and a local OTLP receiver. Test different model IDs through the Windows CLI with a fixture.
-- [ ] Verify native Anthropic costs and authenticated MCP behavior with live services.
+- [x] Verify dynamic OAuth registration, browser consent, issuer checks, token exchange, authenticated discovery and invocation against an isolated HTTPS MCP service.
+- [x] Add an independent Work connection check and per-operation approval for MCP resource lists and text reads. Preserve drafts and avoid creating blank conversations.
+- [x] Display published task progress, recent model selections, response identity and queued switch status. Check delayed replies and rejected changes.
+- [x] Verify the 0.17.2 installed Work model change between two live DeepSeek Flash variants in one turn. Check distinct provider response IDs, continued tool use and the unchanged Chat selection.
+- [ ] Verify native Anthropic costs and a third-party MCP identity service with real user consent.
 - [x] Add session title and tag search, archiving and restoration, user updates at SDK hook boundaries, reported token totals and per-operation MCP bearer authentication.
 - [x] Ground reviewer prompts in the selected project and last edit state. Retry malformed proposals once before dispatch and report bounded failure categories.
 - [x] Separate the foreground project chat from the background queue and move advanced controls into Agent settings.
