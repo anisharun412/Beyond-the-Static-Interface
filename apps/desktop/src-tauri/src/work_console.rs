@@ -64,7 +64,10 @@ pub(super) fn run(
     let programs = std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".into());
     let bin = format!(r"{system}\System32");
     let ps = format!(r"{bin}\WindowsPowerShell\v1.0");
-    let exe = format!(r"{ps}\powershell.exe");
+    // A GUI host can have redirected or missing standard handles even when
+    // ConPTY is attached. Bind all three explicitly to the new console.
+    // Only fixed system paths enter this command. User input goes to ConPTY.
+    let exe = format!(r"{bin}\cmd.exe");
     let mut env = vec![
         format!(r"ComSpec={bin}\cmd.exe"),
         format!(r"Path={bin};{system};{ps};{programs}\Git\cmd;{programs}\nodejs"),
@@ -87,7 +90,7 @@ pub(super) fn run(
     env.sort_by_key(|k| k.to_lowercase());
     let env: Vec<_> = (env.join("\0") + "\0\0").encode_utf16().collect();
     let cwd: Vec<_> = folder.as_os_str().encode_wide().chain([0]).collect();
-    let mut cmd: Vec<_> = format!("\"{exe}\" -NoProfile -NoLogo\0")
+    let mut cmd: Vec<_> = format!("\"{exe}\" /d /q /s /c \"\"{ps}\\powershell.exe\" -NoProfile -NoLogo <CONIN$ >CONOUT$ 2>&1\"\0")
         .encode_utf16()
         .collect();
     let app: Vec<_> = exe.encode_utf16().chain([0]).collect();
@@ -185,9 +188,69 @@ pub(super) fn run(
                 .send(json!({"type":"activity","phase":"consoleData","bytes":bytes}))
                 .map_err(|_| error)?,
             Err(mpsc::RecvTimeoutError::Disconnected) => break,
-            Err(_) if unsafe { WaitForSingleObject(process.as_raw_handle(), 0) } == 0 => break,
+            Err(_) if unsafe { WaitForSingleObject(process.as_raw_handle(), 0) } == 0 => {
+                if start.elapsed() < Duration::from_secs(1) {
+                    return Err("PowerShell exited during initialization.");
+                }
+                break;
+            }
             Err(_) => {}
         }
     }
     Ok(json!({"type":"result"}))
+}
+
+#[test]
+fn interactive_console_accepts_input_under_redirected_host_handles() {
+    use tauri::ipc::InvokeResponseBody;
+    let dir = tempfile::tempdir().unwrap();
+    let (send, input) = mpsc::channel();
+    let (tx, output) = mpsc::channel();
+    let events = Channel::new(move |body| {
+        if let InvokeResponseBody::Json(data) = body {
+            let _ = tx.send(serde_json::from_str::<Value>(&data).unwrap());
+        }
+        Ok(())
+    });
+    let client = std::thread::spawn(move || {
+        let mut id = Value::Null;
+        let mut screen = String::new();
+        let mut step = 0;
+        let start = Instant::now();
+        let result = loop {
+            let Ok(frame) = output.recv_timeout(Duration::from_secs(25)) else {
+                break false;
+            };
+            if start.elapsed() > Duration::from_secs(40) {
+                break false;
+            }
+            if frame["phase"] == "consoleReady" {
+                id = frame["text"].clone();
+                continue;
+            }
+            let data: Vec<u8> = serde_json::from_value(frame["bytes"].clone()).unwrap();
+            screen.push_str(&String::from_utf8_lossy(&data));
+            let command = match step {
+                0 if screen.contains("PS ") => "$n=Read-Host 'Count'",
+                1 if screen.contains("Count:") => "11",
+                2 if screen.contains("PS ") => "Write-Output ('verified=' + ([int]$n * 13))",
+                3 if screen.contains("verified=143") => break true,
+                _ => continue,
+            };
+            let answer = json!({"keys":format!("{command}\r")}).to_string();
+            if send.send(json!({"id":id,"answer":answer})).is_err() {
+                break false;
+            }
+            screen.clear();
+            step += 1;
+        };
+        let _ = send.send(Value::Null);
+        result
+    });
+    let result = run(dir.path(), input, events, || Ok(true));
+    assert!(
+        client.join().unwrap(),
+        "PowerShell did not complete the interactive exchange"
+    );
+    result.unwrap();
 }

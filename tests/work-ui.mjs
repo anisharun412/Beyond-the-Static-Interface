@@ -5,7 +5,7 @@ import {readFileSync} from "node:fs";
 
 const bundle=await build({bundle:true,write:false,outdir:"target/work-ui",jsx:"automatic",define:{"process.env.NODE_ENV":'"production"'},
   stdin:{resolveDir:process.cwd(),loader:"tsx",contents:
-    'import {createRoot} from "react-dom/client";import {ProjectAgent} from "./apps/desktop/src/ProjectAgent";createRoot(document.getElementById("root")).render(<ProjectAgent view="view" disabled={false}/>);'}});
+    'import {createRoot} from "react-dom/client";import {ProjectAgent} from "./apps/desktop/src/ProjectAgent";createRoot(document.getElementById("root")).render(<ProjectAgent view="view" disabled={false} visualize={text=>window.brief=text}/>);'}});
 const browser=await chromium.launch({channel:process.env.DYUI_BROWSER||"msedge",headless:true});
 try{
   const page=await browser.newPage({viewport:{width:420,height:800}});
@@ -62,6 +62,10 @@ try{
   for(const f of bundle.outputFiles)if(f.path.endsWith(".js"))await page.addScriptTag({content:f.text});
   const button=name=>page.getByRole("button",{name,exact:true});
   await button("Choose folder").click();
+  await button("Plan a visual").click();
+  assert.match(await page.getByLabel("Project request").inputValue(),/read only/i);
+  assert.equal(await page.getByLabel("Project permissions").inputValue(),"read");
+  await page.getByLabel("Project request").fill("");
   await button("Git").click();
   await button("Staged design.txt").click();
   assert.match(await page.getByLabel("Git diff").innerText(),/\+Project notes/);
@@ -136,6 +140,19 @@ try{
   assert.equal(await page.evaluate(()=>window.lastRequest.plugin),"trees");
   await button("Decline").click();
   await page.locator(".pa-turn").getByText("Done",{exact:true}).waitFor();
+  assert.ok(await button("Visualize in Chat").isDisabled());
+  await button("Editor").click();
+  for(let i=0;i<2;i++){
+    await button("Close file").click();
+    await button("Discard changes").click();
+  }
+  await button("Close inspector").click();
+  await button("Visualize in Chat").click();
+  assert.match(await page.getByLabel("Visual brief").inputValue(),/Done/);
+  await page.getByLabel("Visual brief").fill("How does the retry queue work?");
+  assert.equal(await page.evaluate(()=>window.brief),undefined);
+  await button("Move to Chat draft").click();
+  assert.equal(await page.evaluate(()=>window.brief),"How does the retry queue work?");
   assert.deepEqual(await page.evaluate(()=>window.lastReply),{id:"change",answer:null,token:"local"});
   await page.getByLabel("Project request").fill("Test");
   await button("Run in project").click();
