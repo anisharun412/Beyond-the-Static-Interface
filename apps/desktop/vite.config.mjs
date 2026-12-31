@@ -28,7 +28,9 @@ export default defineConfig({
     // document's original style restriction in addition to the Tauri CSP.
     transformIndexHtml(html,ctx) {
       if(ctx.server)return html;
-      return html.replace("<head>",`<head><meta http-equiv="Content-Security-Policy" content="style-src 'self'">`);
+      // One placeholder only. Tauri replaces each occurrence independently
+      // and registers the resulting value in its response header.
+      return html.replace("<head>",`<head><meta id="work-style-policy" http-equiv="Content-Security-Policy" content="style-src 'self' 'nonce-__TAURI_STYLE_NONCE__'">`);
     },
     generateBundle(){
       for(const [fileName,source] of Object.entries(diagramAssets)) this.emitFile({type:"asset",fileName,source});

@@ -1,6 +1,6 @@
 // Tauri supplies a fresh style-src nonce when serving the bundled page.
-// The Vite development server leaves the placeholder untouched.
+// The Vite development server omits the additional bundled-page policy.
 export function workStyleNonce(){
-  const value=document.querySelector<HTMLMetaElement>('meta[name="work-styles"]')?.nonce;
-  return value && value!=="__TAURI_STYLE_NONCE__"?value:"";
+  const policy=document.querySelector<HTMLMetaElement>("head > meta#work-style-policy");
+  return policy?.content.match(/'nonce-([0-9]+)'/)?.[1]??"";
 }

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {build} from "esbuild";
 import {chromium} from "playwright-core";
 import {readFileSync} from "node:fs";
+import viteConfig from "../apps/desktop/vite.config.mjs";
 
 const bundle=await build({bundle:true,write:false,outdir:"target/work-ui",jsx:"automatic",define:{"process.env.NODE_ENV":'"production"'},
   stdin:{resolveDir:process.cwd(),loader:"tsx",contents:
@@ -62,15 +63,25 @@ try{
   for(const f of bundle.outputFiles)if(f.path.endsWith(".css"))await page.addStyleTag({content:f.text});
   for(const f of bundle.outputFiles)if(f.path.endsWith(".js"))await page.addScriptTag({content:f.text});
   // Test the packaged style policy after loading the harness's static CSS.
-  await page.evaluate(()=>{
-    const token=document.createElement("meta");
-    token.name="work-styles";
-    token.nonce="workTestNonce";
-    const policy=document.createElement("meta");
-    policy.httpEquiv="Content-Security-Policy";
-    policy.content="style-src 'self' 'nonce-workTestNonce'";
-    document.head.append(token,policy);
-  });
+  const bundled=viteConfig.plugins.find(p=>p.name==="isolated-diagrams")
+    .transformIndexHtml(readFileSync("apps/desktop/index.html","utf8"),{});
+  assert.equal(bundled.match(/__TAURI_STYLE_NONCE__/g)?.length,1);
+  const blocked=await page.evaluate(html=>{
+    const doc=new DOMParser().parseFromString(html,"text/html");
+    const policy=doc.querySelector("meta[http-equiv='Content-Security-Policy']");
+    const active=document.createElement("meta");
+    active.httpEquiv=policy.httpEquiv;
+    active.id=policy.id;
+    active.content=policy.content;
+    document.head.append(active);
+    const probe=document.createElement("style");
+    probe.textContent=":root {--test:1}";
+    document.head.append(probe);
+    const denied=!probe.sheet;
+    probe.remove();
+    return denied;
+  },bundled.replace("__TAURI_STYLE_NONCE__","1580029363767369321"));
+  assert.ok(blocked,"Bundled policy must still block arbitrary inline styles");
   const button=name=>page.getByRole("button",{name,exact:true});
   await button("Choose folder").click();
   await button("Plan a visual").click();
