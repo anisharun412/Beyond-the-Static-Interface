@@ -1,17 +1,19 @@
 import {Channel,invoke} from "@tauri-apps/api/core";
 import {useEffect,useRef,useState} from "react";
 import {Glyph} from "./Desktop";
+import {GitPanel,ConsolePanel,Editor,type EditorProps} from "./WorkTools";
 
-export const sections=["Files","Changes","Tasks","Agents"] as const;
+export const sections=["Files","Editor","Git","Changes","Tasks","Agents","Terminal"] as const;
 export type Section=typeof sections[number];
 export type AgentEvent={turn:string;at:number;agent:string;role:string;phase:string;text:string};
 export type TaskChange={action:"add";title:string}|{action:"toggle"|"remove";id:string};
 type Edit={key:number;path:string;status:string};
 export type Records={tasks?:{id:string;title:string;done:number}[];plan?:string;agents?:AgentEvent[];changes?:Edit[]};
 type FileInfo={path:string;entries?:{name:string;directory:boolean}[];text?:string;partial:boolean};
-type Version={before:string|null;after:string};
+type Version={before:string|null;after:string;files?:(Version&{path:string})[]};
 type Result={type:"result";file?:FileInfo;change?:Version&Edit}|{type:"error"};
 type Props={
+  editor:EditorProps;edit:(path:string,text:string)=>void;terminal:Parameters<typeof ConsolePanel>[0];
   section:Section;view:string;token:string;session?:string;history:Records;agents:AgentEvent[];
   busy:boolean;running:boolean;locked:boolean;enabled:boolean;plan:string[];
   close:()=>void;mention:(path:string)=>void;update:(task:TaskChange)=>Promise<boolean>;
@@ -83,10 +85,13 @@ export function WorkInspector(p:Props){
   const path=file?.path??".",parent=path.includes("/")?path.slice(0,path.lastIndexOf("/")):".";
   const entries=file?.entries?.filter(d=>d.name.toLowerCase().includes(filter.toLowerCase()));
   const tasks=p.history.tasks??[],changes=p.history.changes??[];
-  return <aside className="wi" aria-label="Project inspector" onKeyDown={e=>{if(e.key==="Escape"){e.stopPropagation();p.close();}}}>
+  return <aside className="wi" data-wide={["Editor","Terminal","Git"].includes(p.section)} aria-label="Project inspector" onKeyDown={e=>{if(e.key==="Escape"){e.stopPropagation();p.close();}}}>
     <header><h2 tabIndex={-1} ref={heading}>{p.section==="Agents"?"Specialist activity":p.section}</h2>
-      <button type="button" onClick={p.close} aria-label="Close inspector">×</button></header>
+      <button type="button" onClick={p.close} disabled={p.terminal.shell.active} aria-label="Close inspector">×</button></header>
     <div className="wi-scroll">
+      {p.section==="Git" && <GitPanel token={p.token} view={p.view}/>}
+      {p.section==="Terminal" && <ConsolePanel {...p.terminal}/>}
+      {p.section==="Editor" && <Editor {...p.editor}/>}
       {loading && <p role="status">Opening…</p>}
       {error && <p role="alert">{error}</p>}
       {p.section==="Files" && <>
@@ -103,16 +108,20 @@ export function WorkInspector(p:Props){
             <Glyph name={directory?"folder":"note"}/>{name}{directory?"/":""}</button>)}
         </>}
         {file?.text!==undefined && <>
+          <button type="button" className="wi-item" disabled={p.busy||p.locked||file.partial||file.text.length>16000||
+            (p.editor.drafts.length>=8 && !p.editor.drafts.some(d=>d.path===path))}
+            onClick={()=>p.edit(path,file.text!)}><Glyph name="note"/>Edit file</button>
           <button type="button" className="wi-item" disabled={p.busy||p.locked} onClick={()=>p.mention(path)}><Glyph name="plus"/>Add path to prompt</button>
           <pre aria-label="File preview">{file.text||"(empty file)"}</pre>
         </>}
         {file?.partial && <p>Showing only the first {entries?"500 entries":"64,000 characters"}.</p>}
       </>}
       {p.section==="Changes" && <>
-        <p>Saved agent edits in this session, newest first. Commands and external changes aren’t tracked.</p>
+        <p>Saved edits in this session, newest first. Open Git for the full working tree.</p>
         {!changes.length && <p>No saved file edits yet.</p>}
         {change?<><button type="button" onClick={()=>setChange(undefined)}>← All edits</button>
-          <h3>{change.path}</h3><p>{change.status}</p><Review {...change}/></>:
+          <h3>{change.path}</h3><p>{change.status}</p>
+          {change.files?change.files.map(f=><article key={f.path}><strong>{f.path}</strong><Review {...f}/></article>):<Review {...change}/>}</>:
           changes.map(c=><button type="button" key={c.key} className="wi-item" disabled={loading} onClick={()=>void inspect(String(c.key))}>
             <Glyph name="note"/>{c.path}<small>{c.status}</small></button>)}
         {changes.length===100 && <p>Showing the latest 100 edits.</p>}

@@ -3,16 +3,20 @@ import {useEffect,useRef,useState} from "react";
 import {Reply} from "./Reply";
 import {Review,sections,WorkInspector,type Section,type TaskChange,type Records,type AgentEvent} from "./WorkInspector";
 import {Glyph,Mark} from "./Desktop";
+import type {Draft,Shell} from "./WorkTools";
 import "./project-agent.css";
 
 type Folder={token:string;folder:string;native:boolean;model:string};
-type Request={id:string;name:"ask"|"write"|"edit"|"command"|"fetch"|"mcp"|"oauth"|"trace";detail:string;before?:string|null;after?:string};
+type Request={id:string;name:"ask"|"write"|"edit"|"edit_files"|"terminal"|"command"|"fetch"|"mcp"|"oauth"|"trace";detail:string;before?:string|null;after?:string;files?:{path:string;before:string|null;after:string}[]};
 type Event=({type:"approval"}&Request)|{type:"status";calls:number;run:string;specialist?:boolean}|({type:"activity"}&({phase:string;text:string}|AgentEvent));
 type Labels={title:string;tag:string;archived:boolean};
 type History=Records & {id?:string;tools?:string[];sessions:{id:string;title:string;tag:string;archived:number}[];turns:{prompt:string;answer:string}[];undo?:string;calls?:number;
   usage?:{input:number;output:number;turns?:number;cost?:number};updates?:number;exported?:boolean;model?:string;missedSwitch?:boolean};
 const empty:History={sessions:[],turns:[]};
 const errors:Record<string,string>={
+  batch:"Check file paths and sizes. Use existing folders, up to eight files and 96,000 characters across both versions.",
+  rollback:"Some files could not be restored. Check the working tree and unconfirmed changes before continuing.",
+  terminal:"PowerShell ended or a command exceeded its time or input limit. Check the working tree.",
   task:"Could not save the checklist. Refresh this session and try again.",
   mcp:"MCP connection failed. Check the HTTPS address, sign-in and server support for listing tools.",
   declined:"Connection check declined. No model request was made.",
@@ -35,7 +39,7 @@ const errors:Record<string,string>={
   changed:"The file or checkpoint changed. No rollback was applied.",mirror:"The transcript could not be saved. Check Work history before retrying.",
   capacity:"This transcript reached the resume limit. Start another session.",tools:"The SDK requested an unavailable tool."
 };
-const headings={ask:"A question for you",command:"Run a PowerShell command?",write:"Save this file?",edit:"Apply this edit?",fetch:"Contact this address?",mcp:"Allow this remote MCP request?",oauth:"Authorize this connection?",trace:"Export trace for this run?"};
+const headings={ask:"A question for you",command:"Run a PowerShell command?",write:"Save this file?",edit:"Apply this edit?",edit_files:"Apply these file changes together?",terminal:"Terminal",fetch:"Contact this address?",mcp:"Allow this remote MCP request?",oauth:"Authorize this connection?",trace:"Export trace for this run?"};
 export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
   const [folder,setFolder]=useState<Folder>();
   const [history,setHistory]=useState(empty);
@@ -57,6 +61,9 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
   const [preview,setPreview]=useState("");
   const [todos,setTodos]=useState("");
   const [section,setSection]=useState<Section>();
+  const [files,setFiles]=useState<Draft[]>([]);
+  const dirty=files.filter(d=>d.old!==d.text);
+  const [shell,setShell]=useState<Shell>({output:"",active:false});
   const [agents,setAgents]=useState<AgentEvent[]>([]);
   const [steps,setSteps]=useState<string[]>([]);
   const [readOnly,setReadOnly]=useState(true);
@@ -97,24 +104,31 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
     setBusy(true);setError("");
     try{
       const choice=await invoke<Folder|null>("work_folder",{view});
-      if(choice){setSection(undefined);setAgents([]);setFolder(choice);setHistory(empty);setPrompt("");setPreview("");setSteps([]);setTodos("");setConfirm(false);setReadOnly(true);setMcp("");setSkill("");
+      if(choice){setFiles([]);setShell({output:"",active:false});setSection(undefined);setAgents([]);setFolder(choice);setHistory(empty);setPrompt("");setPreview("");setSteps([]);setTodos("");setConfirm(false);setReadOnly(true);setMcp("");setSkill("");
         setModel(choice.model);setRecent([]);setCatalog(undefined);setPendingModel("");setPlugin("");setCollector("");setOauth(false);setClientId("");setBudget("");
         drafts.current.clear();setSearch("");setLabels(undefined);await run("history",choice);}
     }catch(e){setError(String(e));}finally{setBusy(false);}
   }
-  async function run(action:"send"|"history"|"undo"|"organize"|"connect"|"task",target=folder,id?:string,fork=false,task?:TaskChange){
+  async function run(action:"send"|"history"|"undo"|"organize"|"connect"|"task"|"save"|"terminal",target=folder,id?:string,fork=false,task?:TaskChange){
     if(!target || current.current || disabled)return false;
+    if((action==="terminal"||action==="save") && readOnly)return false;
     current.current=target;
     setRunning(action==="send");stick.current=true;
     const check=action==="connect",external=(check||action==="send")&&!readOnly;
     setChecking(check);
     if(check){setPanel(undefined);setCatalog(undefined);}
+    else if(action==="terminal")setShell({active:true,output:""});
     else if(action!=="task"){setDirection("");setQueued(false);setApplied(0);sent.current=0;setSteps([]);}
     if(action==="send"){setAgents([]);if(fork)setTodos("");}
     setError("");setBusy(true);setPreview("");setConfirm(false);
-    setStatus(check?"Checking MCP connection…":action==="send"?"Starting project agent…":"Opening project history…");
+    setStatus(action==="terminal"?"Terminal open":action==="save"?"Checking files…":check?"Checking MCP connection…":action==="send"?"Starting project agent…":"Opening project history…");
     const events=new Channel<Event>(e=>{
       if(current.current!==target)return;
+      if(action==="terminal"){
+        if(e.type==="approval" && e.name==="terminal")setShell(p=>({...p,ready:{id:e.id,detail:e.detail}}));
+        if(e.type==="activity" && e.phase==="console")setShell(p=>({...p,output:(p.output+e.text).slice(-128000)}));
+        return;
+      }
       if(e.type==="approval"){stick.current=true;setSection(undefined);setPanel(undefined);setApproval(e);setReply("");setStatus("Waiting for you");return;}
       if(e.type==="status"){setStatus((e.specialist?"Specialist request ":"Provider request ")+e.calls);setRunId(e.run);return;}
       if(e.phase==="repair"){setSteps(p=>[...p.slice(-39),(errors[e.text]??"Unusable response.")+" Retrying once."]);return;}
@@ -138,7 +152,7 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
     });
     try{
       const result=await invoke<(History&{type:"result"})|{type:"error";code:string}>("work_run",{
-        view,token:target.token,events,request:{action,task,fork,id:id??null,prompt:action==="send"?prompt:null,
+        view,token:target.token,events,request:{action,task,edits:action==="save"?dirty:undefined,fork,id:id??null,prompt:action==="send"?prompt:null,
           labels:action==="organize"?labels:null,search:target===folder?search.trim():"",
           readOnly,specialists,structured,effort:target.native?effort||null:null,budget:target.native && budget?Number(budget):null,
           skill:action==="send"?skill.trim()||null:null,
@@ -147,12 +161,18 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
           collector:action==="send" && !readOnly?collector.trim()||null:null,
           oauth:external && mcp.trim() && oauth?clientId.trim():null,
           mcp:external?mcp.trim()||null:null,path:action==="undo"?history.undo:null}});
-      if(result.type==="error"){setSection(undefined);setError(errors[result.code]??"Work stopped. Reopen the session to check saved activity before retrying.");}
+      if(action==="terminal"){
+        if(result.type==="error")setShell(p=>({...p,output:p.output+"\n"+errors.terminal}));
+        return result.type==="result";
+      }
+      if(result.type==="error"){setSection(undefined);setError(action==="save"&&result.code==="declined"?"Save declined. Your drafts remain in Editor.":errors[result.code]??"Work stopped. Reopen the session to check saved activity before retrying.");}
       else if(check)setCatalog(result.tools??[]);
       else{
         setHistory(action==="task"?{...history,tasks:result.tasks}:result);setLabels(undefined);
         setTodos(result.plan??"");setAgents(result.agents??[]);
         if(action==="organize")setPanel(undefined);
+        if(action==="save"){setFiles([]);setSection("Changes");}
+        if(action==="history" && result.id!==history.id){setFiles([]);setShell({active:false,output:""});}
         if(action==="send"){
           const accepted=result.model??model;
           setModel(accepted);
@@ -167,8 +187,17 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
         }
       }
       return result.type==="result";
-    }catch(e){setError(String(e));return false;}
-    finally{current.current=undefined;setBusy(false);setRunning(false);setChecking(false);setRunId("");setPendingModel("");setSwitching("");setApproval(undefined);setStatus("");setPreview("");}
+    }catch(e){
+      if(action==="terminal")setShell(p=>({...p,output:p.output+"\n"+String(e)}));else setError(String(e));return false;
+    }
+    finally{if(action==="terminal")setShell(p=>({active:false,output:p.output+"\n[session ended]\n"}));
+      current.current=undefined;setBusy(false);setRunning(false);setChecking(false);setRunId("");setPendingModel("");setSwitching("");setApproval(undefined);setStatus("");setPreview("");}
+  }
+  async function terminalReply(command:string|null){
+    if(!shell.active || (command && !shell.ready))return;
+    setShell(p=>({active:true,output:p.output+(command?"PS "+shell.ready?.detail+"> "+command+"\n":"")}));
+    try{await invoke("work_reply",{token:folder?.token,id:shell.ready?.id??null,answer:command});}
+    catch{setError("The terminal session ended.");}
   }
   async function switchModel(){
     const id=modelDraft.trim();
@@ -203,10 +232,11 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
   const showHistory=()=>{setLabels(undefined);setPanel("sessions");};
   return <div className="project-agent">
     {folder && <div className="pa-bar">
-      <button type="button" title={folder.folder} aria-label="Change folder" disabled={busy||disabled} onClick={()=>void choose()}>
+      <button type="button" title={dirty.length?"Save or discard edits first":folder.folder} aria-label="Change folder" disabled={busy||disabled||!!dirty.length} onClick={()=>void choose()}>
         <Glyph name="folder"/><span>{folder.folder.split(/[\\/]/).pop()}</span></button>
       <span aria-hidden="true">/</span>
-        <select aria-label="Project agent session" disabled={busy} value={history.id??""} onChange={e=>{
+        <select aria-label="Project agent session" disabled={busy||!!dirty.length} value={history.id??""} onChange={e=>{
+          setFiles([]);setShell({active:false,output:""});
           setLabels(undefined);setConfirm(false);setSection(undefined);setAgents([]);setTodos("");setSteps([]);
           if(e.target.value)void run("history",folder,e.target.value);
           else{drafts.current.set(history.id??"",prompt);setPrompt(drafts.current.get("")??"");setHistory({...empty,sessions:history.sessions});}
@@ -215,18 +245,18 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
           {history.sessions.map(s=><option value={s.id} key={s.id}>{s.archived?"Archived · ":""}{s.title}{s.tag?" · "+s.tag:""}</option>)}
         </select>
 
-      <button type="button" aria-label="Search sessions" title="Search sessions" disabled={busy} onClick={showHistory}><Glyph name="search"/></button>
+      <button type="button" aria-label="Search sessions" title="Search sessions" disabled={busy||!!dirty.length} onClick={showHistory}><Glyph name="search"/></button>
       {selected && <button type="button" aria-label="Manage session" title="Manage session" disabled={busy} onClick={()=>{
         setLabels({title:selected.title.replace(/\s+/g," "),tag:selected.tag??"",archived:!!selected.archived});setPanel("sessions");
       }}><Glyph name="more"/></button>}
     </div>}
     {folder && <nav className="wi-tabs" aria-label="Project tools">
       {sections.map((name,i)=>{
-        const count=[0,history.changes?.length,(history.tasks?.filter(t=>!t.done).length??0)+tasks.length-complete,
-          new Set(agents.map(e=>e.turn+e.agent)).size][i];
-        return <button key={name} type="button" disabled={!!approval||disabled} aria-label={name}
+        const count=[0,dirty.length,0,history.changes?.length,(history.tasks?.filter(t=>!t.done).length??0)+tasks.length-complete,
+          new Set(agents.map(e=>e.turn+e.agent)).size,0][i];
+        return <button key={name} type="button" disabled={!!approval||disabled||shell.active} aria-label={name}
           aria-pressed={section===name} onClick={()=>setSection(section===name?undefined:name)}>
-          <Glyph name={(["folder","note","work","flow"] as const)[i]}/>{name}{!!count && <span>{count}</span>}</button>;
+          <Glyph name={(["folder","note","flow","note","work","flow","scene"] as const)[i]}/>{name}{!!count && <span>{count}</span>}</button>;
       })}
     </nav>}
     <div className="wi-body">
@@ -269,6 +299,7 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
         {approval.name==="fetch" && <p>The response will be shared with the model.</p>}
         {approval.name==="mcp" && <p>{checking?"Only list tools. No model request or session will be created.":"A remote tool may change external data. Check the endpoint and arguments. The response will be shared with the model."}</p>}
         <pre>{approval.detail}</pre>
+        {approval.files?.map(f=><article key={f.path}><strong>{f.path}</strong><Review before={f.before} after={f.after}/></article>)}
         {approval.name==="mcp" && !oauth && <label>Optional MCP server token
           <input ref={bearer} type="password" autoComplete="off" maxLength={2048} spellCheck={false}/>
           <small>Only enter a token issued by this server. It will be sent to this endpoint for this operation only. Never enter your model key.</small>
@@ -314,7 +345,7 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
             <option value="read">Read only</option><option value="approve">Ask before actions</option></select>
           <button type="button" className="pa-model" disabled={!!budget || !!pendingModel || !!switching || (busy&&!runId)} aria-label="Switch model" title={model} onClick={openModel}><span>{model||"Model"}</span><Glyph name="down"/></button>
           {!busy && history.id && <button type="button" title="Fork and run" aria-label="Fork and run" disabled={!canSend} onClick={()=>void run("send",folder,history.id,true)}><Glyph name="flow"/></button>}
-          {busy && <button type="button" className="pa-stop" onClick={()=>void respond(null,null)}>Stop</button>}
+          {busy && !shell.active && <button type="button" className="pa-stop" onClick={()=>void respond(null,null)}>Stop</button>}
           <button className="pa-send" aria-label={running?"Send update":"Run in project"} type="button"
             disabled={running?(!runId||queued||!direction.trim()||!!approval||applied>=4):!canSend}
             onClick={()=>running?void steer():void run("send",folder,history.id)}><Glyph name="arrow"/></button>
@@ -326,7 +357,15 @@ export function ProjectAgent({view,disabled}:{view:string;disabled:boolean}){
     </div>
     {folder && section && <WorkInspector key={folder.token+section+history.id} section={section} token={folder.token} view={view}
       history={history} session={history.id} agents={agents} busy={busy} running={running} locked={!!selected?.archived||disabled}
-      enabled={specialists} settings={()=>setPanel("options")} plan={tasks} close={()=>setSection(undefined)}
+      enabled={specialists} settings={()=>setPanel("options")} plan={tasks} close={()=>{if(!shell.active)setSection(undefined);}}
+      terminal={{shell,locked:disabled||busy||readOnly||!!selected?.archived,start:()=>void run("terminal"),
+        submit:command=>void terminalReply(command),stop:()=>void terminalReply(null),clear:()=>setShell(p=>({...p,output:""}))}}
+      editor={{drafts:files,setDrafts:setFiles,busy,readOnly,locked:disabled||!!selected?.archived,
+        files:()=>setSection("Files"),save:()=>void run("save",folder,history.id)}}
+      edit={(path,text)=>{
+        const draft=files.find(d=>d.path===path)??{path,old:text,text};
+        setFiles([draft,...files.filter(d=>d.path!==path)]);setSection("Editor");
+      }}
       mention={path=>{setPrompt(value=>value+(value?" ":"")+JSON.stringify(path)+" ");setSection(undefined);requestAnimationFrame(()=>textbox.current?.focus());}}
       update={task=>run("task",folder,history.id,false,task)}/>}
     </div>

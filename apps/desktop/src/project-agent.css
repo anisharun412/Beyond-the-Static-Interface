@@ -75,7 +75,7 @@
 .reply-preview {font:inherit;font-size:15px;color:var(--ink);max-height:8em;overflow:auto}
 .wi-body,.wi-chat {display:flex;min-height:0;min-width:0;flex:1}
 .wi-chat {flex-direction:column;container-type:inline-size}
-.wi-tabs {display:flex;align-items:center;gap:5px;padding:0 clamp(8px,3vw,38px) 8px;border-bottom:1px solid var(--rule)}
+.wi-tabs {display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:0 clamp(8px,2vw,24px) 8px;border-bottom:1px solid var(--rule)}
 .wi-tabs button {font-weight:500;font-size:13px;padding:6px 10px}
 .wi-tabs button[aria-pressed=true],.wi-tabs button:hover,.wi button:hover {color:var(--iris);background:#e3e6ff}
 .wi-tabs span {font-size:11px;padding:1px 6px;background:#dde3f4;color:#34365b;border-radius:12px}
@@ -108,9 +108,23 @@
 .wi-agent small {display:block;font-size:12px}
 .wi-agent ol {list-style:none;margin:12px 0 0;padding:0 0 0 10px;border-left:2px solid #7ad7c5}
 .wi-agent time {font-size:12px;margin-right:8px}
+.wi[data-wide=true] {width:48%}
+.wi .wi-code,.wi .wi-console,.wi .wi-diff {box-sizing:border-box;width:100%;min-height:180px;max-height:48vh;padding:12px;border-radius:10px;font:13px/1.55 Consolas,monospace;tab-size:2;overflow:auto}
+.wi .wi-console {background:#111935;color:#d8fff4;height:32vh;white-space:pre-wrap}
+.wi .wi-code {background:#fff;color:#18203d;resize:vertical;height:35vh;border:1px solid var(--rule)}
+.wi-docs {display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
+.wi-docs button[aria-pressed=true] {background:#dedffd;color:#332687}
+.wi-diff span {display:block}
+.wi-diff span[data-prefix="+"] {background:#def8f0;color:#136551}
+.wi-diff span[data-prefix="-"] {background:#ffe5ea;color:#92293e}
+.wi-diff span[data-prefix="@"] {background:#edf0ff;color:#4035b2}
+.wi .wi-line button {flex-shrink:0}
+@container (max-width:910px){
+ .wi-tabs svg {display:none}
+}
 @container (max-width:760px){
  .wi-body:has(.wi) .wi-chat {display:none}
- .wi {width:100%;border:0}
+ .wi,.wi[data-wide=true] {width:100%;border:0}
  .wi-tabs {justify-content:space-evenly;gap:2px}
  .wi-tabs button {padding:6px 4px;font-size:12px;gap:3px}
 }

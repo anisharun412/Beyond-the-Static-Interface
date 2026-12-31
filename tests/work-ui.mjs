@@ -28,6 +28,8 @@ try{
         window.finish({type:"result",sessions:[{id:"x",title:"Test"}],id:"x",turns:[{prompt:"Test",answer:"Done"}]});
         return;
       }
+      if(args.request.action==="git")return {type:"result",git:args.request.path==="Staged:design.txt"?
+        {patch:"+Project notes"}:{branch:"main",items:[{path:"design.txt",side:"Staged",code:"A"}],total:1,hidden:0}};
       if(args.request.action==="inspect")return {type:"result",file:args.request.path==="."?
         {path:".",entries:[{name:"design.txt",directory:false}]}:{path:"design.txt",text:"Project notes"}};
       if(args.request.action==="task"){
@@ -60,6 +62,12 @@ try{
   for(const f of bundle.outputFiles)if(f.path.endsWith(".js"))await page.addScriptTag({content:f.text});
   const button=name=>page.getByRole("button",{name,exact:true});
   await button("Choose folder").click();
+  await button("Git").click();
+  await button("Staged design.txt").click();
+  assert.match(await page.getByLabel("Git diff").innerText(),/\+Project notes/);
+  await button("← Working tree").click();
+  await button("Terminal").click();
+  assert.ok(await button("Start terminal").isDisabled());
   await button("Files").click();
   await button("design.txt").click();
   await page.getByText("Project notes").waitFor();
@@ -71,6 +79,18 @@ try{
   const permissions=page.getByLabel("Project permissions");
   assert.equal(await permissions.inputValue(),"read");
   await permissions.selectOption("approve");
+  await button("Files").click();
+  if(!await button("Edit file").isVisible())await button("design.txt").click();
+  await button("Edit file").click();
+  await page.getByLabel("Edit design.txt").fill("Updated notes");
+  await page.getByLabel("New file path").fill("draft.md");
+  await button("New").click();
+  await page.getByLabel("Edit draft.md").fill("Second draft");
+  assert.ok(await button("Review edits (2)").isEnabled());
+  await button("Git").click();
+  await button("Editor").click();
+  assert.equal(await page.getByLabel("Edit draft.md").inputValue(),"Second draft");
+  await button("Close inspector").click();
   await button("Switch model").click();
   await page.getByLabel("Model ID").fill("different-model");
   await button("Use model").click();
