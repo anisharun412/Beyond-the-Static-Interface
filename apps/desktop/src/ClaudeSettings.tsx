@@ -42,6 +42,7 @@ export interface TurnMetrics {
   outputTokens:number|null;
   retries:number;
   drawingIssues?:string[];
+  artwork?:string[];
   rejections:{model:number;drawing:number;host:number};
   attempts:Array<{review:boolean;status:number;startMs:number;durationMs:number;input:number|null;output:number|null;
     retryCause?:"length"|"arguments"|"format"|"unknown";
@@ -59,6 +60,13 @@ const drawingReasons:Record<string,string>={
   mount:"Rod attachment",palette:"Material colors",direction:"Shot or stroke settings",
   actorfields:"Component fields",identity:"Component identity",schema:"Scene fields"
 };
+const artLabels:Record<string,string>={
+  material:"Material change",missing:"No matching director artwork",director:"Director design",specialist:"Artist review",
+  budget:"Request budget reached",salvaged:"Optional layers repaired",plots:"Verified readings only",
+  composed:"Framed illustration",unframed:"Camera plan skipped",illustrated:"Illustration",
+  sparse:"Insufficient subject detail",covered:"Hidden change",signal:"Unknown signal",binding:"Invalid motion binding",
+  geometry:"Mechanism geometry",parts:"Invalid shape data",bounds:"Outside drawing area",static:"No visible change"
+};
 function LastRequest({metrics:m}:{metrics:TurnMetrics}){
   const count=(value:number|null)=>value===null?"unavailable":value.toLocaleString();
   return <details className="prefs-info">
@@ -69,6 +77,7 @@ function LastRequest({metrics:m}:{metrics:TurnMetrics}){
       {m.firstCommitMs!==null && <> · First scene saved at {m.firstCommitMs} ms</>}</p>
     <p>Rejected proposals · Simulation {m.rejections.model} · Drawing {m.rejections.drawing} · Host {m.rejections.host}</p>
     {!!m.drawingIssues?.length && <p>Drawing checks · {m.drawingIssues.map(code=>drawingReasons[code]??code).join(" · ")}</p>}
+    {!!m.artwork?.length && <p>Artwork · {m.artwork.map(code=>artLabels[code]??code).join(" → ")}</p>}
     <ol>{m.attempts.map((a,i)=><li key={i}>{a.specialist?
       ({simulation:"Simulation repair",visual:"Visual design",staging:"Scene staging"}[a.specialist]+" specialist · "+
       (a.outcome==="accepted"?(a.simplified?"Drawing accepted with reduced detail":"Proposal accepted"):"Director fallback ("+a.reason+")")):a.review?"Visual review":"Generation"} · {a.status?"HTTP "+a.status:"No response"} · {a.durationMs} ms

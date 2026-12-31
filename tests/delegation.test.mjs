@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createTurnMeter} from "../services/scene-controller/turn-meter.mjs";
 import {createDelegator} from "../services/scene-controller/delegation.mjs";
+import {materialQuestion,materialLayers,studyIssue} from "../services/scene-controller/src/simulation/material-study.ts";
 import {drawingArguments} from "../services/scene-controller/src/simulation/specialist-art.ts";
 import {chatCompletions} from "../services/scene-controller/chat-completions.mjs";
 import {limitBeatRepairs,runWindowsTurn,directTransferEligible} from "../services/scene-controller/windows-turn.mjs";
@@ -38,6 +39,90 @@ const init=(request,options={})=>{
 };
 const beat=program=>({version:1,beatNo:1,baseRev:0,
   ops:[{type:"create",alias:"simulation",content:{type:"simulate_model",program}}]});
+
+const discQuestion="How does a 90 C brake disc cool in a 20 C room if the temperature gap halves each minute? Show the temperature and remaining gap at 0, 1, 2 and 3 minutes.";
+const studyFilm={drawing:[
+  {id:"rotor",parts:[{kind:"disc",box:[163,12,150,150],color:"#ff8030",signal:"T"},
+    {kind:"disc",box:[191,40,94,94],color:"#6b7481"},
+    {kind:"dots",box:[180,29,116,116],color:"#152633",size:5,count:8}]},
+  {id:"hub",parts:[{kind:"disc",box:[221,70,34,34],color:"#172b36"}]}
+],shots:["wide","rotor","hub","wide"]};
+
+test("thermal state outranks a mechanism noun without replacing actual movement",async()=>{
+  assert.ok(materialQuestion(discQuestion));
+  assert.ok(materialQuestion("Show the changing intensity of a lamp."));
+  assert.equal(materialQuestion("How does the piston displacement affect temperature?"),false);
+  const {delegate,meter}=init(()=>assert.fail("unexpected delegation"),{utterance:discQuestion});
+  assert.equal(delegate.director.spatial,false);
+  assert.ok(delegate.director.study);
+  delegate.director.stage(program,studyFilm);
+  const result=await delegate.model(program);
+  assert.equal(result.standard,false);
+  assert.equal(meter.report().attempts.length,0);
+  assert.deepEqual(meter.report().artwork,["material","director","composed"]);
+  const frames=result.views[0].frames;
+  assert.equal(frames[0].filter(m=>m[1].startsWith("art-rotor_")).length,10);
+  assert.match(JSON.stringify(frames.at(-1)),/28\.75/);
+  const broken={id:"reflection",optional:true,parts:[{kind:"path",color:"invalid"}]};
+  const withExtra={...studyFilm,drawing:[...studyFilm.drawing,broken]};
+  assert.deepEqual(materialLayers(withExtra),{...materialLayers(studyFilm),repaired:true});
+  broken.optional=false;
+  assert.throws(()=>materialLayers(withExtra));
+  assert.throws(()=>materialLayers({drawing:[{id:"rim",parts:[{kind:"dots",box:[0,0,3,3],size:3,count:10,color:"#fff"}]}]}));
+});
+
+test("a brake cooling question asks for material art at the provider boundary and compiles the first reply",async()=>{
+  let request;
+  const {delegate,meter}=init((_,options)=>{
+    request=JSON.parse(options.body);
+    return reply("simulate_model",{title:"Cooling",assumption:"Fixed ambient temperature",
+      quantities:[{key:"T",label:"Disc",start:90,next:"20+(T-20)/2",unit:"C"},
+        {key:"gap",label:"Gap",start:70,next:"gap/2",unit:"C"}],
+      checks:["abs(T-gap-20)<0.00001"],steps:["Hot","Cooling","Less heat","Closer"],film:studyFilm});
+  },{utterance:discQuestion});
+  const send=chatCompletions(setup.endpoint,setup.key,setup.model,meter.generate,0,discQuestion,true,delegate.director);
+  const answer=await send({messages:[{role:"user",content:discQuestion}],tools:[{name:"mcp__scene__submit_beat"}],max_tokens:4096});
+  const film=request.tools[0].function.parameters.properties.film;
+  assert.deepEqual(film.required,["drawing"]);
+  assert.equal(film.properties.rig,undefined);
+  assert.match(JSON.stringify(request.messages),/distinctive silhouette/);
+  const compiled=(await answer.json()).content[0].input.ops[0].content.program;
+  const scene=await delegate.model(compiled);
+  assert.ok(!scene.standard);
+  assert.equal(meter.report().attempts.length,1);
+  assert.deepEqual(meter.report().artwork,["material","director","composed"]);
+});
+
+test("an occluded change triggers one grounded specialist revision without leaking the rejected film",async()=>{
+  const hidden=structuredClone(studyFilm);
+  hidden.drawing[0].parts[0].box=[203,53,20,20];
+  hidden.drawing[0].id="privateFace";
+  let calls=0;
+  const {delegate,meter}=init((_,options)=>{
+    calls++;
+    const req=JSON.parse(options.body);
+    assert.match(req.messages[0].content,/change was hidden/);
+    assert.doesNotMatch(options.body,/privateFace|private-session/);
+    assert.equal(JSON.parse(req.messages[1].content).verifiedFrames.at(-1).T,28.75);
+    assert.ok(req.tools[0].function.parameters.required.includes("drawing"));
+    return reply("propose_visual",studyFilm);
+  },{utterance:discQuestion});
+  delegate.director.stage(program,hidden);
+  const result=await delegate.model(program);
+  assert.equal(calls,1);
+  assert.equal(result.standard,false);
+  assert.deepEqual(meter.report().artwork,["material","director","covered","specialist","composed"]);
+  assert.equal(meter.report().attempts[0].outcome,"accepted");
+  assert.equal(studyIssue({frames:[[],[]]}),"sparse");
+});
+
+test("missing artwork and a failed specialist preserve math and content-free diagnostics",async()=>{
+  const {delegate,meter}=init(()=>reply("propose_visual",{drawing:"private rejected data"}),{utterance:discQuestion});
+  assert.equal((await delegate.model(program)).standard,true);
+  meter.artEvent("untrusted");
+  assert.deepEqual(meter.report().artwork,["material","missing","specialist","parts","plots"]);
+  assert.doesNotMatch(JSON.stringify(meter.report()),/private|untrusted/);
+});
 
 test("checked readings arrive before delayed art, and failed art leaves the same computed values",async()=>{
   const openings=[];

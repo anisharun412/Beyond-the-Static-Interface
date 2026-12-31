@@ -1,0 +1,123 @@
+import {z} from "zod";
+import type {Studio} from "@ls/catalog";
+import {direction} from "./film-design.ts";
+import {round} from "./art.ts";
+import {extent} from "./film-composition.ts";
+
+// A noun can name a machine without asking for its kinematics. Use the
+// measured change to distinguish a material study from a linkage or flow.
+export function materialQuestion(text:string){
+  return /\b(?:temperature|heat|thermal|cooling|cools?|heats?|brightness|luminance|intensity|glow|magneti[sz]ation|radiation|light output|irradiance|humidity|concentration|corrosion|density|damping|vibration amplitude)\b/i.test(text) &&
+    !/\b(?:thermometer|tanks?|transfer(?:s|ring)? (?:to|from)|pumping|rotat\w*|clockwise|angular|slides?|sliding|displacement|linkage|piston|contact|velocity|torque|position|shaft|travel|hinge|trajectory|gear train|side.by.side|chart only|plot only|graph only)\b/i.test(text);
+}
+
+export const studyGuide="Show the physical subject undergoing change. Author film.drawing as 2-5 named layers from back to front with 6-14 parts total. Design your own composition in a 480 by 174 landscape. Stay within x 6..474 y 6..168. Use a distinctive silhouette, internal features and a visible environmental effect. Give each part a hex color. Rect and disc box=[left,top,width,height]. Line box=[x1,y1,x2,y2]. For radial details, dots box is the orbit bounds with count 3..10 and size 1..6 for the dot radius. Use absolute M L Q C Z path for shapes. Close filled contours with Z. Bind signal to brighten material at higher readings. Use pulse with a box for a changing halo behind the subject, or change the reach of a field by moving a layer with signal and dx or dy from minimum to maximum. Keep the solid object stationary unless it really moves. Use shots with layer IDs to frame a detail between wide shots. No labels, arrows, charts or gauges. Omit unused fields.";
+
+const coord=z.number().min(0).max(480);
+const color=z.string().regex(/^#(?:[\da-fA-F]{3}|[\da-fA-F]{6})$/);
+function contract(keys?:string[]){
+  const signal=(keys?z.enum(keys):z.string().regex(/^[a-zA-Z]\w{0,19}$/)).optional();
+  const part=z.strictObject({
+    kind:z.enum(["rect","disc","line","path","pulse","dots"]),color,signal,
+    box:z.array(coord).length(4).optional(),path:z.string().min(1).max(300).optional(),
+    size:z.number().min(0).max(60).optional(),count:z.number().int().min(3).max(10).optional()
+  });
+  const layer=z.strictObject({id:z.string().regex(/^[a-zA-Z][\w-]{0,14}$/),
+    parts:z.array(part).min(1).max(20),signal,optional:z.boolean().optional(),
+    dx:z.number().min(-400).max(400).optional(),dy:z.number().min(-150).max(150).optional()});
+  return direction.pick({shots:true}).extend({paper:color.optional(),drawing:z.array(layer).min(1).max(8)});
+}
+export function studyParameters(keys?:string[]){
+  const {$schema:_,...parameters}=z.toJSONSchema(contract(keys),{target:"draft-7"});
+  return parameters;
+}
+
+// Expand repetitions before the shared shape, binding and viewport checks.
+// Never truncate a pattern or use a generated expression as executable code.
+function expandStudy(input:unknown){
+  const film=contract().parse(input);
+  let total=0;
+  return {...film,drawing:film.drawing.map(layer=>{
+    const parts=[];
+    for(const part of layer.parts){
+      const {kind,box,path,count,size=2,color,signal}=part;
+      if(kind==="path"?(!path || box):(!box || path))throw Error("shape");
+      if(kind!=="dots"){
+        if(count!==undefined)throw Error("count");
+        parts.push(part);
+      }else{
+        if(!count || size<1 || size>6)throw Error("repeat");
+        const [x,y,w,h]=box!;
+        if(Math.min(w,h)*Math.sin(Math.PI/count)<=2*size)throw Error("overlap");
+        for(let i=0;i<count;i++){
+          const a=2*Math.PI*i/count;
+          parts.push({kind:"disc",color,signal,box:[round(x+w*(1+Math.cos(a))/2-size),
+            round(y+h*(1+Math.sin(a))/2-size),2*size,2*size]});
+        }
+      }
+    }
+    total+=parts.length;
+    if(total>32 || parts.length>20)throw Error("density");
+    return {...layer,parts};
+  })};
+}
+
+// Retry only with independently optional scenery removed. An ambiguous ID
+// or a malformed envelope must never authorize stripping a required layer.
+export function materialLayers(input:unknown){
+  try{return {film:expandStudy(input),repaired:false};}
+  catch(error){
+    const list=z.object({drawing:z.array(z.object({id:z.string(),optional:z.boolean().optional()})
+      .passthrough()).max(8)}).safeParse(input);
+    if(!list.success)throw error;
+    const {drawing}=list.data;
+    if(new Set(drawing.map(l=>l.id)).size!==drawing.length)throw error;
+    for(const layer of drawing.filter(l=>l.optional).reverse()){
+      try{
+        const film=expandStudy({...input as object,drawing:drawing.filter(l=>l!==layer)});
+        return {film,repaired:true};
+      }catch{ /* The next candidate also has to pass the entire contract. */ }
+    }
+    throw error;
+  }
+}
+
+// Compare executed artwork only. Captions, numeric labels and camera motion
+// cannot count as an illustrated physical change. A later opaque face may
+// hide a valid binding. Use its inscribed bounds for a conservative proof.
+export function studyIssue(scene:Studio){
+  const art=scene.frames.map(frame=>frame.filter(m=>m[0]!=="text" && m[1].startsWith("art-")));
+  const first=art[0];
+  if(first.length<4 || !first.some(m=>{
+    const b=extent(m);
+    return m[0]!=="line" && b.right-b.left>=32 && b.bottom-b.top>=28;
+  }))return "sparse";
+  const exposed=art.map(frame=>frame.filter((mark,i)=>{
+    const b=extent(mark);
+    return !frame.slice(i+1).some(face=>{
+      if(face[0]==="rect"){
+        const [, ,x,y,w,h,,r]=face;
+        return x+r<=b.left && x+w-r>=b.right && y+r<=b.top && y+h-r>=b.bottom;
+      }
+      if(face[0]!=="circle")return false;
+      const [, ,x,y,r]=face;
+      if(mark[0]==="circle")return Math.hypot(x-mark[2],y-mark[3])+mark[4]<=r;
+      return Math.hypot(Math.max(Math.abs(x-b.left),Math.abs(x-b.right)),
+        Math.max(Math.abs(y-b.top),Math.abs(y-b.bottom)))<=r;
+    });
+  }));
+  if(exposed.some(f=>f.length<3))return "covered";
+  const initial=JSON.stringify(exposed[0]);
+  if(exposed.every(f=>JSON.stringify(f)===initial))return "covered";
+}
+
+export function artCorrection(issue:string){
+  switch(issue){
+    case "sparse":return "Design a larger recognizable subject with internal structure, a fixed reference and distinct material layers.";
+    case "covered":return "The state change was hidden. Expose the moving feature on the front surface or extend it past the silhouette.";
+    case "bounds":case "geometry":return "Reduce the painted footprint and leave a margin throughout every pose.";
+    case "signal":case "binding":case "motion":case "static":return "Bind the visible change to an exact supplied changing key. Keep a fixed reference.";
+    case "layout":return "Keep the readout area clear. Do not draw text or cover indicators.";
+    default:return "Return a complete illustration using the supplied schema. Prefer fewer, fully specified shapes.";
+  }
+}

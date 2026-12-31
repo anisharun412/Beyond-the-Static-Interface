@@ -69,6 +69,7 @@ export function createTurnMeter({protocol,endpoint,model,sceneTurn,signal,reques
   const rejections={model:0,drawing:0,host:0};
   const modelIssues=[];
   const drawingIssues=[];
+  const artwork=[];
   function wrap(review=false,specialist){
     return async(url,init,cause)=>{
       signal.throwIfAborted();
@@ -137,6 +138,12 @@ export function createTurnMeter({protocol,endpoint,model,sceneTurn,signal,reques
         throw new TurnBudgetError();
       return wrap(false,role)(url,init);
     },
+    artEvent(code){
+      if(artwork.length<12 && ["material","missing","director","specialist","budget","salvaged","plots","composed",
+        "unframed","illustrated","parts","format","validation","geometry","bounds","layout","signal","binding",
+        "static","motion","sparse","covered","arguments","truncated","transport","tool","response"].includes(code))
+        artwork.push(code);
+    },
     decodeIssue(code){
       const attempt=attempts.find(a=>a.specialist==="visual");
       if(attempt && ["box","paint","identity","primitive","schema","fields"].includes(code))
@@ -174,6 +181,7 @@ export function createTurnMeter({protocol,endpoint,model,sceneTurn,signal,reques
         version:1,adapter:policy.adapter,elapsedMs:elapsed(),firstCommitMs,
         inputTokens:sum("input"),outputTokens:sum("output"),
         retries,
+        ...(artwork.length && {artwork:[...artwork]}),
         ...(modelIssues.length && {modelIssues:[...modelIssues]}),
         ...(drawingIssues.length && {drawingIssues:[...drawingIssues]}),
         rejections:{...rejections},attempts:attempts.map(a=>({...a}))

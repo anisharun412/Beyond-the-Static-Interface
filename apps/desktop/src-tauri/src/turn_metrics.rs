@@ -152,6 +152,15 @@ enum DecodeIssue {
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
+enum Artwork {
+    Material, Missing, Director, Specialist, Budget, Salvaged, Plots, Composed,
+    Unframed, Illustrated, Parts, Format, Validation, Geometry, Bounds, Layout,
+    Signal, Binding, Static, Motion, Sparse, Covered, Arguments, Truncated, Transport,
+    Tool, Response,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
 enum Variant {
     Original,
     Director,
@@ -171,6 +180,8 @@ struct Report {
     output_tokens: Option<u64>,
     retries: u8,
     rejections: Rejections,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    artwork: Vec<Artwork>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     model_issues: Vec<ModelIssue>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -197,6 +208,7 @@ pub fn checked(value: Value) -> Result<Value> {
         })
         || report.model_issues.len() > usize::from(report.rejections.model.min(3))
         || report.drawing_issues.len() > usize::from(report.rejections.drawing.min(3))
+        || report.artwork.len() > 12
         || reviews > 3
         || specialists > 1
         || (specialists > 0 && !matches!(report.adapter, Adapter::Chat))
@@ -242,6 +254,13 @@ mod tests {
             "attempts":[{"review":false,"startMs":1,"durationMs":10,"status":200,"input":12,"output":null}]
         });
         assert_eq!(checked(report.clone()).unwrap(), report);
+        let mut trace = report.clone();
+        trace["artwork"] = json!(["material", "director", "covered", "specialist", "composed"]);
+        assert_eq!(checked(trace.clone()).unwrap(), trace);
+        trace["artwork"] = json!(["private text"]);
+        assert!(checked(trace.clone()).is_err());
+        trace["artwork"] = json!(vec!["director"; 13]);
+        assert!(checked(trace).is_err());
         let mut retry = report.clone();
         retry["attempts"][0]["retryCause"] = json!("arguments");
         assert!(checked(retry).is_err());

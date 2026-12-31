@@ -13,6 +13,7 @@ import {simulateModel} from "./src/simulation/model.ts";
 import {spatialQuestion,spatialFilm,spatialParameters,rigGuide,hanging,cableGuide,suspensionRig} from "./src/simulation/spatial-film.ts";
 import {explicitModel,sampleClock} from "./src/simulation/explicit-model.ts";
 import {composeFilm} from "./src/simulation/film-composition.ts";
+import {materialQuestion,studyGuide,studyParameters,materialLayers,studyIssue,artCorrection} from "./src/simulation/material-study.ts";
 import {connectedFilm,chainGuide,assemblyGuide} from "./src/simulation/connected-film.ts";
 import {reviewFills} from "./src/simulation/visual-critic.ts";
 import {revealFills,repairLayers,degreesPerUnit} from "./src/simulation/film-design.ts";
@@ -75,6 +76,8 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
   const angular=(!known || known.program.signals[0].key==="angle") && /\b(?:rotary|rotat\w*|clockwise|angular|turntable)\b/i.test(utterance) &&
     /\b(?:angle|degrees?|radians?)\b|°/i.test(utterance) && !/\b(?:anticlockwise|counter[ -]?clockwise)\b/i.test(utterance);
   const connected=known?.program.signals[0].key==="power";
+  const study=wantsArt && !connected && !rolling && !angular && !pumping &&
+    !!sampleClock(utterance) && materialQuestion(utterance);
   if(known)offer?.("model",known.preview);
   const instruments=known && pumping?{kind:"column",keys:known.program.signals.map(s=>s.key)}:
     known && /\bthermometer\b/i.test(utterance) && known.program.signals[0].key==="T"?
@@ -83,7 +86,8 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
     ?"Use instruments for the complete tanks, side-by-side identical box sizes with room between. Each includes its shell, gauge and liquid. Do not redraw them. In drawing illustrate the pump and context. Include one flow part using an M L polyline between facing edges with 2 bends, size 5, signal "+instruments.keys[1]+". Do not duplicate the pipe."
     :"Use instruments for the complete thermometer near the right edge, width 24 height 130. In subject give the object a short identifying label, width 90-110, height 65-90, hot color, metallic trim and a distinctive beveled outline of 6-10 local [x,y] vertices in the range 0 to 100. The compiler fits this object to the left of the gauge, lights it from T and reserves layer id subject. In drawing add only independent optional scenery such as rising heat near the top. No extra gauges, charts or indicators.";
   const director=qualitative?{qualitative:true}:wantsArt?{
-    spatial:!known && !angular && !rolling && !pumping && (spatialQuestion(utterance) ||
+    study:study?studyGuide:undefined,
+    spatial:!study && !known && !angular && !rolling && !pumping && (spatialQuestion(utterance) ||
       /\b(?:cutaway|inside|layers|transform\w*|spatial|cross.section)\b/i.test(utterance)),
     assembly:!known && !angular && !rolling && !pumping?assemblyGuide:undefined,
     angular,
@@ -96,8 +100,13 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
         Buffer.byteLength(JSON.stringify(film))<=16384?{program:structuredClone(program),film}:undefined;
     }
   }:undefined;
-  async function ask(role,data,validate,signals,inline,links){
-    if(spent || inline===undefined && !meter.canDelegate(2048))return;
+  async function ask(role,data,validate,signals,inline,links,repair){
+    const visual=role==="visual";
+    if(spent || inline===undefined && !meter.canDelegate(2048)){
+      if(visual)meter.artEvent("budget");
+      return;
+    }
+    if(visual)meter.artEvent(inline===undefined?"specialist":"director");
     signal.throwIfAborted();
     const identity={version:1,session:sessionId,exploration:sessionId,turn:handoff.turn,
       revision:handoff.revision,role,requestId:randomUUID()};
@@ -136,7 +145,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
         if(/\btanks?\b/i.test(objective))brief+="Each tank needs a level or column part bound to its own volume signal. Use equal-sized boxes. Use column in alternate. Show how material transfers between them.";
       }
       if(connected && role==="visual")brief=chainGuide+" Use power on the second link.";
-      if(role==="visual" && director?.assembly && sampleClock(utterance) &&
+      if(role==="visual" && !study && director?.assembly && sampleClock(utterance) &&
          signals.length>=2 && signals.length<=3 && !temperatureKey && !/\btanks?\b/i.test(utterance)){
         parameters=assemblyParameters(signals.map(s=>s.key));
         brief=assemblyGuide.replace("film.chain","chain")+" Submit the chain directly. Use only the supplied moving signal keys.";
@@ -152,6 +161,11 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
         brief=(hanging(utterance)?cableGuide.replace("film.suspension","suspension"):rigGuide.replace("film.rig","rig"))+
           " Changing keys: "+signals.map(s=>s.key).join(", ")+".";
       }
+      if(visual && study){
+        parameters=studyParameters(signals.map(s=>s.key));
+        brief=studyGuide.replace("film.drawing","drawing")+" Return the drawing directly. Use only the changing keys in signals.";
+      }
+      if(visual && repair)brief+=" The critic rejected the previous illustration. "+artCorrection(repair);
       const deadline=inline===undefined?AbortSignal.any([signal,AbortSignal.timeout(30000)]):signal;
       let raw=inline;
       if(inline===undefined){
@@ -162,7 +176,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
         spent=true;
         const response=await meter.specialist(role,endpoint,{method:"POST",signal:deadline,redirect:"error",
           headers:{"Content-Type":"application/json",Authorization:"Bearer "+key},body:JSON.stringify(body)});
-        if(response.status!==200){await response.body?.cancel();return;}
+        if(response.status!==200){await response.body?.cancel();throw Error("Transport");}
         reason="response";
         const {choices}=await response.json();
         deadline.throwIfAborted();
@@ -176,6 +190,12 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       if(!raw || !["string","object"].includes(typeof raw) ||
         Buffer.byteLength(typeof raw==="string"?raw:JSON.stringify(raw))>16384)throw Error("Invalid proposal envelope");
       let proposal=typeof raw!=="string"?raw:role==="visual"?drawingArguments(raw):JSON.parse(raw);
+      if(visual && study){
+        reason="parts";
+        const decoded=materialLayers(proposal);
+        if(decoded.repaired)meter.artEvent("salvaged");
+        proposal=decoded.film;
+      }
       if(role==="visual" && director?.spatial && hanging(utterance) && proposal && Object.hasOwn(proposal,"suspension")){
         reason="parts";
         const eligible=signals.filter(s=>!/(?:remaining|left|to go)/i.test(s.label));
@@ -192,6 +212,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       }
       let core,labels;
       if(role==="visual" && (connected || !known && !angular && proposal && Object.hasOwn(proposal,"chain"))){
+        reason="geometry";
         const compiled=connectedFilm(proposal,signals.map(s=>s.key),connected?"power":undefined);
         proposal=compiled.proposal;
         labels=compiled.labels;
@@ -230,6 +251,10 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
           if(drawing.art.length<2){
             reason="layout";
             throw Error("A moving mark needs a visible reference");
+          }
+          if(study){
+            const issue=studyIssue(result.views[0]);
+            if(issue){reason=issue;throw Error(issue);}
           }
           return result;
         };
@@ -276,6 +301,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
             try{
               accepted=check(layers.primary);
               simplified=true;
+              meter.artEvent("salvaged");
               break;
             }catch{
               fitted=false;
@@ -328,10 +354,13 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       if(reason==="parts" && error instanceof z.ZodError &&
          error.issues.some(i=>i.path.includes("motion") || i.path.includes("bindings")))reason="motion";
       if(inline!==undefined){
-        meter.rejected("drawing");
-        return ask(role,data,validate,signals,undefined,links);
+        meter.artEvent(reason);
+        meter.rejected("drawing",reason==="geometry"?"composition":reason==="bounds"?"preflight":
+          reason==="sparse"?"illustration":reason==="covered"?"placement":reason==="parts"?"schema":"validation");
+        return ask(role,data,validate,signals,undefined,links,reason);
       }
-      meter.fallback(role,reason);
+      if(visual)meter.artEvent(reason);
+      meter.fallback(role,["sparse","covered"].includes(reason)?"layout":reason);
     }
   }
 
@@ -399,6 +428,8 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
         const target=volumes.find(s=>s.values.at(-1)>s.values[0]);
         if(source && target)links.transfer=[source.key,target.key];
       }
+      if(study)meter.artEvent("material");
+      if(!inline)meter.artEvent("missing");
       const result=await ask("visual",{objective:utterance,verifiedFrames:run.frames},({art,bindings,rig},stage=()=>{},paper,effects,assembly)=>{
         if(rig){
           const separate=/\b(?:side[ -]by[ -]side|separate (?:views?|plots?|windows?|panels?|charts?|history)|two (?:views?|panels?|charts?))\b/i.test(utterance);
@@ -446,13 +477,15 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
           throw Error("Static artwork");
         return illustrated;
       },moving.map(({key,label,unit})=>({key,label,unit})),inline,links);
-      if(!result)return baseline;
+      if(!result){meter.artEvent("plots");return baseline;}
       const {direction,...scene}=result;
       const separate=/\b(?:side[ -]by[ -]side|separate (?:views?|plots?|windows?|panels?|charts?|history)|two (?:views?|panels?|charts?))\b/i.test(utterance);
       if(direction && !separate){
         const film=composeFilm(scene.views[0],run,direction,scene.views.length===2);
-        if(film)return {...scene,views:[film]};
+        if(film){meter.artEvent("composed");return {...scene,views:[film]};}
+        meter.artEvent("unframed");
       }
+      meter.artEvent("illustrated");
       return scene;
     }
   };
