@@ -828,7 +828,10 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
     }
   } : undefined;
   const recoveryStart = useRef<number | undefined>(undefined);
-  const navigation=initial.viewId && <ChatControls onTitle={setChatTitle} opening={opening && <OpeningPlayer opening={opening} ready={!!undisplayed}
+  const navigation=initial.viewId && <ChatControls visualDraft={brief=>{
+    if(asking||draft)return;
+    setMode("prompt");setDraft(brief);navigate("chat");
+  }} onTitle={setChatTitle} opening={opening && <OpeningPlayer opening={opening} ready={!!undisplayed}
       active={workspace==="chat" && !switching}
       failed={!asking && !undisplayed} onDismiss={()=>setOpening(undefined)}
       onOpen={count=>{

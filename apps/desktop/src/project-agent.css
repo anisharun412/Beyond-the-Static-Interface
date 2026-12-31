@@ -149,3 +149,31 @@
  .work-heading button svg {display:none}
  .desk-work .work-heading button {font-size:12px;padding:7px}
 }
+.wi {position:relative}
+.wi-divider {position:absolute;inset:0 auto 0 -5px;width:10px;touch-action:none;cursor:col-resize;z-index:2}
+.wi-divider:is(:hover,:focus-visible,:active) {background:#625ae333}
+@container (min-width:761px){
+ .wi {width:var(--panel-size,36%)}
+ .wi[data-wide=true] {width:var(--panel-size,52%)}
+}
+@container (max-width:760px){.wi-divider {display:none}}
+.wi-source {border:1px solid var(--rule);background:#fff;border-radius:10px;overflow:hidden;margin-block:9px}
+.wi-source .cm-editor {height:clamp(230px,48vh,800px);font-size:14px}
+.wi-source .cm-scroller {font-family:Consolas,monospace;line-height:1.6}
+.wi-source .cm-deletedChunk {color:#813947;background:#ffecef}
+.wi-source .cm-insertedLine {background:#e2f9f0}
+.desk-work .wi-source .cm-chunkButtons button {font:12px system-ui;padding:2px 7px;background:#fff;color:#862645}
+.desk-work .wi-source button[hidden] {display:none}
+.wi-pty {height:clamp(240px,48vh,800px);padding:9px;background:#10172e;border-radius:10px;overflow:hidden;margin:12px 0}
+.wi-pty .xterm {height:100%}
+.wi-line button[aria-pressed=true] {color:#4133ad;background:#e0e4ff}
+.pa-prompt .wi-accept {display:flex;align-items:center;gap:8px;font-size:14px;margin:10px 0}
+.pa-prompt .wi-accept input {width:auto;accent-color:var(--iris)}
+.wi-commit {display:flex;gap:8px;align-items:center;margin:8px 0}
+.wi-commit button {flex-shrink:0}
+.wi .wi-scroll {flex:1}
+.wi .wi-docs {padding:6px 0;border-bottom:1px solid var(--rule)}
+.wi-docs button {max-width:100%;overflow-wrap:anywhere}
+.pa-dialog .wi-brief {box-sizing:border-box;background:white;color:var(--ink);padding:14px;line-height:1.55;min-height:200px;border:1px solid var(--rule);border-radius:12px;resize:vertical;width:100%}
+.pa-dialog .wi-brief+small {display:block;margin:9px 0 16px}
+.desk-work .pa-turn .wi-visual {background:#ecedff;color:#443990;border:none;padding:7px 12px;font-size:13px}

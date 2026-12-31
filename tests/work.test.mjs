@@ -369,6 +369,46 @@ test("Git inspector separates both sides of the index, renames, deletions and pr
   await assert.rejects(review("page:0"),/gitconfig/);
 });
 
+test("reviewed Git changes stage, unstage, reject stale data and commit only the approved index",async t=>{
+  const {root,tools,controller}=sample(t);
+  const git=(...args)=>execFileSync("git",args,{cwd:root,windowsHide:true,encoding:"utf8"});
+  git("init","-b","main");
+  git("config","user.name","Test");git("config","user.email","fixture@example.org");
+  const file=join(root,"tracked.txt");
+  writeFileSync(file,"first");
+  const change=(path,approve=async()=>true)=>gitReview(root,path,tools,controller.signal,{subject:"Local commit",approve});
+  await assert.rejects(change("Untracked:tracked.txt",async()=>false),/declined/);
+  await assert.rejects(change("Untracked:tracked.txt",async()=>{writeFileSync(file,"second");return true;}),/changed/);
+  assert.equal(git("ls-files"),"");
+  await change("Untracked:tracked.txt");
+  await change("Staged:tracked.txt");
+  assert.equal(git("ls-files"),"");
+  await change("Untracked:tracked.txt");
+  writeFileSync(file,"third");
+  await change("commit",async ({detail})=>{assert.match(detail,/second/);assert.doesNotMatch(detail,/third/);return true;});
+  assert.equal(git("show","HEAD:tracked.txt"),"second");
+  assert.equal(readFileSync(file,"utf8"),"third");
+  await change("Unstaged:tracked.txt");
+  await change("Staged:tracked.txt");
+  assert.equal(git("show",":tracked.txt"),"second");
+  writeFileSync(join(root,".env"),"restricted");
+  git("add",".env","tracked.txt");
+  await assert.rejects(change("commit"),/restricted/);
+});
+
+test("only selected line ranges are checkpointed and undone",async t=>{
+  const {root,tools,s}=sample(t,{approve:async()=>["0.1"]});
+  const old="first\r\nstays\r\nlast\r\n";
+  const file=join(root,"a.txt");
+  writeFileSync(file,old);
+  await tools.save([{path:"a.txt",old,text:"change\r\nstays\r\nselected\r\n"},{path:"b.txt",old:null,text:"omitted"}]);
+  assert.equal(readFileSync(file,"utf8"),"first\r\nstays\r\nselected\r\n");
+  assert.throws(()=>readFileSync(join(root,"b.txt")),/ENOENT/);
+  s.undo(tools,s.history().undo);
+  assert.equal(readFileSync(file,"utf8"),old);
+  await assert.rejects(tools.save([{path:"a.txt",old,text:"other"}]),/declined/);
+});
+
 test("Git review shows unresolved content conflicts without touching the merge",async t=>{
   const {root,tools,controller}=sample(t);
   const git=(...args)=>execFileSync("git",["-c","core.hooksPath=NUL","-c","commit.gpgsign=false",

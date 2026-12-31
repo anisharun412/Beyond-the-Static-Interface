@@ -368,9 +368,9 @@ impl Runtime {
 }
 
 // The Win32 attribute list requires pointer-aligned storage and a matching delete.
-struct Attributes(Vec<usize>);
+pub(crate) struct Attributes(Vec<usize>);
 impl Attributes {
-    fn new(count: u32) -> io::Result<Self> {
+    pub(crate) fn new(count: u32) -> io::Result<Self> {
         let mut bytes = 0;
         unsafe {
             InitializeProcThreadAttributeList(null_mut(), count, 0, &mut bytes);
@@ -381,10 +381,10 @@ impl Attributes {
         })?;
         Ok(Self(storage))
     }
-    fn ptr(&mut self) -> LPPROC_THREAD_ATTRIBUTE_LIST {
+    pub(crate) fn ptr(&mut self) -> LPPROC_THREAD_ATTRIBUTE_LIST {
         self.0.as_mut_ptr().cast()
     }
-    unsafe fn add<T>(&mut self, attribute: u32, value: &T) -> io::Result<()> {
+    pub(crate) unsafe fn add<T>(&mut self, attribute: u32, value: &T) -> io::Result<()> {
         check(UpdateProcThreadAttribute(
             self.ptr(),
             0,
@@ -405,6 +405,10 @@ impl Drop for Attributes {
 }
 
 fn new_job() -> io::Result<OwnedHandle> {
+    job_with_limit(1)
+}
+
+pub(crate) fn job_with_limit(limit: u32) -> io::Result<OwnedHandle> {
     unsafe {
         let h = CreateJobObjectW(null(), null());
         if h.is_null() {
@@ -414,7 +418,7 @@ fn new_job() -> io::Result<OwnedHandle> {
         let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
         limits.BasicLimitInformation.LimitFlags =
             JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
-        limits.BasicLimitInformation.ActiveProcessLimit = 1;
+        limits.BasicLimitInformation.ActiveProcessLimit = limit;
         check(SetInformationJobObject(
             h,
             JobObjectExtendedLimitInformation,

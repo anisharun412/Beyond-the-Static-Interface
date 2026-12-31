@@ -2,6 +2,7 @@ import {dirname,join,relative,isAbsolute,resolve} from "node:path";
 import {readdirSync,readFileSync,lstatSync,realpathSync,writeFileSync,renameSync,unlinkSync} from "node:fs";
 import {randomUUID} from "node:crypto";
 import {execFile} from "node:child_process";
+import {ranges,resolveEdits} from "./work-selection.mjs";
 import {remoteTool} from "./remote-tools.mjs";
 
 const blocked=/^(?:\.git|\.ssh|\.aws|\.azure|\.gnupg|\.env.*|\.npmrc|\.netrc|\.pypirc|node_modules|\.venv|target|credentials.*|secrets?.*|id_rsa.*|id_ed25519.*|.*\.(?:pem|key|pfx|db|sqlite3?|kdbx)|con|nul|aux|prn|com\d|lpt\d)$/i;
@@ -88,11 +89,15 @@ export function projectTools({root,readOnly,signal,approve,checkpoint,run=runCom
       if(before===after || (before?.length??0)>16000 || after.length>16000 || size>96000)throw Error("batch");
       return {path,before,after};
     });
-    const path=files.map(f=>f.path).join(", ");
-    if(!await approve({name:"edit_files",detail:"Review all "+files.length+" file changes",files}))throw Error("declined");
-    const save=checkpoint({path,files});
-    apply(files,save);
-    return result("Saved together: "+path);
+    const hunks=files.map(ranges);
+    const answer=await approve({name:"edit_files",detail:"Review "+files.length+" file changes",files,hunks});
+    const selected=resolveEdits(files,hunks,answer);
+    const path=selected.map(f=>f.path).join(", ");
+    const save=checkpoint({path,files:selected});
+    apply(selected,save);
+    const omitted=files.filter(f=>!selected.some(s=>s.path===f.path && s.after===f.after));
+    return manual?selected.map(({path,after})=>({path,after})):result("Saved together: "+path+(omitted.length?
+      ". User declined "+omitted.map(f=>f.path).join(", ")+". Do not retry these changes.":""));
   }
   let pending=false;
   async function call(name,args){
@@ -146,11 +151,14 @@ export function projectTools({root,readOnly,signal,approve,checkpoint,run=runCom
           before.indexOf(args.old)<0 || before.indexOf(args.old)!==before.lastIndexOf(args.old)))return reject();
         const after=name==="write"?args.text:before.replace(args.old,()=>args.text);
         if(after===before || after.length>16000)return reject();
-        if(!await approve({name,detail:path,before,after}))return reject();
-        const save=checkpoint({path,before,after});
-        replace(path,before,after);
+        const files=[{path,before,after}],hunks=files.map(ranges);
+        const decision=await approve({name,detail:path,before,after,hunks});
+        if(!decision)return reject();
+        const selected=resolveEdits(files,hunks,decision)[0];
+        const save=checkpoint(selected);
+        replace(path,before,selected.after);
         save();
-        return result("Saved "+path);
+        return result("Saved "+path+(after!==selected.after?". User accepted only some changes. Do not retry omissions.":""));
       }
       if(name==="command" && typeof args.command==="string" && args.command.trim() &&
         args.command.length<=1024 && !/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/.test(args.command)){

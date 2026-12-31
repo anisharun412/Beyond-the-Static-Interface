@@ -13,9 +13,10 @@ import {SceneConversation,type SceneConversationState} from "./SceneConversation
 type Projects = { current: string | null; projects: {id: string; name: string; allowed: boolean}[] };
 export type Mode = "prompt" | "text" | "flow";
 
-export function ChatControls({ view, flush, onSwitch, choose, example, illustrations, drawings, liveExample, tide, circuit, eclipse, diagram, editDiagram, settings, objects, background, importWorkflow, importCsv, refreshCsv, disabled,
+export function ChatControls({ visualDraft, view, flush, onSwitch, choose, example, illustrations, drawings, liveExample, tide, circuit, eclipse, diagram, editDiagram, settings, objects, background, importWorkflow, importCsv, refreshCsv, disabled,
   surface, navigate, active, asking, revision, menu, connected, workDraft, onBusy, hasDraft, turnStarted, conversation, onTitle, opening }: {
   opening?:React.ReactNode;
+  visualDraft?:(brief:string)=>void;
   onTitle:(title:string)=>void;
   conversation:SceneConversationState;
   turnStarted:number;
@@ -164,7 +165,7 @@ export function ChatControls({ view, flush, onSwitch, choose, example, illustrat
       chats={rows.filter(c=>!c.blank || c.hasDraft)} current={rows.find(c=>c.status==="active")} project={project?.name}
       fullscreen={()=>void invoke("scene_toggle_fullscreen").catch(()=>setError("Could not change the display."))}
       messages={messages} earlier={older?()=>void earlier():undefined}
-      projectAgent={connected && project?.allowed!==false && <ProjectAgent key={view+"-"+project?.id} view={view} disabled={disabled||busy}/>}
+      projectAgent={connected && project?.allowed!==false && <ProjectAgent visualize={!asking&&!hasDraft?visualDraft:undefined} key={view+"-"+project?.id} view={view} disabled={disabled||busy}/>}
       work={open && panel==="tasks"?null:tasks}
       error={open?"":error} retry={()=>{setError(""); setRefresh(n=>n+1);}} loading={loading}/>
     {surface==="scene" && createPortal(<button className="chat-edge" aria-label="Open chat history" type="button" onClick={()=>show("chats")}

@@ -1,3 +1,5 @@
+#[path = "work_console.rs"]
+mod console;
 use crate::{
     host::{ChatAction, SceneHost},
     provider_config, transport,
@@ -174,8 +176,9 @@ pub async fn work_run(
         let root=state.folder.lock().map_err(|_|"Busy")?.as_ref()
           .filter(|f|f.token==token && f.view==view && f.project==project).ok_or("Select a folder for this project.")?.root.clone();
         let inspect=matches!(request.action.as_str(),"inspect"|"review"|"git");
-        if !matches!(request.action.as_str(),"history"|"send"|"undo"|"organize"|"connect"|"inspect"|"review"|"task"|"git"|"terminal"|"save") ||
-           matches!(request.action.as_str(),"save"|"terminal") && request.read_only ||
+        if !matches!(request.action.as_str(),"history"|"send"|"undo"|"organize"|"connect"|"inspect"|"review"|"task"|"git"|"terminal"|"interactive"|"gitChange"|"save") ||
+           matches!(request.action.as_str(),"save"|"terminal"|"gitChange"|"interactive") && request.read_only ||
+           request.action=="gitChange" && (request.path.as_ref().is_none_or(|p|p.is_empty()||p.len()>1024) || request.prompt.as_ref().is_some_and(|p|p.len()>640)) ||
            (request.action=="save")!=request.edits.is_some() ||
            request.edits.as_ref().is_some_and(|files|files.is_empty() || files.len()>8 ||
              files.iter().any(|f|f.path.len()>960 || f.text.len()>64000 || f.old.as_ref().is_some_and(|s|s.len()>64000))) ||
@@ -208,6 +211,10 @@ pub async fn work_run(
             *active=Some(Active{token:token.clone(),reply});
         }
         let result=(||{
+            if request.action=="interactive" {
+                if dunce::canonicalize(&root).ok().as_ref()!=Some(&root){return Err("Folder changed.");}
+                return console::run(&root,input,events,||Ok(context(&window,&view)?.1==project));
+            }
             let provider=provider_config::load().ok_or("Connect a provider in Settings.")?;
             let resources=window.path().resource_dir().map_err(|_|"Resources unavailable")?.join("controller");
             let checks:Value=serde_json::from_str(include_str!(concat!(env!("OUT_DIR"),"/checksums.json"))).map_err(|_|"Invalid manifest")?;

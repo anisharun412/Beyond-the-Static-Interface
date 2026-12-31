@@ -13,6 +13,7 @@ type FileInfo={path:string;entries?:{name:string;directory:boolean}[];text?:stri
 type Version={before:string|null;after:string;files?:(Version&{path:string})[]};
 type Result={type:"result";file?:FileInfo;change?:Version&Edit}|{type:"error"};
 type Props={
+  git:Omit<Parameters<typeof GitPanel>[0],"token"|"view">;
   editor:EditorProps;edit:(path:string,text:string)=>void;terminal:Parameters<typeof ConsolePanel>[0];
   section:Section;view:string;token:string;session?:string;history:Records;agents:AgentEvent[];
   busy:boolean;running:boolean;locked:boolean;enabled:boolean;plan:string[];
@@ -55,7 +56,13 @@ function Specialists({events,running}:{events:AgentEvent[];running:boolean}){
   })}</>;
 }
 
+let panelWidth=0;
 export function WorkInspector(p:Props){
+  const [width,setWidth]=useState(panelWidth);
+  function resize(value:number){
+    const size=Math.max(32,Math.min(70,Math.round(value)));
+    panelWidth=size;setWidth(size);
+  }
   const [file,setFile]=useState<FileInfo>();
   const [change,setChange]=useState<Version&Edit>();
   const [error,setError]=useState("");
@@ -85,11 +92,20 @@ export function WorkInspector(p:Props){
   const path=file?.path??".",parent=path.includes("/")?path.slice(0,path.lastIndexOf("/")):".";
   const entries=file?.entries?.filter(d=>d.name.toLowerCase().includes(filter.toLowerCase()));
   const tasks=p.history.tasks??[],changes=p.history.changes??[];
-  return <aside className="wi" data-wide={["Editor","Terminal","Git"].includes(p.section)} aria-label="Project inspector" onKeyDown={e=>{if(e.key==="Escape"){e.stopPropagation();p.close();}}}>
+  return <aside className="wi" style={width?{"--panel-size":width+"%"} as React.CSSProperties:undefined} data-wide={["Editor","Terminal","Git"].includes(p.section)} aria-label="Project inspector" onKeyDown={e=>{if(e.key==="Escape"){e.stopPropagation();p.close();}}}>
+    <div role="separator" aria-label="Resize project panel" aria-orientation="vertical" tabIndex={0}
+      aria-valuenow={width||48} aria-valuemin={32} aria-valuemax={70} className="wi-divider"
+      onKeyDown={e=>{if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();resize((width||48)+(e.key==="ArrowLeft"?3:-3));}}}
+      onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)}
+      onPointerMove={e=>{
+        if(!e.currentTarget.hasPointerCapture(e.pointerId))return;
+        const rect=e.currentTarget.closest(".wi-body")!.getBoundingClientRect();
+        resize(100*(rect.right-e.clientX)/rect.width);
+      }}/>
     <header><h2 tabIndex={-1} ref={heading}>{p.section==="Agents"?"Specialist activity":p.section}</h2>
       <button type="button" onClick={p.close} disabled={p.terminal.shell.active} aria-label="Close inspector">×</button></header>
     <div className="wi-scroll">
-      {p.section==="Git" && <GitPanel token={p.token} view={p.view}/>}
+      {p.section==="Git" && <GitPanel token={p.token} view={p.view} {...p.git}/>}
       {p.section==="Terminal" && <ConsolePanel {...p.terminal}/>}
       {p.section==="Editor" && <Editor {...p.editor}/>}
       {loading && <p role="status">Opening…</p>}

@@ -56,7 +56,7 @@ try{
       }
       if(!pending || msg.id!==pending.id)break;
       const bearer=pending.name==="mcp" && typeof msg.answer==="string" && msg.answer.startsWith("bearer:");
-      pending.reply.resolve(pending.name==="ask" || pending.name==="terminal"?msg.answer:bearer?{bearer:msg.answer.slice(7)}:msg.answer==="yes");
+      pending.reply.resolve(["write","edit","edit_files"].includes(pending.name) && /^files:\d\.\d+(?:,\d\.\d+)*$/.test(msg.answer)?msg.answer.slice(6).split(","):pending.name==="ask" || pending.name==="terminal"?msg.answer:bearer?{bearer:msg.answer.slice(7)}:msg.answer==="yes");
       pending=undefined;
     }
   })().catch(()=>{}).finally(()=>{controller.abort();pending?.reply.resolve(false);});
@@ -67,6 +67,14 @@ try{
     projectTools({root,readOnly:true,signal});
     await terminal(root,approve,text=>emit({type:"activity",phase:"console",text}),signal);
     emit({type:"result"});
+  }
+  else if(action==="gitChange"){
+    if(req.readOnly || !req.path)throw Error("git");
+    try{
+      const project=projectTools({root,readOnly:true,signal});
+      const {notice}=await gitReview(root,req.path,project,signal,{approve,subject:req.prompt});
+      emit({type:"result",notice});
+    }catch(e){throw Error(["changed","gitconfig","repository","gitpolicy","identity","restricted","declined","gitlarge","subject"].includes(e.message)?e.message:"git");}
   }
   else if(action==="git"){
     try{
@@ -81,9 +89,10 @@ try{
       session??=db.select(null,"Edit "+data.path);
       return session.checkpoint(data);
     }});
-    try{await tools.save(req.edits);}
+    let saved;
+    try{saved=await tools.save(req.edits);}
     catch(e){throw Error(["declined","changed","rollback"].includes(e.message)?e.message:"batch");}
-    emit({type:"result",...session.history(req.search)});
+    emit({type:"result",saved,...session.history(req.search)});
   }
   else if(action==="inspect"){
     try{
@@ -189,7 +198,7 @@ try{
   }
 }catch(e){
   if(trace)await trace.finish(false,usage,signal);
-  const code=failed??(["scope","budget","capacity","tools","connection","format","turns","changed","mirror","skill","metadata","archived","plugin","collector","model","declined","mcp","task","inspect","batch","rollback","terminal","git","gitconfig","repository"].includes(e.message)?e.message:"worker");
+  const code=failed??(["scope","budget","capacity","tools","connection","format","turns","changed","mirror","skill","metadata","archived","plugin","collector","model","declined","mcp","task","inspect","batch","rollback","terminal","git","gitpolicy","identity","restricted","gitlarge","subject","gitconfig","repository"].includes(e.message)?e.message:"worker");
   emit({type:"error",code,id:session?.id});
 }finally{
   controller.abort();
