@@ -2,6 +2,14 @@
 
 ## Claude Agent SDK · Work surface
 
+- [x] Add a resizable editor, syntax highlighting, inline draft reversion and broker-enforced selective approval.
+- [x] Add reviewed stage, unstage and local commit operations, including a fresh comparison before mutation.
+- [x] Add an explicitly authorized Windows pseudoconsole alongside reviewed PowerShell commands.
+- [x] Reuse Work analysis through a reviewed visual brief. Permit self-contained explanations after ordinary text in an empty scene.
+- [x] Exercise console input under redirected parent handles and the editor and terminal under the bundled document policy.
+- [ ] Bind reviewed project observations to versioned source evidence. Verify illustrated subject recognition separately from numerical agreement.
+- [ ] Evaluate specialist impact on unfamiliar tasks and visual follow-ups in populated scenes. Keep rendering, case-specific correctness and learning outcomes separate.
+
 - [x] Compare the Git index, working tree, conflicts and untracked files independently of session edits. Verify the index stays unchanged.
 - [x] Keep a local PowerShell session across user-reviewed commands and bound command duration and output.
 - [x] Share grouped approvals, stale-file checks, checkpoints and undo between the multi-file editor and the Work agent.

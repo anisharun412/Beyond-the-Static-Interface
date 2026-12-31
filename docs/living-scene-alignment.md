@@ -1,5 +1,9 @@
 # Living Scene alignment
 
+## Work analysis and Chat generation · 0.20.3
+
+See the [implementation audit](work-to-scene.md) for the director, specialist, verification, playback and feedback paths. Work can prepare a brief with project evidence. The user chooses which text reaches the scene director. Session continuity and selection still belong to Chat.
+
 ## Coordinated motion and narration · 0.15.107–0.15.110
 
 The director describes local parts and their relationships. The controller resolves nested mounts, checks named actors against local motion across shots, and keeps a moving assembly clear of a declared stationary target. The renderer plays the saved tracks. Camera movement alone cannot satisfy a supported claim of object movement. An ambiguous noun or an unsupported verb may escape the English-language checks. Projected clearance along a slide axis does not establish three-dimensional contact.

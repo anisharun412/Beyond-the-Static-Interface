@@ -1,13 +1,19 @@
 # DyUI · Dynamic UI with Agents
 
-## Project agent · 0.19.1
+## Project agent · 0.20.3
 
-Open **Work → Project → Choose folder** at a repository root. **Git** compares staged, unstaged, untracked and conflicted paths, including edits made outside DyUI. Click a path for its diff. **Refresh Git** reloads the working tree. Review leaves the index untouched.
+Drag the divider or focus it and use the arrow keys to resize the project panel. **Editor** highlights code and displays additions and removed lines together. Use **Revert block** to discard a draft change. In the approval view select the files or individual changed blocks to apply. Unselected manual edits stay in your open drafts.
+
+**Git** supports reviewed local staging, unstaging and commits. **Terminal** offers reviewed commands or a separately authorized interactive Windows PowerShell session. The interactive session executes input immediately with your Windows permissions.
+
+To turn a project explanation into a visual, try **Plan a visual** in an empty Work session. Review and send the request. On the reply choose **Visualize in Chat**, edit the excerpt, then **Move to Chat draft**. Press Send in Chat when ready. Finish any file drafts and clear or save your existing Chat draft first. [How the handoff and visual director work](docs/work-to-scene.md)
+
+Open **Work → Project → Choose folder** at a repository root. **Git** compares staged, unstaged, untracked and conflicted paths, including edits made outside DyUI. Click a path for its diff. **Refresh Git** reloads the working tree. Browsing leaves the index untouched.
 
 Choose **Ask before actions** for either of these workflows.
 
 * **Files → Edit file** opens a draft in **Editor**. Use **Open file** or **New** to add another file. **Review edits** previews the group before saving. Ask the agent for one grouped edit to use the same approval and undo flow.
-* **Terminal → Start terminal** opens a local PowerShell session. Review each command before running it. End the session to resume agent work. Commands have your Windows account permissions and can affect other folders and the network.
+* **Terminal → Reviewed commands → Start terminal** opens a local PowerShell session with approval per command. For direct keyboard input choose **Interactive → Authorize interactive PowerShell**. The authorization covers all input for up to ten minutes. End the session to resume agent work. Commands have your Windows account permissions and can affect other folders and the network.
 
 See the [Work guide](docs/claude-agent-sdk.md) for Git prerequisites, edit limits and recovery.
 

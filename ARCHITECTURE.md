@@ -1,12 +1,18 @@
 # Living Scene runtime
 
-## Claude Agent SDK and project access · 0.19.1
+## Claude Agent SDK and project access · 0.20.3
+
+[The Work to Chat handoff](docs/work-to-scene.md) copies a user-reviewed brief into the Chat composer. Tool capabilities, folder grants, file contents outside the excerpt, approval handles and Work sessions stay in Work.
+
+The interactive terminal uses the native Windows pseudoconsole API, an isolated environment block and a kill-on-close job. Rust verifies the view, project, folder token and active session. xterm.js renders terminal bytes locally and sends bounded input and size changes through the foreground channel. The agent cannot attach to that session. A separate reviewed command mode retains per-command confirmation.
+
+CodeMirror owns only the editable draft. The broker computes change ranges independently and accepts only indexes from those offered for this approval. It reconstructs the selected file versions before validation and checkpointing. The local Git action re-reads status, refs, index and comparison after confirmation. It rejects stale reviews and never runs a push. Concurrent external changes can still race between the final check and the Git process. Avoid other Git writers during approval.
 
 Git review uses the independent reader. The controller parses NUL-delimited status records and resolves each requested comparison against a fresh status list. It runs Git with explicit repository and working tree paths, literal pathspecs, disabled external diff tools and no optional locks. There is no agent tool for the interactive terminal or Git panel.
 
 The editor and the Work agent's `edit_files` tool share a broker operation. The editor supplies complete draft baselines. The model supplies one unique replacement per existing file. Both produce a bounded list of complete before and after versions for a single approval. The broker rechecks all baselines, writes each file and confirms one checkpoint. On failure it attempts reverse-order rollback and reports incomplete recovery. Existing single-file checkpoints remain readable. A crash between filesystem operations can leave a partial group. Check unconfirmed entries and Git before resuming.
 
-The terminal occupies the foreground Work channel. A local PowerShell process starts in the selected folder with an explicit environment and no model credentials from DyUI. Each command consumes one user response. Output and the next prompt go to the local inspector. Stopping requests process-tree termination. This is a user-controlled shell with Windows account privileges.
+Both terminal modes occupy the foreground Work channel. A local PowerShell process starts in the selected folder with an explicit environment and no model credentials from DyUI. Reviewed mode consumes one user response per command. Output and the next prompt go to the local inspector. Stopping requests process-tree termination. This is a user-controlled shell with Windows account privileges.
 
 The Work inspector uses the existing native folder grant. Rust admits a single independent reader alongside a foreground run and checks the current folder token and project again before returning its result. The reader starts the verified Work broker without a model key or approval channel. File inspection shares the project path and text checks. Change details use session-bound checkpoint row IDs. Only the selected checkpoint is sent to the inspector.
 
