@@ -60,7 +60,10 @@ export function compileSamples(input:unknown,clock:Clock){
   // simultaneous updates execute. Do not guess where a missing cue belongs.
   // Substitute computed readings for the entire sequence if prose fails.
   const authored=contract.shape.steps.safeParse(rawSteps);
-  const usable=authored.success && authored.data.every(s=>!/[{}]/.test(
+  // This script is shared by the early preview, final art and plot fallback.
+  // Camera directions and references to optional paint cannot be promised.
+  const shot=/\b(?:camera (?:moves?|zooms?|pans?)|zoom (?:in|out)|wide (?:view|shot)|close[ -]?up|pan to|heat paths?|reference line|dashed lines?|arrows?|silhouette|highlighted|illustration|on screen)\b/i;
+  const usable=authored.success && authored.data.every(s=>!shot.test(s) && !/[{}]/.test(
     s.replace(/\{(\w+)\}/g,(token,key)=>keys.includes(key)?"":token)));
   const readings=quantities.slice(0,2).map(q=>q.label+" {"+q.key+"}"+(q.unit?" "+q.unit:"")).join(" · ");
   const steps=usable?authored.data:clock.times.map(()=>readings);

@@ -53,9 +53,50 @@ function complementary(samples:NonNullable<ReturnType<typeof sampleClock>>):Mode
   }
 }
 
+// Accept the adjective form of the same closed law, with arbitrary object
+// names. "If" can introduce the law itself, never an extra condition.
+function normalizeCooling(text:string){
+  const subject=/\b(?:a|an|the)\s+([+-]?\d+(?:\.\d+)?)\s*°?\s*C\s+([A-Za-z][A-Za-z-]*(?:\s+[A-Za-z][A-Za-z-]*){0,4})\s+cools?\s+in\s+(?:a|an|the)\s+([+-]?\d+(?:\.\d+)?)\s*°?\s*C\s+room\b/i;
+  const match=text.match(subject);
+  if(!match || /\b(?:not|never|without|if|and|or|per|above|below|warmer|cooler|difference|gap)\b/i.test(match[2]))return text;
+  const changed=text.replace(subject,"cooling $2 starts at $1 C in a room at $3 C");
+  return changed.replace(/\broom at ([+-]?\d+(?:\.\d+)?) C if (?:the )?(?=(?:temperature )?(?:gap|difference) halves (?:each|every) )/i,"room at $1 C. ");
+}
+
+// Compound percentage change of a single named, nonnegative reading.
+// Require a complete law and exactly one requested observable. Defer mixed
+// rates, fractional sampling periods and conversions to the model.
+function percentage(samples:NonNullable<ReturnType<typeof sampleClock>>):Model|undefined{
+  const {times,dt,unit,rest}=samples;
+  const match=rest.match(/\b(intensity|brightness|amplitude|density|concentration|luminance|irradiance|power|charge|energy|voltage|current) starts? at (\d+(?:\.\d+)?) (units?|mW|W|V|A|mA|J|Wh|lux) and (falls|rises|decreases|increases|drops|grows) by (\d+(?:\.\d+)?)\s*(?:percent|%) (?:each|every|per) (second|minute|hour)\b/i);
+  if(!match || !Number.isInteger(dt))return;
+  const [,name,amount,units,verb,rate,periodName]=match;
+  const period=periodName.toLowerCase();
+  if(!unit.startsWith(period))return;
+  const tail=rest.slice(match.index!+match[0].length).trim();
+  if(!new RegExp("^[?.!,]?\\s*(?:(?:show|give|plot) (?:the )?"+name+"\\s*)?[.?!]?$","i").test(tail))return;
+  const prefix=rest.slice(0,match.index!);
+  if(/[\d%=]|\b(?:not|except|additional|constant|instead|change|variable|until|threshold|delay|offset|twice|double|other|then|also|versus|compare|without|per|every|each|both)\b/i.test(prefix) ||
+    (prefix.match(/\bif\b/gi)?.length??0)>1)return;
+  const rising=/^(?:rises|increases|grows)$/i.test(verb);
+  const start=Number(amount),percent=Number(rate);
+  if(!(start>0 && start<=1e8 && percent>0 && percent<100) || times.at(-1)!>100)return;
+  const label=name[0].toUpperCase()+name.toLowerCase().slice(1);
+  const timeUnit=period==="second"?"s":period==="minute"?"min":"h";
+  return {title:label+(rising?" growth":" decay"),
+    initial:{reading:start,factor:1+(rising?1:-1)*percent/100,dt},
+    next:{reading:"reading*factor^dt"},checks:["reading>=0"],
+    assumption:"Each "+period+" the "+name.toLowerCase()+(rising?" increases":" decreases")+" by "+formatReading(percent)+"% of its previous value.",
+    signals:[{key:"reading",label,unit:units}],
+    steps:times.map(t=>formatReading(t)+" "+timeUnit+" · "+label+" {reading} "+units+".")};
+}
+
 function specified(text:string):Model|undefined{
   const samples=sampleClock(text);
-  if(!samples || samples.unit.startsWith("hour"))return;
+  if(!samples)return;
+  const compounded=percentage(samples);
+  if(compounded)return compounded;
+  if(samples.unit.startsWith("hour"))return;
   const pair=complementary(samples);
   if(pair)return pair;
   if(/\b(?:if|instead|without|not|never|no|except|changing|variable|varying|compare|additional|leak\w*|evaporat\w*|mix\w*|drain\w*|heater|heating|kelvin|fahrenheit|capacity|inflow|outflow|stop\w*|until|delay\w*|reverse\w*|then|assume|after|before|explain why|code)\b|[%=]/i.test(text))return;
@@ -82,7 +123,8 @@ function specified(text:string):Model|undefined{
     const law=rest.match(/\b(?:halve (?:the )?(?:temperature )?(?:difference|gap)|(?:temperature )?(?:difference|gap) halves) (?:each|every) (?:(\d+(?:\.\d+)?) )?minutes?\b/i);
     const initial=rest.match(/\bstarts? at ([+-]?\d+(?:\.\d+)?)\s*°?\s*C\b/i);
     const ambient=rest.match(/\b(?:room|ambient)(?: temperature)? (?:at|is|of) ([+-]?\d+(?:\.\d+)?)\s*°?\s*C\b/i);
-    if(!initial || !ambient || !law || /\d/.test(rest.replace(initial[0],"").replace(ambient[0],"").replace(law[0],"")))return;
+    if(!initial || !ambient || !law || /[\d°]|\b(?:double\w*|halve\w*|every|each|per|twice|increase\w*|constant rate)\b/i
+      .test(rest.replace(initial[0],"").replace(ambient[0],"").replace(law[0],"")))return;
     const T=+initial[1],room=+ambient[1],interval=Number(law[1]??1);
     if(!(T>room && interval>0))return;
     return {title:"Cooling toward room temperature",paired,
@@ -111,7 +153,7 @@ function specified(text:string):Model|undefined{
 }
 
 export function explicitModel(text:string){
-  const program=specified(text);
+  const program=specified(normalizeCooling(text));
   if(!program)return;
   try{
     const verified=simulateModel(program,undefined,false,text);

@@ -75,22 +75,39 @@ test("a brake cooling question asks for material art at the provider boundary an
   let request;
   const {delegate,meter}=init((_,options)=>{
     request=JSON.parse(options.body);
-    return reply("simulate_model",{title:"Cooling",assumption:"Fixed ambient temperature",
-      quantities:[{key:"T",label:"Disc",start:90,next:"20+(T-20)/2",unit:"C"},
-        {key:"gap",label:"Gap",start:70,next:"gap/2",unit:"C"}],
-      checks:["abs(T-gap-20)<0.00001"],steps:["Hot","Cooling","Less heat","Closer"],film:studyFilm});
+    return reply("simulate_model",studyFilm);
   },{utterance:discQuestion});
   const send=chatCompletions(setup.endpoint,setup.key,setup.model,meter.generate,0,discQuestion,true,delegate.director);
   const answer=await send({messages:[{role:"user",content:discQuestion}],tools:[{name:"mcp__scene__submit_beat"}],max_tokens:4096});
-  const film=request.tools[0].function.parameters.properties.film;
+  const film=request.tools[0].function.parameters;
   assert.deepEqual(film.required,["drawing"]);
+  assert.equal(film.properties.quantities,undefined);
   assert.equal(film.properties.rig,undefined);
   assert.match(JSON.stringify(request.messages),/distinctive silhouette/);
   const compiled=(await answer.json()).content[0].input.ops[0].content.program;
   const scene=await delegate.model(compiled);
   assert.ok(!scene.standard);
+  assert.match(scene.views[0].steps.at(-1),/28\.75 C, 8\.75 C/);
   assert.equal(meter.report().attempts.length,1);
   assert.deepEqual(meter.report().artwork,["material","director","composed"]);
+});
+
+test("closed cooling laws respect the temperature reference, rate and limits of conditional language",()=>{
+  const q=discQuestion.replace("90 C brake disc","34 °C machined copper block").replace("each minute","every 2 minutes");
+  assert.match(explicitModel(q).preview.steps[2],/27 C, 7 C/);
+  for(const ambiguous of [q+" If the fan runs.",q+" Also halve the gap each minute.",
+    q.replace("room","room at 18 C"),q.replace("20 C","60 C"),q.replace("cool","not cool"),q.replace("gap halves","gap doubles")])
+    assert.equal(explicitModel(ambiguous),undefined);
+});
+
+test("explicit percent change locks only the requested reading and preserves compound time units",()=>{
+  const q="How does a phosphor indicator fade if its light intensity starts at 80 units and falls by 25 percent each second? Show the intensity at 0, 1, 2 and 3 seconds.";
+  const scene=explicitModel(q);
+  assert.deepEqual(scene.program.signals,[{key:"reading",label:"Intensity",unit:"units"}]);
+  assert.match(scene.preview.steps.at(-1),/33\.75 units/);
+  assert.match(explicitModel("Power starts at 100 W and rises by 10% every minute. Show power at 0, 2 and 4 minutes.").preview.steps.at(-1),/146\.41 W/);
+  for(const invalid of [q.replace("second?","hour?"),q.replace("intensity at","intensity and loss at"),q+" Then reverse.",q.replace("25","125")])
+    assert.equal(explicitModel(invalid),undefined);
 });
 
 test("an occluded change triggers one grounded specialist revision without leaking the rejected film",async()=>{
@@ -3645,7 +3662,7 @@ test("sampled scalar calls compile one declaration per quantity and preserve exe
   for(const key of ["dt","pi","prototype","tick","q"]){
     assert.equal(scalarProgram({...compact,quantities:[compact.quantities[0],{...compact.quantities[1],key}]},clock),undefined);
   }
-  for(const steps of [undefined,["one","two"],["one","{ghost}","three","four"],[{t:0},{t:1},{t:2},{t:3}]]){
+  for(const steps of [undefined,["one","two"],["one","{ghost}","three","four"],["Wide shot","Zoom in","Heat paths thin","End"],[{t:0},{t:1},{t:2},{t:3}]]){
     const repaired=scalarProgram({...compact,steps},clock);
     assert.deepEqual(repaired.next,p.next);
     assert.equal(repaired.steps.length,4);
