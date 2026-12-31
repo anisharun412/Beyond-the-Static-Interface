@@ -2,6 +2,7 @@ import {useEffect,useRef} from "react";
 import {Terminal} from "@xterm/xterm";
 import {FitAddon} from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
+import {workStyleNonce} from "./workStyles";
 
 export type ConsolePort={ready?:()=>void;receive?:(bytes:Uint8Array)=>void;send?:(payload:object)=>void};
 
@@ -14,6 +15,13 @@ export default function WorkConsole({port}:{port:ConsolePort}){
     const fit=new FitAddon();
     term.loadAddon(fit);
     term.open(el);
+    // xterm creates its own theme, metrics and viewport sheets during open.
+    // Restrict the nonce to these initial nodes before connecting the shell.
+    const nonce=workStyleNonce();
+    if(nonce)el.querySelectorAll("style").forEach(sheet=>{
+      sheet.nonce=nonce;
+      sheet.textContent=sheet.textContent;
+    });
     port.receive=bytes=>term.write(bytes);
     // Never delegate URI handling or clipboard access to programs.
     term.parser.registerOscHandler(52,()=>true);

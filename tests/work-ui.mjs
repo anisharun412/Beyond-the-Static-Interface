@@ -12,6 +12,7 @@ try{
   page.setDefaultTimeout(8000);
   await page.setContent('<main class="workspace" data-surface="work"><div class="desk-work"><div id="root"></div></div></main>');
   await page.addStyleTag({content:readFileSync("apps/desktop/src/desktop.css","utf8")});
+  await page.addStyleTag({content:readFileSync("apps/desktop/src/style.css","utf8")});
   await page.evaluate(()=>{
     window.__TAURI_INTERNALS__={transformCallback:()=>1,invoke:async(command,args)=>{
       if(command==="work_folder")return {token:"local",folder:"D:\\books",native:true,model:"test-model"};
@@ -60,6 +61,16 @@ try{
   });
   for(const f of bundle.outputFiles)if(f.path.endsWith(".css"))await page.addStyleTag({content:f.text});
   for(const f of bundle.outputFiles)if(f.path.endsWith(".js"))await page.addScriptTag({content:f.text});
+  // Test the packaged style policy after loading the harness's static CSS.
+  await page.evaluate(()=>{
+    const token=document.createElement("meta");
+    token.name="work-styles";
+    token.nonce="workTestNonce";
+    const policy=document.createElement("meta");
+    policy.httpEquiv="Content-Security-Policy";
+    policy.content="style-src 'self' 'nonce-workTestNonce'";
+    document.head.append(token,policy);
+  });
   const button=name=>page.getByRole("button",{name,exact:true});
   await button("Choose folder").click();
   await button("Plan a visual").click();
@@ -72,6 +83,12 @@ try{
   await button("← Working tree").click();
   await button("Terminal").click();
   assert.ok(await button("Start terminal").isDisabled());
+  await button("Interactive").click();
+  const term=page.locator(".wi-pty .xterm");
+  await term.waitFor();
+  assert.equal(await term.evaluate(el=>getComputedStyle(el).padding),"0px");
+  assert.ok(await term.locator("style").evaluateAll(nodes=>nodes.length>0 && nodes.every(node=>node.sheet)));
+  assert.equal(await term.locator(".xterm-rows").evaluate(rows=>getComputedStyle(rows).color),"rgb(231, 239, 255)");
   await button("Files").click();
   await button("design.txt").click();
   await page.getByText("Project notes").waitFor();
@@ -87,6 +104,7 @@ try{
   if(!await button("Edit file").isVisible())await button("design.txt").click();
   await button("Edit file").click();
   const code=page.getByLabel("Edit design.txt");
+  assert.equal(await page.locator(".cm-editor").evaluate(el=>getComputedStyle(el).display),"flex");
   await code.click();await page.keyboard.press("Control+a");await page.keyboard.insertText("Updated notes");
   await page.getByRole("button",{name:"Revert block"}).first().click();
   assert.match(await code.innerText(),/Project notes/);

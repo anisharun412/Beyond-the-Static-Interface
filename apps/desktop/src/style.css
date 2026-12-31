@@ -210,7 +210,7 @@ nav button:disabled { opacity: .5; cursor: default }
 .moving { position: absolute; top: 0; left: 0; transform-origin: 0 0 }
 .node, .ghost { position: absolute; inset: 0; width: 100%; height: 100%; overflow-wrap: anywhere; text-align: left; overflow: auto; scrollbar-width: thin;
 }
-.focus { background: #ffffffed; border: 1px solid #d3dfd9; border-radius: 24px; padding: 29px 34px 31px }
+.focus:where(:not(.xterm)) { background: #ffffffed; border: 1px solid #d3dfd9; border-radius: 24px; padding: 29px 34px 31px }
 .compact { padding: clamp(14px, 5vw, 28px) }
 .source { display: flex; gap: 7px; align-items: center; color: var(--accent-1); font-size: 12px;
   text-transform: uppercase; font-weight: 600; letter-spacing: 1.3px; margin-bottom: 14px }

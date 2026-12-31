@@ -11,6 +11,7 @@ import {markdown} from "@codemirror/lang-markdown";
 import {rust} from "@codemirror/lang-rust";
 import {python} from "@codemirror/lang-python";
 import type {Draft} from "./WorkTools";
+import {workStyleNonce} from "./workStyles";
 
 function language(path:string){
   const ext=path.split(".").at(-1)?.toLowerCase()??"";
@@ -29,6 +30,7 @@ export default function WorkCode({draft,disabled,onChange}:{draft:Draft;disabled
       parent:root.current!,
       doc:draft.text,
       extensions:[basicSetup,language(draft.path),EditorState.readOnly.of(disabled),
+        EditorView.cspNonce.of(workStyleNonce()),
         EditorView.contentAttributes.of({"aria-label":"Edit "+draft.path,spellcheck:"false"}),
         EditorState.changeFilter.of(t=>!t.docChanged || (!disabled && t.newDoc.length+(crlf?t.newDoc.lines-1:0)<=16000)),
         EditorView.updateListener.of(v=>{

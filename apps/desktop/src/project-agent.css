@@ -165,7 +165,7 @@
 .desk-work .wi-source .cm-chunkButtons button {font:12px system-ui;padding:2px 7px;background:#fff;color:#862645}
 .desk-work .wi-source button[hidden] {display:none}
 .wi-pty {height:clamp(240px,48vh,800px);padding:9px;background:#10172e;border-radius:10px;overflow:hidden;margin:12px 0}
-.wi-pty .xterm {height:100%}
+.wi-pty .xterm {height:100%;color:#e7efff;font:14px/1 Consolas,monospace}
 .wi-line button[aria-pressed=true] {color:#4133ad;background:#e0e4ff}
 .pa-prompt .wi-accept {display:flex;align-items:center;gap:8px;font-size:14px;margin:10px 0}
 .pa-prompt .wi-accept input {width:auto;accent-color:var(--iris)}
