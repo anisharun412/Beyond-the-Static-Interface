@@ -1,6 +1,15 @@
 # DyUI · Dynamic UI with Agents
 
-## Project agent · 0.18.1
+## Project agent · 0.19.1
+
+Open **Work → Project → Choose folder** at a repository root. **Git** compares staged, unstaged, untracked and conflicted paths, including edits made outside DyUI. Click a path for its diff. **Refresh Git** reloads the working tree. Review leaves the index untouched.
+
+Choose **Ask before actions** for either of these workflows.
+
+* **Files → Edit file** opens a draft in **Editor**. Use **Open file** or **New** to add another file. **Review edits** previews the group before saving. Ask the agent for one grouped edit to use the same approval and undo flow.
+* **Terminal → Start terminal** opens a local PowerShell session. Review each command before running it. End the session to resume agent work. Commands have your Windows account permissions and can affect other folders and the network.
+
+See the [Work guide](docs/claude-agent-sdk.md) for Git prerequisites, edit limits and recovery.
 
 After choosing a Work folder, open **Files** to browse project text and insert a relative path into your draft. **Changes** reviews the session's saved file edits. **Tasks** keeps your local checklist separate from the agent's published plan. **Agents** tracks delegated reviews and investigations. On narrow windows, close the inspector to return to the conversation.
 

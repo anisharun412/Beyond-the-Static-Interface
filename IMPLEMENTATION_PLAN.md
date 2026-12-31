@@ -2,6 +2,12 @@
 
 ## Claude Agent SDK · Work surface
 
+- [x] Compare the Git index, working tree, conflicts and untracked files independently of session edits. Verify the index stays unchanged.
+- [x] Keep a local PowerShell session across user-reviewed commands and bound command duration and output.
+- [x] Share grouped approvals, stale-file checks, checkpoints and undo between the multi-file editor and the Work agent.
+- [x] Verify installed 0.19.1 with live DeepSeek Chat and Work, a temporary Git index, two local shell commands and two separate two-file approvals and undos.
+- [ ] Verify exact active chat restoration on the next installer upgrade. The 0.19.1 check found a new empty active session with the existing records intact.
+
 - [x] Add a folder-scoped explorer, local text previews, draft path insertion and independently gated reads during agent work.
 - [x] Show a changed block and complete versions before approval, plus a session checkpoint history for review after an edit or undo.
 - [x] Persist the latest agent plan, user-managed checklist and bounded specialist activity by session. Restrict the logged hook data to role, identity, phase, tool and time.
