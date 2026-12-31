@@ -5,6 +5,9 @@ import {mkdirSync,writeFileSync,readFileSync,mkdtempSync,rmSync,linkSync,symlink
 import {tmpdir} from "node:os";
 import {openWorkStore} from "../services/scene-controller/work-store.mjs";
 import {projectTools} from "../services/scene-controller/work-project.mjs";
+import {gitReview} from "../services/scene-controller/work-git.mjs";
+import {terminal} from "../services/scene-controller/work-terminal.mjs";
+import {execFileSync} from "node:child_process";
 import {workModels,workProvider,projectMessages} from "../services/scene-controller/work-provider.mjs";
 import {remoteTool} from "../services/scene-controller/remote-tools.mjs";
 import {chatCompletions} from "../services/scene-controller/chat-completions.mjs";
@@ -335,6 +338,110 @@ test("Work transport failures never replay requests or expose private diagnostic
   await assert.rejects(provider.send({},signal,true),{message:"connection"});
   assert.equal(attempts,1);
   assert.equal(provider.usage(),undefined);
+});
+
+test("Git inspector separates both sides of the index, renames, deletions and private files",async t=>{
+  const {root,tools,controller}=sample(t);
+  const git=(...args)=>execFileSync("git",["-c","core.hooksPath=NUL","-c","commit.gpgsign=false",...args],{cwd:root,windowsHide:true,stdio:"pipe"});
+  git("init","-b","main");
+  for(const path of ["one.txt","old name.txt","gone.txt"])writeFileSync(join(root,path),path);
+  git("add",".");git("-c","user.name=Fixture","-c","user.email=fixture@example.org","commit","-m","Fixture");
+  git("mv","old name.txt","new name.txt");
+  writeFileSync(join(root,"one.txt"),"index");git("add","one.txt");
+  writeFileSync(join(root,"one.txt"),"local");
+  rmSync(join(root,"gone.txt"));
+  writeFileSync(join(root,"new [1].txt"),"untracked");
+  writeFileSync(join(root,".env"),"restricted");
+  const index=readFileSync(join(root,".git","index"));
+  const review=path=>gitReview(root,path,tools,controller.signal);
+  const state=await review("page:0");
+  assert.equal(state.hidden,1);
+  assert.deepEqual(state.items.filter(i=>i.path==="one.txt").map(i=>i.side),["Staged","Unstaged"]);
+  assert.ok(state.items.some(i=>i.from==="old name.txt" && i.code==="R"));
+  assert.match((await review("Staged:new name.txt")).patch,/rename from/);
+  assert.match((await review("Staged:one.txt")).patch,/\+index/);
+  assert.match((await review("Unstaged:one.txt")).patch,/\+local/);
+  assert.match((await review("Unstaged:gone.txt")).patch,/deleted file/);
+  assert.match((await review("Untracked:new [1].txt")).patch,/\+untracked/);
+  await assert.rejects(review("Untracked:.env"),/changed/);
+  assert.deepEqual(readFileSync(join(root,".git","index")),index);
+  git("config","filter.external.clean","unused");
+  await assert.rejects(review("page:0"),/gitconfig/);
+});
+
+test("Git review shows unresolved content conflicts without touching the merge",async t=>{
+  const {root,tools,controller}=sample(t);
+  const git=(...args)=>execFileSync("git",["-c","core.hooksPath=NUL","-c","commit.gpgsign=false",
+    "-c","user.name=Fixture","-c","user.email=fixture@example.org",...args],{cwd:root,windowsHide:true,stdio:"pipe"});
+  function save(value){
+    writeFileSync(join(root,"file.txt"),value+"\n");
+    git("add","file.txt");
+    git("commit","-m",value);
+  }
+  git("init","-b","main");
+  save("original");
+  git("checkout","-b","incoming");
+  save("incoming change");
+  git("checkout","main");
+  save("local change");
+  assert.throws(()=>git("merge","incoming"));
+  const index=git("ls-files","-u");
+  const review=path=>gitReview(root,path,tools,controller.signal);
+  assert.deepEqual((await review("page:0")).items,[{side:"Conflicts",path:"file.txt",code:"UU"}]);
+  const {patch}=await review("Conflicts:file.txt");
+  assert.match(patch,/<<<<<<< HEAD/);
+  assert.match(patch,/incoming change/);
+  assert.deepEqual(git("ls-files","-u"),index);
+});
+
+test("group edits require one approval, detect stale files and undo as a unit",async t=>{
+  const grants=[];
+  const {root,s,tools}=sample(t,{approve:async d=>{grants.push(d);return true;}});
+  writeFileSync(join(root,"a.txt"),"first");
+  const edits=[{path:"a.txt",old:"first",text:"changed"},{path:"b.txt",old:null,text:"second"}];
+  assert.equal((await tools.call("edit_files",{edits})).error,false);
+  assert.equal(grants.length,1);
+  assert.deepEqual(grants[0].files,s.review(s.history().changes[0].key).files);
+  writeFileSync(join(root,"b.txt"),"external");
+  assert.throws(()=>s.undo(tools,s.history().undo),/changed/);
+  assert.equal(readFileSync(join(root,"a.txt"),"utf8"),"changed");
+  writeFileSync(join(root,"b.txt"),"second");
+  s.undo(tools,s.history().undo);
+  assert.equal(readFileSync(join(root,"a.txt"),"utf8"),"first");
+  assert.throws(()=>readFileSync(join(root,"b.txt")),/ENOENT/);
+  await assert.rejects(tools.save([...edits,edits[0]]),/batch/);
+  await assert.rejects(tools.save([{...edits[0],old:"stale"}]),/changed/);
+  await tools.save(edits);
+  assert.equal(readFileSync(join(root,"b.txt"),"utf8"),"second");
+});
+test("no partial writes on denied, stale, or failed multi-file groups",async t=>{
+  const {root,controller}=sample(t);
+  const a=join(root,"a.txt"),b=join(root,"b.txt");
+  writeFileSync(a,"a");writeFileSync(b,"b");
+  const edits=["a","b"].map(old=>({old,path:old+".txt",text:"new"}));
+  const group=(approve,readOnly=false)=>projectTools({root,readOnly,signal:controller.signal,approve,
+    checkpoint:()=>()=>{throw Error("disk");}}).save(edits);
+  await assert.rejects(group(()=>false),/declined/);
+  await assert.rejects(group(()=>true,true),/batch/);
+  await assert.rejects(group(()=>true),/changed/);
+  assert.equal(readFileSync(b,"utf8"),"b");
+  await assert.rejects(group(()=>{writeFileSync(b,"outside");return true;}),/changed/);
+  assert.equal(readFileSync(a,"utf8"),"a");
+  assert.equal(readFileSync(b,"utf8"),"outside");
+});
+test("PowerShell keeps session state, reports exit status and receives no provider variables",{skip:process.platform!=="win32",timeout:25000},async t=>{
+  const {root}=sample(t);
+  mkdirSync(join(root,"sub"));
+  const commands=["$value=21; Set-Location sub","$value * 2","Test-Path Env:DYUI_AGENT_MODEL","throw 'bad input'",
+    "[Console]::Write('z' * 140000)","Write-Output 'recovered'"];
+  let out="";
+  const locations=[];
+  await terminal(root,async request=>{locations.push(request.detail);return commands.shift();},s=>out+=s,AbortSignal.timeout(20000));
+  assert.equal(locations[1],join(root,"sub"));
+  assert.match(out,/42[\s\S]*False[\s\S]*bad input[\s\S]*\[exit 1\]/);
+  assert.equal(out.includes("CLIXML"),false);
+  assert.match(out,/\[Output truncated\][\s\S]*recovered/);
+  assert.ok(out.length<130000);
 });
 
 test("every edit is approved once and undo refuses intervening file changes",async t=>{

@@ -53,6 +53,9 @@ export function workOptions(w:Work,emit:(a:Activity)=>void,onReport?:(value:unkn
       },rpc("mcp"))]:[],
       tool("write","Propose creating or replacing a UTF-8 text file. User reviews the exact change.",{path:file,text:z.string().max(16000)},rpc("write")),
       tool("edit","Replace one exact, unique substring after approval.",{path:file,old:z.string().min(1),text:z.string()},rpc("edit")),
+      tool("edit_files","For related edits across files, use one approval and undo group. One unique literal replacement per file. Use old=null only to create a new file.",{
+        edits:z.array(z.object({path:file,old:z.string().min(1).max(16000).nullable(),text:z.string().max(16000)})).min(1).max(8)
+      },rpc("edit_files")),
       tool("command","Propose one Windows PowerShell command. Requires approval.",{command:z.string().min(1).max(1024)},rpc("command")),
       tool("fetch","Request one approved HTTPS GET. No credentials or redirects.",{url:z.string().url().max(1024)},rpc("fetch"))
     ]

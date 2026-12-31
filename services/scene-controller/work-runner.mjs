@@ -9,6 +9,8 @@ import {workProvider,projectMessages,workModels} from "./work-provider.mjs";
 import {remoteTool} from "./remote-tools.mjs";
 import {oauthConnection} from "./work-oauth.mjs";
 import {workTrace} from "./work-trace.mjs";
+import {gitReview} from "./work-git.mjs";
+import {terminal} from "./work-terminal.mjs";
 
 const input=createInterface({input:process.stdin,crlfDelay:Infinity});
 const lines=input[Symbol.asyncIterator]();
@@ -54,13 +56,36 @@ try{
       }
       if(!pending || msg.id!==pending.id)break;
       const bearer=pending.name==="mcp" && typeof msg.answer==="string" && msg.answer.startsWith("bearer:");
-      pending.reply.resolve(pending.name==="ask"?msg.answer:bearer?{bearer:msg.answer.slice(7)}:msg.answer==="yes");
+      pending.reply.resolve(pending.name==="ask" || pending.name==="terminal"?msg.answer:bearer?{bearer:msg.answer.slice(7)}:msg.answer==="yes");
       pending=undefined;
     }
   })().catch(()=>{}).finally(()=>{controller.abort();pending?.reply.resolve(false);});
   const oauth=(action==="send" || action==="connect") && req.mcp && req.oauth!=null && !req.readOnly?
     oauthConnection(req.mcp,req.oauth,approve,signal):undefined;
-  if(action==="inspect"){
+  if(action==="terminal"){
+    if(req.readOnly)throw Error("terminal");
+    projectTools({root,readOnly:true,signal});
+    await terminal(root,approve,text=>emit({type:"activity",phase:"console",text}),signal);
+    emit({type:"result"});
+  }
+  else if(action==="git"){
+    try{
+      const project=projectTools({root,readOnly:true,signal});
+      emit({type:"result",git:await gitReview(root,req.path,project,signal)});
+    }catch(e){throw Error(["changed","gitconfig","repository"].includes(e.message)?e.message:"git");}
+  }
+  else if(action==="save"){
+    if(req.readOnly || !req.edits?.length)throw Error("batch");
+    if(req.id)session=db.select(req.id,"Manual edit");
+    const tools=projectTools({root,readOnly:false,signal,approve,checkpoint:data=>{
+      session??=db.select(null,"Edit "+data.path);
+      return session.checkpoint(data);
+    }});
+    try{await tools.save(req.edits);}
+    catch(e){throw Error(["declined","changed","rollback"].includes(e.message)?e.message:"batch");}
+    emit({type:"result",...session.history(req.search)});
+  }
+  else if(action==="inspect"){
     try{
       const project=projectTools({root,readOnly:true,signal});
       emit({type:"result",file:project.inspect(req.path)});
@@ -132,7 +157,7 @@ try{
       const send=async(body,abort)=>{
         // The sandbox cannot select a destination or supply API credentials.
         if(!Array.isArray(body.messages) || body.mcp_servers || body.container ||
-          body.tools?.some(t=>t.type || !/^(?:mcp__project__(?:read|list|search|skill|command|ask|fetch|edit|write|mcp|todos)|Skill|Agent|StructuredOutput)$/.test(t.name)))throw Error("tools");
+          body.tools?.some(t=>t.type || !/^(?:mcp__project__(?:read|list|search|skill|command|ask|fetch|edit|edit_files|write|mcp|todos)|Skill|Agent|StructuredOutput)$/.test(t.name)))throw Error("tools");
         const payload={model:wireModel,system:body.system,messages:projectMessages(body.messages),tools:body.tools,
           stream:body.stream===true,max_tokens:Math.min(4096,body.max_tokens||4096)};
         if(!protocol && req.effort)payload.output_config={effort:req.effort};
@@ -164,7 +189,7 @@ try{
   }
 }catch(e){
   if(trace)await trace.finish(false,usage,signal);
-  const code=failed??(["scope","budget","capacity","tools","connection","format","turns","changed","mirror","skill","metadata","archived","plugin","collector","model","declined","mcp","task","inspect"].includes(e.message)?e.message:"worker");
+  const code=failed??(["scope","budget","capacity","tools","connection","format","turns","changed","mirror","skill","metadata","archived","plugin","collector","model","declined","mcp","task","inspect","batch","rollback","terminal","git","gitconfig","repository"].includes(e.message)?e.message:"worker");
   emit({type:"error",code,id:session?.id});
 }finally{
   controller.abort();

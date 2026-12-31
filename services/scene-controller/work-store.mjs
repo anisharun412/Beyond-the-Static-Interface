@@ -70,8 +70,8 @@ export function openWorkStore(file,scope){
       review(key){
         const row=one("SELECT data,applied FROM checkpoint WHERE session=? AND rowid=?",id,key);
         if(!row)throw Error("scope");
-        const {path,before,after}=JSON.parse(row.data);
-        return {path,before,after,status:status(row.applied)};
+        const {path,before,after,files}=JSON.parse(row.data);
+        return files?{path,files,status:status(row.applied)}:{path,before,after,status:status(row.applied)};
       },
       id, resume:!!one("SELECT 1 FROM transcript WHERE session=? AND sub=''",id),
       lastEdit(){
@@ -114,7 +114,7 @@ export function openWorkStore(file,scope){
         if(archived())throw Error("archived");
         const row=latest();
         if(!row || JSON.parse(row.data).path!==path)throw Error("changed");
-        try{tools.undo(JSON.parse(row.data));}catch{throw Error("changed");}
+        try{tools.undo(JSON.parse(row.data));}catch(e){throw Error(e.message==="rollback"?"rollback":"changed");}
         // Zero is reserved for an unconfirmed write or a pre-0.16.2 rollback.
         run("UPDATE checkpoint SET applied=-1 WHERE rowid=?",row.id);
       },

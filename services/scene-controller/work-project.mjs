@@ -39,8 +39,8 @@ export function projectTools({root,readOnly,signal,approve,checkpoint,run=runCom
     return readdirSync(pathOf(path),{withFileTypes:true}).filter(d=>clean(d.name) && !d.isSymbolicLink() &&
       (d.isDirectory() || d.isFile())).slice(0,200).map(d=>d.name+(d.isDirectory()?"/":""));
   }
-  function replace(name,before,after){
-    signal.throwIfAborted();
+  function replace(name,before,after,recovery=false){
+    if(!recovery)signal.throwIfAborted();
     const file=pathOf(name,true);
     if(before===null)writeFileSync(file,after,{flag:"wx"});
     else{
@@ -50,6 +50,49 @@ export function projectTools({root,readOnly,signal,approve,checkpoint,run=runCom
       writeFileSync(tmp,after,{flag:"wx"});
       try{renameSync(tmp,file);}catch(e){unlinkSync(tmp);throw e;}
     }
+  }
+  function current(path){
+    const file=pathOf(path,true);
+    return lstatSync(file,{throwIfNoEntry:false})?textFile(file):null;
+  }
+  // Preflight the entire set and recheck each destination just before writing.
+  // If a later write fails, restore only files still equal to our own output.
+  function apply(files,finish){
+    for(const f of files)if(current(f.path)!==f.before)throw Error("changed");
+    const done=[];
+    try{
+      for(const f of files){replace(f.path,f.before,f.after);done.push(f);}
+      finish?.();
+    }catch(error){
+      let failed=false;
+      for(const f of done.reverse()){
+        try{replace(f.path,f.after,f.before,true);}catch{failed=true;}
+      }
+      throw Error(failed?"rollback":"changed",{cause:error});
+    }
+  }
+  async function batch(edits,manual=false){
+    if(readOnly || !Array.isArray(edits) || edits.length<1 || edits.length>8)throw Error("batch");
+    const seen=new Set();
+    let size=0;
+    const files=edits.map(({path,old,text})=>{
+      if(typeof path!=="string" || seen.has(path.toLowerCase()) || typeof text!=="string" ||
+        text.includes("\0") || !text.isWellFormed())throw Error("batch");
+      seen.add(path.toLowerCase());
+      const before=current(path);
+      if(manual && old!==before)throw Error("changed");
+      if(!manual && (before===null?old!==null:typeof old!=="string" || !old ||
+        before.indexOf(old)<0 || before.indexOf(old)!==before.lastIndexOf(old)))throw Error("batch");
+      const after=manual || before===null?text:before.replace(old,()=>text);
+      size+=(before?.length??0)+after.length;
+      if(before===after || (before?.length??0)>16000 || after.length>16000 || size>96000)throw Error("batch");
+      return {path,before,after};
+    });
+    const path=files.map(f=>f.path).join(", ");
+    if(!await approve({name:"edit_files",detail:"Review all "+files.length+" file changes",files}))throw Error("declined");
+    const save=checkpoint({path,files});
+    apply(files,save);
+    return result("Saved together: "+path);
   }
   let pending=false;
   async function call(name,args){
@@ -89,6 +132,7 @@ export function projectTools({root,readOnly,signal,approve,checkpoint,run=runCom
     if(pending || (readOnly && name!=="ask"))return reject();
     pending=true;
     try{
+      if(name==="edit_files")return await batch(args.edits);
       if(name==="mcp" && mcp)return await remoteTool(mcp,args,approve,signal,get,oauth);
       if(name==="ask" && typeof args.question==="string"){
         const reply=await approve({name,detail:args.question.slice(0,400)});
@@ -131,6 +175,8 @@ export function projectTools({root,readOnly,signal,approve,checkpoint,run=runCom
     }finally{pending=false;}
   }
   return {
+    allowed:name=>valid(name) && name.split("/").every(clean),
+    save:edits=>batch(edits,true),
     // Local inspector reads never enter the model transcript. Reuse the
     // project tools' path, symlink and text checks for every navigation.
     inspect(path){
@@ -170,8 +216,11 @@ export function projectTools({root,readOnly,signal,approve,checkpoint,run=runCom
         return {name,files};
       }catch{throw Error("plugin");}
     },
-    call:async(name,args)=>{try{return await call(name,args);}catch{return reject();}},
-    undo:({path,before,after})=>replace(path,after,before)
+    call:async(name,args)=>{try{return await call(name,args);}catch(e){
+      if(e.message==="rollback")throw e;
+      return reject();
+    }},
+    undo:({path,before,after,files})=>files?apply(files.map(f=>({path:f.path,before:f.after,after:f.before}))):replace(path,after,before)
   };
 }
 

@@ -132,6 +132,7 @@ struct TaskChange {
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Request {
+    edits: Option<Vec<FileEdit>>,
     task: Option<TaskChange>,
     action: String,
     id: Option<String>,
@@ -152,6 +153,13 @@ pub struct Request {
     labels: Option<Labels>,
     search: Option<String>,
 }
+#[derive(serde::Deserialize,serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct FileEdit {
+    path: String,
+    old: Option<String>,
+    text: String,
+}
 #[tauri::command]
 pub async fn work_run(
     window: WebviewWindow,
@@ -165,12 +173,16 @@ pub async fn work_run(
         let state=window.state::<Work>();
         let root=state.folder.lock().map_err(|_|"Busy")?.as_ref()
           .filter(|f|f.token==token && f.view==view && f.project==project).ok_or("Select a folder for this project.")?.root.clone();
-        let inspect=matches!(request.action.as_str(),"inspect"|"review");
-        if !matches!(request.action.as_str(),"history"|"send"|"undo"|"organize"|"connect"|"inspect"|"review"|"task") ||
+        let inspect=matches!(request.action.as_str(),"inspect"|"review"|"git");
+        if !matches!(request.action.as_str(),"history"|"send"|"undo"|"organize"|"connect"|"inspect"|"review"|"task"|"git"|"terminal"|"save") ||
+           matches!(request.action.as_str(),"save"|"terminal") && request.read_only ||
+           (request.action=="save")!=request.edits.is_some() ||
+           request.edits.as_ref().is_some_and(|files|files.is_empty() || files.len()>8 ||
+             files.iter().any(|f|f.path.len()>960 || f.text.len()>64000 || f.old.as_ref().is_some_and(|s|s.len()>64000))) ||
            (request.action=="task")!=request.task.is_some() ||
            request.task.as_ref().is_some_and(|t|request.id.is_none() || t.title.as_ref().is_some_and(|s|s.len()>640) ||
              t.id.as_ref().is_some_and(|s|s.len()>36) || !matches!(t.action.as_str(),"add"|"toggle"|"remove")) ||
-           inspect && request.path.as_ref().is_none_or(|p|p.is_empty() || p.len()>960) ||
+           inspect && request.path.as_ref().is_none_or(|p|p.is_empty() || p.len()>1024) ||
            request.action=="review" && request.id.is_none() ||
            request.action=="connect" && (request.mcp.is_none() || request.read_only || request.prompt.is_some()) ||
            (request.action=="organize")!=request.labels.is_some() ||
@@ -207,7 +219,7 @@ pub async fn work_run(
             }
             let mut cmd=Command::new(resources.join("node.exe"));
             cmd.env_clear();
-            for key in ["SystemRoot","LOCALAPPDATA","APPDATA","USERPROFILE","TEMP","TMP"]{
+            for key in ["SystemRoot","LOCALAPPDATA","APPDATA","USERPROFILE","TEMP","TMP","ProgramFiles"]{
                 if let Some(v)=std::env::var_os(key){cmd.env(key,v);}
             }
             if let Some(route)=provider.route{cmd.env("DYUI_PROVIDER_PROTOCOL",route.protocol).env("DYUI_PROVIDER_ENDPOINT",route.endpoint);}
@@ -225,7 +237,7 @@ pub async fn work_run(
                 if tx.send(frame).is_err(){break;}
             });
             let labels=request.labels.map(|l|json!({"title":l.title,"tag":l.tag,"archived":l.archived}));
-            let message=json!({"action":request.action,"id":request.id,"prompt":request.prompt,"path":request.path,"task":request.task,
+            let message=json!({"action":request.action,"edits":request.edits,"id":request.id,"prompt":request.prompt,"path":request.path,"task":request.task,
               "plugin":request.plugin,"collector":request.collector,"oauth":request.oauth,"model":request.model,
               "labels":labels,"search":request.search.unwrap_or_default(),
               "readOnly":request.read_only,"structured":request.structured,"specialists":request.specialists,
