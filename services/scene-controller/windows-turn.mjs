@@ -1,3 +1,4 @@
+import {independentBrief} from "./src/visual-brief.ts";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
@@ -278,7 +279,7 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter,dele
 export function directTransferEligible({handoff,utterance,delegate,meter,submitBeat,evidence}){
   return !!(submitBeat && evidence==null && meter?.policy.directScenes &&
     delegate?.director?.qualitative && handoff.turn && handoff.revision===0 &&
-    !handoff.scope && !handoff.continuation && !handoff.conversation?.length && !handoff.nodes?.length &&
+    !handoff.scope && !handoff.continuation && independentBrief(handoff,utterance??"") && !handoff.nodes?.length &&
     (signalQuestion(utterance) || storyQuestion(utterance)) && !textOnlyRequest(utterance));
 }
 

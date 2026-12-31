@@ -55,6 +55,20 @@ test("checked readings arrive before delayed art, and failed art leaves the same
   assert.equal(saved.views[0].steps[1],openings[0].steps[1].caption);
 });
 
+test("an independent explanation after a greeting can use a specialist without sharing prior chat text",async()=>{
+  const handoff={...setup.handoff,conversation:[{role:"user",excerpt:"private-prior-greeting"},{role:"assistant",excerpt:"Hello"}]};
+  let requests=0;
+  const {delegate}=init((url,request)=>{
+    requests++;
+    assert.doesNotMatch(request.body,/private-prior-greeting/);
+    return reply("propose_visual",{art:[]});
+  },{handoff});
+  assert.ok(delegate);
+  await delegate.model(program);
+  assert.ok(requests>0);
+  assert.equal(init(()=>assert.fail(),{handoff,utterance:"Show it again. "+prompt}).delegate,undefined);
+});
+
 test("simple, scoped, resumed, unsupported and text-only requests never enlist a specialist",()=>{
   for(const options of [{utterance:"Hello"},{utterance:"Text only. "+prompt},{sceneTurn:false},
     {utterance:"Don't delegate. "+prompt},{utterance:prompt+" Without delegation."},

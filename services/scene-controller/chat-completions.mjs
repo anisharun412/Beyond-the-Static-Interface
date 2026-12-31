@@ -1,4 +1,5 @@
 // Only the trusted provider runner translates validated scene tools and evidence.
+import {visualBrief} from "./src/visual-brief.ts";
 import {cinemaParameters} from "@ls/catalog";
 import {driveKind} from "./src/simulation/transmission.ts";
 import {inclinedQuestion,inclineGuide} from "./src/simulation/inclined-contact.ts";
@@ -357,6 +358,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
         preferModel?"\n"+modelGuide:
         systemKind?"\nFor this "+systemKind+" explanation, use simulate_system first when the inputs fit. Copy exact inputs. Pass fields directly, no program wrapper. It finishes the answer. Respect written-only requests. "+layoutGuide(systemKind):"";
       messages.push({role:"system",content:text(message.system)+transport+(animate?animationHint:"")+status+(systemKind || inputsOnly || preferModel?"":direction)+exact+
+        (direct && !saved && !inputsOnly && !textOnlyRequest(utterance??"")?visualBrief(utterance??""):"")+
         (direct && retriedCinema && !previous.length?(
           retriedCinema==="author_scene"?"\nTry author_scene again with compact valid JSON and single quotes inside draw.":"\nGenerate a fresh direct_scene call with valid JSON. Use 2 or 3 actors, 2 short shots and simple path silhouettes. Keep it compact."):"")});
     }
