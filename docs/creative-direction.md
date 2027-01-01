@@ -1,5 +1,13 @@
 # Creative direction and reference retrieval
 
+## Local image review in 0.25
+
+During a live Studio proposal, the host asks the renderer for an offscreen check before committing the verified plan. The WebView renders the actual Studio SVG for each non-text cue endpoint at 480 × 240. The renderer removes text. For measured scenes with an explicit finish and art marks it also removes readouts and plots. With an RGB channel difference of at least 16 from the paper, the minimum visible area is 80 pixels for these measured drawings and eight for other drawings.
+
+For a measured mark with stable geometry and an RGB channel change of at least 18, the renderer repeats the shot with its previous color. This holds the camera, occluders and surrounding shapes fixed. A difference of at least five channel levels must survive in twelve pixels across the changed marks. The comparison catches a fully hidden color change even when a plot advances. A visible change in one mark can mask another missing change. The check excludes text and does not establish that a viewer will recognize an object or understand its motion.
+
+Only a short verdict returns to the host. The native side binds a rejection to an existing operation and cue, then returns fixed correction text through the existing retry path. Up to three Studio proposals per turn can enter this review. If image decoding is unavailable, structural checks still apply. The local check sends no image to a provider. Existing optional remote Groq review remains a separate path.
+
 ## Decision for 0.24
 
 Extend the drawing language first. Keep search optional and scoped to Work. The 0.23.3 coil and busbar used the same cooling law. They exposed generic captions and unnecessary background shapes, but comparing those two shots cannot establish whether the system generalizes.
@@ -25,4 +33,4 @@ Freeze prompts and model version. Compare the existing director, the expanded lo
 
 For each run, record first accepted scene time, requests, reported tokens, fraction accepted on first proposal, fallback reason, visible state changes and recovery after interruption. Have reviewers identify the object without its title, predict the next state and cite the feature supporting that prediction. Separate correctness from style. Keep a retrieval or asset feature only if identification or prediction improves without losing numerical correctness, stable selection or replay. Measure latency and cost alongside quality.
 
-The search service, remote component ingestion and external image reviewer are proposals. No web access, asset downloads or new provider permissions were added to Chat in this release.
+[Work reference search and manual handoff](work-to-scene.md) are available. Remote component ingestion, automatic fact checking and a separate semantic image reviewer for Studio remain experimental proposals. Chat receives approved text and has no browsing permission.

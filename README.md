@@ -1,10 +1,14 @@
 # DyUI · Dynamic UI with Agents
 
-## Visual explanations · 0.24.2
+## Visual explanations · 0.25.0
+
+For a reference-guided explanation, start an empty chat with a connected provider, then choose **Work → Research a visual**. Search Wikipedia or enter your own source. Describe the visual feature to preserve, enter the question and choose **Move to Chat draft**. Check the draft before pressing **Send**. [What leaves the computer](docs/work-to-scene.md)
+
+The desktop now renders proposed Studio drawings offscreen to check visibility before saving. For measured illustrations it also tests whether a changing material is hidden by another layer. This local check works with DeepSeek and uses no additional image service.
 
 Start in Chat. Try “How does a vibration sensor send a packet through a wireless gateway to a maintenance server?” For a measured material, try “How does a 120 C perforated ceramic nozzle cool in a 40 C room if the temperature gap halves each minute? Show the temperature and remaining gap at 0, 1, 2 and 3 minutes. Use a custom cutaway.”
 
-New material illustrations can use flat color, hatched sections, metallic shading or luminous surfaces. The director can repeat an original contour and keep its parts selectable. See [creative direction and reference retrieval](docs/creative-direction.md) for the renderer checks, research options and limits. Use **0.24.2** for upgrades. The intermediate 0.24.0 installer failed to open existing Studio profiles. Version 0.24.1 could reject the new finish during native submission.
+New material illustrations can use flat color, hatched sections, metallic shading or luminous surfaces. The director can repeat an original contour and keep its parts selectable. See [creative direction and reference retrieval](docs/creative-direction.md) for the renderer checks, research options and limits. Avoid intermediate versions 0.24.0 and 0.24.1. They had issues opening Studio profiles or accepting new finishes.
 
 Measured material scenes can show the history of each reading beside the illustration. Seek between cues to see how the surface changes. The trace stops at the selected sample. Add “Omit the trend lines” to keep the illustration without its trace. “No charts” requests a text-only answer in Chat. In **Last request details**, a **Sequence mismatch** means the proposed illustration failed a check against the simulated steps.
 

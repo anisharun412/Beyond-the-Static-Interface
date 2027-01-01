@@ -5,7 +5,12 @@
 - [x] Decouple material finishes from charts, add bounded contour arrays and tailor direction to the engineering question.
 - [x] Check exposed signals between cues, rasterize the four finishes in Edge and test rewind.
 - [x] Register Studio v2. Check 479 historical Studio payloads against the v1 compatibility path.
-- [ ] Compare [reviewed references, procedural art and frame review](docs/creative-direction.md) on held-out concepts before enabling external retrieval.
+- [x] Add optional public reference lookup in Work and an editable observation handoff. Keep lookup outside Chat.
+- [x] Rasterize Studio cue endpoints locally and check exposed artwork and hidden material changes before committing a proposal.
+- [x] [Trace the actual agent paths and compare two installed DeepSeek runs](docs/visual-research-architecture.md).
+- [ ] Add shared, versioned visual requirements for the planner, research role, artist and critic. Check relations against rendered parts and preserve verified state during repair.
+- [ ] Allow the director to propose a public query and delegate source selection after approval. Keep manual entry optional. Test revoked approvals, offline behavior and stale results.
+- [ ] Compare [reviewed references, procedural art and frame review](docs/creative-direction.md) on held-out concepts before expanding retrieval or enabling external image review for Studio.
 
 - [x] Fit readouts around the swept artwork, respect valid director anchors and draw history through the selected cue.
 - [x] Shade measured shapes in the renderer and keep their original selection regions and playback clock.

@@ -1,5 +1,15 @@
 # Work analysis and the Living Scene director
 
+## Research a visual
+
+Open Work with a connected provider, an empty Chat draft and no unsaved editor changes. **Research a visual** also works before you choose a folder. The project must allow requests. You can enter a source and observation by hand without making a search request.
+
+**Search Wikipedia** authorizes one public lookup of the displayed phrase. The native host verifies its worker files and launches a process without the project folder, chat history or model key. The worker uses the [MediaWiki search API](https://www.mediawiki.org/wiki/API:Search) and [page revision metadata](https://www.mediawiki.org/wiki/API:Info). It accepts up to three English main-namespace results per query. The panel allows two searches per opening. The public service sees your phrase and network address. Use a public subject without confidential details.
+
+Expand a result to read the introduction. Check the source and any units independently. Choose **Use** to put the title and revision URL into the source field. Write a short observation in your own words, such as “The light travels in a narrow core inside a continuous sheath.” Include quantities and physical assumptions in the question. No extract is automatically copied. Selecting a different source keeps your note, so check that the two agree.
+
+**Move to Chat draft** copies the question, source and observation. They can persist with this conversation. OpenAI-compatible scene turns separate an intact final reference block from the problem before choosing the simulation. The director and visual specialist receive the reference as user data. A manually edited, malformed block or a different provider route can be treated as ordinary prompt text. Keep the question under 512 characters for delegation. A source label records what you supplied. It does not certify the result or prove that the model followed the note.
+
 ## What crosses the boundary
 
 Use **Work → Project → Plan a visual** to draft a read-only investigation. Replace the generic project workflow with a concrete question, such as “What happens between a failed build and the retry queue?” Review the request before sending it. Work can use the chosen project's files and any enabled read-only specialists. It may send retrieved text to your configured provider. Choose a trusted project.

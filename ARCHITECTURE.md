@@ -1,5 +1,7 @@
 # Living Scene runtime
 
+See the [0.25 visual research architecture review](docs/visual-research-architecture.md) for the separate Work and Chat tool paths, measured execution traces and proposed director changes. Public source selection is currently manual. Studio image criticism is local and checks visibility.
+
 ## Measured artwork
 
 The [director and specialist broker](services/scene-controller/delegation.mjs) routes eligible sampled material changes through the [material study compiler](services/scene-controller/src/simulation/material-study.ts). The first response combines the executable state model and its illustration. State validation precedes illustration review. A local critic examines executed frames and sends fixed correction guidance to the visual specialist when needed. The specialist receives the question, verified samples and moving keys, with no project access or write authority. It shares the existing cancellation signal and request budget.
