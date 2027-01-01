@@ -9,7 +9,7 @@ import type {z} from "zod";
 
 export type Hinge={members:string[];pivot:[number,number];angles:number[];sweep:Box;
   label?:{id:string;sweep:Box;offsets:number[][][]}};
-type Direction=z.infer<typeof direction>&{labels?:{text:string;x:number;y:number}[];spatial?:boolean;hinges?:Hinge[]};
+type Direction=z.infer<typeof direction>&{labels?:{text:string;x:number;y:number}[];spatial?:boolean;material?:boolean;hinges?:Hinge[]};
 type Box={left:number;right:number;top:number;bottom:number};
 type Dot={x:number;y:number};
 const mid=(b:Box)=>({x:(b.left+b.right)/2,y:(b.top+b.bottom)/2});
@@ -118,7 +118,7 @@ export function composeFilm(source:Studio,run:ModelRun|undefined,plan:Direction,
   const preferred=signals.map(s=>plan.readouts?.find(r=>r.signal===s.key));
   let anchors:Dot[]=preferred.every(Boolean)?preferred as Dot[]:[];
   let area=anchors.length?space(anchors,widths,world):!count?{left:0,top:0,right:480,bottom:240}:undefined;
-  if(plan.spatial && count && !area){
+  if((plan.spatial || plan.material) && count && !area){
     const side=signals.map((_,j)=>({x:478-widths[j]/2,y:240*(j+.5)/count}));
     const right=space(side,widths,world);
     if(right && (right.right-right.left)/(world.right-world.left)>180/(world.bottom-world.top)){
@@ -151,7 +151,9 @@ export function composeFilm(source:Studio,run:ModelRun|undefined,plan:Direction,
       chosen=layers[i].filter((m,j)=>JSON.stringify(m)!==JSON.stringify(layers[i-1][j]) || /-(pipe|spin)$/.test(m[1]));
     }
     const focus=chosen.length?mid(chosen.map(bounds).reduce(span)):origin;
-    const zoom=Math.floor(scale*(chosen.length ? .995 : plan.spatial ? (hinges.length ? .86 : .77) : .84)*100)/100;
+    // Ease from an establishing shot into the exposed material and settle
+    // at a closer final view. Never enlarge beyond the swept safe area.
+    const zoom=Math.floor(scale*(plan.material ? (chosen.length ? .995 : i ? .9 : .76) : chosen.length ? .995 : plan.spatial ? (hinges.length ? .86 : .77) : .84)*100)/100;
     const offset=(delta:number,room:number)=>{
       // Keep the complete mechanism in view when a detail is on the
       // far edge of a narrow cutaway. Leave lead room on both sides.

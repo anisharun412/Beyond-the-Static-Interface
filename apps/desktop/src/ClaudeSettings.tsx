@@ -64,7 +64,7 @@ const artLabels:Record<string,string>={
   material:"Material change",missing:"No matching director artwork",director:"Director design",specialist:"Artist review",
   budget:"Request budget reached",salvaged:"Optional layers repaired",plots:"Verified readings only",
   composed:"Framed illustration",unframed:"Camera plan skipped",illustrated:"Illustration",
-  sparse:"Insufficient subject detail",covered:"Hidden change",signal:"Unknown signal",binding:"Invalid motion binding",
+  subject:"Subject mismatch",sparse:"Insufficient subject detail",covered:"Hidden change",signal:"Unknown signal",binding:"Invalid motion binding",
   geometry:"Mechanism geometry",parts:"Invalid shape data",bounds:"Outside drawing area",static:"No visible change"
 };
 function LastRequest({metrics:m}:{metrics:TurnMetrics}){

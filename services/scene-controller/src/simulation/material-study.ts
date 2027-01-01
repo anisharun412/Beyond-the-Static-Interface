@@ -2,6 +2,7 @@ import {z} from "zod";
 import type {Studio} from "@ls/catalog";
 import {direction} from "./film-design.ts";
 import {round} from "./art.ts";
+import {reviewPaint,subjectOf} from "./paint-review.ts";
 import {extent} from "./film-composition.ts";
 
 // A noun can name a machine without asking for its kinematics. Use the
@@ -102,37 +103,18 @@ export function materialLayers(input:unknown){
   }
 }
 
-// Compare executed artwork only. Captions, numeric labels and camera motion
-// cannot count as an illustrated physical change. A later opaque face may
-// hide a valid binding. Use its inscribed bounds for a conservative proof.
-export function studyIssue(scene:Studio){
-  const art=scene.frames.map(frame=>frame.filter(m=>m[0]!=="text" && m[1].startsWith("art-")));
-  const first=art[0];
+export function studyIssue(scene:Studio,question=""){
+  const first=scene.frames[0].filter(m=>m[0]!=="text" && m[1].startsWith("art-"));
   if(first.length<4 || !first.some(m=>{
     const b=extent(m);
     return m[0]!=="line" && b.right-b.left>=32 && b.bottom-b.top>=28;
   }))return "sparse";
-  const exposed=art.map(frame=>frame.filter((mark,i)=>{
-    const b=extent(mark);
-    return !frame.slice(i+1).some(face=>{
-      if(face[0]==="rect"){
-        const [, ,x,y,w,h,,r]=face;
-        return x+r<=b.left && x+w-r>=b.right && y+r<=b.top && y+h-r>=b.bottom;
-      }
-      if(face[0]!=="circle")return false;
-      const [, ,x,y,r]=face;
-      if(mark[0]==="circle")return Math.hypot(x-mark[2],y-mark[3])+mark[4]<=r;
-      return Math.hypot(Math.max(Math.abs(x-b.left),Math.abs(x-b.right)),
-        Math.max(Math.abs(y-b.top),Math.abs(y-b.bottom)))<=r;
-    });
-  }));
-  if(exposed.some(f=>f.length<3))return "covered";
-  const initial=JSON.stringify(exposed[0]);
-  if(exposed.every(f=>JSON.stringify(f)===initial))return "covered";
+  return reviewPaint(scene,subjectOf(question));
 }
 
 export function artCorrection(issue:string){
   switch(issue){
+    case "subject":return "Draw the actual subject, without separate bars. Show the active surface integrated into its housing. For a rotor use a large lit circular face with a central hub and bolt pattern.";
     case "sparse":return "Design a larger recognizable subject with internal structure, a fixed reference and distinct material layers.";
     case "covered":return "The state change was hidden. Expose the moving feature on the front surface or extend it past the silhouette.";
     case "bounds":case "geometry":return "Reduce the painted footprint and leave a margin throughout every pose.";

@@ -48,6 +48,58 @@ const studyFilm={drawing:[
   {id:"hub",parts:[{kind:"disc",box:[221,70,34,34],color:"#172b36"}]}
 ],shots:["wide","rotor","hub","wide"]};
 
+test("paint review rejects partial masks, low contrast, detached proxy bars and incorrect silhouettes",()=>{
+  const face=["circle","art-face",120,80,57,"#8899aa"];
+  const mask=[["rect","art-left",60,20,60,120,"#cc8822",0],
+    ["rect","art-right",120,20,60,120,"#88cccc",0]];
+  const detail=["circle","art-hub",120,80,17,"#103355"];
+  const scene=(parts,color="#ffd082")=>({background:"#0a1629",frames:[face,[...face.slice(0,5),color]].map(m=>[m,...parts,detail,["circle","art-bore",120,80,8,"#e4e9ff"]])});
+  assert.equal(studyIssue(scene(mask),discQuestion),"covered");
+  const bars=[45,69,104].map((h,i)=>["rect","art-meter"+i,220+i*50,156-h,26,h,"#aaccff",0]);
+  assert.equal(studyIssue(scene(bars),discQuestion),"subject");
+  assert.equal(studyIssue(scene([mask[0]],"#8999ab"),discQuestion),"covered");
+  assert.equal(studyIssue(scene([mask[0]]),discQuestion),undefined);
+  const block=scene([mask[0],["circle","art-pin",140,90,5,"#fff"]]);
+  for(const frame of block.frames)frame[0]=["rect","art-block",75,35,90,90,frame[0][5],0];
+  assert.equal(studyIssue(block,discQuestion),"subject");
+});
+
+test("paint review keeps custom drawing available and distinguishes a decoration from the illuminated object",()=>{
+  const request=discQuestion+" Give a custom cutaway.";
+  const {delegate}=init(()=>assert.fail("unexpected provider"),{utterance:request});
+  assert.equal(delegate.director.surface,undefined);
+  assert.ok(delegate.director.study);
+  const question="Show the brightness of a beacon.";
+  const view={background:"#0a1629",frames:["#ffe992","#825322"].map(color=>[
+    ["path","art-shell","M120 15Q185 15 185 80L185 138L55 138L55 80Q55 15 120 15Z","#687785",0],
+    ["circle","art-lens",120,80,38,"#ffff00"],
+    ["circle","art-glass",108,69,9,"#ffffff"],
+    ["line","art-flare",198,75,246,75,color,7]
+  ])};
+  assert.equal(studyIssue(view,question),"covered");
+  view.frames[1][1][5]="#bfa733";
+  assert.equal(studyIssue(view,question),undefined);
+  view.tracks=[{frame:1,members:view.frames[0].map(m=>m[1]),pivot:[120,80],points:[[0,0,0,1,1],[520,0,0,1,1]]}];
+  assert.equal(studyIssue(view,question),"covered");
+});
+
+test("surface direction compiles every feature with no specialist, valid cues and a moving camera",async()=>{
+  const indicator="How does a phosphor indicator fade if its light intensity starts at 80 units and falls by 25 percent each second? Show the intensity at 0, 1, 2 and 3 seconds.";
+  for(const [utterance,features] of [[discQuestion,["curved slots","straight slots","drilled"]],[indicator,["faceted","dome","panel"]]]){
+    for(const [i,feature] of features.entries()){
+      const {delegate,meter}=init(()=>assert.fail("unexpected specialist"),{utterance});
+      const verified=explicitModel(utterance).program;
+      delegate.director.stage(verified,{drawing:{feature,finish:"steel",color:"#fa873a",focus:"right",inclination:i?35:-35,repeats:9}});
+      const result=await delegate.model(verified);
+      assert.deepEqual(meter.report().artwork,["material","director","composed"],feature);
+      assert.equal(result.views[0].frames.length,4);
+      const camera=result.views[0].tracks.find(g=>g.frame===1 && g.members);
+      assert.ok(camera.points.at(-1)[3]>camera.points[0][3]);
+      assert.notEqual(camera.points.at(-1)[0],camera.points[0][0]);
+    }
+  }
+});
+
 test("thermal state outranks a mechanism noun without replacing actual movement",async()=>{
   assert.ok(materialQuestion(discQuestion));
   assert.ok(materialQuestion("Show the changing intensity of a lamp."));

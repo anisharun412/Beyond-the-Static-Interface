@@ -155,7 +155,7 @@ enum DecodeIssue {
 enum Artwork {
     Material, Missing, Director, Specialist, Budget, Salvaged, Plots, Composed,
     Unframed, Illustrated, Parts, Format, Validation, Geometry, Bounds, Layout,
-    Signal, Binding, Static, Motion, Sparse, Covered, Arguments, Truncated, Transport,
+    Signal, Binding, Static, Motion, Sparse, Covered, Subject, Arguments, Truncated, Transport,
     Tool, Response,
 }
 

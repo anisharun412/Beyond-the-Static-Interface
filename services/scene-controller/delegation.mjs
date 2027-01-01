@@ -13,6 +13,8 @@ import {simulateModel} from "./src/simulation/model.ts";
 import {spatialQuestion,spatialFilm,spatialParameters,rigGuide,hanging,cableGuide,suspensionRig} from "./src/simulation/spatial-film.ts";
 import {explicitModel,sampleClock} from "./src/simulation/explicit-model.ts";
 import {composeFilm} from "./src/simulation/film-composition.ts";
+import {subjectOf} from "./src/simulation/paint-review.ts";
+import {surfaceFilm} from "./src/simulation/surface-direction.ts";
 import {materialQuestion,studyGuide,repairParameters,repairGuide,repairSketch,materialLayers,studyIssue,artCorrection} from "./src/simulation/material-study.ts";
 import {connectedFilm,chainGuide,assemblyGuide} from "./src/simulation/connected-film.ts";
 import {reviewFills} from "./src/simulation/visual-critic.ts";
@@ -87,6 +89,8 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
     :"Use instruments for the complete thermometer near the right edge, width 24 height 130. In subject give the object a short identifying label, width 90-110, height 65-90, hot color, metallic trim and a distinctive beveled outline of 6-10 local [x,y] vertices in the range 0 to 100. The compiler fits this object to the left of the gauge, lights it from T and reserves layer id subject. In drawing add only independent optional scenery such as rising heat near the top. No extra gauges, charts or indicators.";
   const director=qualitative?{qualitative:true}:wantsArt?{
     study:study?studyGuide:undefined,
+    surface:study && known && !/\b(?:free[ -]?form|custom|cross.section|cutaway|side view|perspective|profile view|schematic|illustration of|draw|sketch|compare|multiple|square|rectangular)\b/i.test(utterance)?
+      subjectOf(utterance):undefined,
     spatial:!study && !known && !angular && !rolling && !pumping && (spatialQuestion(utterance) ||
       /\b(?:cutaway|inside|layers|transform\w*|spatial|cross.section)\b/i.test(utterance)),
     assembly:!known && !angular && !rolling && !pumping?assemblyGuide:undefined,
@@ -192,7 +196,9 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       let proposal=typeof raw!=="string"?raw:role==="visual"?drawingArguments(raw):JSON.parse(raw);
       if(visual && study){
         reason="parts";
-        if(inline===undefined && !proposal?.drawing?.[0]?.parts){
+        if(inline!==undefined && director.surface && proposal?.drawing && !Array.isArray(proposal.drawing)){
+          proposal=surfaceFilm(proposal,director.surface,signals[0].key,data.verifiedFrames.length);
+        }else if(inline===undefined && !proposal?.drawing?.[0]?.parts){
           proposal=repairSketch(proposal,signals[0].key);
         }
         const decoded=materialLayers(proposal);
@@ -256,7 +262,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
             throw Error("A moving mark needs a visible reference");
           }
           if(study){
-            const issue=studyIssue(result.views[0]);
+            const issue=studyIssue(result.views[0],director.surface?utterance:"");
             if(issue){reason=issue;throw Error(issue);}
           }
           return result;
@@ -359,11 +365,11 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       if(inline!==undefined){
         meter.artEvent(reason);
         meter.rejected("drawing",reason==="geometry"?"composition":reason==="bounds"?"preflight":
-          reason==="sparse"?"illustration":reason==="covered"?"placement":reason==="parts"?"schema":"validation");
+          ["subject","sparse"].includes(reason)?"illustration":reason==="covered"?"placement":reason==="parts"?"schema":"validation");
         return ask(role,data,validate,signals,undefined,links,reason);
       }
       if(visual)meter.artEvent(reason);
-      meter.fallback(role,["sparse","covered"].includes(reason)?"layout":reason);
+      meter.fallback(role,["subject","sparse","covered"].includes(reason)?"layout":reason);
     }
   }
 
@@ -484,7 +490,9 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       const {direction,...scene}=result;
       const separate=/\b(?:side[ -]by[ -]side|separate (?:views?|plots?|windows?|panels?|charts?|history)|two (?:views?|panels?|charts?))\b/i.test(utterance);
       if(direction && !separate){
-        const film=composeFilm(scene.views[0],run,direction,scene.views.length===2);
+        const film=composeFilm(scene.views[0],run,study?{...direction,material:true}:direction,scene.views.length===2);
+        const issue=study && film && studyIssue(film,director.surface?utterance:"");
+        if(issue){meter.artEvent(issue);meter.artEvent("unframed");return scene;}
         if(film){meter.artEvent("composed");return {...scene,views:[film]};}
         meter.artEvent("unframed");
       }
