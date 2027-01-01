@@ -28,6 +28,7 @@ const track=z.union([
 ]);
 export const studioProps=z.strictObject({
   title:line(80),background:paint,
+  finish:z.enum(["alloy","luminous","section","flat"]).optional(),
   tracks:z.array(track).max(48).optional(),
   steps:z.array(line(240)).min(2).max(8),
   frames:z.array(z.array(mark).min(1).max(80)).min(2).max(8)

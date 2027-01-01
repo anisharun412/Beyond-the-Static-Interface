@@ -96,7 +96,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
     :"Use instruments for the complete thermometer near the right edge, width 24 height 130. In subject give the object a short identifying label, width 90-110, height 65-90, hot color, metallic trim and a distinctive beveled outline of 6-10 local [x,y] vertices in the range 0 to 100. The compiler fits this object to the left of the gauge, lights it from T and reserves layer id subject. In drawing add only independent optional scenery such as rising heat near the top. No extra gauges, charts or indicators.";
   const director=qualitative?{qualitative:true}:wantsArt?{
     coiled,
-    study:study?coiled?studyGuide+wireGuide:studyGuide+" For parallel upright ribs use kind ribs, box for their entire footprint, count 3..10 and optional size for individual thickness. A shared base is included. Keep the backdrop clear. Avoid floating dot patterns."+
+    study:study?coiled?studyGuide+wireGuide:studyGuide+" Set finish to alloy for machined faces, luminous for light, section for hatched cut surfaces, or flat for graphic ink. For repeated structure a rect, disc, line or path may have repeat:[copies including original (2-10),x step,y step]. All copies must fit. For parallel upright ribs use kind ribs, box for the entire bank, count 3..10. A shared base is included. Choose paper (#RRGGBB) and contrasting ink for this subject."+
       (finned?" Use ribs for the full finned heat sink facing the viewer, with signal T on ribs. Add your own thermal field or mounting details. Avoid a background panel, halo or dots.":""):undefined,
     surface:study && known && !/\b(?:free[ -]?form|custom|cross.section|cutaway|side view|perspective|profile view|schematic|illustration of|draw|sketch|compare|multiple|square|rectangular)\b/i.test(utterance)?
       subjectOf(utterance):undefined,
@@ -174,6 +174,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
         brief=(hanging(utterance)?cableGuide.replace("film.suspension","suspension"):rigGuide.replace("film.rig","rig"))+
           " Changing keys: "+signals.map(s=>s.key).join(", ")+".";
       }
+      let finish;
       if(visual && study){
         parameters=coiled?wireParameters():repairParameters;
         brief=coiled?wireBrief:repairGuide+" Illumination follows "+signals[0].label+".";
@@ -220,7 +221,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
         }
         const decoded=materialLayers(proposal);
         if(decoded.repaired)meter.artEvent("salvaged");
-        proposal=decoded.film;
+        ({finish,...proposal}=decoded.film);
       }
       if(role==="visual" && director?.spatial && hanging(utterance) && proposal && Object.hasOwn(proposal,"suspension")){
         reason="parts";
@@ -364,7 +365,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
         }
       }
       if(!recoveredFrom && layers?.invalidDetails)simplified=true;
-      if(layers?.authored)accepted.direction={...layers.direction,labels,...study && {layers:layers.source}};
+      if(layers?.authored)accepted.direction={...layers.direction,labels,...study && {layers:layers.source,finish}};
       reason="transport";
       deadline.throwIfAborted();
       if(inline===undefined)meter.accepted(role,simplified,fitted,recoveredFrom);
@@ -516,6 +517,10 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       },moving.map(({key,label,unit})=>({key,label,unit})),inline,links);
       if(!result){meter.artEvent("plots");return baseline;}
       const {direction,...scene}=result;
+      if(study && direction){
+        scene.views[0].finish=direction.finish??(/\b(?:cutaway|section|sectional)\b/i.test(utterance)?"section":
+          /\b(?:intensity|light|brightness|luminance|glow|emission|irradiance)\b/i.test(utterance)?"luminous":"alloy");
+      }
       const separate=/\b(?:side[ -]by[ -]side|separate (?:views?|plots?|windows?|panels?|charts?|history)|two (?:views?|panels?|charts?))\b/i.test(utterance);
       if(direction && !separate){
         const hideTrend=/\b(?:no|without|omit|skip|avoid)\s+(?:a |any |the )?(?:plots?|charts?|graphs?|sparklines?|trend lines?)\b/i.test(utterance);

@@ -13,8 +13,16 @@ export function independentBrief(handoff:{conversation?:{role?:string;excerpt?:s
 export function visualBrief(prompt:string){
   if(!/\b(?:how|why|what happens|walk|explain|trace|show|visual\w*|animate|simulate)\b/i.test(prompt))return "";
   const framing=
+    /\b(?:optic\w*|fibre|fiber|prism|photon\w*|laser|waveguide|irradiance|fluorescen\w*|luminescen\w*)\b/i.test(prompt)?
+      "Compose along the optical path. Reveal the working interface in profile. Keep incident, transmitted and emitted light distinct. Show only the paths supported by the question.":
+    /\b(?:membrane|diffusion|concentration|salinity|porous|filter bed|adsorption)\b/i.test(prompt)?
+      "Use a magnified section through the interface. Separate bulk and boundary, showing which substance changes on which side. Texture is qualitative. Never imply measured particle counts.":
+    /\b(?:seismic|vibration|oscillat\w*|damping|frequency|amplitude|acoustic\w*)\b/i.test(prompt)?
+      "Frame the vibrating body against its equilibrium reference. Distinguish an amplitude envelope from instantaneous position. Show the cause at the support or driver.":
+    /\b(?:flip.flop|registers?|clock edge|multiplexer|shift register|logic gate)\b/i.test(prompt)?
+      "Organize by clock and dependency. Stage bit positions at fixed addresses. Highlight the input, then the latch and the newly visible output. Preserve bit order.":
     /\b(?:cooling|cools?|heat|temperature|thermal)\b/i.test(prompt)?
-      "Make the heated object recognizable. Show its surroundings as a continuous field. Use diminishing heat paths and temperature color to express equilibration. Keep a constant reference visibly fixed. Never use a filling tank for air or temperature unless the subject is actually a vessel.":
+      "Make the heated object recognizable by its outline and two functional features. Show temperature on the material against a fixed reference. Omit unrelated discs, heat arrows and backdrop panels. Let aspect ratio and the working surface determine the view.":
     /\b(?:function|program|method|loop|recursion|code|compiler|execution|stack|algorithm|array|pointer|queue)\b/i.test(prompt)?
       "Follow the executing instruction. Link its operand to the exact memory cell or stack frame. Animate the mutation, preserve earlier values where they explain the result.":
     /\b(?:protocol|pipeline|service|message|network|request|packet|gateway|event|endpoint|repository|server|database|worker)\b/i.test(prompt)?

@@ -367,6 +367,8 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
         (direct && retriedCinema && !previous.length?(
           retriedCinema==="author_scene"?"\nTry author_scene again with compact valid JSON and single quotes inside draw.":"\nGenerate a fresh direct_scene call with valid JSON. Use 2 or 3 actors, 2 short shots and simple path silhouettes. Keep it compact."):"")});
     }
+    if(mechanism && !previous.length && messages.at(-1)?.role==="system")
+      messages.at(-1).content+=visualBrief(utterance);
     for(const item of message.messages){
       // A fresh transfer plan needs just the admitted question. The SDK's
       // empty scene envelope and general tool instructions add no context.

@@ -1592,6 +1592,9 @@ export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;
   const scene=baseline?drawing(baseline.source.title,baseline.source.steps):
     "title" in plan?drawing(plan.title,plan.steps):undefined;
   if(!scene)throw Error("Missing cue sequence");
+  if(/\b(?:cutaway|cross[ -]section|sectional)\b/i.test(prompt))scene.finish="section";
+  else if(/\b(?:machined|metallic|steel|machinery|hydraulic|pneumatic|bearing|crankshaft)\b/i.test(prompt))
+    scene.finish="alloy";
   const design="rig" in plan?plan.rig:plan;
   if(design.paper && (!baseline || luminance(design.paper.length===4?design.paper.replace(/[^#]/g,c=>c+c):design.paper)<.09))
     scene.background=design.paper;

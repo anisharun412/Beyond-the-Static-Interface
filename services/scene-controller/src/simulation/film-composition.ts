@@ -79,7 +79,8 @@ function composeField(world:Box,widths:number[],layers:Mark[][],shots?:string[])
 }
 
 function history(view:Studio,run:ModelRun,anchors:Dot[],widths:number[],paired:boolean,assembly:boolean,material=false){
-  const colors=["#5de2cf","#ffb866","#bbabff"];
+  const colors=view.finish==="section"?["#ffe29b","#97d7ff","#ebbaa7"]:
+    view.finish==="luminous"?["#9eecff","#e6b5fe","#ffca8c"]:["#5de2cf","#ffb866","#bbabff"];
   for(const [i,frame] of view.frames.entries()){
     const draw=pen(frame);
     for(const [j,s] of run.signals.entries()){
@@ -190,11 +191,17 @@ export function composeFilm(source:Studio,run:ModelRun|undefined,plan:Direction,
     const detail=Math.max((coverage.right-coverage.left)/w,(coverage.bottom-coverage.top)/h);
     // Ease from an establishing shot into the exposed material and settle
     // at a closer final view. Never enlarge beyond the swept safe area.
-    const push=chosen.length?Math.min(.995,.93+.09*(1-detail)):i ? .89 : .77;
+    // A section starts close to the interface. A light field opens out
+    // from the source. Keep a fixed camera for a flat comparison.
+    const push=view.finish==="flat" ? .95 :
+      view.finish==="luminous" && !chosen.length ? (i ? .78 : .94) :
+      view.finish==="section" ? (chosen.length ? .995 : .87) :
+      chosen.length?Math.min(.995,.93+.09*(1-detail)):i ? .89 : .77;
     const zoom=Math.floor(scale*(plan.material ? push : chosen.length ? .995 : plan.spatial ? (hinges.length ? .86 : .77) : .84)*100)/100;
     const offset=(delta:number,room:number)=>{
       // Keep the complete mechanism in view when a detail is on the
       // far edge of a narrow cutaway. Leave lead room on both sides.
+      if(view.finish==="flat")return 0;
       const limit=plan.spatial && hinges.length?Math.min(room,36):room;
       return Math.max(-limit,Math.min(limit,delta*zoom));
     };

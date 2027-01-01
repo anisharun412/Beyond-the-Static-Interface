@@ -41,6 +41,50 @@ const beat=program=>({version:1,beatNo:1,baseRev:0,
   ops:[{type:"create",alias:"simulation",content:{type:"simulate_model",program}}]});
 
 const discQuestion="How does a 90 C brake disc cool in a 20 C room if the temperature gap halves each minute? Show the temperature and remaining gap at 0, 1, 2 and 3 minutes.";
+test("repeat follows both coordinates of an original contour and stays inside the drawing contract",()=>{
+  const expand=(repeat,part={kind:"path",path:"M5 9C8 10 22 24 16 28Z"})=>materialLayers({
+    drawing:[{id:"mesh",parts:[{...part,signal:"T",color:"#eb8",repeat}]}]
+  }).film.drawing[0].parts;
+  assert.deepEqual(expand([3,20,-3]).map(p=>p.path),[
+    "M5 9C8 10 22 24 16 28Z","M25 6C28 7 42 21 36 25Z","M45 3C48 4 62 18 56 22Z"]);
+  for(const kind of ["line","rect","disc"]){
+    const parts=expand([2,3,4],{kind,box:[10,12,16,24]});
+    assert.deepEqual(parts[1].box,kind==="line"?[13,16,19,28]:[13,16,16,24]);
+    assert.ok(parts.every(p=>p.signal==="T" && !("repeat" in p)));
+  }
+  for(const bad of [[99,4,4],[3,0,0],[3,-40,2]])assert.throws(()=>expand(bad));
+  assert.throws(()=>expand([4,5,2],{kind:"ribs",box:[10,12,16,24],count:4}));
+});
+
+test("rendered signal coverage catches a quarter-time mask missed at both ends and halfway",()=>{
+  const view={background:"#091021",frames:[40,360].map(x=>[
+    ["rect","art-base_0",10,20,420,120,"#404866",0],
+    ["rect","art-core_0",x,55,36,35,"#ff9933",0],
+    // At progress .25, smoothstep is .15625 and the moving face starts at 90.
+    ["rect","art-cover_0",87,40,44,67,"#9aefce",0],
+    ["circle","art-hub_0",310,115,11,"#ede7ef"]
+  ])};
+  const evidence={frames:[{x:0},{x:1}],layers:[{id:"core",signal:"x",dx:320,parts:[{kind:"rect",color:"#ff9933"}]}]};
+  assert.equal(studyIssue(view,"",false,evidence),"covered");
+  for(const f of view.frames)f[2][3]=102;
+  assert.equal(studyIssue(view,"",false,evidence),undefined);
+});
+
+test("custom material direction survives without traces, keeps subject and rejects executable finishes",async()=>{
+  const q=discQuestion.replace("brake disc","ceramic nozzle")+" Omit the trend lines.";
+  const program=explicitModel(q).program;
+  assert.match(program.title,/ceramic nozzle/);
+  for(const finish of ["section","alloy","luminous","flat"]){
+    const {delegate}=init(()=>assert.fail("unexpected specialist"),{utterance:q});
+    delegate.director.stage(program,{...studyFilm,finish});
+    const view=(await delegate.model(program)).views[0];
+    assert.equal(resolveStudio(view).studio.finish,finish);
+    assert.ok(view.steps.every(s=>s.includes("ceramic nozzle")));
+    assert.ok(view.frames.every(f=>f.every(m=>!m[1].startsWith("trend-axis-"))));
+    assert.equal(resolveStudio({...view,finish:"url(external)"}),undefined);
+    if(finish==="flat")assert.equal(new Set(view.tracks.flatMap(t=>t.points.map(p=>String(p)))).size,1);
+  }
+});
 const studyFilm={drawing:[
   {id:"rotor",parts:[{kind:"disc",box:[163,12,150,150],color:"#ff8030",signal:"T"},
     {kind:"disc",box:[191,40,94,94],color:"#6b7481"},

@@ -13,7 +13,14 @@ export function materialQuestion(text:string){
     !/\b(?:thermometer|tanks?|transfer(?:s|ring)? (?:to|from)|pumping|rotat\w*|clockwise|angular|slides?|sliding|displacement|linkage|piston|contact|velocity|torque|position|shaft|travel|hinge|trajectory|gear train|side.by.side|chart only|plot only|graph only)\b/i.test(text);
 }
 
-export const studyGuide="Show the physical subject undergoing change. Author film.drawing as 2-5 named layers from back to front with 6-14 parts total. Design your own composition in a 480 by 174 landscape. Stay within x 6..474 y 6..168. Use a distinctive silhouette, internal features and a visible environmental effect. Give each part a hex color. Example layer: {\"id\":\"face\",\"parts\":[{\"kind\":\"rect\",\"box\":[70,56,340,62],\"color\":\"#cd8043\"}]}. For rect use size for corner radius, for line use size for width. Only dots, ribs and helix take count. Rect and disc box=[left,top,width,height]. Line box=[x1,y1,x2,y2]. For radial details, dots box is the orbit bounds with count 3..10 and size 1..6 for the dot radius. For coiled wire or springs, helix uses the full box, count 3..9 turns along its long axis and automatic wire thickness. Use absolute M L Q C Z path for shapes. Close filled contours with Z. Bind signal to brighten material at higher readings. Use pulse with a box for a changing halo behind the subject, or change the reach of a field by moving a layer with signal and dx or dy from minimum to maximum. Keep the solid object stationary unless it really moves. Use shots with layer IDs to follow the changing feature between wide shots. You can place readouts by signal at x,y in 480 by 240. Leave a clear side or bottom band for the readings and their traces. No labels, arrows, charts or gauges. Omit unused fields.";
+export const studyGuide=[
+  "Paint the actual subject in film.drawing with 2-5 layers, back to front, 6-14 parts total. Each layer has id and parts. Each part needs kind, hex color and geometry.",
+  "Invent the silhouette before adding detail. Use a 480 by 174 world, x 6..474 y 6..168. Shape the composition around the cause. Reserve the highest contrast for the exposed changing surface. Mark expendable scenery optional:true.",
+  "Rect and disc box=[left,top,width,height]. Line box=[x1,y1,x2,y2]. Size sets rect corner radius or line width. For path use absolute M L Q C Z and close fills with Z.",
+  "Only dots, ribs and helix take count. Dots box is an orbit, count 3..10, size 1..6. Helix box spans a winding of 3..9 turns along the longer side.",
+  "Bind signal on the visible material for light at higher readings. Pulse with a box gives a changing halo behind it. Layer signal with dx or dy moves the layer from minimum to maximum. Keep stationary solids fixed.",
+  "Use shots with layer IDs for cause and consequence between wide shots. Optional readouts by signal at x,y on 480 by 240. Leave space for readings. No labels, arrows, charts or gauges. Omit unused fields."
+].join(" ");
 
 // One repair stamp becomes one layer. The director, artist and layer
 // compiler must agree even when all twelve stamps are present.
@@ -25,12 +32,15 @@ function contract(keys?:string[]){
   const part=z.strictObject({
     kind:z.enum(["rect","disc","line","path","pulse","dots","ribs","helix"]),color,signal,
     box:z.array(coord).length(4).optional(),path:z.string().min(1).max(300).optional(),
-    size:z.number().min(0).max(60).optional(),count:z.number().int().min(3).max(10).optional()
+    size:z.number().min(0).max(60).optional(),count:z.number().int().min(3).max(10).optional(),
+    repeat:z.tuple([z.number().int().min(2).max(10),z.number().min(-460).max(460),
+      z.number().min(-160).max(160)]).optional()
   });
   const layer=z.strictObject({id:z.string().regex(/^[a-zA-Z][\w-]{0,14}$/),
     parts:z.array(part).min(1).max(20),signal,optional:z.boolean().optional(),
     dx:z.number().min(-400).max(400).optional(),dy:z.number().min(-150).max(150).optional()});
-  return direction.extend({paper:color.optional(),drawing:z.array(layer).min(1).max(maxLayers)});
+  return direction.extend({paper:color.optional(),finish:z.enum(["alloy","luminous","section","flat"]).optional(),
+    drawing:z.array(layer).min(1).max(maxLayers)});
 }
 export function studyParameters(keys?:string[]){
   const {$schema:_,...parameters}=z.toJSONSchema(contract(keys),{target:"draft-7"});
@@ -71,7 +81,7 @@ function normalizeFields(input:unknown){
         delete part[alias];
       }
     }
-    for(const k of ["box","path","signal","size","count"])if(part[k]===null)delete part[k];
+    for(const k of ["box","path","signal","size","count","repeat"])if(part[k]===null)delete part[k];
     return part;
   };
   return {...input,drawing:input.drawing.map(layer=>{
@@ -82,16 +92,49 @@ function normalizeFields(input:unknown){
   })};
 }
 
+// Translate a motif in world units. The first instance counts toward the
+// budget. Keep each copy individually addressable and bound to its signal.
+type Study=z.infer<ReturnType<typeof contract>>;
+function motif(part:Study["drawing"][number]["parts"][number]){
+  const {repeat,...item}=part;
+  if(!repeat)return [item];
+  const [n,dx,dy]=repeat;
+  if(Math.hypot(dx,dy)<2 || !["rect","disc","line","path"].includes(item.kind) || item.count)
+    throw Error("repeat");
+  return Array.from({length:n},(_,i)=>{
+    const shift=(v:number,j:number)=>round(v+i*(j%2?dy:dx));
+    if(item.kind==="path"){
+      if(item.box || !item.path || !/^[MLCQZ\d.,\s]+$/.test(item.path) || /\d*\.\d*\./.test(item.path))throw Error("shape");
+      let j=0;
+      const path=item.path.replace(/\d+(?:\.\d*)?|\.\d+/g,s=>{
+        const v=shift(Number(s),j);
+        if(!(v>=0 && v<=(j++%2?174:480)))throw Error("shape");
+        return String(v);
+      });
+      if(j%2)throw Error("shape");
+      return {...item,path};
+    }
+    if(!item.box || item.path)throw Error("shape");
+    const box=item.box.map((v,j)=>j<2 || item.kind==="line"?shift(v,j):v);
+    const [x,y,w,h]=box;
+    if(Math.min(...box)<0 || x>480 || y>174 ||
+      (item.kind==="line"?w>480 || h>174:x+w>480 || y+h>174))throw Error("shape");
+    return {...item,box};
+  });
+}
+
 // Expand repetitions before the shared shape, binding and viewport checks.
 // Never truncate a pattern or use a generated expression as executable code.
 function expandStudy(input:unknown){
   // Shot targets are independent camera hints. A malformed optional shot
   // list should not discard an otherwise valid figure.
-  const film=contract().extend({shots:direction.shape.shots.catch(undefined),readouts:direction.shape.readouts.catch(undefined)}).parse(input);
+  const schema=contract();
+  const film=schema.extend({finish:schema.shape.finish.catch(undefined),
+    shots:direction.shape.shots.catch(undefined),readouts:direction.shape.readouts.catch(undefined)}).parse(input);
   let total=0;
   return {...film,drawing:film.drawing.map(layer=>{
     const parts=[];
-    for(const part of layer.parts){
+    for(const part of layer.parts.flatMap(motif)){
       const {kind,box,path,count,size=2,color,signal}=part;
       if(kind==="path"?(!path || box):(!box || path))throw Error("shape");
       if(kind==="helix"){

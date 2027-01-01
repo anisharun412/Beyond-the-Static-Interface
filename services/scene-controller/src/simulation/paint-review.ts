@@ -112,16 +112,32 @@ function finBank(marks:Mark[],visible:number[]){
 
 export function reviewPaint(scene:Studio,subject?:Subject,finned=false,evidence?:Evidence){
   const samples=[];
+  // Check exposure by signal, not by mark. Several fragments can form
+  // one working surface, and a pulse can legitimately shrink to zero.
+  const surfaces=new Map<string,Set<string>>();
+  if(evidence)for(const layer of evidence.layers)for(const [j,part] of layer.parts.entries()){
+    const signal=part.signal??layer.signal;
+    if(!signal || part.kind==="pulse" || !evidence.frames.some(f=>f[signal]!==evidence.frames[0][signal]))continue;
+    if(!surfaces.has(signal))surfaces.set(signal,new Set());
+    surfaces.get(signal)!.add("art-"+layer.id+"_"+j);
+  }
   let initial:Uint32Array|undefined,changed=false;
   for(let i=0;i<scene.frames.length;i++){
-    for(const t of i?[.5,1]:[1]){
+    for(const t of !i?[1]:surfaces.size?[.25,.5,.75,1]:[.5,1]){
       const {marks,visible,pixels,owners}=paint(scene,i,t);
-      if(t===1 && evidence){
+      if(evidence){
         // Same-color surfaces can merge at a cue. Count their actual
         // footprint here and require contrast in the separate paint test.
         const footprint=marks.map(()=>0);
         for(const owner of owners)if(owner)footprint[owner-1]++;
-        samples.push({marks,visible:footprint});
+        if(t===1)samples.push({marks,visible:footprint});
+        // Ignore a subpixel sliver behind a large static housing. A
+        // camera push or a bright unrelated trim cannot satisfy this.
+        const area=footprint.reduce((sum,n)=>sum+n,0);
+        for(const ids of surfaces.values()){
+          const exposed=marks.reduce((n,m,j)=>n+(ids.has(m[1])?footprint[j]:0),0);
+          if(exposed<Math.max(6,area*.008))return "covered";
+        }
       }
       const exposed=marks.filter((_,j)=>visible[j]>=4);
       if(exposed.length<3)return "covered";

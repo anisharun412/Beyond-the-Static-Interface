@@ -88,15 +88,15 @@ const bundle=await build({
     import {timeline} from "./apps/desktop/src/cinematicTimeline";
     const data=${JSON.stringify(data)};
     const root=createRoot(document.getElementById("root"));
-    window.materialProbe=()=>{
+    window.materialProbe=async()=>{
       const node=document.createElement("div");
       document.body.appendChild(node);
       const test=createRoot(node);
       const frame=[["circle","art-source",120,80,50,"#6bf"],["rect","art-plate",60,145,120,15,"#eee",2],
         ["path","art-wire","M25 40C40 40 40 90 25 90","#e96",6],
         ["text","v-lux",340,90,"Intensity 12","#fff",12],["line","trend-axis-0",310,110,380,110,"#777",1]];
-      const render=(marks,progress)=>{
-        const scene={title:"Lamp",background:"#123",steps:["Start","End"],frames:[
+      const render=(marks,progress,finish)=>{
+        const scene={finish,title:"Lamp",background:"#123",steps:["Start","End"],frames:[
           marks,marks.map((m,i)=>i?m:[...m.slice(0,5),"#235"])]};
         flushSync(()=>test.render(<StudioView scene={scene} index={1} time={progress} progress={progress} interactive hold={()=>{}}/>));
         const lens=node.querySelector("circle");
@@ -105,6 +105,27 @@ const bundle=await build({
           node.querySelector("radialGradient")?.id===lens.getAttribute("fill").slice(5,-1)];
       };
       const samples=[render(frame,0),render(frame,1),render(frame,0),render(frame.slice(0,-1),0)];
+      // Rasterize the real SVG, including paint servers. The face should
+      // have different texture and light even with its history hidden.
+      for(const finish of ["flat","section","alloy","luminous"]){
+        const levels=[];
+        for(const t of [0,1,0]){
+          render(frame.slice(0,-1),t,finish);
+          const svg=node.querySelector("svg").cloneNode(true);
+          svg.setAttribute("width","480");svg.setAttribute("height","240");
+          const img=new Image();
+          img.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(new XMLSerializer().serializeToString(svg));
+          await img.decode();
+          const canvas=document.createElement("canvas");
+          canvas.width=480;canvas.height=240;
+          const ctx=canvas.getContext("2d");
+          ctx.drawImage(img,0,0);
+          const pixels=ctx.getImageData(96,58,48,44).data;
+          const red=Array.from(pixels).filter((_,i)=>i%4===0);
+          levels.push([new Set(red).size,Math.round(red.reduce((a,b)=>a+b,0)/red.length)]);
+        }
+        samples.push(levels);
+      }
       test.unmount();node.remove();
       return samples;
     };
@@ -412,7 +433,14 @@ try{
     else if(file.path.endsWith(".js"))await page.addScriptTag({content:file.text});
   }
   {
-    const [start,end,rewound,old]=await page.evaluate(()=>window.materialProbe());
+    const [start,end,rewound,old,...paint]=await page.evaluate(()=>window.materialProbe());
+    assert.equal(paint[0][0][0],1);
+    assert.ok(paint.slice(1).every(([first])=>first[0]>1));
+    assert.equal(new Set(paint.map(p=>p[0].join())).size,4);
+    for(const [a,b,c] of paint){
+      assert.deepEqual(a,c);
+      assert.ok(a[1]-b[1]>25);
+    }
     assert.deepEqual(start,rewound);
     assert.deepEqual(start.slice(0,2),[3,5]);
     assert.ok(start[3] && end[3]);

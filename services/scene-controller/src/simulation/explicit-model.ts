@@ -127,12 +127,14 @@ function specified(text:string):Model|undefined{
       .test(rest.replace(initial[0],"").replace(ambient[0],"").replace(law[0],"")))return;
     const T=+initial[1],room=+ambient[1],interval=Number(law[1]??1);
     if(!(T>room && interval>0))return;
-    return {title:"Cooling toward room temperature",paired,
+    const subject=rest.match(/\bcooling ([a-z][a-z-]*(?: [a-z][a-z-]*){0,4}) starts? at\b/i)?.[1];
+    const noun=subject && subject.length<=40 && !/^(a|an|the|of|in|at|from|for)\b/i.test(subject)?subject:"part";
+    return {title:noun==="part"?"Cooling toward room temperature":"Cooling the "+noun,paired,
       assumption:"The temperature gap halves every "+formatReading(interval)+" min at a fixed ambient temperature.",
       initial:{T,room,dt,interval},next:{T:"room+(T-room)*2^(-dt/interval)"},derive:{gap:"T-room"},
       checks:["T>=room","gap>=0"],
       signals:[{key:"T",label:"Temperature",unit:"C"},{key:"gap",label:"Gap to room",unit:"C"}],
-      steps:times.map((t,i)=>formatReading(t)+" min · "+(i?"The part cools to ":"The part starts at ")+
+      steps:times.map((t,i)=>formatReading(t)+" min · The "+noun+(i?" cools to ":" starts at ")+
         "{T} C, {gap} C above the room.")};
   }
   const pump=rest.match(/\b(?:transfers?|pumps?)\s+(\d+(?:\.\d+)?)\s*(?:liters?|litres?|L)\s+per minute from tank ([A-Z]) to tank ([A-Z])\b/i);
