@@ -18,6 +18,16 @@ const beat={version:1,beatNo:1,baseRev:0,ops:[{type:"create",alias:"demo",conten
 const drawing=await drawFrames(content.draw,2);
 const plan={title:content.title,background:content.background,steps:content.steps,...drawing};
 
+test("0.23.3 Studio remains replayable after finish registration without relabelling old events",()=>{
+  const legacy={...catalog.studioRef,version:1,hash:"c475b686a1a318d329521e8402471979ca880b761996960ddd633d06e06539ed"};
+  assert.equal(catalog.studioRef.version,2);
+  assert.deepEqual(catalog.resolve(legacy,plan).stage.studio,plan);
+  assert.equal(catalog.resolve({...legacy,hash:"1".repeat(64)},plan),undefined);
+  assert.equal(catalog.resolve({...legacy,version:2},plan),undefined);
+  assert.equal(catalog.resolve(legacy,{...plan,finish:"alloy"}),undefined);
+  assert.equal(catalog.resolve(catalog.studioRef,{...plan,finish:"section"}).stage.studio.finish,"section");
+});
+
 test("the 293 paired research mutations reject both exchanges and duplicate ids",()=>{
   for(const [file,count] of [["studio-live",253],["rotor-live",40]]){
     const scene=JSON.parse(readFileSync(new URL("../Research-Article/evidence/"+file+".json",import.meta.url)));
