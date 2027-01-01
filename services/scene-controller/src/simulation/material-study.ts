@@ -32,10 +32,30 @@ export function studyParameters(keys?:string[]){
   return parameters;
 }
 
+// Use a different encoding on repair. A single flat paint list avoids
+// repeating invalid references, nested paths or optional camera fields.
+const stamp=z.strictObject({
+  kind:z.enum(["rect","disc","dots","halo"]),box:z.array(coord).length(4),color,
+  lit:z.boolean()
+});
+const sketch=z.strictObject({drawing:z.array(stamp).min(4).max(12)});
+export const repairParameters=z.toJSONSchema(sketch,{target:"draft-7"});
+export const repairGuide="Paint one recognizable object in 6-10 flat stamps, back to front. Use drawing only. Each box is [left,top,width,height] on a 480 by 174 canvas. Leave 8 units of margin. For a detailed face use distinct overlapping shapes. Disc uses a square box. Dots draws eight small details around an oval. Halo is a changing glow behind the solid subject. Set lit true on the visible active material and false on fixed features. The controller animates illumination using the supplied reading. No labels or gauges.";
+
+export function repairSketch(input:unknown,key:string){
+  const {drawing}=sketch.parse(input);
+  return {drawing:drawing.map(({kind,box,color,lit},i)=>({
+    id:"face"+i,parts:[{kind:kind==="halo"?"pulse":kind,box,color,
+      ...(kind==="dots"?{count:8,size:3}:{}),...(lit || kind==="halo"?{signal:key}:{})}]
+  }))};
+}
+
 // Expand repetitions before the shared shape, binding and viewport checks.
 // Never truncate a pattern or use a generated expression as executable code.
 function expandStudy(input:unknown){
-  const film=contract().parse(input);
+  // Shot targets are independent camera hints. A malformed optional shot
+  // list should not discard an otherwise valid figure.
+  const film=contract().extend({shots:direction.shape.shots.catch(undefined)}).parse(input);
   let total=0;
   return {...film,drawing:film.drawing.map(layer=>{
     const parts=[];

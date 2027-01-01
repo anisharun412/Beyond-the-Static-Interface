@@ -122,7 +122,13 @@ test("an occluded change triggers one grounded specialist revision without leaki
     assert.doesNotMatch(options.body,/privateFace|private-session/);
     assert.equal(JSON.parse(req.messages[1].content).verifiedFrames.at(-1).T,28.75);
     assert.ok(req.tools[0].function.parameters.required.includes("drawing"));
-    return reply("propose_visual",studyFilm);
+    assert.deepEqual(req.tools[0].function.parameters.properties.drawing.items.required,["kind","box","color","lit"]);
+    return reply("propose_visual",{drawing:[
+      {kind:"halo",box:[160,7,160,160],color:"#e84",lit:true},
+      {kind:"disc",box:[175,22,130,130],color:"#f73",lit:true},
+      {kind:"dots",box:[192,39,96,96],color:"#223",lit:false},
+      {kind:"disc",box:[210,57,60,60],color:"#aab",lit:false}
+    ]});
   },{utterance:discQuestion});
   delegate.director.stage(program,hidden);
   const result=await delegate.model(program);
@@ -130,6 +136,7 @@ test("an occluded change triggers one grounded specialist revision without leaki
   assert.equal(result.standard,false);
   assert.deepEqual(meter.report().artwork,["material","director","covered","specialist","composed"]);
   assert.equal(meter.report().attempts[0].outcome,"accepted");
+  assert.equal(result.views[0].frames[0].filter(m=>m[1].startsWith("art-face2_")).length,8);
   assert.equal(studyIssue({frames:[[],[]]}),"sparse");
 });
 
