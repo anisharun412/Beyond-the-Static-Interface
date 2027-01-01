@@ -19,7 +19,7 @@ const color=z.string().regex(/^#(?:[\da-fA-F]{3}|[\da-fA-F]{6})$/);
 function contract(keys?:string[]){
   const signal=(keys?z.enum(keys):z.string().regex(/^[a-zA-Z]\w{0,19}$/)).optional();
   const part=z.strictObject({
-    kind:z.enum(["rect","disc","line","path","pulse","dots"]),color,signal,
+    kind:z.enum(["rect","disc","line","path","pulse","dots","ribs"]),color,signal,
     box:z.array(coord).length(4).optional(),path:z.string().min(1).max(300).optional(),
     size:z.number().min(0).max(60).optional(),count:z.number().int().min(3).max(10).optional()
   });
@@ -63,7 +63,21 @@ function expandStudy(input:unknown){
     for(const part of layer.parts){
       const {kind,box,path,count,size=2,color,signal}=part;
       if(kind==="path"?(!path || box):(!box || path))throw Error("shape");
-      if(kind!=="dots"){
+      if(kind==="ribs"){
+        // A repeated feature is one authoring operation. Its individual
+        // marks remain addressable and share the same material binding.
+        if(!count)throw Error("repeat");
+        const [x,y,w,h]=box!;
+        const pitch=w/count,thickness=part.size??round(pitch*.46);
+        const base=round(Math.min(h*.24,pitch*.7));
+        if(base<5 || thickness<4 || thickness>pitch-3 || h-base<thickness)throw Error("spacing");
+        const join=round(y+h-base);
+        parts.push({kind:"rect" as const,color,signal,box:[x,join,w,base]});
+        for(let i=0;i<count;i++){
+          parts.push({kind:"rect" as const,color,signal,
+            box:[round(x+(i+.5)*pitch-thickness/2),y,thickness,round(join-y)]});
+        }
+      }else if(kind!=="dots"){
         if(count!==undefined)throw Error("count");
         parts.push(part);
       }else{
@@ -103,13 +117,13 @@ export function materialLayers(input:unknown){
   }
 }
 
-export function studyIssue(scene:Studio,question=""){
+export function studyIssue(scene:Studio,question="",finned=false){
   const first=scene.frames[0].filter(m=>m[0]!=="text" && m[1].startsWith("art-"));
-  if(first.length<4 || !first.some(m=>{
+  if(first.length<4 || !finned && !first.some(m=>{
     const b=extent(m);
     return m[0]!=="line" && b.right-b.left>=32 && b.bottom-b.top>=28;
   }))return "sparse";
-  return reviewPaint(scene,subjectOf(question));
+  return reviewPaint(scene,subjectOf(question),finned);
 }
 
 export function artCorrection(issue:string){

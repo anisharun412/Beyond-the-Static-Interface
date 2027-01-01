@@ -80,6 +80,8 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
   const connected=known?.program.signals[0].key==="power";
   const study=wantsArt && !connected && !rolling && !angular && !pumping &&
     !!sampleClock(utterance) && materialQuestion(utterance);
+  const finned=study && known?.program.signals[0].key==="T" && /\b(?:finned (?:[a-z]+ ){0,2}heat ?sink|plate[ -]fin heat ?sink)\b/i.test(utterance) &&
+    !/\b(?:custom|profile|side view|pin[ -]fin|radial|perspective|cutaway|angled|free[ -]?form)\b/i.test(utterance);
   if(known)offer?.("model",known.preview);
   const instruments=known && pumping?{kind:"column",keys:known.program.signals.map(s=>s.key)}:
     known && /\bthermometer\b/i.test(utterance) && known.program.signals[0].key==="T"?
@@ -88,7 +90,8 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
     ?"Use instruments for the complete tanks, side-by-side identical box sizes with room between. Each includes its shell, gauge and liquid. Do not redraw them. In drawing illustrate the pump and context. Include one flow part using an M L polyline between facing edges with 2 bends, size 5, signal "+instruments.keys[1]+". Do not duplicate the pipe."
     :"Use instruments for the complete thermometer near the right edge, width 24 height 130. In subject give the object a short identifying label, width 90-110, height 65-90, hot color, metallic trim and a distinctive beveled outline of 6-10 local [x,y] vertices in the range 0 to 100. The compiler fits this object to the left of the gauge, lights it from T and reserves layer id subject. In drawing add only independent optional scenery such as rising heat near the top. No extra gauges, charts or indicators.";
   const director=qualitative?{qualitative:true}:wantsArt?{
-    study:study?studyGuide:undefined,
+    study:study?studyGuide+" For parallel upright ribs use kind ribs, box for their entire footprint, count 3..10 and optional size for individual thickness. A shared base is included. Keep the backdrop clear. Avoid floating dot patterns."+
+      (finned?" Use ribs for the full finned heat sink facing the viewer, with signal T on ribs. Add your own thermal field or mounting details. Avoid a background panel, halo or dots.":""):undefined,
     surface:study && known && !/\b(?:free[ -]?form|custom|cross.section|cutaway|side view|perspective|profile view|schematic|illustration of|draw|sketch|compare|multiple|square|rectangular)\b/i.test(utterance)?
       subjectOf(utterance):undefined,
     spatial:!study && !known && !angular && !rolling && !pumping && (spatialQuestion(utterance) ||
@@ -169,7 +172,8 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
         parameters=repairParameters;
         brief=repairGuide+" Illumination follows "+signals[0].label+".";
       }
-      if(visual && repair)brief+=" The critic rejected the previous illustration. "+artCorrection(repair);
+      if(visual && finned)brief+=" Use rect stamps for at least three separated upright fins. Each must end exactly at the top of a shared wide base rect. Light the fins. Omit dots, halo and background panels.";
+      if(visual && repair && !(finned && repair==="subject"))brief+=" The critic rejected the previous illustration. "+artCorrection(repair);
       const deadline=inline===undefined?AbortSignal.any([signal,AbortSignal.timeout(30000)]):signal;
       let raw=inline;
       if(inline===undefined){
@@ -262,7 +266,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
             throw Error("A moving mark needs a visible reference");
           }
           if(study){
-            const issue=studyIssue(result.views[0],director.surface?utterance:"");
+            const issue=studyIssue(result.views[0],director.surface?utterance:"",finned);
             if(issue){reason=issue;throw Error(issue);}
           }
           return result;
@@ -491,7 +495,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       const separate=/\b(?:side[ -]by[ -]side|separate (?:views?|plots?|windows?|panels?|charts?|history)|two (?:views?|panels?|charts?))\b/i.test(utterance);
       if(direction && !separate){
         const film=composeFilm(scene.views[0],run,study?{...direction,material:true}:direction,scene.views.length===2);
-        const issue=study && film && studyIssue(film,director.surface?utterance:"");
+        const issue=study && film && studyIssue(film,director.surface?utterance:"",finned);
         if(issue){meter.artEvent(issue);meter.artEvent("unframed");return scene;}
         if(film){meter.artEvent("composed");return {...scene,views:[film]};}
         meter.artEvent("unframed");

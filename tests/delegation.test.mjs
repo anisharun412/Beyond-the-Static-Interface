@@ -83,6 +83,31 @@ test("paint review keeps custom drawing available and distinguishes a decoration
   assert.equal(studyIssue(view,question),"covered");
 });
 
+test("paint review distinguishes attached fins from detached bars and surrounding glow",async()=>{
+  const utterance=discQuestion.replace("brake disc","finned copper heat sink");
+  const {delegate,meter}=init(()=>assert.fail("unexpected specialist"),{utterance});
+  const verified=explicitModel(utterance).program;
+  assert.match(delegate.director.study,/shared base/);
+  const ribs={kind:"ribs",box:[130,28,220,100],count:6,signal:"T",color:"#f17838"};
+  const film={drawing:[{id:"cooler",parts:[ribs]},{id:"mount",parts:[
+    {kind:"rect",box:[125,128,230,12],color:"#91b5cc"}]}]};
+  delegate.director.stage(verified,film);
+  const result=await delegate.model(verified);
+  assert.deepEqual(meter.report().artwork,["material","director","composed"]);
+  const view=structuredClone(result.views[0]);
+  delete view.tracks;
+  assert.equal(studyIssue(view,"",true),undefined);
+  for(const frame of view.frames)frame.find(m=>m[1]==="art-cooler_0")[3]+=4;
+  assert.equal(studyIssue(view,"",true),"subject");
+  for(const frame of view.frames){
+    frame.find(m=>m[1]==="art-cooler_0")[3]-=4;
+    frame.unshift(["rect","art-backdrop",1,1,478,170,"#ddd",0]);
+  }
+  assert.equal(studyIssue(view,"",true),"sparse");
+  ribs.size=42;
+  assert.throws(()=>materialLayers(film),/spacing/);
+});
+
 test("surface direction compiles every feature with no specialist, valid cues and a moving camera",async()=>{
   const indicator="How does a phosphor indicator fade if its light intensity starts at 80 units and falls by 25 percent each second? Show the intensity at 0, 1, 2 and 3 seconds.";
   for(const [utterance,features] of [[discQuestion,["curved slots","straight slots","drilled"]],[indicator,["faceted","dome","panel"]]]){

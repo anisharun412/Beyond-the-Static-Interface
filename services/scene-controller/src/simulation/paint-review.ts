@@ -90,7 +90,26 @@ function proxyBars(marks:Mark[]){
     Math.abs(a[2]-b[2])>=a[4] && Math.abs(a[5]-b[5])>5).length>=2);
 }
 
-export function reviewPaint(scene:Studio,subject?:Subject){
+// A bank of fins resembles a bar chart until the supporting plate and
+// repeated contact edges are accounted for. Use only exposed parts.
+function finBank(marks:Mark[],visible:number[]){
+  for(const [j,plate] of marks.entries()){
+    if(plate[0]!=="rect" || plate[4]<3*plate[5] || plate[5]<4 || visible[j]<30)continue;
+    const ribs=marks.filter((m,i)=>m[0]==="rect" && m[5]>m[4] && m[5]>=14 &&
+      m[2]>=plate[2]-1 && m[2]+m[4]<=plate[2]+plate[4]+1 &&
+      Math.abs(m[3]+m[5]-plate[3])<=1 && visible[i]>=10);
+    const span=new Set([plate[1]]);
+    let edge=-1;
+    for(const rib of ribs.sort((a,b)=>Number(a[2])-Number(b[2]))){
+      if(rib[0]!=="rect" || rib[2]<=edge)continue;
+      span.add(rib[1]);
+      edge=rib[2]+rib[4];
+    }
+    if(span.size>=4)return span;
+  }
+}
+
+export function reviewPaint(scene:Studio,subject?:Subject,finned=false){
   let initial:Uint32Array|undefined,changed=false;
   for(let i=0;i<scene.frames.length;i++){
     for(const t of i?[.5,1]:[1]){
@@ -99,6 +118,12 @@ export function reviewPaint(scene:Studio,subject?:Subject){
       if(exposed.length<3)return "covered";
       if(visible.reduce((sum,n)=>sum+n,0)<250)return "sparse";
       if(subject && proxyBars(exposed))return "subject";
+      const bank=finned?finBank(marks,visible):undefined;
+      if(finned){
+        if(!bank)return "subject";
+        const bankArea=visible.reduce((sum,n,j)=>sum+(bank.has(marks[j][1])?n:0),0);
+        if(bankArea<visible.reduce((sum,n)=>sum+n,0)*.18)return "sparse";
+      }
       const faces=marks.map((m,j)=>m[0]==="circle" && m[4]>=28 && visible[j]>=110);
       if(subject==="rotor" && !faces.some(Boolean))return marks.some(m=>m[0]==="circle" && m[4]>=28)?"covered":"subject";
       // A halo, scanning line or moving trace beside a static housing
@@ -112,6 +137,7 @@ export function reviewPaint(scene:Studio,subject?:Subject){
       let delta=0;
       for(let p=0;p<pixels.length;p++){
         if(subject==="rotor" && !faces[owners[p]-1])continue;
+        if(bank && !bank.has(marks[owners[p]-1]?.[1]))continue;
         if(subject==="emitter" && !emitters[owners[p]-1])continue;
         if(contrast(initial[p],pixels[p])>=12)delta++;
       }
