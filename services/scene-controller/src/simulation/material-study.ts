@@ -1,6 +1,7 @@
 import {z} from "zod";
 import type {Studio} from "@ls/catalog";
 import {direction} from "./film-design.ts";
+import {winding} from "./winding.ts";
 import {round} from "./art.ts";
 import {reviewPaint,subjectOf} from "./paint-review.ts";
 import {extent} from "./film-composition.ts";
@@ -12,14 +13,14 @@ export function materialQuestion(text:string){
     !/\b(?:thermometer|tanks?|transfer(?:s|ring)? (?:to|from)|pumping|rotat\w*|clockwise|angular|slides?|sliding|displacement|linkage|piston|contact|velocity|torque|position|shaft|travel|hinge|trajectory|gear train|side.by.side|chart only|plot only|graph only)\b/i.test(text);
 }
 
-export const studyGuide="Show the physical subject undergoing change. Author film.drawing as 2-5 named layers from back to front with 6-14 parts total. Design your own composition in a 480 by 174 landscape. Stay within x 6..474 y 6..168. Use a distinctive silhouette, internal features and a visible environmental effect. Give each part a hex color. Rect and disc box=[left,top,width,height]. Line box=[x1,y1,x2,y2]. For radial details, dots box is the orbit bounds with count 3..10 and size 1..6 for the dot radius. Use absolute M L Q C Z path for shapes. Close filled contours with Z. Bind signal to brighten material at higher readings. Use pulse with a box for a changing halo behind the subject, or change the reach of a field by moving a layer with signal and dx or dy from minimum to maximum. Keep the solid object stationary unless it really moves. Use shots with layer IDs to follow the changing feature between wide shots. You can place readouts by signal at x,y in 480 by 240. Leave a clear side or bottom band for the readings and their traces. No labels, arrows, charts or gauges. Omit unused fields.";
+export const studyGuide="Show the physical subject undergoing change. Author film.drawing as 2-5 named layers from back to front with 6-14 parts total. Design your own composition in a 480 by 174 landscape. Stay within x 6..474 y 6..168. Use a distinctive silhouette, internal features and a visible environmental effect. Give each part a hex color. Rect and disc box=[left,top,width,height]. Line box=[x1,y1,x2,y2]. For radial details, dots box is the orbit bounds with count 3..10 and size 1..6 for the dot radius. For coiled wire or springs, helix uses the full box, count 3..9 turns along its long axis and automatic wire thickness. Use absolute M L Q C Z path for shapes. Close filled contours with Z. Bind signal to brighten material at higher readings. Use pulse with a box for a changing halo behind the subject, or change the reach of a field by moving a layer with signal and dx or dy from minimum to maximum. Keep the solid object stationary unless it really moves. Use shots with layer IDs to follow the changing feature between wide shots. You can place readouts by signal at x,y in 480 by 240. Leave a clear side or bottom band for the readings and their traces. No labels, arrows, charts or gauges. Omit unused fields.";
 
 const coord=z.number().min(0).max(480);
 const color=z.string().regex(/^#(?:[\da-fA-F]{3}|[\da-fA-F]{6})$/);
 function contract(keys?:string[]){
   const signal=(keys?z.enum(keys):z.string().regex(/^[a-zA-Z]\w{0,19}$/)).optional();
   const part=z.strictObject({
-    kind:z.enum(["rect","disc","line","path","pulse","dots","ribs"]),color,signal,
+    kind:z.enum(["rect","disc","line","path","pulse","dots","ribs","helix"]),color,signal,
     box:z.array(coord).length(4).optional(),path:z.string().min(1).max(300).optional(),
     size:z.number().min(0).max(60).optional(),count:z.number().int().min(3).max(10).optional()
   });
@@ -63,7 +64,10 @@ function expandStudy(input:unknown){
     for(const part of layer.parts){
       const {kind,box,path,count,size=2,color,signal}=part;
       if(kind==="path"?(!path || box):(!box || path))throw Error("shape");
-      if(kind==="ribs"){
+      if(kind==="helix"){
+        if(!count)throw Error("repeat");
+        parts.push(...winding(box!,count,color,signal,part.size));
+      }else if(kind==="ribs"){
         // A repeated feature is one authoring operation. Its individual
         // marks remain addressable and share the same material binding.
         if(!count)throw Error("repeat");

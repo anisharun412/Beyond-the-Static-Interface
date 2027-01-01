@@ -14,7 +14,25 @@ function tones(ink:string){
 }
 
 export function materialPaint(m:Mark,id:string,emissive:boolean){
-  if(m[0]==="text" || m[0]==="line" || m[0]==="path" && m[4]>0)return;
+  if(m[0]==="text" || m[0]==="line")return;
+  if(m[0]==="path" && m[4]>0){
+    // A gradient in object bounding box units needs a two-dimensional
+    // curve. Keep straight lines and fine construction strokes solid.
+    if(m[4]<4 || !/[CQ]/.test(m[2]))return;
+    const coords=m[2].match(/[-+]?(?:\d+(?:\.\d*)?|\.\d+)/g)!.map(Number);
+    const xs=coords.filter((_,i)=>!(i%2)),ys=coords.filter((_,i)=>i%2);
+    const w=Math.max(...xs)-Math.min(...xs),h=Math.max(...ys)-Math.min(...ys);
+    if(w<1 || h<1)return;
+    const tone=tones(m[3]);
+    return <>
+      <defs><linearGradient id={id} x1="0" y1="0" x2={w>h?"1":"0"} y2={w>h?"0":"1"}>
+        <stop stopColor={tone(-.32)}/><stop offset=".25" stopColor={m[3]}/>
+        <stop offset=".39" stopColor={tone(.48)}/><stop offset=".51" stopColor={tone(.1)}/>
+        <stop offset=".82" stopColor={m[3]}/><stop offset="1" stopColor={tone(-.34)}/>
+      </linearGradient></defs>
+      <path data-ink={m[3]} d={m[2]} fill="none" stroke={"url(#"+id+")"} strokeWidth={m[4]} strokeLinejoin="round"/>
+    </>;
+  }
   if(m[0]==="circle" && m[4]<6 || m[0]==="rect" && Math.min(m[4],m[5])<5)return;
   const ink=m[0]==="circle"?m[5]:m[0]==="rect"?m[6]:m[3];
   const tone=tones(ink),fill="url(#"+id+")";

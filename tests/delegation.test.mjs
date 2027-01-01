@@ -108,6 +108,33 @@ test("paint review distinguishes attached fins from detached bars and surroundin
   assert.throws(()=>materialLayers(film),/spacing/);
 });
 
+test("paint review keeps wire turns connected and rejects a fin bank posing as a winding",async()=>{
+  const utterance=discQuestion.replace("brake disc","copper coil");
+  const verified=explicitModel(utterance).program;
+  const wire={kind:"helix",box:[93,24,290,122],count:7,color:"#f59c56",signal:"T"};
+  const film={drawing:[{id:"mount",parts:[{kind:"rect",box:[80,67,320,35],color:"#648196"}]},
+    {id:"turns",parts:[wire]}]};
+  for(const box of [[93,24,290,122],[180,10,72,150]]){
+    wire.box=box;
+    const {delegate,meter}=init(()=>assert.fail("unexpected specialist"),{utterance});
+    delegate.director.stage(verified,film);
+    const result=await delegate.model(verified);
+    assert.deepEqual(meter.report().artwork,["material","director","composed"]);
+    for(const f of result.views[0].frames){
+      const paths=f.filter(m=>m[1].startsWith("art-turns_")).map(m=>m[2].match(/[\d.]+/g));
+      assert.equal(paths.length,14);
+      for(let i=0;i<7;i++){
+        assert.deepEqual(paths[i+7].slice(-2),paths[i].slice(0,2));
+        if(i<6)assert.deepEqual(paths[i].slice(-2),paths[i+8].slice(0,2));
+      }
+    }
+  }
+  const {delegate,meter}=init(()=>reply("propose_visual",film),{utterance});
+  delegate.director.stage(verified,{drawing:[{id:"bars",parts:[{...wire,kind:"ribs"}]}]});
+  await delegate.model(verified);
+  assert.deepEqual(meter.report().artwork,["material","director","subject","specialist","composed"]);
+});
+
 test("surface direction compiles every feature with no specialist, valid cues and a moving camera",async()=>{
   const indicator="How does a phosphor indicator fade if its light intensity starts at 80 units and falls by 25 percent each second? Show the intensity at 0, 1, 2 and 3 seconds.";
   for(const [utterance,features] of [[discQuestion,["curved slots","straight slots","drilled"]],[indicator,["faceted","dome","panel"]]]){

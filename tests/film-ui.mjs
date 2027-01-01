@@ -93,6 +93,7 @@ const bundle=await build({
       document.body.appendChild(node);
       const test=createRoot(node);
       const frame=[["circle","art-source",120,80,50,"#6bf"],["rect","art-plate",60,145,120,15,"#eee",2],
+        ["path","art-wire","M25 40C40 40 40 90 25 90","#e96",6],
         ["text","v-lux",340,90,"Intensity 12","#fff",12],["line","trend-axis-0",310,110,380,110,"#777",1]];
       const render=(marks,progress)=>{
         const scene={title:"Lamp",background:"#123",steps:["Start","End"],frames:[
@@ -103,7 +104,7 @@ const bundle=await build({
           node.querySelectorAll("g[role=button]").length,lens.dataset.ink??lens.getAttribute("fill"),
           node.querySelector("radialGradient")?.id===lens.getAttribute("fill").slice(5,-1)];
       };
-      const samples=[render(frame,0),render(frame,1),render(frame,0),render(frame.slice(0,3),0)];
+      const samples=[render(frame,0),render(frame,1),render(frame,0),render(frame.slice(0,-1),0)];
       test.unmount();node.remove();
       return samples;
     };
@@ -413,7 +414,7 @@ try{
   {
     const [start,end,rewound,old]=await page.evaluate(()=>window.materialProbe());
     assert.deepEqual(start,rewound);
-    assert.deepEqual(start.slice(0,2),[2,4]);
+    assert.deepEqual(start.slice(0,2),[3,5]);
     assert.ok(start[3] && end[3]);
     assert.notEqual(start[2],end[2]);
     assert.equal(old[0],0);
