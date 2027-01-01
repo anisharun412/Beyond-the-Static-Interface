@@ -1,5 +1,14 @@
 # Living Scene implementation plan
 
+## Before Step 34 · Verified visual generation
+
+- [x] Reproduce artwork loss and inspect the installed provider trace on a synthetic engineering brief.
+- [x] Distinguish sampled material changes from mechanical motion. Ground the artist's revision in checked frames and a bounded critic finding.
+- [x] Check hidden animation, sparse artwork, optional scenery, unsupported shapes and valid fallback. Surface the decision sequence in Settings.
+- [x] Bind artwork to checked temperature gaps and compound percentage changes. Recheck the director and compact specialist in the installed 0.21.2 executable. [Recorded outcomes](docs/work-to-scene.md)
+- [ ] Evaluate whether the subject is visually dominant. Detect ungrounded chart-like marks and ambiguous scales in rendered scenes.
+- [ ] Establish subject recognition and comprehension on diverse held-out tasks. A structural check cannot establish either.
+
 ## Claude Agent SDK · Work surface
 
 - [x] Add a resizable editor, syntax highlighting, inline draft reversion and broker-enforced selective approval.

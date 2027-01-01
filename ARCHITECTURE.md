@@ -1,5 +1,11 @@
 # Living Scene runtime
 
+## Measured artwork
+
+The [director and specialist broker](services/scene-controller/delegation.mjs) routes eligible sampled material changes through the [material study compiler](services/scene-controller/src/simulation/material-study.ts). The first response combines the executable state model and its illustration. State validation precedes illustration review. A local critic examines executed frames and sends fixed correction guidance to the visual specialist when needed. The specialist receives the question, verified samples and moving keys, with no project access or write authority. It shares the existing cancellation signal and request budget.
+
+The [turn meter](services/scene-controller/turn-meter.mjs) records a bounded sequence of artwork decisions. The Windows host checks the event vocabulary and maximum length before displaying it. These diagnostics distinguish verified readings without artwork from a composed illustration. See [live evidence and limits](docs/work-to-scene.md).
+
 ## Claude Agent SDK and project access · 0.20.3
 
 [The Work to Chat handoff](docs/work-to-scene.md) copies a user-reviewed brief into the Chat composer. Tool capabilities, folder grants, file contents outside the excerpt, approval handles and Work sessions stay in Work.
