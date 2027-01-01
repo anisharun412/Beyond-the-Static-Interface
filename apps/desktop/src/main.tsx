@@ -24,7 +24,7 @@ import type { ObjectControls } from "./SceneObjects";
 import { ChatControls, type Mode } from "./ChatControls";
 import { effortLevels, textOnlyRequest } from "@ls/protocol";
 import { ClaudeSettings, reviewPolicy, specialistModel, type ProviderStatus, type TurnMetrics } from "./ClaudeSettings";
-import {reviewFrame,type ReviewFrame} from "./reviewFrame";
+import {reviewFrame,reviewStudioPixels,type ReviewFrame} from "./reviewFrame";
 import type { Release, Target } from "./SceneField";
 import "./style.css";
 import { Glyph, Mark, type Surface } from "./Desktop";
@@ -402,13 +402,19 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
         return;
       }
       const policy=reviewPolicy(provider);
-      const beats=new Channel<SceneReceipt | {raster:string;frame:ReviewFrame} | {vision:string;issue?:string} |
+      const beats=new Channel<SceneReceipt | {raster:string;frame:ReviewFrame;local?:boolean} | {vision:string;issue?:string} |
         {check:string;codes:string[];figures:unknown[];limit:number} |
         {waiting:string;revision:number;redraw:boolean}>(receipt=>{
         if("raster" in receipt){
           void (async()=>{
           let image:string|null=null;
-          if(policy!=="off" && !request.cancelled && questionPending.current===request){
+          if(receipt.local && !request.cancelled && questionPending.current===request){
+            setProgress("Checking rendered frames…");
+            try{image=await reviewStudioPixels(receipt.frame);}
+            catch{image="pixels:unavailable";}
+            performance.mark("dyui:pixel-review",{detail:image});
+            if(image==="pixels:unavailable")setReviewNotice("Image check unavailable. Structural checks applied.");
+          }else if(!receipt.local && policy!=="off" && !request.cancelled && questionPending.current===request){
             setProgress("Reviewing the visual with Qwen…");
             try{image=await reviewFrame(receipt.frame);}
             catch{setReviewNotice("Preview unavailable. Using local checks.");}

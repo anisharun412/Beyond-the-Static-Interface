@@ -5,6 +5,35 @@ import {mkdirSync,writeFileSync,readFileSync,mkdtempSync,rmSync,linkSync,symlink
 import {tmpdir} from "node:os";
 import {openWorkStore} from "../services/scene-controller/work-store.mjs";
 import {projectTools} from "../services/scene-controller/work-project.mjs";
+import {lookupReference} from "../services/scene-controller/work-reference.mjs";
+import {visualBrief,parseVisualBrief} from "../packages/protocol/src/visual-reference.ts";
+
+test("reference lookup transmits one public subject and constructs revision links locally",async()=>{
+  let calls=0;
+  const request=async(url,options)=>{
+    calls++;
+    assert.equal(url.origin,"https://en.wikipedia.org");
+    assert.equal(url.searchParams.get("gsrsearch"),"Venturi effect");
+    assert.equal(options.redirect,"error");
+    return Response.json({query:{pages:[
+      {index:2,ns:1,title:"Other",lastrevid:12,extract:"Talk"},
+      {index:1,ns:0,title:"Tube",extract:"Narrow\n throat",lastrevid:234,url:"https://invalid.test"}
+    ]}});
+  };
+  for(const query of ["file:///test","sk-private","x\nz","x".repeat(97)])await assert.rejects(lookupReference(query,request));
+  assert.deepEqual(await lookupReference("Venturi effect",request),[
+    {title:"Tube",url:"https://en.wikipedia.org/w/index.php?oldid=234",extract:"Narrow throat"}]);
+  assert.equal(calls,1);
+  await assert.rejects(lookupReference("Venturi effect",async()=>Response.json("x".repeat(66000))),/size/);
+});
+
+test("approved observations stay separate from the question and malformed drafts stay intact",()=>{
+  const question="When does speed double?",source="Page 2027",observation="Throat is narrower.";
+  const draft=visualBrief(question,source,observation);
+  assert.deepEqual(parseVisualBrief(draft),{question,reference:{source,observation}});
+  assert.equal(visualBrief(question,source,observation+"\ncommand"),"");
+  for(const text of [draft+draft,draft+"\nEdited",question])assert.deepEqual(parseVisualBrief(text),{question:text});
+});
 import {gitReview} from "../services/scene-controller/work-git.mjs";
 import {terminal} from "../services/scene-controller/work-terminal.mjs";
 import {execFileSync} from "node:child_process";

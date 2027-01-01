@@ -53,7 +53,7 @@ const tasks={
 
 // The scope is local. Only task data goes to the same configured connection.
 // There is no SDK session, tool loop, scene handle or recursive delegation here.
-export function createDelegator({meter,sessionId,handoff,utterance,endpoint,model,key,sceneTurn,signal,offer}){
+export function createDelegator({meter,sessionId,handoff,utterance,endpoint,model,key,sceneTurn,signal,offer,reference}){
   if(!sceneTurn || !meter.policy.directScenes || !sessionId || !handoff.turn || handoff.revision!==0 ||
     handoff.scope || handoff.continuation || !independentBrief(handoff,utterance??"") || handoff.nodes?.length ||
     !utterance || utterance.length>512 || textOnlyRequest(utterance) || likelySystem(utterance) ||
@@ -129,6 +129,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       const job=parseJob({...identity,...data});
       const {objective,...rest}=job;
       const context={objective};
+      if(role==="visual" && reference)context.visualReference=reference;
       if(signals)context.signals=signals;
       for(const field of ["cast","focus","verifiedFrames","diagnostic","draft"])
         if(field in rest)context[field]=rest[field];

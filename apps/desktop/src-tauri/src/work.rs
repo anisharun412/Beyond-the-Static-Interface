@@ -60,6 +60,55 @@ fn context(window: &WebviewWindow, view: &str) -> Result<(String, Value)> {
 }
 
 #[tauri::command]
+pub async fn work_reference(window: WebviewWindow, view: String, query: String) -> Result<Value> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let scope = context(&window, &view)?;
+        if query.trim().chars().count() < 3 || query.encode_utf16().count() > 96
+            || query.chars().any(char::is_control)
+        {
+            return Err("Enter a short public subject.");
+        }
+        let state = window.state::<Work>();
+        let _lock = state.inspect.try_lock().map_err(|_| "Work is busy.")?;
+        let dir = window.path().resource_dir().map_err(|_| "Resources unavailable")?.join("controller");
+        let checks: Value = serde_json::from_str(include_str!(concat!(env!("OUT_DIR"),"/checksums.json")))
+            .map_err(|_| "Invalid manifest")?;
+        let mut files = Vec::new();
+        for name in ["node.exe", "work-runner.mjs"] {
+            let mut f = OpenOptions::new().read(true).share_mode(1).open(dir.join(name))
+                .map_err(|_| "Missing Work resources")?;
+            transport::verify_resource(&mut f, &checks[name]).map_err(|_| "Work resources changed")?;
+            files.push(f);
+        }
+        // No model key, Work database, project path or shell argument.
+        let mut child = Command::new(dir.join("node.exe")).env_clear()
+            .env("SystemRoot", std::env::var_os("SystemRoot").ok_or("Windows unavailable")?)
+            .current_dir(&dir).arg(dir.join("work-runner.mjs")).arg("--reference")
+            .creation_flags(0x08000000).stdin(Stdio::piped()).stdout(Stdio::piped())
+            .stderr(Stdio::null()).spawn().map_err(|_| "Research could not start")?;
+        let mut out = child.stdout.take().ok_or("Missing research channel")?;
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut bytes = Vec::new();
+            if out.by_ref().take(16385).read_to_end(&mut bytes).is_ok() && bytes.len() <= 16384 {
+                let _ = tx.send(bytes);
+            }
+        });
+        let sent = writeln!(child.stdin.take().unwrap(), "{}", json!({"query":query})).is_ok();
+        let reply = sent.then(|| rx.recv_timeout(Duration::from_secs(13)).ok()).flatten();
+        if reply.is_none() { let _ = child.kill(); }
+        let status = child.wait().map_err(|_| "Research ended unexpectedly")?;
+        if context(&window,&view)? != scope { return Err("Project changed"); }
+        let data: Value = serde_json::from_slice(&reply.ok_or("Lookup timed out")?)
+            .map_err(|_| "Invalid search result")?;
+        if !status.success() || !data["references"].is_array() {
+            return Err("Lookup unavailable. Enter a public subject or use a manual source.");
+        }
+        Ok(data["references"].clone())
+    }).await.map_err(|_| "Research unavailable")?
+}
+
+#[tauri::command]
 pub async fn work_folder(window: WebviewWindow, view: String) -> Result<Value> {
     tauri::async_runtime::spawn_blocking(move||{
         let (_,project)=context(&window,&view)?;

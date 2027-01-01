@@ -1,6 +1,7 @@
 import {Channel,invoke} from "@tauri-apps/api/core";
 import {useEffect,useRef,useState} from "react";
 import {Reply} from "./Reply";
+import {ReferenceResearch} from "./ReferenceResearch";
 import {Review,sections,WorkInspector,type Section,type TaskChange,type Records,type AgentEvent} from "./WorkInspector";
 import {Glyph,Mark} from "./Desktop";
 import type {ConsolePort} from "./WorkConsole";
@@ -96,7 +97,7 @@ export function ProjectAgent({view,disabled,visualize}:{view:string;disabled:boo
   const [checking,setChecking]=useState(false);
   const [catalog,setCatalog]=useState<string[]>();
   const [behind,setBehind]=useState(false);
-  const [panel,setPanel]=useState<"options"|"model"|"sessions"|"activity"|"visual">();
+  const [panel,setPanel]=useState<"options"|"model"|"sessions"|"activity"|"visual"|"research">();
   const modal=useRef<HTMLDialogElement>(null);
   const textbox=useRef<HTMLTextAreaElement>(null);
   const feed=useRef<HTMLDivElement>(null);
@@ -267,6 +268,7 @@ export function ProjectAgent({view,disabled,visualize}:{view:string;disabled:boo
   const showHistory=()=>{setLabels(undefined);setPanel("sessions");};
   return <div className="project-agent">
     {folder && <div className="pa-bar">
+      {visualize && <button type="button" disabled={busy||disabled||!!dirty.length} onClick={()=>setPanel("research")}>Research a visual</button>}
       <button type="button" title={dirty.length?"Save or discard edits first":folder.folder} aria-label="Change folder" disabled={busy||disabled||!!dirty.length} onClick={()=>void choose()}>
         <Glyph name="folder"/><span>{folder.folder.split(/[\\/]/).pop()}</span></button>
       <span aria-hidden="true">/</span>
@@ -301,6 +303,7 @@ export function ProjectAgent({view,disabled,visualize}:{view:string;disabled:boo
         <div className="pa-brand"><Mark/> DyUI Work</div>
         <h1>{folder?"What should we work on?":"Let’s work on a project."}</h1>
         <p>{folder?"Ask about the code, plan a change or review a file.":"Choose a trusted folder without secrets. The agent can read files and share excerpts with your model."}</p>
+        {!folder && visualize && <button type="button" disabled={busy||disabled} onClick={()=>setPanel("research")}>Research a visual</button>}
         {!folder && <button className="pa-primary" type="button" disabled={busy||disabled} onClick={()=>void choose()}><Glyph name="folder"/>{busy?"Opening…":"Choose folder"}</button>}
         {folder && <div className="pa-ideas">{starters.map(([icon,title,text])=><button type="button" key={title} disabled={busy} onClick={()=>{if(title==="Plan a visual"){setReadOnly(true);setStructured(false);}setPrompt(text);textbox.current?.focus();}}>
           <Glyph name={icon}/>{title}</button>)}</div>}
@@ -422,12 +425,14 @@ export function ProjectAgent({view,disabled,visualize}:{view:string;disabled:boo
       update={task=>run("task",folder,history.id,false,task)}/>}
     </div>
     <dialog ref={modal} className="pa-dialog" aria-label="Work controls" onCancel={()=>setPanel(undefined)}>
-      <div className="pa-row"><strong>{{visual:"Review visual brief",options:"Agent settings",model:"Switch model",sessions:"Project sessions",activity:"Agent activity"}[panel??"options"]}</strong>
+      <div className="pa-row"><strong>{{research:"Research a visual",visual:"Review visual brief",options:"Agent settings",model:"Switch model",sessions:"Project sessions",activity:"Agent activity"}[panel??"options"]}</strong>
         <button type="button" onClick={()=>setPanel(undefined)}>Close</button></div>
       {panel==="activity" && <>
         {steps.some(s=>s.startsWith("Provider alias")) && <p>Each distinct model ID returned by the provider gets a number for this run. The requested model is shown beside it.</p>}
         <ol>{steps.map((s,i)=><li key={i}>{s}</li>)}</ol>
       </>}
+      {panel==="research" && <ReferenceResearch key={view} view={view} onDraft={visualize&&!busy&&!disabled&&!dirty.length?
+        text=>{setPanel(undefined);visualize(text);}:undefined}/>}
       {panel==="visual" && <>
         <p>Edit this excerpt before moving it into the Chat composer. Remove private data. Only the text below travels. Chat can save the draft locally and send it to your model when you press Send.</p>
         <textarea className="wi-brief" aria-label="Visual brief" maxLength={4096} value={brief} onChange={e=>setBrief(e.target.value)}/>

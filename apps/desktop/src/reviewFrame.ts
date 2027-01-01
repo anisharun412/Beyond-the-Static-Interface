@@ -54,25 +54,98 @@ function paintFigure(ctx:Ink,figure:Figure,viewBox:string|undefined,w:number,h:n
   }
 }
 
+async function renderSvg(element:ReactElement,width:number,height:number,prepare:(svg:SVGSVGElement)=>void){
+  const surface=document.createElement("div"),root=createRoot(surface);
+  try{
+    flushSync(()=>root.render(element));
+    const svg=surface.querySelector("svg")!;
+    prepare(svg);
+    svg.setAttribute("width",String(width));svg.setAttribute("height",String(height));
+    const image=new Image();
+    image.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(new XMLSerializer().serializeToString(svg));
+    await image.decode();
+    return image;
+  }finally{root.unmount();}
+}
+
+type Drawing=NonNullable<Stage["studio"]>;
+type Mark=Drawing["frames"][number][number];
+const artwork=(m:Mark)=>m[0]!=="text" && m[1].startsWith("art-");
+function visibleDelta(a:Uint8ClampedArray,b:Uint8ClampedArray,threshold:number,minimum:number){
+  for(let i=0;i<a.length;i+=4){
+    if(Math.max(Math.abs(a[i]-b[i]),Math.abs(a[i+1]-b[i+1]),Math.abs(a[i+2]-b[i+2]))>=threshold && --minimum===0)return true;
+  }
+  return false;
+}
+
+// Repaint at the current viewpoint with only the prior material colors.
+// A pan, moving label or advancing graph cannot hide a fully occluded signal.
+function priorPaint(scene:Drawing,index:number){
+  if(!index || !scene.finish)return;
+  const last=new Map(scene.frames[index-1].filter(artwork).map(m=>[m[1],m]));
+  let changed=false;
+  const marks=scene.frames[index].map(m=>{
+    const before=last.get(m[1]);
+    if(!before || before[0]!==m[0])return m;
+    const slot=m[0]==="path"?3:m[0]==="circle"?5:6;
+    if(before[slot]===m[slot] || !m.every((v,k)=>k===slot || v===before[k]))return m;
+    const rgb=(s:string)=>s.slice(1).match(s.length===4?/./g:/../g)!.map(h=>parseInt(h.length===1?h+h:h,16));
+    const from=rgb(String(before[slot]));
+    if(!rgb(String(m[slot])).some((v,k)=>Math.abs(v-from[k])>=18))return m;
+    changed=true;
+    return before;
+  });
+  if(changed)return {...scene,frames:scene.frames.map((frame,i)=>i===index?marks:frame)};
+}
+
+export async function reviewStudioPixels({objects}:ReviewFrame){
+  const canvas=document.createElement("canvas");
+  canvas.width=480;canvas.height=240;
+  const ctx=canvas.getContext("2d",{willReadFrequently:true});
+  if(!ctx || objects.length>2)throw Error("Review unavailable");
+  const start=performance.now();
+  let count=0;
+  for(const {op,stage} of objects){
+    const scene=stage?.studio;
+    if(!scene || scene.frames.length>8)continue;
+    const measured=!!scene.finish && scene.frames.every(f=>f.some(artwork));
+    ctx.fillStyle=scene.background;ctx.fillRect(0,0,480,240);
+    const blank=ctx.getImageData(0,0,480,240).data;
+    for(const [index,marks] of scene.frames.entries()){
+      if(!measured && !marks.some(m=>m[0]!=="text"))continue;
+      const paint=async(drawing:Drawing)=>{
+        if(performance.now()-start>4000)throw Error("Review timed out");
+        const img=await renderSvg(createElement(StudioView,{scene:drawing,index,interactive:false,
+          time:1,progress:1,hold:()=>{}}),480,240,svg=>{
+            svg.querySelectorAll("text").forEach(el=>el.remove());
+            if(measured)svg.querySelectorAll("g[data-region]").forEach(g=>{
+              if(!g.getAttribute("data-region")?.startsWith("cue-"+index+"-art-"))g.remove();
+            });
+          });
+        ctx.fillRect(0,0,480,240);ctx.drawImage(img,0,0);
+        return ctx.getImageData(0,0,480,240).data;
+      };
+      const pixels=await paint(scene);
+      count++;
+      if(!visibleDelta(blank,pixels,16,measured?80:8))return "pixels:covered:"+op+":"+(index+1);
+      const prior=measured && priorPaint(scene,index);
+      if(prior && !visibleDelta(await paint(prior),pixels,5,12))return "pixels:frozen:"+op+":"+(index+1);
+    }
+  }
+  return count?"pixels:pass:"+count:"pixels:unavailable";
+}
+
 async function paintStage(ctx:Ink,program:Stage,w:number,h:number){
   const stage=displayStage(program),cue=stage.cues.at(-1)!;
   const design=designStage(stage);
   const paper=design?.paper??stage.background??"#ffffff";
   const ink=design?.ink??foreground(paper),accent=design?.accent??(stage.cinema?ink:"#11796b");
   async function raster(element:ReactElement,width:number,height:number){
-    const surface=document.createElement("div"),root=createRoot(surface);
-    try{
-      flushSync(()=>root.render(element));
-      const svg=surface.querySelector("svg")!;
+    return renderSvg(element,width,height,svg=>{
       svg.style.cssText=`--paper:${paper};--ink:${ink};color:${ink}`;
       if(design?.name==="signal" && svg.querySelector('[data-symbol="server"],[data-symbol="data"],[data-symbol="code"],[data-symbol="chip"]'))
         svg.style.setProperty("--art-ink","#5294b8");
-      svg.setAttribute("width",String(width));svg.setAttribute("height",String(height));
-      const image=new Image();
-      image.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(new XMLSerializer().serializeToString(svg));
-      await image.decode();
-      return image;
-    }finally{root.unmount();}
+    });
   }
   if(stage.studio){
     ctx.fillStyle=paper;

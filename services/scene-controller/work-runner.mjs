@@ -11,6 +11,7 @@ import {oauthConnection} from "./work-oauth.mjs";
 import {workTrace} from "./work-trace.mjs";
 import {gitReview} from "./work-git.mjs";
 import {terminal} from "./work-terminal.mjs";
+import {lookupReference} from "./work-reference.mjs";
 
 const input=createInterface({input:process.stdin,crlfDelay:Infinity});
 const lines=input[Symbol.asyncIterator]();
@@ -30,6 +31,9 @@ async function approve(detail){
 }
 try{
   const req=JSON.parse((await lines.next()).value);
+  if(process.argv[2]==="--reference"){
+    emit({references:await lookupReference(req.query)});
+  }else{
   const {root,chat,project,file,action,turn}=req;
   const {DYUI_PROVIDER_ENDPOINT:endpoint,DYUI_PROVIDER_PROTOCOL:protocol,DYUI_AGENT_MODEL:model,DYUI_ANTHROPIC_API_KEY:key}=process.env;
   delete process.env.DYUI_ANTHROPIC_API_KEY;
@@ -195,6 +199,7 @@ try{
     }
     const exported=trace?await trace.finish(true,usage,signal):undefined;
     emit({type:"result",...session.history(req.search),calls,usage,updates:updates.length,exported,model:models?.current()??selected,missedSwitch:models?.queued()??false});
+  }
   }
 }catch(e){
   if(trace)await trace.finish(false,usage,signal);

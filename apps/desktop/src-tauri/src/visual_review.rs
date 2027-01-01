@@ -41,6 +41,34 @@ pub fn projection(plan: &Value, events: &Value, display: &Value) -> Value {
     json!({"width":display["w"],"height":display["h"],"objects":objects})
 }
 
+// Only a fixed diagnostic for an actual operation and cue can reach the agent.
+fn pixel_issue(objects: &[Value], result: &str) -> Option<String> {
+    let mut parts = result.split(':');
+    if parts.next()? != "pixels" { return None; }
+    let issue = match parts.next()? {
+        "covered" => "The rendered artwork is nearly invisible. Increase contrast against the background and keep the subject in frame.",
+        "frozen" => "The material changes color but the rendered change is hidden. Expose the active surface in front of opaque layers.",
+        _ => return None,
+    };
+    let op = parts.next()?.parse::<u64>().ok()?;
+    let cue = parts.next()?.parse::<usize>().ok()?;
+    let object = objects.iter().find(|obj| obj["op"] == op)?;
+    if parts.next().is_some() || cue == 0 || cue > object["stage"]["studio"]["frames"].as_array()?.len() {
+        return None;
+    }
+    Some(format!("Visual review of operation {op}, cue {cue}. {issue} Keep the verified computation and unrelated IDs. Correct the beat at the same revision."))
+}
+
+#[test]
+fn pixel_review_binds_the_cue_and_never_echoes_input() {
+    let objects = [json!({"op":2,"stage":{"studio":{"frames":[[],[]]}}})];
+    assert!(pixel_issue(&objects,"pixels:frozen:2:2").unwrap().contains("surface"));
+    for status in ["pixels:covered:1:1","pixels:covered:2:3","pixels:covered:2:0",
+                   "pixels:covered:2:1:more","pixels:pass:2","pixels:other:2:1"] {
+        assert!(pixel_issue(&objects,status).is_none());
+    }
+}
+
 #[cfg(windows)]
 pub mod live {
     use super::*;
@@ -104,7 +132,8 @@ pub mod live {
         let (_, tx) = pending.swap_remove(i);
         tx.send(
             image.filter(|s| {
-                s.len() <= 524288 && s.starts_with("data:image/png;base64,iVBORw0KGgo")
+                (s.len() <= 524288 && s.starts_with("data:image/png;base64,iVBORw0KGgo"))
+                    || (s.len() <= 64 && s.starts_with("pixels:"))
             }),
         )
         .is_ok()
@@ -115,6 +144,7 @@ pub mod live {
         channel: &Channel<Value>,
         q: &crate::agent_question::Question,
         reviewer: &mut dyn FnMut(Value) -> Result<Value>,
+        local: bool,
     ) -> Result<Option<String>> {
         let Some(objects) = frame["objects"].as_array().filter(|o| !o.is_empty()) else {
             return Ok(None);
@@ -126,7 +156,7 @@ pub mod live {
             .map_err(|_| Error::Denied)?
             .push((token.clone(), tx));
         let image = channel
-            .send(json!({"raster":token,"frame":frame}))
+            .send(json!({"raster":token,"frame":frame,"local":local}))
             .ok()
             .and_then(|_| rx.recv_timeout(std::time::Duration::from_secs(6)).ok())
             .flatten();
@@ -137,9 +167,12 @@ pub mod live {
         if q.cancelled.load(std::sync::atomic::Ordering::Acquire) {
             return Err(Error::Denied);
         }
+        if local {
+            return Ok(image.as_deref().and_then(|s|super::pixel_issue(objects,s)));
+        }
         let verdict = match image {
-            Some(image) => reviewer(json!({"image":image,"objects":objects}))?,
-            None => json!({"outcome":"unavailable"}),
+            Some(image) if image.starts_with("data:image/png;base64,") => reviewer(json!({"image":image,"objects":objects}))?,
+            _ => json!({"outcome":"unavailable"}),
         };
         let status = verdict["outcome"].as_str().unwrap_or("unavailable");
         let issue = match verdict["issue"].as_str() {

@@ -16,6 +16,10 @@ try{
   await page.addStyleTag({content:readFileSync("apps/desktop/src/style.css","utf8")});
   await page.evaluate(()=>{
     window.__TAURI_INTERNALS__={transformCallback:()=>1,invoke:async(command,args)=>{
+      if(command==="work_reference"){
+        window.searchArgs=args;
+        return [{title:"Fibre",url:"https://en.wikipedia.org/w/index.php?oldid=12",extract:"Unapproved raw extract"}];
+      }
       if(command==="work_folder")return {token:"local",folder:"D:\\books",native:true,model:"test-model"};
       if(command==="work_reply"){
         window.lastReply=args;
@@ -83,6 +87,18 @@ try{
   },bundled.replace("__TAURI_STYLE_NONCE__","1580029363767369321"));
   assert.ok(blocked,"Bundled policy must still block arbitrary inline styles");
   const button=name=>page.getByRole("button",{name,exact:true});
+  await button("Research a visual").click();
+  await page.getByLabel("Public subject").fill("Fibre");
+  await button("Search Wikipedia").click();
+  await page.getByText("Fibre",{exact:true}).click();
+  await button("Use Fibre").click();
+  await page.getByLabel("Observation",{exact:true}).fill("Thin inner core");
+  await page.getByLabel("Visual question").fill("How does light travel?");
+  assert.equal(await page.evaluate(()=>window.brief),undefined);
+  await button("Move to Chat draft").click();
+  assert.deepEqual(await page.evaluate(()=>window.searchArgs),{view:"view",query:"Fibre"});
+  assert.equal(await page.evaluate(()=>window.brief),"How does light travel?\n\nVisual reference v1\nFibre https://en.wikipedia.org/w/index.php?oldid=12\nThin inner core");
+  await page.evaluate(()=>delete window.brief);
   await button("Choose folder").click();
   await button("Plan a visual").click();
   assert.match(await page.getByLabel("Project request").inputValue(),/read only/i);

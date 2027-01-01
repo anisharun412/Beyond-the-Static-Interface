@@ -84,10 +84,24 @@ const bundle=await build({
     import {LiveStage} from "./apps/desktop/src/LiveStage";
     import {StageGroup} from "./apps/desktop/src/StageGroup";
     import {StudioView} from "./apps/desktop/src/AuthoredView";
+    import {reviewStudioPixels} from "./apps/desktop/src/reviewFrame";
     import {flushSync} from "react-dom";
     import {timeline} from "./apps/desktop/src/cinematicTimeline";
     const data=${JSON.stringify(data)};
     const root=createRoot(document.getElementById("root"));
+    window.pixelProbe=async()=>{
+      const review=async(covered,blank,finish)=>{
+        const frames=["#f60","#268"].map((color,i)=>[
+          ["circle","art-source",120,80,32,blank?"#112233":color],
+          ["rect","art-shell",covered?70:200,30,100,110,blank?"#112233":"#ddd",0],
+          ["text","v-lux",340,90,"Intensity "+i,"#fff",12],
+          ["line","trend-axis-0",310,110,380,110+i*12,"#777",1]]);
+        const studio={title:"Lamp",background:"#112233",finish,steps:["Start","End"],frames};
+        return reviewStudioPixels({objects:[{op:2,stage:{studio}}]});
+      };
+      return [await review(false,false,"luminous"),await review(true,false,"alloy"),
+        await review(false,true,"flat"),await review(false,false,undefined)];
+    };
     window.materialProbe=async()=>{
       const node=document.createElement("div");
       document.body.appendChild(node);
@@ -433,6 +447,8 @@ try{
     else if(file.path.endsWith(".js"))await page.addScriptTag({content:file.text});
   }
   {
+    assert.deepEqual(await page.evaluate(()=>window.pixelProbe()),
+      ["pixels:pass:2","pixels:frozen:2:2","pixels:covered:2:1","pixels:pass:2"]);
     const [start,end,rewound,old,...paint]=await page.evaluate(()=>window.materialProbe());
     assert.equal(paint[0][0][0],1);
     assert.ok(paint.slice(1).every(([first])=>first[0]>1));

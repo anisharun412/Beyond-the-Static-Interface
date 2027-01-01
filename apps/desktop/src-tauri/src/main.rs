@@ -371,6 +371,7 @@ fn submit_visual_beat(
     beats: Option<&tauri::ipc::Channel<serde_json::Value>>,
     repair_limit: u8,
     vision: bool,
+    local: bool,
     reviewer: &mut dyn FnMut(serde_json::Value)->host::Result<serde_json::Value>,
 ) -> host::Result<serde_json::Value> {
     use host::Error;
@@ -384,7 +385,7 @@ fn submit_visual_beat(
     let began = Instant::now();
     let mut previous = None;
     let mut repaired = false;
-    let mut pass=vision.then(host::VisualPass::default);
+    let mut pass=(vision || local).then(host::VisualPass::default);
     loop {
         // The window needs the host lock to regain focus and settle a new frame.
         let (result, wait, revision) = {
@@ -402,11 +403,14 @@ fn submit_visual_beat(
                 // Instances can reference private drawings from earlier turns.
                 // Only include original designs authored in this proposal.
                 frame["objects"].as_array_mut().ok_or(Error::Protocol)?.retain(|o|{
-                    o["op"].as_u64().is_some_and(|n| n>0 && matches!(
-                        beat["ops"][n as usize-1]["content"]["type"].as_str(),
-                        Some("spawn_component" | "spawn_cinema" | "spawn_performance" | "spawn_stage")))
+                    o["op"].as_u64().is_some_and(|n| n>0 && {
+                        let kind=beat["ops"][n as usize-1]["content"]["type"].as_str();
+                        if local {kind==Some("spawn_studio")} else {
+                            matches!(kind,Some("spawn_component" | "spawn_cinema" | "spawn_performance" | "spawn_stage"))
+                        }
+                    })
                 });
-                if let Some(problem)=visual_review::inspect(frame,beats.ok_or(Error::Denied)?,question,reviewer)? {
+                if let Some(problem)=visual_review::inspect(frame,beats.ok_or(Error::Denied)?,question,reviewer,local)? {
                     return Ok(json!({"error":problem}));
                 }
                 continue;
@@ -548,6 +552,7 @@ async fn run_agent(
             .ok_or("Scene unavailable")?;
         let mut remaining_repairs = 2u8;
         let mut reviews_left=3u8;
+        let mut pixel_reviews=3u8;
         let result = started
             .send(question.cancel_token.clone().into())
             .map_err(|_| "Question cancelled")
@@ -558,8 +563,11 @@ async fn run_agent(
                         effort,
                         |event| { let _ = started.send(event); },
                         |beat,reviewer| {
-                            let vision=reviews_left>0 && visual_review::eligible(&question,visual_review.as_deref(),&beat);
-                            let receipt = submit_visual_beat(&state, &question, beat, beats.as_ref(), remaining_repairs,vision,
+                            let local=pixel_reviews>0 && beats.is_some() && beat["ops"].as_array().is_some_and(|ops|
+                                ops.iter().any(|op|op["content"]["type"]=="spawn_studio"));
+                            if local {pixel_reviews-=1;}
+                            let vision=!local && reviews_left>0 && visual_review::eligible(&question,visual_review.as_deref(),&beat);
+                            let receipt = submit_visual_beat(&state, &question, beat, beats.as_ref(), remaining_repairs,vision,local,
                                 &mut |frame| {reviews_left-=1;reviewer(frame)})?;
                             // Changing the proposed ordinal cannot refresh the allowance.
                             remaining_repairs = if receipt.get("error").is_some() {
@@ -697,6 +705,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             #[cfg(windows)]
             work::work_folder,
+            #[cfg(windows)]
+            work::work_reference,
             #[cfg(windows)]
             work::work_run,
             #[cfg(windows)]

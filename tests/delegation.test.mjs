@@ -323,6 +323,20 @@ test("thermal state outranks a mechanism noun without replacing actual movement"
   assert.throws(()=>materialLayers({drawing:[{id:"rim",parts:[{kind:"dots",box:[0,0,3,3],size:3,count:10,color:"#fff"}]}]}));
 });
 
+test("reference content reaches visual direction only as user data and keeps the simulation route",async()=>{
+  const reference={source:"Revision 347812",observation:"An annular surface surrounds the central hub."};
+  let request;
+  const {delegate,meter}=init((_,options)=>{
+    request=JSON.parse(options.body);
+    return reply("simulate_model",studyFilm);
+  },{utterance:discQuestion,reference});
+  const send=chatCompletions(setup.endpoint,setup.key,setup.model,meter.generate,0,discQuestion,true,delegate.director,reference);
+  await send({messages:[{role:"user",content:discQuestion}],tools:[{name:"mcp__scene__submit_beat"}],max_tokens:4096});
+  assert.deepEqual(request.tools[0].function.parameters.required,["drawing"]);
+  assert.deepEqual(request.messages.filter(m=>m.content.includes(reference.source)).map(m=>m.role),["user"]);
+  assert.ok(request.messages.some(m=>m.role==="user" && m.content.includes(reference.observation)));
+});
+
 test("a brake cooling question asks for material art at the provider boundary and compiles the first reply",async()=>{
   let request;
   const {delegate,meter}=init((_,options)=>{

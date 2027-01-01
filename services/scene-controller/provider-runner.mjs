@@ -52,9 +52,10 @@ void (async()=>{
 })().catch(()=>{}).finally(()=>{
   controller.abort();pending?.reject(new Error("Turn closed"));
 });
+import {parseVisualBrief} from "@ls/protocol";
 try {
   const inputTurn=JSON.parse(first.value);
-  const { handoff, utterance, evidence, createNote,sceneTurn,reportProgress,effort } = inputTurn;
+  const { handoff, evidence, createNote,sceneTurn,reportProgress,effort } = inputTurn;
   reportMetrics=inputTurn.reportMetrics===true;
   const protocol=process.env.DYUI_PROVIDER_PROTOCOL, endpoint=process.env.DYUI_PROVIDER_ENDPOINT;
   const model=process.env.DYUI_AGENT_MODEL, key=process.env.DYUI_ANTHROPIC_API_KEY;
@@ -64,20 +65,22 @@ try {
   // Never consult model messages, scene data or the user's prompt for this.
   const fixtureEnv=process.env.DYUI_OFFLINE_SCENE_SMOKE==="1";
   offline=inputTurn.offlineFixture===true;
+  const {question:utterance,reference}=sceneTurn && !offline && protocol==="openai"
+    ?parseVisualBrief(inputTurn.utterance):{question:inputTurn.utterance};
   if(offline!==fixtureEnv || (offline && (key || endpoint || protocol)))throw Error("Invalid fixture context");
   if(sceneTurn && meter.policy.previewEligible && !offline)
     review=preview=>reviewPreview({protocol,endpoint,key,prompt:handoff.continuation?.originalPrompt??utterance,
       preview,userSelection:!!handoff.scope,signal:controller.signal,request:meter.review});
   variant=evaluationVariant(inputTurn,!offline && meter.policy.directScenes);
   const original=variant==="original";
-  const offer=!offline && !original && reportProgress && openingPublisher(inputTurn,meter.policy,opening=>{
+  const offer=!offline && !original && reportProgress && openingPublisher({...inputTurn,utterance},meter.policy,opening=>{
     process.stdout.write(JSON.stringify({kind:"opening",opening})+"\n");
   });
   const delegate=offline || original || variant==="director"?undefined:createDelegator({meter,offer:offer||undefined,sessionId:inputTurn.sessionId,handoff,utterance,
-    endpoint,model,key,sceneTurn,signal:controller.signal});
+    endpoint,model,key,sceneTurn,reference,signal:controller.signal});
   const upstream=offline
     ? offlineProvider(handoff,utterance) : protocol==="openai"
-      ? chatCompletions(endpoint,key,model,meter.generate,sceneTurn && !original && !handoff.continuation ? handoff.revision : undefined,utterance,delegate?.wantsArt,delegate?.director)
+      ? chatCompletions(endpoint,key,model,meter.generate,sceneTurn && !original && !handoff.continuation ? handoff.revision : undefined,utterance,delegate?.wantsArt,delegate?.director,reference)
       : anthropicMessages(key,endpoint,model,meter.generate);
   // Expose only a local, bounded error class. An upstream body may contain private data.
   function progress(phase) {

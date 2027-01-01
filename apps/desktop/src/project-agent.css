@@ -67,6 +67,10 @@
 .pa-dialog {box-sizing:border-box;margin:auto;padding:16px 24px 26px;background:#fff;color:var(--ink);width:min(480px,94vw);border:1px solid var(--rule);border-radius:21px;max-height:85vh;overflow:auto;box-shadow:0 20px 90px #11225433}
 .pa-dialog::backdrop {background:#17204440}
 .pa-dialog strong {font-size:19px}
+.pa-research {display:grid;gap:8px;overflow-wrap:anywhere}
+.pa-research summary {cursor:pointer;color:var(--iris);font-weight:600}
+.pa-research small {display:block;line-height:1.5;color:var(--muted)}
+.pa-research .wi-brief {min-height:80px;height:90px}
 .pa-dialog label {display:block;min-width:0;max-width:100%;font-size:14px;margin-top:12px}
 .pa-dialog input:not([type=checkbox]),.pa-dialog select {box-sizing:border-box;padding:10px;font:inherit;display:block;background:#f8f9ff;border-radius:9px;border:1px solid var(--rule);width:100%;margin-top:6px;color:var(--ink)}
 .pa-dialog input {accent-color:var(--iris)}
