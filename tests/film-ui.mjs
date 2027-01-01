@@ -88,6 +88,25 @@ const bundle=await build({
     import {timeline} from "./apps/desktop/src/cinematicTimeline";
     const data=${JSON.stringify(data)};
     const root=createRoot(document.getElementById("root"));
+    window.materialProbe=()=>{
+      const node=document.createElement("div");
+      document.body.appendChild(node);
+      const test=createRoot(node);
+      const frame=[["circle","art-source",120,80,50,"#6bf"],["rect","art-plate",60,145,120,15,"#eee",2],
+        ["text","v-lux",340,90,"Intensity 12","#fff",12],["line","trend-axis-0",310,110,380,110,"#777",1]];
+      const render=(marks,progress)=>{
+        const scene={title:"Lamp",background:"#123",steps:["Start","End"],frames:[
+          marks,marks.map((m,i)=>i?m:[...m.slice(0,5),"#235"])]};
+        flushSync(()=>test.render(<StudioView scene={scene} index={1} time={progress} progress={progress} interactive hold={()=>{}}/>));
+        const lens=node.querySelector("circle");
+        return [node.querySelectorAll("linearGradient,radialGradient").length,
+          node.querySelectorAll("g[role=button]").length,lens.dataset.ink??lens.getAttribute("fill"),
+          node.querySelector("radialGradient")?.id===lens.getAttribute("fill").slice(5,-1)];
+      };
+      const samples=[render(frame,0),render(frame,1),render(frame,0),render(frame.slice(0,3),0)];
+      test.unmount();node.remove();
+      return samples;
+    };
     const encoder=${JSON.stringify(encoder)};
     const readerScene=${JSON.stringify(readerScene)};
     window.readerProbe=()=>{
@@ -390,6 +409,14 @@ try{
   for(const file of bundle.outputFiles){
     if(file.path.endsWith(".css"))await page.addStyleTag({content:file.text});
     else if(file.path.endsWith(".js"))await page.addScriptTag({content:file.text});
+  }
+  {
+    const [start,end,rewound,old]=await page.evaluate(()=>window.materialProbe());
+    assert.deepEqual(start,rewound);
+    assert.deepEqual(start.slice(0,2),[2,4]);
+    assert.ok(start[3] && end[3]);
+    assert.notEqual(start[2],end[2]);
+    assert.equal(old[0],0);
   }
   const stage=page.locator(".live-stage[data-film]");
   await stage.waitFor();

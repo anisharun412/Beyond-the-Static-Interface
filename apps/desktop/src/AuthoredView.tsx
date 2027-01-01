@@ -1,6 +1,7 @@
 import {useId} from "react";
 import {drawingTime,sampleMotion,sampleStudio} from "@ls/choreography";
 import {luminance,type Mark,type Studio,type Trace} from "@ls/catalog";
+import {materialPaint} from "./MaterialPaint";
 import "./authored.css";
 
 type Controls={index:number;interactive:boolean;selected?:string;hold:()=>void};
@@ -95,6 +96,10 @@ export function StudioView({scene,index,time,progress,interactive,selected,hold}
     if(i===index)subject=key;
   }
   const section=index>0 && labels.has("story-pad") && labels.has("story-upper");
+  // Recorded scenes without a measured trend keep their original paint.
+  const measured=scene.frames[0].some(m=>m[0]==="line" && m[1].startsWith("trend-axis-"));
+  const luminous=measured && scene.frames[0].some(m=>m[0]==="text" && m[1].startsWith("v-") &&
+    /intensity|light|luminance|brightness|glow/i.test(m[4]));
   const painted=layers.map(({mark,opacity,departing},order)=>{
       let paper=scene.background;
       if(mark[0]==="text"){
@@ -139,7 +144,8 @@ export function StudioView({scene,index,time,progress,interactive,selected,hold}
             if(e.key===" ")e.currentTarget.dispatchEvent(new MouseEvent("click",{bubbles:true}));
           }
         }}>{name && <title>{name}</title>}
-        {shape(mark,paper,story && id.startsWith("story-")?paintId+"-surface-"+order:undefined,hatch)}</g></g>;
+        {(measured && id.startsWith("art-")?materialPaint(mark,paintId+"-paint-"+order,luminous):undefined) ??
+          shape(mark,paper,story && id.startsWith("story-")?paintId+"-surface-"+order:undefined,hatch)}</g></g>;
     });
   // Only the moving world is cropped. Its shot label stays in screen space.
   return <svg className="authored-view" viewBox="0 0 480 240" aria-label={scene.title}
