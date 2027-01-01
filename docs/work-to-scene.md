@@ -163,6 +163,32 @@ For both runs, the expected gap halved each minute from 80 to 40, 20 and 10 °C.
 
 Both prompts used the same cooling law. Their similar framing and generic “part” captions leave room for stronger subject identification. These observations do not establish general visual understanding, a speed improvement or which change caused the successful busbar response.
 
+## Installed visual direction review · 0.24.2
+
+The completed trials used DeepSeek V4.1 Flash Free via the installed Windows app. Each question began in a new Chat. The timer starts at the runner and ends at the first save. It excludes earlier attempts. All three completed runs required a correction. Each ended with zero host rejections.
+
+| Prompt subject | Calls | First save | Observation at the display |
+| --- | ---: | ---: | --- |
+| Fluorescent optical fiber | 2 | 44.921 s | The artist replaced invalid shapes. Seven radial gradients and a wider final view appeared. All four intensity values matched. The surrounding dots and halo lack an explanation. |
+| Perforated ceramic nozzle | 2 | 55.015 s | The critic rejected a hidden change. The revised drawing had ten hatch patterns. The internal passage remained hard to identify. |
+| Vibration monitoring | 3 | 29.496 s | The first two drawings failed detail and identity checks. Four devices appeared on light paper. Three handoffs were visible. The captions gave little detail about processing at the receiver. |
+
+Use these prompts to repeat the observations.
+
+1. How does a fluorescent optical fiber fade if its intensity starts at 80 units and drops by 25 percent each second? Show the intensity at 0, 1, 2 and 3 seconds.
+2. How does a 120 C perforated ceramic nozzle cool in a 40 C room if the temperature gap halves each minute? Show the temperature and remaining gap at 0, 1, 2 and 3 minutes. Use a custom cutaway.
+3. How does a vibration sensor send a packet through a wireless gateway to a maintenance server? Explain what changes at each device.
+
+The caption and readout checks agreed on 80, 60, 45 and 33.75 intensity units. The nozzle temperatures were 120, 80, 60 and 50 °C with respective differences of 80, 40, 20 and 10 °C. The telemetry labels changed from charge shift to sampled reading to routable packet. The piezo element is one possible implementation assumed by the illustration. The prompt specified no sensor technology.
+
+An earlier 0.24.2 optics attempt lost foreground focus. The repeat restored focus when requested. The test chats remain in history. Provider timings and three synthetic examples cannot establish general reliability, object recognition or a gain in comprehension. The detailed [creative direction plan](creative-direction.md) describes a controlled comparison.
+
+### Upgrade and verification
+
+The intermediate 0.24.0 build encountered a component version conflict at startup. Version 0.24.1 opened but rejected the new finish in the native host, leaving the optics trial with a plot. A separate nozzle attempt lost focus. See the [compatibility decision](architecture.md) for both fixes. The final 0.24.2 installer and 23 controller files matched the local build after accounting for the NSIS marker. The final upgrade preserved 594 sessions including heads and drafts, 1,677 messages, 573 event hashes, active session and compared Work records. Both database pairs passed integrity and foreign key checks. The catalog resolved 479 historical Studio payloads from the pre-upgrade backup. This was a parsing and resolution check. It did not visually inspect every historical rendering.
+
+The TypeScript check, 483 repository tests, Edge film checks and reduced-motion playback checks passed during this change. The native test `authored_motion_recovers_and_grounds_a_selected_mark` passed after the final host fix. The other 59 native tests were outside that focused run.
+
 ## What to measure next
 
 Compare a direct question against an inspected, user-reviewed Work brief on unseen projects. Run the same prompt with delegation enabled and disabled. Record prompt and model version, total requests, verified state transitions, first meaningful motion, cue alignment, identity after selection, fallback cause and time to resume. Score whether the learner can predict the next state. Keep project excerpts and secrets out of published fixtures.

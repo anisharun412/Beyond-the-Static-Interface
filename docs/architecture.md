@@ -1,5 +1,15 @@
 # Architecture
 
+## Studio compatibility · 0.24.2
+
+The 0.24.0 development build added an optional finish to the Studio schema without incrementing its component version. SQLite rejected the duplicate component ID and version with a new hash. Studio v2 now registers separately. The catalog resolves v1 only with the original Windows definition hash and rejects any v2 finish on those props. Existing events retain their hashes. Legacy renderings continue to infer shading from the trend axis. An explicit finish takes precedence for new recordings.
+
+The 0.24.1 native host still rejected finish-bearing submissions. The 0.24.2 Rust host admits the four finish names and forwards the optional field to the controller. The native recovery test checks that an unknown finish leaves revision zero and a valid finish survives commit, restart and selection.
+
+Treat the bundled verifier digest and schema as part of component identity. Check registration on a copied profile, reopen historical props and exercise the installed host whenever either changes. A fresh profile and browser rendering tests alone missed this failure.
+
+See [creative direction](creative-direction.md) for the sampling thresholds, tests and proposed Work research boundary.
+
 ## Decision · Composition and verification of measured scenes
 
 Accepted for 0.23.0. A reaction to one reading could conceal a frozen ending, and a camera push could look like a physical change. A fixed right-hand set of readings also took space away from wide illustrations.

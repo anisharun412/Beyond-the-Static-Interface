@@ -2,6 +2,11 @@
 
 ## Before Step 34 · Verified visual generation
 
+- [x] Decouple material finishes from charts, add bounded contour arrays and tailor direction to the engineering question.
+- [x] Check exposed signals between cues, rasterize the four finishes in Edge and test rewind.
+- [x] Register Studio v2. Check 479 historical Studio payloads against the v1 compatibility path.
+- [ ] Compare [reviewed references, procedural art and frame review](docs/creative-direction.md) on held-out concepts before enabling external retrieval.
+
 - [x] Fit readouts around the swept artwork, respect valid director anchors and draw history through the selected cue.
 - [x] Shade measured shapes in the renderer and keep their original selection regions and playback clock.
 - [x] Check direct caption claims, material bindings and visibility over the full cue sequence, including pauses and reversals.

@@ -1,5 +1,11 @@
 # Living Scene alignment
 
+## Visual direction and continuity · 0.24.2
+
+The controller expands agent-authored repetitions into individually selectable marks and samples visible changing surfaces throughout measured transitions. The Studio recording carries its finish independently of the chart. The renderer shares the existing playback clock. Studio v1 remains addressable by its original definition hash.
+
+The [installed trials](work-to-scene.md) illustrate the gap between correct readings and recognizable mechanisms. None of the three completed runs accepted the first drawing. Step 34 remains open. The [next evaluation](creative-direction.md) should measure subject identification and causal prediction separately from visual style. Work retains control over external evidence.
+
 ## Measured scenes · 0.23.0
 
 The director proposes a composition, the controller checks visible evidence over the sequence, and the player interpolates material color and camera position on its existing clock. Numbered cues remain selectable. See the [architecture decision](architecture.md) and [installed checks](work-to-scene.md). General recognition of content and independent comprehension testing remain open.
