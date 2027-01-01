@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import {ResearchPermission} from "./ResearchPermission";
+import {prepareResearch,researchSubject} from "./visualResearch";
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { createCatalog } from "@ls/catalog";
 import { createSolver } from "@ls/layout-worker";
@@ -155,6 +157,9 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
   const savePending = useRef(false);
   const [total, setTotal] = useState(initial.total);
   const [asking, setAsking] = useState(false);
+  const [research,setResearch]=useState<{subject:string;choose:(search:boolean)=>void}>();
+  const dismissResearch=useRef<(()=>void)|undefined>(undefined);
+  useEffect(()=>()=>{dismissResearch.current?.();},[]);
   const [metrics,setMetrics] = useState<TurnMetrics>();
   const [progress, setProgress] = useState("");
   const [preview,setPreview]=useState("");
@@ -242,6 +247,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
     const request = questionPending.current;
     if (!request || request.cancelled) return;
     request.cancelled = true;
+    dismissResearch.current?.();
     setOpening(undefined);
     if (request.turn) void invoke("scene_cancel_question", { turn: request.turn, revision: request.revision }).catch(() => {});
   }
@@ -366,6 +372,29 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
     try {
       await flushDraft();
       if(request.cancelled)return;
+      let prompt=draft;
+      const subject=createItem && !resume && !context && !active && revision===0 && initial.viewId &&
+        workspace==="chat" && provider.source!=="fixture" && provider.route?.protocol==="openai" &&
+        /(?:^|\/)deepseek[-/]/i.test(provider.model??"") && researchSubject(draft);
+      if(subject && initial.viewId){
+        const approved=await new Promise<boolean>(resolve=>{
+          const choose=(allow:boolean)=>{dismissResearch.current=undefined;setResearch(undefined);resolve(allow);};
+          dismissResearch.current=()=>{request.cancelled=true;choose(false);};
+          setResearch({subject,choose});
+        });
+        if(request.cancelled || questionPending.current!==request)return;
+        if(approved){
+          setProgress("Checking public references…");
+          const evidence=await prepareResearch(draft,subject,query=>invoke("work_reference",{view:initial.viewId,query})).catch(()=>undefined);
+          if(request.cancelled || questionPending.current!==request)return;
+          if(evidence){
+            prompt=evidence.text;
+            setProgress("Planning the illustration…");
+          }else{
+            setReviewNotice("No reliable public match was available. Generated from your question alone.");
+          }
+        }
+      }
       // Focusing a field drawing and removing the previous answer can each
       // resize the display. Wait for the host's acknowledgement of the latest
       // frame before opening the turn. Never resubmit a provider request.
@@ -388,7 +417,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
           prior=ready;
         }
       }
-      const args = { utterance: resume?"Continue the interrupted explanation.":draft, started, effort:effort??null,
+      const args = { utterance: resume?"Continue the interrupted explanation.":prompt, started, effort:effort??null,
         reference: !resume && context?.scope === "committed" ? context : null, display: { ...display,
           reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches } };
       if (!createItem) {
@@ -919,6 +948,7 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
       }
     }}>
     {navigation}
+    {research && <ResearchPermission {...research}/>}
     {studio && cinematic && <div className="scene-actions">{sceneNavigation}</div>}
     {editingDiagram && <DiagramEditor saving={saving} error={loadError} initial={editingDiagram==="edit" && selected?.kind==="diagram"?selected.mermaid:undefined} close={()=>setEditingDiagram(false)} save={diagram=>{
       if(persistent) {void save({type:"spawn_diagram",...diagram},editingDiagram==="edit"?selected.id:undefined);return;}

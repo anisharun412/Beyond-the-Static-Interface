@@ -27,10 +27,11 @@ function segments(mark:Extract<Mark,["path"|"line",...unknown[]]>):Edge[]{
   return edges;
 }
 
-function paint(scene:Studio,index:number,t:number){
+function paint(scene:Studio,index:number,t:number,checkRoles=false){
   const paper=rgb(scene.background);
   const pixels=new Uint32Array(width*height).fill(paper);
   const owners=new Uint8Array(pixels.length);
+  const anchor=checkRoles?new Uint8Array(pixels.length):undefined;
   const distinct=new Uint8Array(pixels.length);
   const marks:Mark[]=[];
   const camera=scene.tracks?.find(g=>g.frame===index && "members" in g);
@@ -73,6 +74,7 @@ function paint(scene:Studio,index:number,t:number){
           if(!winding)continue;
         }
         const pos=j*width+i;
+        if(anchor && m[1].startsWith("art-anchor_"))anchor[pos]=1;
         distinct[pos]=contrast(pixels[pos],color);
         pixels[pos]=color;
         owners[pos]=id;
@@ -81,7 +83,35 @@ function paint(scene:Studio,index:number,t:number){
   }
   const visible=marks.map(()=>0);
   for(let i=0;i<pixels.length;i++)if(owners[i] && distinct[i]>=20)visible[owners[i]-1]++;
-  return {pixels,owners,marks,visible};
+  return {pixels,owners,marks,visible,anchor};
+}
+
+// Projected relation test. Keep the anchor stencil before the active material
+// is painted, and check against only the parts still visible in the result.
+function matchesPlan(plan:NonNullable<Evidence["plan"]>,frame:ReturnType<typeof paint>,opening:boolean){
+  const {marks,owners,visible,anchor}=frame;
+  if(!anchor)return false;
+  const roles=marks.map(m=>m[1].startsWith("art-active_")?1:m[1].startsWith("art-anchor_")?2:0);
+  for(const role of [1,2]){
+    if(visible.reduce((sum,count,j)=>sum+(roles[j]===role?count:0),0)<12)return false;
+  }
+  let active=0,inside=0,near=0,left=width,right=0,top=height,bottom=0;
+  for(let p=0;p<owners.length;p++){
+    const role=roles[owners[p]-1];
+    if(!role)continue;
+    const x=p%width,y=Math.floor(p/width);
+    left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
+    if(role!==1)continue;
+    active++;
+    inside+=anchor[p];
+    if((x && roles[owners[p-1]-1]===2) || (x+1<width && roles[owners[p+1]-1]===2) ||
+       roles[owners[p-width]-1]===2 || roles[owners[p+width]-1]===2)near++;
+  }
+  const aspect=Math.max(right-left+1,bottom-top+1)/Math.min(right-left+1,bottom-top+1);
+  if(opening && ((plan.profile==="long" && aspect<2.8) || (plan.profile==="compact" && aspect>2.5)))return false;
+  if(plan.relation==="inside")return inside>=active*.9;
+  if(plan.relation==="touching")return near>0;
+  return inside<=active*.1 && (plan.relation!=="separate" || near===0);
 }
 
 function proxyBars(marks:Mark[]){
@@ -124,7 +154,9 @@ export function reviewPaint(scene:Studio,subject?:Subject,finned=false,evidence?
   let initial:Uint32Array|undefined,changed=false;
   for(let i=0;i<scene.frames.length;i++){
     for(const t of !i?[1]:surfaces.size?[.25,.5,.75,1]:[.5,1]){
-      const {marks,visible,pixels,owners}=paint(scene,i,t);
+      const rendered=paint(scene,i,t,!!evidence?.plan);
+      const {marks,visible,pixels,owners}=rendered;
+      if(evidence?.plan && !matchesPlan(evidence.plan,rendered,i===0))return "subject";
       if(evidence){
         // Same-color surfaces can merge at a cue. Count their actual
         // footprint here and require contrast in the separate paint test.
@@ -138,6 +170,8 @@ export function reviewPaint(scene:Studio,subject?:Subject,finned=false,evidence?
           const exposed=marks.reduce((n,m,j)=>n+(ids.has(m[1])?footprint[j]:0),0);
           if(exposed<Math.max(6,area*.008))return "covered";
         }
+        if(evidence.plan && !marks.some((m,j)=>m[1].startsWith("art-active_") && footprint[j]>=6 &&
+          [...surfaces.values()].some(ids=>ids.has(m[1]))))return "subject";
       }
       const exposed=marks.filter((_,j)=>visible[j]>=4);
       if(exposed.length<3)return "covered";

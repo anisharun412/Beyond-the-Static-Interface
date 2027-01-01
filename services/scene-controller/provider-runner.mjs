@@ -7,6 +7,8 @@ import { offlineProvider } from "../../tests/desktop-provider.mjs";
 import { createTurnMeter, TurnBudgetError } from "./turn-meter.mjs";
 import { createDelegator } from "./delegation.mjs";
 import { openingPublisher } from "./opening.mjs";
+import {researchDirection} from "./visual-research.mjs";
+import {parseVisualBrief} from "@ls/protocol";
 import { evaluationVariant } from "./src/turn-policy.ts";
 
 // Native stdin stays open for the lifetime of the admitted turn. Closing it
@@ -52,7 +54,6 @@ void (async()=>{
 })().catch(()=>{}).finally(()=>{
   controller.abort();pending?.reject(new Error("Turn closed"));
 });
-import {parseVisualBrief} from "@ls/protocol";
 try {
   const inputTurn=JSON.parse(first.value);
   const { handoff, evidence, createNote,sceneTurn,reportProgress,effort } = inputTurn;
@@ -65,7 +66,7 @@ try {
   // Never consult model messages, scene data or the user's prompt for this.
   const fixtureEnv=process.env.DYUI_OFFLINE_SCENE_SMOKE==="1";
   offline=inputTurn.offlineFixture===true;
-  const {question:utterance,reference}=sceneTurn && !offline && protocol==="openai"
+  const {question:utterance,reference:brief}=sceneTurn && !offline && protocol==="openai"
     ?parseVisualBrief(inputTurn.utterance):{question:inputTurn.utterance};
   if(offline!==fixtureEnv || (offline && (key || endpoint || protocol)))throw Error("Invalid fixture context");
   if(sceneTurn && meter.policy.previewEligible && !offline)
@@ -73,6 +74,14 @@ try {
       preview,userSelection:!!handoff.scope,signal:controller.signal,request:meter.review});
   variant=evaluationVariant(inputTurn,!offline && meter.policy.directScenes);
   const original=variant==="original";
+  let reference=brief;
+  if(brief && !variant && !offline && meter.policy.directScenes && handoff.revision===0 &&
+    !handoff.scope && !handoff.continuation && !handoff.nodes?.length && utterance.length<=512 &&
+    brief.observation.startsWith("“") && brief.source.includes("https://en.wikipedia.org/w/index.php?oldid=")){
+    const plan=await researchDirection({meter,model,key,endpoint,signal:controller.signal,question:utterance,reference:brief});
+    if(plan?.conflict)reference=undefined;
+    else if(plan)reference={...brief,plan};
+  }
   const offer=!offline && !original && reportProgress && openingPublisher({...inputTurn,utterance},meter.policy,opening=>{
     process.stdout.write(JSON.stringify({kind:"opening",opening})+"\n");
   });

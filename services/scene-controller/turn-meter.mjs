@@ -128,13 +128,16 @@ export function createTurnMeter({protocol,endpoint,model,sceneTurn,signal,reques
     policy,generate:wrap(),review:wrap(true),
     // Keep a generation attempt and an output allowance available for the
     // director. A specialist is a separate logical request, never a retry.
-    canDelegate(reserve){
+    canDelegate(reserve,role){
       return sceneTurn && policy.directScenes && !busy && !signal.aborted && elapsed()<110000 &&
-        attempts.length<11 && available>=reserve+8192 && !attempts.some(a=>a.specialist);
+        attempts.length<11 && available>=reserve+8192 &&
+        (role==="research"?attempts.length===0 && available>=reserve+10240:
+          !attempts.some(a=>a.specialist && a.specialist!=="research"));
     },
     specialist(role,url,init){
       const reserve=JSON.parse(init.body).max_completion_tokens;
-      if(!["visual","simulation","staging"].includes(role) || reserve>2048 || !this.canDelegate(reserve))
+      if(!["research","visual","simulation","staging"].includes(role) ||
+        reserve>(role==="research"?768:2048) || !this.canDelegate(reserve,role))
         throw new TurnBudgetError();
       return wrap(false,role)(url,init);
     },

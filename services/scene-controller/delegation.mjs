@@ -16,7 +16,8 @@ import {composeFilm} from "./src/simulation/film-composition.ts";
 import {subjectOf} from "./src/simulation/paint-review.ts";
 import {surfaceFilm} from "./src/simulation/surface-direction.ts";
 import {wireBrief,wireFilm,wireParameters} from "./src/simulation/winding.ts";
-import {materialQuestion,studyGuide,repairParameters,repairGuide,repairSketch,materialLayers,studyIssue,artCorrection} from "./src/simulation/material-study.ts";
+import {materialQuestion,studyGuide,studyParameters,repairParameters,repairGuide,repairSketch,materialLayers,studyIssue,artCorrection} from "./src/simulation/material-study.ts";
+import {directionGuide,layerGuide} from "./visual-research.mjs";
 import {connectedFilm,chainGuide,assemblyGuide} from "./src/simulation/connected-film.ts";
 import {reviewFills} from "./src/simulation/visual-critic.ts";
 import {revealFills,repairLayers,degreesPerUnit} from "./src/simulation/film-design.ts";
@@ -113,6 +114,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
         Buffer.byteLength(JSON.stringify(film))<=16384?{program:structuredClone(program),film}:undefined;
     }
   }:undefined;
+  const plan=study && !coiled && !director?.surface && !finned?reference?.plan:undefined;
   async function ask(role,data,validate,signals,inline,links,repair){
     const visual=role==="visual";
     if(spent || inline===undefined && !meter.canDelegate(2048)){
@@ -129,7 +131,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       const job=parseJob({...identity,...data});
       const {objective,...rest}=job;
       const context={objective};
-      if(role==="visual" && reference)context.visualReference=reference;
+      if(role!=="simulation" && reference)context.visualReference=reference;
       if(signals)context.signals=signals;
       for(const field of ["cast","focus","verifiedFrames","diagnostic","draft"])
         if(field in rest)context[field]=rest[field];
@@ -182,6 +184,12 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       }
       if(visual && finned)brief+=" Use rect stamps for at least three separated upright fins. Each must end exactly at the top of a shared wide base rect. Light the fins. Omit dots, halo and background panels.";
       if(visual && repair && !((finned || coiled) && repair==="subject"))brief+=" The critic rejected the previous illustration. "+artCorrection(repair);
+      if(visual && plan){
+        parameters=studyParameters(signals.map(s=>s.key));
+        brief=studyGuide+layerGuide+" Preserve the verified samples. Use a simple continuous silhouette. "+
+          (repair==="subject"?"Correct the visible relation and proportions. Remove unrelated shapes.":repair?artCorrection(repair):"");
+      }
+      if(role!=="simulation" && reference?.plan)brief+=directionGuide;
       const deadline=inline===undefined?AbortSignal.any([signal,AbortSignal.timeout(30000)]):signal;
       let raw=inline;
       if(inline===undefined){
@@ -212,7 +220,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
           proposal=wireFilm(proposal,data.verifiedFrames.length);
         }else if(inline!==undefined && director.surface && proposal?.drawing && !Array.isArray(proposal.drawing)){
           proposal=surfaceFilm(proposal,director.surface,signals[0].key,data.verifiedFrames.length);
-        }else if(inline===undefined && !proposal?.drawing?.[0]?.parts){
+        }else if(!plan && inline===undefined && !proposal?.drawing?.[0]?.parts){
           proposal=repairSketch(proposal,signals[0].key);
         }
         if(coiled && !(Array.isArray(proposal?.drawing) && proposal.drawing.some(layer=>!layer?.optional && Array.isArray(layer?.parts) && layer.parts.some(p=>
@@ -511,7 +519,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
           throw Error("Static artwork");
         if(study){
           const issue=studyIssue(illustrated.views[0],director.surface?utterance:"",finned,
-            {layers:source,frames:run.frames,signals:run.signals});
+            {layers:source,frames:run.frames,signals:run.signals,plan});
           if(issue){stage(issue);throw Error(issue);}
         }
         return illustrated;
@@ -527,7 +535,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
         const hideTrend=/\b(?:no|without|omit|skip|avoid)\s+(?:a |any |the )?(?:plots?|charts?|graphs?|sparklines?|trend lines?)\b/i.test(utterance);
         const film=composeFilm(scene.views[0],run,study?{...direction,material:true,hideTrend}:direction,scene.views.length===2);
         const issue=study && film && studyIssue(film,director.surface?utterance:"",finned,
-          {layers:direction.layers,frames:run.frames,signals:run.signals});
+          {layers:direction.layers,frames:run.frames,signals:run.signals,plan});
         if(issue){meter.artEvent(issue);meter.artEvent("unframed");return scene;}
         if(film){meter.artEvent("composed");return {...scene,views:[film]};}
         meter.artEvent("unframed");

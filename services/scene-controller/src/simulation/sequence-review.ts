@@ -5,7 +5,8 @@ import type {ModelRun} from "@ls/simulation";
 // obtains the values from the executed program, never from an art proposal.
 type Layer={id:string;signal?:string;dx?:number;dy?:number;
   parts:{kind:string;signal?:string;color:string;box?:number[];size?:number}[]};
-export type Evidence={layers:Layer[];frames:ModelRun["frames"];signals?:ModelRun["signals"]};
+export type Evidence={layers:Layer[];frames:ModelRun["frames"];signals?:ModelRun["signals"];
+  plan?:{relation:"inside"|"touching"|"beside"|"separate";profile:"long"|"compact"|"free"}};
 type Paint={marks:Mark[];visible:number[]};
 
 function channels(color:string){

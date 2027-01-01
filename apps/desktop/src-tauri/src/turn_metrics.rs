@@ -15,6 +15,7 @@ enum Adapter {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 enum Specialist {
+    Research,
     Visual,
     Simulation,
     Staging,
@@ -210,7 +211,8 @@ pub fn checked(value: Value) -> Result<Value> {
         || report.drawing_issues.len() > usize::from(report.rejections.drawing.min(3))
         || report.artwork.len() > 12
         || reviews > 3
-        || specialists > 1
+        || attempts.iter().skip(1).any(|a| matches!(a.specialist, Some(Specialist::Research)))
+        || specialists > 1 + usize::from(attempts.first().is_some_and(|a| matches!(a.specialist, Some(Specialist::Research))))
         || (specialists > 0 && !matches!(report.adapter, Adapter::Chat))
         || attempts.iter().any(|a| {
             a.specialist.is_some() != a.outcome.is_some()
@@ -306,6 +308,14 @@ mod tests {
         assert!(checked(delegated.clone()).is_err());
         delegated["attempts"][0]["outcome"] = json!("accepted");
         assert_eq!(checked(delegated.clone()).unwrap(), delegated);
+        let mut coordinated = delegated.clone();
+        let mut research = coordinated["attempts"][0].clone();
+        research["specialist"] = json!("research");
+        coordinated["attempts"].as_array_mut().unwrap().insert(0, research);
+        coordinated["inputTokens"] = json!(24);
+        assert_eq!(checked(coordinated.clone()).unwrap(), coordinated);
+        coordinated["attempts"][1]["specialist"] = json!("research");
+        assert!(checked(coordinated).is_err());
         let mut partial = delegated.clone();
         partial["attempts"][0]["simplified"] = json!(true);
         partial["attempts"][0]["fitted"] = json!(true);

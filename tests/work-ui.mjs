@@ -6,7 +6,12 @@ import viteConfig from "../apps/desktop/vite.config.mjs";
 
 const bundle=await build({bundle:true,write:false,outdir:"target/work-ui",jsx:"automatic",define:{"process.env.NODE_ENV":'"production"'},
   stdin:{resolveDir:process.cwd(),loader:"tsx",contents:
-    'import {createRoot} from "react-dom/client";import {ProjectAgent} from "./apps/desktop/src/ProjectAgent";createRoot(document.getElementById("root")).render(<ProjectAgent view="view" disabled={false} visualize={text=>window.brief=text}/>);'}});
+    `import {createRoot} from "react-dom/client";
+    import {ProjectAgent} from "./apps/desktop/src/ProjectAgent";
+    import {ResearchPermission} from "./apps/desktop/src/ResearchPermission";
+    const modal=createRoot(document.body.appendChild(document.createElement("div")));
+    window.requestResearch=()=>modal.render(<ResearchPermission subject="planetary gearbox" choose={v=>{window.choice=v;modal.render(null);}}/>);
+    createRoot(document.getElementById("root")).render(<ProjectAgent view="view" disabled={false} visualize={text=>window.brief=text}/>);`}});
 const browser=await chromium.launch({channel:process.env.DYUI_BROWSER||"msedge",headless:true});
 try{
   const page=await browser.newPage({viewport:{width:420,height:800}});
@@ -87,6 +92,17 @@ try{
   },bundled.replace("__TAURI_STYLE_NONCE__","1580029363767369321"));
   assert.ok(blocked,"Bundled policy must still block arbitrary inline styles");
   const button=name=>page.getByRole("button",{name,exact:true});
+  const dialog=page.getByRole("dialog",{name:"Check a public reference?"});
+  for(const decision of ["Escape","Continue without search","Allow this search"]){
+    await page.evaluate(()=>window.requestResearch());
+    await dialog.waitFor();
+    assert.equal(await dialog.locator("blockquote").innerText(),"planetary gearbox");
+    assert.ok(await dialog.evaluate(node=>node.scrollWidth<=node.clientWidth+1));
+    if(decision==="Escape")await page.keyboard.press("Escape");
+    else await button(decision).click();
+    await dialog.waitFor({state:"hidden"});
+    assert.equal(await page.evaluate(()=>window.choice),decision==="Allow this search");
+  }
   await button("Research a visual").click();
   await page.getByLabel("Public subject").fill("Fibre");
   await button("Search Wikipedia").click();

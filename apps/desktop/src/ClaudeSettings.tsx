@@ -46,7 +46,7 @@ export interface TurnMetrics {
   rejections:{model:number;drawing:number;host:number};
   attempts:Array<{review:boolean;status:number;startMs:number;durationMs:number;input:number|null;output:number|null;
     retryCause?:"length"|"arguments"|"format"|"unknown";
-    specialist?:"simulation"|"visual"|"staging";simplified?:boolean;fitted?:boolean;outcome?:"accepted"|"fallback";
+    specialist?:"research"|"simulation"|"visual"|"staging";simplified?:boolean;fitted?:boolean;outcome?:"accepted"|"fallback";
     primaryIssue?:"box"|"paint"|"identity"|"primitive"|"schema"|"fields";
     recoveredFrom?:"parts"|"motion"|"signal"|"binding"|"bounds"|"layout"|"static"|"format";
     reason?:"transport"|"response"|"truncated"|"tool"|"arguments"|"parts"|"motion"|"signal"|"geometry"|"binding"|"bounds"|"layout"|"static"|"format"|"validation"}>;
@@ -79,7 +79,7 @@ function LastRequest({metrics:m}:{metrics:TurnMetrics}){
     {!!m.drawingIssues?.length && <p>Drawing checks · {m.drawingIssues.map(code=>drawingReasons[code]??code).join(" · ")}</p>}
     {!!m.artwork?.length && <p>Artwork · {m.artwork.map(code=>artLabels[code]??code).join(" → ")}</p>}
     <ol>{m.attempts.map((a,i)=><li key={i}>{a.specialist?
-      ({simulation:"Simulation repair",visual:"Visual design",staging:"Scene staging"}[a.specialist]+" specialist · "+
+      ({research:"Visual research",simulation:"Simulation repair",visual:"Visual design",staging:"Scene staging"}[a.specialist]+" specialist · "+
       (a.outcome==="accepted"?(a.simplified?"Drawing accepted with reduced detail":"Proposal accepted"):"Director fallback ("+a.reason+")")):a.review?"Visual review":"Generation"} · {a.status?"HTTP "+a.status:"No response"} · {a.durationMs} ms
       {a.retryCause && " · Retried after "+({length:"output limit",arguments:"unreadable tool arguments",format:"rejected tool format",unknown:"unclassified attempt"})[a.retryCause]}
       {a.fitted && " · Repositioned to fit"}

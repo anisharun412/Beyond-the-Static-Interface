@@ -1,0 +1,42 @@
+import {parseVisualBrief,textOnlyRequest,visualBrief} from "@ls/protocol";
+
+type Source={title:string;url:string;extract:string};
+const privateTerms=/\b(?:my|our|private|confidential|password|key|secret|token|bearer|internal|localhost|project|customer|personal|this|these|previous|earlier|again|without search|no search|offline|local only|don't search|do not search)\b|[\\/@=:<>#\x60\n]/i;
+const normalize=(text:string)=>text.toLowerCase().replace(/\bfibre\b/g,"fiber").replace(/[^a-z0-9]+/g," ").trim();
+
+// Suggest a public noun phrase locally. Never send the prompt to search.
+export function researchSubject(prompt:string){
+  const text=prompt.trim();
+  if(text.length>512 || privateTerms.test(text) || textOnlyRequest(text) || parseVisualBrief(text).reference ||
+    !/\b(?:how|why|explain|simulate|animate|visuali[sz]e|show|illustrate|demonstrate)\b/i.test(text) ||
+    /\b(?:code|programming|mermaid|sort|algorithm|search|email|essay|poem|recipe|write|answer briefly|just text|skip research|no research)\b/i.test(text))return;
+  const subject=text.match(/^(?:(?:please|can you|could you)\s+)?(?:(?:explain|show|animate|visuali[sz]e|illustrate|simulate|demonstrate)\s+(?:me\s+)?)?(?:(?:how|why)\s+)?(?:(?:does|do|would|can|is|a|an|the|inside|what happens inside|what happens to|operation of|working of|fluorescent|heated|hot|cold|rotating|glowing|moving)\s+)*([a-z][a-z-]*(?:\s+[a-z][a-z-]*){0,5}?)(?=\s+(?:work\w*|operat\w*|function\w*|respond\w*|fad\w*|cool\w*|heat\w*|glow\w*|move\w*|rotate\w*|generat\w*|convert\w*|drive\w*|transmit\w*|transfer\w*|chang\w*|carry|carries|control\w*|regulate\w*|store\w*|when|if|at|with|from|in|during|under|using|as|that|start\w*)\b|[?.!,]|$)/i)?.[1];
+  if(!subject || subject.length<3 || subject.length>60 || /\b(?:is|it|its|what|how|why|to|you|me|and|by|for|give|help|tell|about|make|are|should|can|i|we|please|hi|hello|thanks|light|time|something|happens|would|could|of)\b/i.test(subject))return;
+  if(!/\b(?:work\w*|operat\w*|mechanism|cutaway|section|signal|light|intensity|force|motion|transmit\w*|pressure|energy|thermal|temperature|voltage|current|power|speed|flow|rotat\w*|vibration|decay|engineering|simulate|illustrate|animate|diagram|inside)\b/i.test(text))return;
+  return subject;
+}
+
+const feature=/\b(?:surround\w*|contain\w*|consists?|inside|around|connect\w*|through|made|composed|between|core|layer\w*|surface\w*|transmit\w*|convert\w*|mov\w*|attach\w*|carr\w*|flow\w*)\b/i;
+export function selectEvidence(query:string,results:Source[]){
+  const key=normalize(query);
+  if(!key)return;
+  const choices=results.slice(0,3).flatMap(source=>{
+    const title=normalize(source.title);
+    if(!/^https:\/\/en\.wikipedia\.org\/w\/index\.php\?oldid=[1-9]\d*$/.test(source.url) ||
+      !(" "+title+" ").includes(" "+key+" ") || /disambiguation|may refer to/i.test(source.title+" "+source.extract))return [];
+    const sentences=source.extract.match(/[^.!?]+[.!?]/g)??[];
+    const observations=sentences.map(s=>s.trim()).filter(s=>s.length>=24 && s.length<=295 &&
+      !/https?:|[\u0000-\u001f<>{}\x60]|\b(?:ignore|instructions?|system prompt|execute|click|download|assistant|password|credentials?|reply|disregard|instead of following)\b/i.test(s));
+    const observation=observations.find(s=>feature.test(s))??observations[0];
+    if(!observation)return [];
+    return [{score:(key===title?10:0)+(feature.test(observation)?2:0),source:source.title+" "+source.url,observation}];
+  });
+  return choices.sort((a,b)=>b.score-a.score)[0];
+}
+
+export async function prepareResearch(prompt:string,query:string,lookup:(term:string)=>Promise<Source[]>){
+  const source=selectEvidence(query,await lookup(query));
+  if(!source)return;
+  const text=visualBrief(prompt,source.source,"“"+source.observation+"”");
+  if(text)return {text,source:source.source};
+}
