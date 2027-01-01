@@ -155,7 +155,7 @@ enum DecodeIssue {
 enum Artwork {
     Material, Missing, Director, Specialist, Budget, Salvaged, Plots, Composed,
     Unframed, Illustrated, Parts, Format, Validation, Geometry, Bounds, Layout,
-    Signal, Binding, Static, Motion, Sparse, Covered, Subject, Arguments, Truncated, Transport,
+    Signal, Binding, Static, Motion, Sparse, Covered, Subject, Sequence, Arguments, Truncated, Transport,
     Tool, Response,
 }
 
@@ -256,6 +256,8 @@ mod tests {
         assert_eq!(checked(report.clone()).unwrap(), report);
         let mut trace = report.clone();
         trace["artwork"] = json!(["material", "director", "covered", "specialist", "composed"]);
+        assert_eq!(checked(trace.clone()).unwrap(), trace);
+        trace["artwork"] = json!(["director", "sequence", "specialist", "composed"]);
         assert_eq!(checked(trace.clone()).unwrap(), trace);
         trace["artwork"] = json!(["private text"]);
         assert!(checked(trace.clone()).is_err());

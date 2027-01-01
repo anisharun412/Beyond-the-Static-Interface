@@ -141,7 +141,7 @@ export function createTurnMeter({protocol,endpoint,model,sceneTurn,signal,reques
     artEvent(code){
       if(artwork.length<12 && ["material","missing","director","specialist","budget","salvaged","plots","composed",
         "unframed","illustrated","parts","format","validation","geometry","bounds","layout","signal","binding",
-        "static","motion","sparse","covered","subject","arguments","truncated","transport","tool","response"].includes(code))
+        "static","motion","sparse","covered","subject","sequence","arguments","truncated","transport","tool","response"].includes(code))
         artwork.push(code);
     },
     decodeIssue(code){

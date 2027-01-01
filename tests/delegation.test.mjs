@@ -125,6 +125,49 @@ test("surface direction compiles every feature with no specialist, valid cues an
   }
 });
 
+test("paint review checks intermediate holds, reversals and hidden endings against the executed sequence",async()=>{
+  const {delegate}=init(()=>assert.fail("unexpected specialist"),{utterance:discQuestion});
+  const verified=explicitModel(discQuestion).program;
+  delegate.director.stage(verified,studyFilm);
+  const scene=(await delegate.model(verified)).views[0];
+  const proof={layers:materialLayers(studyFilm).film.drawing,frames:[90,55,37.5,28.75].map(T=>({T}))};
+  assert.equal(studyIssue(scene,discQuestion,false,proof),undefined);
+  assert.ok(scene.frames.every(f=>f.some(m=>m[1]==="trend-axis-0")));
+  const changed=structuredClone(scene);
+  changed.frames[2]=structuredClone(scene.frames[1]);
+  assert.equal(studyIssue(changed,discQuestion,false,proof),"sequence");
+  const held=structuredClone(proof);
+  held.frames[2].T=55;
+  assert.equal(studyIssue(changed,discQuestion,false,held),undefined);
+  const reversed=structuredClone(scene);
+  reversed.frames[3]=structuredClone(scene.frames[0]);
+  assert.equal(studyIssue(reversed,discQuestion,false,proof),"sequence");
+  const masked=structuredClone(scene);
+  masked.frames[3].push(["rect","art-mask",161,10,154,154,"#3086cc",0]);
+  assert.ok(studyIssue(masked,discQuestion,false,proof));
+});
+
+test("paint review honors usable director readout anchors and recomputes overlapping ones",async()=>{
+  const verified=explicitModel(discQuestion).program;
+  for(const overlap of [false,true]){
+    const {delegate}=init(()=>assert.fail("unexpected specialist"),{utterance:discQuestion});
+    const readouts=verified.signals.map(({key},i)=>({signal:key,x:108,y:overlap?90:72+i*90}));
+    delegate.director.stage(verified,{...studyFilm,readouts});
+    const scene=(await delegate.model(verified)).views[0];
+    const labels=scene.frames[0].filter(m=>m[1].startsWith("v-"));
+    assert.equal(labels.length,2);
+    assert.notDeepEqual(labels[0].slice(2,4),labels[1].slice(2,4));
+    if(!overlap)assert.ok(labels.every(m=>m[2]===108));
+  }
+  // Existing Chat policy treats “No charts” as a full visual opt-out.
+  assert.equal(init(()=>assert.fail("text-only request"),{utterance:discQuestion+" No charts."}).delegate,undefined);
+  const {delegate}=init(()=>assert.fail("unexpected specialist"),{utterance:discQuestion+" Omit the trend lines."});
+  delegate.director.stage(verified,studyFilm);
+  const result=await delegate.model(verified);
+  assert.ok(result.views[0].frames[0].some(m=>m[1]==="art-rotor_0"));
+  assert.ok(result.views[0].frames.every(f=>!f.some(m=>m[1].startsWith("trend-axis-"))));
+});
+
 test("thermal state outranks a mechanism noun without replacing actual movement",async()=>{
   assert.ok(materialQuestion(discQuestion));
   assert.ok(materialQuestion("Show the changing intensity of a lamp."));
@@ -210,7 +253,7 @@ test("an occluded change triggers one grounded specialist revision without leaki
   delegate.director.stage(program,hidden);
   const result=await delegate.model(program);
   assert.equal(calls,1);
-  assert.equal(result.standard,false);
+  assert.equal(result.standard,false,JSON.stringify(meter.report().artwork));
   assert.deepEqual(meter.report().artwork,["material","director","covered","specialist","composed"]);
   assert.equal(meter.report().attempts[0].outcome,"accepted");
   assert.equal(result.views[0].frames[0].filter(m=>m[1].startsWith("art-face2_")).length,8);

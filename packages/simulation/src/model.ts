@@ -49,6 +49,26 @@ function unboundQuantity(template:string,units:string[]){
   return Array.from(text.matchAll(/\d+\s*([a-zA-ZµΩ]+)/g)).some(m=>units.includes(m[1]));
 }
 
+// Only interpret direct statements about a named signal at the current
+// cue. A hypothetical, a future prediction or an unlabeled pronoun is
+// outside this narrow check. Match the longest label first ("pressure"
+// and "outlet pressure" can both be present).
+function contradictsStep(template:string,signals:{label:string;values:number[]}[],end:number,stride:number){
+  if(!end)return false;
+  const roles=[...signals].sort((a,b)=>b.label.length-a.label.length);
+  for(const clause of template.toLowerCase().split(/[.;,·]|(?:\band\b|\bwhile\b|\bbut\b)/)){
+    const text=clause.trim().replace(/^(?:the |now )/,"");
+    const role=roles.find(s=>text.startsWith(s.label.toLowerCase()+" "));
+    if(!role || /\b(?:if|unless|before|after|relative to|compared|earlier|later)\b/.test(text))continue;
+    const verb=text.slice(role.label.length+1).match(/^(rises|increases|climbs|grows|falls|decreases|drops|declines|stays (?:constant|steady|unchanged)|remains (?:constant|steady|unchanged))(?=$|\s+(?:to|at|by|from)\b)/)?.[1];
+    if(!verb)continue;
+    const expected=/^(?:rises|increases|climbs|grows)$/.test(verb)?1:/^(?:stays|remains)/.test(verb)?0:-1;
+    const prior=Number(formatReading(role.values[end-stride])),value=Number(formatReading(role.values[end]));
+    if(Math.sign(value-prior)!==expected)return true;
+  }
+  return false;
+}
+
 // Initial state is the first cue. Updates read one immutable prior snapshot,
 // then all destinations advance together. Derived values and assertions run
 // on every intermediate tick, even when the drawing displays fewer cues.
@@ -123,7 +143,7 @@ export function executeModel(p:Model){
       return formatReading(v);
     });
     if(/[{}]/.test(caption) || caption.length>230)fail("Use short captions with {variable} substitutions.");
-    if(unboundQuantity(template,signals.map(s=>s.unit??""))){
+    if(unboundQuantity(template,signals.map(s=>s.unit??"")) || contradictsStep(template,signals,i*stride,stride)){
       const readings=signals.map(s=>s.label+" "+formatReading(s.values[i*stride])+(s.unit?" "+s.unit:""));
       const result=readings.join(" · ");
       return result.length<=230?result:"Tick "+i*stride+" · "+readings.slice(0,3).join(" · ");

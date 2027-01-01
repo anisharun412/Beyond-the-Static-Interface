@@ -12,7 +12,7 @@ export function materialQuestion(text:string){
     !/\b(?:thermometer|tanks?|transfer(?:s|ring)? (?:to|from)|pumping|rotat\w*|clockwise|angular|slides?|sliding|displacement|linkage|piston|contact|velocity|torque|position|shaft|travel|hinge|trajectory|gear train|side.by.side|chart only|plot only|graph only)\b/i.test(text);
 }
 
-export const studyGuide="Show the physical subject undergoing change. Author film.drawing as 2-5 named layers from back to front with 6-14 parts total. Design your own composition in a 480 by 174 landscape. Stay within x 6..474 y 6..168. Use a distinctive silhouette, internal features and a visible environmental effect. Give each part a hex color. Rect and disc box=[left,top,width,height]. Line box=[x1,y1,x2,y2]. For radial details, dots box is the orbit bounds with count 3..10 and size 1..6 for the dot radius. Use absolute M L Q C Z path for shapes. Close filled contours with Z. Bind signal to brighten material at higher readings. Use pulse with a box for a changing halo behind the subject, or change the reach of a field by moving a layer with signal and dx or dy from minimum to maximum. Keep the solid object stationary unless it really moves. Use shots with layer IDs to frame a detail between wide shots. No labels, arrows, charts or gauges. Omit unused fields.";
+export const studyGuide="Show the physical subject undergoing change. Author film.drawing as 2-5 named layers from back to front with 6-14 parts total. Design your own composition in a 480 by 174 landscape. Stay within x 6..474 y 6..168. Use a distinctive silhouette, internal features and a visible environmental effect. Give each part a hex color. Rect and disc box=[left,top,width,height]. Line box=[x1,y1,x2,y2]. For radial details, dots box is the orbit bounds with count 3..10 and size 1..6 for the dot radius. Use absolute M L Q C Z path for shapes. Close filled contours with Z. Bind signal to brighten material at higher readings. Use pulse with a box for a changing halo behind the subject, or change the reach of a field by moving a layer with signal and dx or dy from minimum to maximum. Keep the solid object stationary unless it really moves. Use shots with layer IDs to follow the changing feature between wide shots. You can place readouts by signal at x,y in 480 by 240. Leave a clear side or bottom band for the readings and their traces. No labels, arrows, charts or gauges. Omit unused fields.";
 
 const coord=z.number().min(0).max(480);
 const color=z.string().regex(/^#(?:[\da-fA-F]{3}|[\da-fA-F]{6})$/);
@@ -26,7 +26,7 @@ function contract(keys?:string[]){
   const layer=z.strictObject({id:z.string().regex(/^[a-zA-Z][\w-]{0,14}$/),
     parts:z.array(part).min(1).max(20),signal,optional:z.boolean().optional(),
     dx:z.number().min(-400).max(400).optional(),dy:z.number().min(-150).max(150).optional()});
-  return direction.pick({shots:true}).extend({paper:color.optional(),drawing:z.array(layer).min(1).max(8)});
+  return direction.extend({paper:color.optional(),drawing:z.array(layer).min(1).max(8)});
 }
 export function studyParameters(keys?:string[]){
   const {$schema:_,...parameters}=z.toJSONSchema(contract(keys),{target:"draft-7"});
@@ -56,7 +56,7 @@ export function repairSketch(input:unknown,key:string){
 function expandStudy(input:unknown){
   // Shot targets are independent camera hints. A malformed optional shot
   // list should not discard an otherwise valid figure.
-  const film=contract().extend({shots:direction.shape.shots.catch(undefined)}).parse(input);
+  const film=contract().extend({shots:direction.shape.shots.catch(undefined),readouts:direction.shape.readouts.catch(undefined)}).parse(input);
   let total=0;
   return {...film,drawing:film.drawing.map(layer=>{
     const parts=[];
@@ -117,17 +117,18 @@ export function materialLayers(input:unknown){
   }
 }
 
-export function studyIssue(scene:Studio,question="",finned=false){
+export function studyIssue(scene:Studio,question="",finned=false,evidence?:Parameters<typeof reviewPaint>[3]){
   const first=scene.frames[0].filter(m=>m[0]!=="text" && m[1].startsWith("art-"));
   if(first.length<4 || !finned && !first.some(m=>{
     const b=extent(m);
     return m[0]!=="line" && b.right-b.left>=32 && b.bottom-b.top>=28;
   }))return "sparse";
-  return reviewPaint(scene,subjectOf(question),finned);
+  return reviewPaint(scene,subjectOf(question),finned,evidence);
 }
 
 export function artCorrection(issue:string){
   switch(issue){
+    case "sequence":return "A change disappeared or disagreed with the verified sequence. Keep the same exposed lit material visible at every step and use a fixed reference.";
     case "subject":return "Draw the actual subject, without separate bars. Show the active surface integrated into its housing. For a rotor use a large lit circular face with a central hub and bolt pattern.";
     case "sparse":return "Design a larger recognizable subject with internal structure, a fixed reference and distinct material layers.";
     case "covered":return "The state change was hidden. Expose the moving feature on the front surface or extend it past the silhouette.";

@@ -256,7 +256,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
         }
         const checked=drawing=>{
           const paper=layers?.paper && luminance(layers.paper)<.06?layers.paper:undefined;
-          const result=validate(drawing,phase=>{reason=phase;},paper,projection?.effects,(labels?.length??0)>1);
+          const result=validate(drawing,phase=>{reason=phase;},paper,projection?.effects,(labels?.length??0)>1,layers?.source);
           if(temperatureKey && !drawing.bindings?.some(b=>b.signal===temperatureKey && b.channel==="fillUp")){
             reason="binding";
             throw Error("A temperature column must follow the part temperature");
@@ -264,10 +264,6 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
           if(drawing.art.length<2){
             reason="layout";
             throw Error("A moving mark needs a visible reference");
-          }
-          if(study){
-            const issue=studyIssue(result.views[0],director.surface?utterance:"",finned);
-            if(issue){reason=issue;throw Error(issue);}
           }
           return result;
         };
@@ -355,7 +351,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
         }
       }
       if(!recoveredFrom && layers?.invalidDetails)simplified=true;
-      if(layers?.authored)accepted.direction={...layers.direction,labels};
+      if(layers?.authored)accepted.direction={...layers.direction,labels,...study && {layers:layers.source}};
       reason="transport";
       deadline.throwIfAborted();
       if(inline===undefined)meter.accepted(role,simplified,fitted,recoveredFrom);
@@ -373,7 +369,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
         return ask(role,data,validate,signals,undefined,links,reason);
       }
       if(visual)meter.artEvent(reason);
-      meter.fallback(role,["subject","sparse","covered"].includes(reason)?"layout":reason);
+      meter.fallback(role,["subject","sparse","covered","sequence"].includes(reason)?"layout":reason);
     }
   }
 
@@ -443,7 +439,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       }
       if(study)meter.artEvent("material");
       if(!inline)meter.artEvent("missing");
-      const result=await ask("visual",{objective:utterance,verifiedFrames:run.frames},({art,bindings,rig},stage=()=>{},paper,effects,assembly)=>{
+      const result=await ask("visual",{objective:utterance,verifiedFrames:run.frames},({art,bindings,rig},stage=()=>{},paper,effects,assembly,source)=>{
         if(rig){
           const separate=/\b(?:side[ -]by[ -]side|separate (?:views?|plots?|windows?|panels?|charts?|history)|two (?:views?|panels?|charts?))\b/i.test(utterance);
           if(hanging(utterance) && !rig.suspension)throw Error("Missing suspension");
@@ -488,14 +484,21 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
         if(!frames.some(f=>geometry(f)!==geometry(frames[0])) &&
           !illustrated.views[0].tracks?.some(t=>t.points.some(p=>p.slice(0,3).some((v,j)=>v!==t.points[0][j]))))
           throw Error("Static artwork");
+        if(study){
+          const issue=studyIssue(illustrated.views[0],director.surface?utterance:"",finned,
+            {layers:source,frames:run.frames,signals:run.signals});
+          if(issue){stage(issue);throw Error(issue);}
+        }
         return illustrated;
       },moving.map(({key,label,unit})=>({key,label,unit})),inline,links);
       if(!result){meter.artEvent("plots");return baseline;}
       const {direction,...scene}=result;
       const separate=/\b(?:side[ -]by[ -]side|separate (?:views?|plots?|windows?|panels?|charts?|history)|two (?:views?|panels?|charts?))\b/i.test(utterance);
       if(direction && !separate){
-        const film=composeFilm(scene.views[0],run,study?{...direction,material:true}:direction,scene.views.length===2);
-        const issue=study && film && studyIssue(film,director.surface?utterance:"",finned);
+        const hideTrend=/\b(?:no|without|omit|skip|avoid)\s+(?:a |any |the )?(?:plots?|charts?|graphs?|sparklines?|trend lines?)\b/i.test(utterance);
+        const film=composeFilm(scene.views[0],run,study?{...direction,material:true,hideTrend}:direction,scene.views.length===2);
+        const issue=study && film && studyIssue(film,director.surface?utterance:"",finned,
+          {layers:direction.layers,frames:run.frames,signals:run.signals});
         if(issue){meter.artEvent(issue);meter.artEvent("unframed");return scene;}
         if(film){meter.artEvent("composed");return {...scene,views:[film]};}
         meter.artEvent("unframed");

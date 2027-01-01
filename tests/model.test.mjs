@@ -6,6 +6,17 @@ import {drawModel} from "../services/agent-runtime/src/author.ts";
 import {auditModel,simulateModel} from "../services/scene-controller/src/simulation/model.ts";
 
 const run=input=>executeModel(parseModel(input));
+test("cue direction claims follow the measured step, including a hold and reversal",()=>{
+  const model={...cooling,signals:[{key:"T",label:"Pressure"},{key:"gap",label:"Outlet pressure"}],
+    next:{T:"T-2"},derive:{gap:"abs(T-87)"},checks:["T>0"],
+    steps:["Initial state","Pressure falls while outlet pressure rises to {gap}",
+      "Outlet pressure stays constant","Outlet pressure falls to {gap}"]};
+  const result=run(model);
+  assert.deepEqual(result.steps,["Initial state","Pressure 88 · Outlet pressure 1",
+    "Outlet pressure stays constant","Pressure 84 · Outlet pressure 3"]);
+  assert.equal(run({...model,steps:["Start","Pressure rises if the pump restarts"]}).steps[1],"Pressure rises if the pump restarts");
+});
+
 test("explicit cooling half-lives are independent of the submitted recurrence and survive fallback",()=>{
   const question="Cooling a hot part. It starts at 90 C in a room at 20 C. Halve the temperature difference each minute. Show temperature and difference at 0, 1, 2 and 3 minutes.";
   const check=(p,q=question)=>simulateModel({...cooling,...p},undefined,true,q);
@@ -85,6 +96,9 @@ test("art, meters and paired histories use broker samples despite guest mutation
     assert.equal(view.frames.at(-1).find(m=>m[1]==="v-current")[4],"Current 0.248935 mA");
   }
   const [main]=views;
+  const swapped=structuredClone(main);
+  swapped.steps.reverse();
+  assert.throws(()=>auditModel(swapped,run(input)),/captions/);
   const track=main.tracks.find(t=>t.frame===1 && t.id==="art-electron");
   assert.ok(Math.abs(track.points[3][0]-255*(1-Math.exp(-0.25)))<.01);
   assert.ok(Math.abs(main.frames[1].find(m=>m[1]==="bar-v")[4]-160*(1-Math.exp(-1)))<1e-8);

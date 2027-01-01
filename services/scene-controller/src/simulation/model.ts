@@ -112,6 +112,8 @@ function instruments(view:Studio,run:ModelRun,ink:string,accent:string,gauges:bo
 
 export function auditModel(view:Studio,run:ModelRun){
   if(view.frames.length!==run.frames.length)fail("Missing model frame.");
+  if(view.steps.length!==run.steps.length || view.steps.some((caption,i)=>caption!==run.steps[i]))
+    fail("Model captions no longer match the executed sequence.");
   for(const [i,frame] of view.frames.entries()){
     for(const signal of run.signals){
       const id="v-"+signal.key;

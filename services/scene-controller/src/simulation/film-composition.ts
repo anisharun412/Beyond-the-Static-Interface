@@ -9,7 +9,7 @@ import type {z} from "zod";
 
 export type Hinge={members:string[];pivot:[number,number];angles:number[];sweep:Box;
   label?:{id:string;sweep:Box;offsets:number[][][]}};
-type Direction=z.infer<typeof direction>&{labels?:{text:string;x:number;y:number}[];spatial?:boolean;material?:boolean;hinges?:Hinge[]};
+type Direction=z.infer<typeof direction>&{labels?:{text:string;x:number;y:number}[];spatial?:boolean;material?:boolean;hideTrend?:boolean;hinges?:Hinge[]};
 type Box={left:number;right:number;top:number;bottom:number};
 type Dot={x:number;y:number};
 const mid=(b:Box)=>({x:(b.left+b.right)/2,y:(b.top+b.bottom)/2});
@@ -50,7 +50,35 @@ function space(anchors:Dot[],widths:number[],world:Box){
   if(best && score>=.68)return best;
 }
 
-function history(view:Studio,run:ModelRun,anchors:Dot[],widths:number[],paired:boolean,assembly:boolean){
+// Score the whole swept field, including its negative space. A narrow
+// subject can sit between two readings. A wide one needs a clear horizon.
+function composeField(world:Box,widths:number[],layers:Mark[][],shots?:string[]){
+  const count=widths.length,origin=mid(world);
+  const w=world.right-world.left,h=world.bottom-world.top;
+  const feature=layers.flatMap((frame,i)=>frame.filter(m=>shots?.[i] && shots[i]!=="wide" &&
+    m[1].startsWith("art-"+shots[i]+"_")));
+  const aim=feature.length?mid(feature.map(extent).reduce(span)):origin;
+  const side=(left:boolean)=>widths.map((width,i)=>({
+    x:left?width/2+6:474-width/2,y:120+(i-(count-1)/2)*78
+  }));
+  const band=(top:boolean)=>widths.map((_,i)=>({x:480*(i+.5)/count,y:top?29:211}));
+  const layouts=[side(false),side(true),band(false),band(true)];
+  if(count===2)layouts.push([side(true)[0],side(false)[1]].map(p=>({...p,y:120})));
+  let best:{area:Box;anchors:Dot[];score:number}|undefined;
+  for(const [i,anchors] of layouts.entries()){
+    const area=space(anchors,widths,world);
+    if(!area)continue;
+    const a=area.right-area.left,b=area.bottom-area.top;
+    const scale=Math.min(2,(a-16)/w,(b-16)/h);
+    const fill=w*h*scale*scale/(a*b);
+    const lead=((aim.x-origin.x)*(240-mid(area).x)/w+(aim.y-origin.y)*(120-mid(area).y)/h)/480;
+    const score=scale*(1+fill*.12+lead+(i===4 ? .045 : 0));
+    if(!best || score>best.score)best={area,anchors,score};
+  }
+  return best;
+}
+
+function history(view:Studio,run:ModelRun,anchors:Dot[],widths:number[],paired:boolean,assembly:boolean,material=false){
   const colors=["#5de2cf","#ffb866","#bbabff"];
   for(const [i,frame] of view.frames.entries()){
     const draw=pen(frame);
@@ -65,7 +93,7 @@ function history(view:Studio,run:ModelRun,anchors:Dot[],widths:number[],paired:b
       const px=(k:number)=>x-w/2+w*k/(s.values.length-1);
       const max=assembly?sharedScale(run,s):s.max;
       const py=(k:number)=>y+18-17*(s.values[k]-s.min)/(max-s.min);
-      draw.line("axis"+j,px(0),y+18,px(s.values.length-1),y+18,"#687886",.7);
+      draw.line((material?"trend-axis-":"axis")+j,px(0),y+18,px(s.values.length-1),y+18,"#687886",.7);
       const end=i*run.stride;
       if(end){
         const count=Math.min(end,24);
@@ -118,7 +146,11 @@ export function composeFilm(source:Studio,run:ModelRun|undefined,plan:Direction,
   const preferred=signals.map(s=>plan.readouts?.find(r=>r.signal===s.key));
   let anchors:Dot[]=preferred.every(Boolean)?preferred as Dot[]:[];
   let area=anchors.length?space(anchors,widths,world):!count?{left:0,top:0,right:480,bottom:240}:undefined;
-  if((plan.spatial || plan.material) && count && !area){
+  if(count && !area && !hinges.length){
+    const fit=composeField(world,widths,layers,plan.shots);
+    if(fit){area=fit.area;anchors=fit.anchors;}
+  }
+  if(plan.spatial && count && !area){
     const side=signals.map((_,j)=>({x:478-widths[j]/2,y:240*(j+.5)/count}));
     const right=space(side,widths,world);
     if(right && (right.right-right.left)/(world.right-world.left)>180/(world.bottom-world.top)){
@@ -131,7 +163,8 @@ export function composeFilm(source:Studio,run:ModelRun|undefined,plan:Direction,
     area=space(anchors,widths,world);
   }
   if(!area)return;
-  if(run)history(view,run,anchors,widths,paired,!!plan.spatial || (plan.labels?.length??0)>1);
+  if(run)history(view,run,anchors,widths,!plan.hideTrend && (paired || !!plan.material),
+    !!plan.material || !!plan.spatial || (plan.labels?.length??0)>1,plan.material);
   const w=world.right-world.left,h=world.bottom-world.top;
   const width=area.right-area.left,height=area.bottom-area.top;
   const scale=Math.min(2,(width-16)/w,(height-16)/h);
@@ -150,10 +183,15 @@ export function composeFilm(source:Studio,run:ModelRun|undefined,plan:Direction,
     if(!chosen.length && id!=="wide" && i>0 && (id || i<layers.length-1)){
       chosen=layers[i].filter((m,j)=>JSON.stringify(m)!==JSON.stringify(layers[i-1][j]) || /-(pipe|spin)$/.test(m[1]));
     }
+    // Track a feature already in motion. Only use the changing parts'
+    // envelope when the director did not specify a particular target.
     const focus=chosen.length?mid(chosen.map(bounds).reduce(span)):origin;
+    const coverage=chosen.length?chosen.map(bounds).reduce(span):world;
+    const detail=Math.max((coverage.right-coverage.left)/w,(coverage.bottom-coverage.top)/h);
     // Ease from an establishing shot into the exposed material and settle
     // at a closer final view. Never enlarge beyond the swept safe area.
-    const zoom=Math.floor(scale*(plan.material ? (chosen.length ? .995 : i ? .9 : .76) : chosen.length ? .995 : plan.spatial ? (hinges.length ? .86 : .77) : .84)*100)/100;
+    const push=chosen.length?Math.min(.995,.93+.09*(1-detail)):i ? .89 : .77;
+    const zoom=Math.floor(scale*(plan.material ? push : chosen.length ? .995 : plan.spatial ? (hinges.length ? .86 : .77) : .84)*100)/100;
     const offset=(delta:number,room:number)=>{
       // Keep the complete mechanism in view when a detail is on the
       // far edge of a narrow cutaway. Leave lead room on both sides.

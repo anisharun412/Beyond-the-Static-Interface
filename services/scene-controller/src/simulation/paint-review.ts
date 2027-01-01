@@ -1,3 +1,4 @@
+import {sequenceIssue,type Evidence} from "./sequence-review.ts";
 import type {Mark,Studio} from "@ls/catalog";
 import {sampleMotion,sampleStudio} from "@ls/choreography";
 import {walkPaint} from "./spatial-constraints.ts";
@@ -109,11 +110,19 @@ function finBank(marks:Mark[],visible:number[]){
   }
 }
 
-export function reviewPaint(scene:Studio,subject?:Subject,finned=false){
+export function reviewPaint(scene:Studio,subject?:Subject,finned=false,evidence?:Evidence){
+  const samples=[];
   let initial:Uint32Array|undefined,changed=false;
   for(let i=0;i<scene.frames.length;i++){
     for(const t of i?[.5,1]:[1]){
       const {marks,visible,pixels,owners}=paint(scene,i,t);
+      if(t===1 && evidence){
+        // Same-color surfaces can merge at a cue. Count their actual
+        // footprint here and require contrast in the separate paint test.
+        const footprint=marks.map(()=>0);
+        for(const owner of owners)if(owner)footprint[owner-1]++;
+        samples.push({marks,visible:footprint});
+      }
       const exposed=marks.filter((_,j)=>visible[j]>=4);
       if(exposed.length<3)return "covered";
       if(visible.reduce((sum,n)=>sum+n,0)<250)return "sparse";
@@ -145,4 +154,5 @@ export function reviewPaint(scene:Studio,subject?:Subject,finned=false){
     }
   }
   if(!scene.tracks?.length && !changed)return "covered";
+  if(evidence)return sequenceIssue(samples,evidence);
 }
