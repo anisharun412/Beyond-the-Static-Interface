@@ -108,6 +108,41 @@ test("paint review distinguishes attached fins from detached bars and surroundin
   assert.throws(()=>materialLayers(film),/spacing/);
 });
 
+test("invalid material fields report only the diagnostic category",async()=>{
+  const utterance=discQuestion.replace("brake disc","copper busbar");
+  const verified=explicitModel(utterance).program;
+  const {delegate,meter}=init(()=>reply("propose_visual",{drawing:Array.from({length:4},()=>({
+    kind:"rect",box:[20,20,60,60],color:"private invalid color",lit:true
+  }))}),{utterance});
+  delegate.director.stage(verified,{drawing:[{id:"front",parts:[{kind:"rect",box:[-1,10,60,60],color:"#b67"}]}]});
+  assert.ok((await delegate.model(verified)).standard);
+  assert.equal(meter.report().attempts[0].primaryIssue,"paint");
+  assert.match(JSON.stringify(meter.report()),/rectbounds/);
+  assert.doesNotMatch(JSON.stringify(meter.report()),/private invalid color/);
+});
+
+test("paint review accepts all twelve contracted repair stamps and rejects extra commands",async()=>{
+  const utterance=discQuestion.replace("brake disc","copper busbar");
+  const verified=explicitModel(utterance).program;
+  const drawing=[{kind:"rect",box:[28,47,424,80],color:"#cd7837",lit:true},
+    {kind:"rect",box:[28,119,424,8],color:"#7e5732",lit:false},
+    ...Array.from({length:10},(_,i)=>({kind:"disc",box:[41+i*41,72,22,22],color:"#192c3d",lit:false}))];
+  const {delegate,meter}=init((_,opts)=>{
+    const schema=JSON.parse(opts.body).tools[0].function.parameters.properties.drawing;
+    assert.equal(schema.maxItems,drawing.length);
+    return reply("propose_visual",{drawing});
+  },{utterance});
+  const scene=await delegate.model(verified);
+  assert.deepEqual(meter.report().artwork,["material","missing","specialist","composed"]);
+  assert.equal(scene.views[0].frames[0].filter(m=>m[1].startsWith("art-face")).length,12);
+  const layer={id:"frame",dx:null,parts:[{kind:"rectangle",box:[24,40,270,80],radius:3,color:"#ce6",path:null}]};
+  const normalized=materialLayers({drawing:[layer]});
+  assert.equal(normalized.film.drawing[0].parts[0].size,3);
+  assert.equal(layer.parts[0].kind,"rectangle");
+  layer.parts[0].script="invalid";
+  assert.throws(()=>materialLayers({drawing:[layer]}));
+});
+
 test("bounded winding direction seats both terminals and survives an out-of-bounds primary",async()=>{
   const utterance=discQuestion.replace("brake disc","copper coil");
   const verified=explicitModel(utterance).program;

@@ -375,10 +375,20 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       signal.throwIfAborted();
       if(reason==="parts" && error instanceof z.ZodError &&
          error.issues.some(i=>i.path.includes("motion") || i.path.includes("bindings")))reason="motion";
+      let drawingIssue;
+      if(visual && study && reason==="parts" && error instanceof z.ZodError){
+        const path=error.issues[0]?.path??[];
+        const [code,field]=path.includes("box")?["box","rectbounds"]:
+          path.includes("color") || path.includes("paper")?["paint","palette"]:
+          path.includes("id")?["identity","identity"]:path.includes("kind")?["primitive","actorfields"]:
+          path.includes("path")?["fields","path"]:path.includes("parts")?["fields","actorfields"]:["schema","schema"];
+        if(inline===undefined)meter.decodeIssue(code);
+        drawingIssue=field;
+      }
       if(inline!==undefined){
         meter.artEvent(reason);
-        meter.rejected("drawing",reason==="geometry"?"composition":reason==="bounds"?"preflight":
-          ["subject","sparse"].includes(reason)?"illustration":reason==="covered"?"placement":reason==="parts"?"schema":"validation");
+        meter.rejected("drawing",drawingIssue??(reason==="geometry"?"composition":reason==="bounds"?"preflight":
+          ["subject","sparse"].includes(reason)?"illustration":reason==="covered"?"placement":reason==="parts"?"schema":"validation"));
         return ask(role,data,validate,signals,undefined,links,reason);
       }
       if(visual)meter.artEvent(reason);

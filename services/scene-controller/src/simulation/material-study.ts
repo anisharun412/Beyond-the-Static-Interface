@@ -13,8 +13,11 @@ export function materialQuestion(text:string){
     !/\b(?:thermometer|tanks?|transfer(?:s|ring)? (?:to|from)|pumping|rotat\w*|clockwise|angular|slides?|sliding|displacement|linkage|piston|contact|velocity|torque|position|shaft|travel|hinge|trajectory|gear train|side.by.side|chart only|plot only|graph only)\b/i.test(text);
 }
 
-export const studyGuide="Show the physical subject undergoing change. Author film.drawing as 2-5 named layers from back to front with 6-14 parts total. Design your own composition in a 480 by 174 landscape. Stay within x 6..474 y 6..168. Use a distinctive silhouette, internal features and a visible environmental effect. Give each part a hex color. Rect and disc box=[left,top,width,height]. Line box=[x1,y1,x2,y2]. For radial details, dots box is the orbit bounds with count 3..10 and size 1..6 for the dot radius. For coiled wire or springs, helix uses the full box, count 3..9 turns along its long axis and automatic wire thickness. Use absolute M L Q C Z path for shapes. Close filled contours with Z. Bind signal to brighten material at higher readings. Use pulse with a box for a changing halo behind the subject, or change the reach of a field by moving a layer with signal and dx or dy from minimum to maximum. Keep the solid object stationary unless it really moves. Use shots with layer IDs to follow the changing feature between wide shots. You can place readouts by signal at x,y in 480 by 240. Leave a clear side or bottom band for the readings and their traces. No labels, arrows, charts or gauges. Omit unused fields.";
+export const studyGuide="Show the physical subject undergoing change. Author film.drawing as 2-5 named layers from back to front with 6-14 parts total. Design your own composition in a 480 by 174 landscape. Stay within x 6..474 y 6..168. Use a distinctive silhouette, internal features and a visible environmental effect. Give each part a hex color. Example layer: {\"id\":\"face\",\"parts\":[{\"kind\":\"rect\",\"box\":[70,56,340,62],\"color\":\"#cd8043\"}]}. For rect use size for corner radius, for line use size for width. Only dots, ribs and helix take count. Rect and disc box=[left,top,width,height]. Line box=[x1,y1,x2,y2]. For radial details, dots box is the orbit bounds with count 3..10 and size 1..6 for the dot radius. For coiled wire or springs, helix uses the full box, count 3..9 turns along its long axis and automatic wire thickness. Use absolute M L Q C Z path for shapes. Close filled contours with Z. Bind signal to brighten material at higher readings. Use pulse with a box for a changing halo behind the subject, or change the reach of a field by moving a layer with signal and dx or dy from minimum to maximum. Keep the solid object stationary unless it really moves. Use shots with layer IDs to follow the changing feature between wide shots. You can place readouts by signal at x,y in 480 by 240. Leave a clear side or bottom band for the readings and their traces. No labels, arrows, charts or gauges. Omit unused fields.";
 
+// One repair stamp becomes one layer. The director, artist and layer
+// compiler must agree even when all twelve stamps are present.
+const maxLayers=12;
 const coord=z.number().min(0).max(480);
 const color=z.string().regex(/^#(?:[\da-fA-F]{3}|[\da-fA-F]{6})$/);
 function contract(keys?:string[]){
@@ -27,7 +30,7 @@ function contract(keys?:string[]){
   const layer=z.strictObject({id:z.string().regex(/^[a-zA-Z][\w-]{0,14}$/),
     parts:z.array(part).min(1).max(20),signal,optional:z.boolean().optional(),
     dx:z.number().min(-400).max(400).optional(),dy:z.number().min(-150).max(150).optional()});
-  return direction.extend({paper:color.optional(),drawing:z.array(layer).min(1).max(8)});
+  return direction.extend({paper:color.optional(),drawing:z.array(layer).min(1).max(maxLayers)});
 }
 export function studyParameters(keys?:string[]){
   const {$schema:_,...parameters}=z.toJSONSchema(contract(keys),{target:"draft-7"});
@@ -40,16 +43,43 @@ const stamp=z.strictObject({
   kind:z.enum(["rect","disc","dots","halo"]),box:z.array(coord).length(4),color,
   lit:z.boolean()
 });
-const sketch=z.strictObject({drawing:z.array(stamp).min(4).max(12)});
+const sketch=z.strictObject({drawing:z.array(stamp).min(4).max(maxLayers)});
 export const repairParameters=z.toJSONSchema(sketch,{target:"draft-7"});
-export const repairGuide="Paint one recognizable object in 6-10 flat stamps, back to front. Use drawing only. Each box is [left,top,width,height] on a 480 by 174 canvas. Leave 8 units of margin. For a detailed face use distinct overlapping shapes. Disc uses a square box. Dots draws eight small details around an oval. Halo is a changing glow behind the solid subject. Set lit true on the visible active material and false on fixed features. The controller animates illumination using the supplied reading. No labels or gauges.";
+export const repairGuide="Paint one recognizable object in 6-10 flat stamps, back to front. Use drawing only. Example stamp: {\"kind\":\"rect\",\"box\":[65,55,350,64],\"color\":\"#e39357\",\"lit\":true}. Use only rect, disc, halo and dots. Each box is [left,top,width,height] on a 480 by 174 canvas. Leave 8 units of margin. For a detailed face use distinct overlapping shapes. Disc uses a square box. Dots draws eight small details around an oval. Halo is a changing glow behind the solid subject. Set lit true on the visible active material and false on fixed features. The controller animates illumination using the supplied reading. No labels or gauges.";
 
 export function repairSketch(input:unknown,key:string){
-  const {drawing}=sketch.parse(input);
+  const {drawing}=sketch.parse(normalizeFields(input));
   return {drawing:drawing.map(({kind,box,color,lit},i)=>({
     id:"face"+i,parts:[{kind:kind==="halo"?"pulse":kind,box,color,
       ...(kind==="dots"?{count:8,size:3}:{}),...(lit || kind==="halo"?{signal:key}:{})}]
   }))};
+}
+
+// Some adapters emit null for unused optional fields or re-label
+// primitives. Normalize only equivalent box-based paint operations.
+function normalizeFields(input:unknown){
+  if(!input || typeof input!=="object" || !("drawing" in input) || !Array.isArray(input.drawing))return input;
+  const shape=(value:unknown)=>{
+    if(!value || typeof value!=="object" || Array.isArray(value))return value;
+    const part={...value} as Record<string,unknown>;
+    if(Array.isArray(part.box)){
+      if(part.kind==="rectangle")part.kind="rect";
+      if(part.kind==="circle")part.kind="disc";
+      const alias=part.kind==="rect"?"radius":part.kind==="line"?"width":undefined;
+      if(alias && alias in part && part.size==null){
+        part.size=part[alias];
+        delete part[alias];
+      }
+    }
+    for(const k of ["box","path","signal","size","count"])if(part[k]===null)delete part[k];
+    return part;
+  };
+  return {...input,drawing:input.drawing.map(layer=>{
+    if(!layer || !Array.isArray(layer.parts))return shape(layer);
+    const normalized={...layer,parts:layer.parts.map(shape)};
+    for(const k of ["signal","optional","dx","dy"])if(normalized[k]===null)delete normalized[k];
+    return normalized;
+  })};
 }
 
 // Expand repetitions before the shared shape, binding and viewport checks.
@@ -104,10 +134,11 @@ function expandStudy(input:unknown){
 // Retry only with independently optional scenery removed. An ambiguous ID
 // or a malformed envelope must never authorize stripping a required layer.
 export function materialLayers(input:unknown){
+  input=normalizeFields(input);
   try{return {film:expandStudy(input),repaired:false};}
   catch(error){
     const list=z.object({drawing:z.array(z.object({id:z.string(),optional:z.boolean().optional()})
-      .passthrough()).max(8)}).safeParse(input);
+      .passthrough()).max(maxLayers)}).safeParse(input);
     if(!list.success)throw error;
     const {drawing}=list.data;
     if(new Set(drawing.map(l=>l.id)).size!==drawing.length)throw error;
