@@ -1,5 +1,9 @@
 # Living Scene alignment
 
+## Measured scenes · 0.23.0
+
+The director proposes a composition, the controller checks visible evidence over the sequence, and the player interpolates material color and camera position on its existing clock. Numbered cues remain selectable. See the [architecture decision](architecture.md) and [installed checks](work-to-scene.md). General recognition of content and independent comprehension testing remain open.
+
 ## Work analysis and Chat generation · 0.20.3
 
 See the [implementation audit](work-to-scene.md) for the director, specialist, verification, playback and feedback paths. Work can prepare a brief with project evidence. The user chooses which text reaches the scene director. Session continuity and selection still belong to Chat.

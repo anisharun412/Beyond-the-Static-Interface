@@ -2,6 +2,13 @@
 
 ## Before Step 34 · Verified visual generation
 
+- [x] Fit readouts around the swept artwork, respect valid director anchors and draw history through the selected cue.
+- [x] Shade measured shapes in the renderer and keep their original selection regions and playback clock.
+- [x] Check direct caption claims, material bindings and visibility over the full cue sequence, including pauses and reversals.
+- [x] Reproduce a copper coil incorrectly drawn as fins. Check connected turn endpoints, repair and camera projection on both axes.
+- [x] Align the director and specialist layer budgets, test twelve-stamp repair and retain category-only diagnostics.
+- [ ] Evaluate free-form explanations across different subjects with independent raters. Check effects, legibility and causality beyond scalar signal changes.
+
 - [x] Reproduce artwork loss and inspect the installed provider trace on a synthetic engineering brief.
 - [x] Distinguish sampled material changes from mechanical motion. Ground the artist's revision in checked frames and a bounded critic finding.
 - [x] Check hidden animation, sparse artwork, optional scenery, unsupported shapes and valid fallback. Surface the decision sequence in Settings.

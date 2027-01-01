@@ -1,5 +1,15 @@
 # Architecture
 
+## Decision · Composition and verification of measured scenes
+
+Accepted for 0.23.0. A reaction to one reading could conceal a frozen ending, and a camera push could look like a physical change. A fixed right-hand set of readings also took space away from wide illustrations.
+
+The director can propose anchors and shot targets. The controller fits readings around the swept bounds, scoring unused space, scale and room toward the chosen feature. A safe authored placement wins. If a material scene cannot be framed, the checked illustration remains available. A failed primary illustration can use the existing specialist repair budget. Verified readings remain the last fallback.
+
+The controller inspects the world before applying camera motion and repeats the inspection after composition. It compares changes in illumination and translation with adjacent executed values, including the full simulation range between cues. Pulse checks cover direction and holds. Opaque paint samples estimate visibility at cues and transition midpoints. SVG finishes are local to the renderer. Their color stops follow the interpolated paint on the same clock and retain the same selectable region. The generated trend axis distinguishes new measured compositions from older recordings without changing the Studio schema.
+
+The alternatives were a provider review on every frame or material-specific components in the catalog. The local checks avoid extra requests and preserve existing scene identities. Their limits are explicit. They cannot interpret arbitrary narration or verify the final shaded pixels. A separate review of installed output remains necessary. Revisit the use of a trend axis as the rendering cue if standalone material styling needs to be versioned independently.
+
 See the [0.2.4 runtime and trust boundaries](../ARCHITECTURE.md) for data, project permissions, provider routing and background questions. Earlier milestones below describe the evolution of the design.
 
 DyUI is one Windows desktop product in a modular monorepo. Pure TypeScript packages hold the algorithms. Desktop processes and workers host those packages according to who may read, propose, verify, commit or act. Keep IPC adapters at the edges so domain tests can run without a window or provider account.

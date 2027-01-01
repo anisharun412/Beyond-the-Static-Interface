@@ -1,6 +1,8 @@
 # DyUI · Dynamic UI with Agents
 
-## Visual explanations · 0.22.1
+## Visual explanations · 0.23.3
+
+Measured material scenes can show the history of each reading beside the illustration. Seek between cues to see how the surface changes. The trace stops at the selected sample. Add “Omit the trend lines” to keep the illustration without its trace. “No charts” requests a text-only answer in Chat. In **Last request details**, a **Sequence mismatch** means the proposed illustration failed a check against the simulated steps.
 
 For a cooling brake disc, watch the swept surface dim around a fixed hub. For a fading indicator, follow the lens and compare the displayed readings. Brightness is a visual cue. Use the numbers for the measured change. Ask for a **custom cutaway** to use the full drawing tools instead of the compact surface controls.
 

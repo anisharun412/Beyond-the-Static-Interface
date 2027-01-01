@@ -110,6 +110,59 @@ The second installation verified all 23 controller files and the executable. Bot
 
 The final build passed TypeScript, 472 JavaScript tests, browser playback and reduced motion, and the focused native turn-metrics test. The other 59 native tests were filtered out. The local NSIS installer used uncompressed packaging. The six synthetic chats across the two builds are individual observations, insufficient to estimate a provider success rate or establish a latency improvement across tasks.
 
+## Installed 0.23.0 review and winding follow-up
+
+The director can supply readout anchors. The solver tests alternative placements if the anchors overlap or leave too little space. The material view draws the measured trend through the selected cue. It uses a common upper scale for comparable zero-based signals sharing a unit. The renderer adds gradients derived from the interpolated paint. These finishes are illustrative, not calibrated physical shading.
+
+The [sequence checker](../services/scene-controller/src/simulation/sequence-review.ts) checks authored material bindings against every pair of executed cues. It uses the full sampled range for brightness and displacement, checks pulse direction and holds, and asks whether a visible surface carries each significant change. A camera move cannot fulfill a material binding. A named scalar claim such as “pressure falls” that conflicts with the readings is replaced by the calculated values. This English check covers direct statements in the supported vocabulary. It cannot infer causal truth, meaning in arbitrary prose or the correct silhouette of an unfamiliar device.
+
+All three 0.23.0 trials used the installed executable and saved DeepSeek V4.1 Flash Free connection. Each took one provider call with no retry. Four numerical readings and captions per question matched their specified laws.
+
+| Subject | First save | Inspection |
+| --- | ---: | --- |
+| Brake disc | 13.009 s | Readings on the right. Two measured traces advanced beside the shaded hub and slotted face. |
+| Phosphor indicator | 12.803 s | Reading on the left. The lens and rays changed as the intensity fell. |
+| Copper coil | 30.994 s | Readings below the illustration. The controller accepted straight upright fins in place of windings. The sequence was numerically correct and visually misleading. |
+
+The next build adds **helix** as a general wire primitive. The director supplies a footprint, turn count, paint and optional wire thickness. The compiler fits continuous cubic half-turns along either axis, places the return passes behind the front passes and shares exact endpoints. A narrow routing check asks for this feature when a verified cooling question explicitly calls for a conventional winding. Custom, flat, schematic and toroidal views have different geometric requirements and keep the general authoring route.
+
+Repeat the unfamiliar case in a new Chat with “How does a 110 C copper coil cool in a 30 C room if the temperature gap halves each minute? Show the temperature and remaining gap at 0, 1, 2 and 3 minutes.”
+
+On 0.23.1 the live coil question produced two HTTP 200 responses. Bounds validation rejected the first drawing, and shape validation rejected the specialist revision. The app kept the correct temperatures and gaps in the standard reading view after 45.796 s. The diagnostic trace contains categories only. The invalid coordinates and exact specialist payload were not recorded.
+
+For 0.23.2 the director and specialist can specify the dimensions of the winding and the direction of its leads. The compiler calculates the available pitch, projects individual turns and attaches the leads to the wire endpoints. Explicit custom views retain the layered authoring path. Regression tests check the shortest and longest allowed footprints and the specialist response to an out-of-bounds first proposal.
+
+## Installed 0.23.2 results
+
+The coil retry on 0.23.2 used one DeepSeek request with 941 input tokens and 381 output tokens. First save was 14.292 s. The installed WebView rendered five turns. For each of four cues the test transformed every wire endpoint into screen coordinates and compared it to the start of the next segment, including the two leads. The largest measured gap was 0 CSS pixels. This is an endpoint check at sampled poses. It does not assess occlusion throughout playback.
+
+All four captions and readouts matched temperatures of 110, 70, 50 and 40 C and gaps of 80, 40, 20 and 10 C. Fourteen marks used gradients. Twelve changed their base paint and the camera scale moved from 0.88 to 1.07 and settled at 1.01. This result verifies the specific repair. It does not establish that unrelated concepts will succeed on their first request.
+
+The uncompressed local Windows installer matched the build after accounting for the NSIS executable marker. All 23 controller files matched. The final upgrade preserved the 586 session records checked for identity, head and draft, 1,657 messages, 567 event hashes, the active session and all compared Work rows. Both database backups and live databases passed the integrity and foreign key checks. Test questions created additional local chats.
+
+## General drawing repair · 0.23.3
+
+An additional copper busbar trial on 0.23.2 returned two successful HTTP responses. Both drawings failed shape validation. The app saved the four correct readings after 62.841 s. This was an illustration failure. The category-level trace cannot identify which rejected field caused it.
+
+The specialist contract admitted 12 stamps but the material decoder capped their expanded layers at eight. The 0.23.3 decoder shares a 12-layer limit across the two contracts and preserves the existing 32-mark cap. It normalizes unambiguous box-based circle and rectangle names, corner radius, line width and absent optional fields. Unknown commands still fail. Tests exercise a 12-stamp revision, unsupported properties, shape errors and the omission of rejected values from the diagnostic report. These checks establish a reproducible defect independently of the live response.
+
+Repeat in a new Chat with “How does a 100 C copper busbar cool in a 20 C room if the temperature gap halves each minute? Show the temperature and remaining gap at 0, 1, 2 and 3 minutes.”
+
+The final 0.23.3 build passed TypeScript, all 479 repository tests and both Edge suites including reduced motion, playback, material interpolation and rewind. The focused Rust turn-metrics test passed during the 0.23.0 implementation. The full native suite has not been rerun. The final installed binary and 23 controller files matched the build. Both backups and live databases passed SQLite integrity and foreign key checks. The upgrade comparison retained 588 sessions with heads and drafts, 1,663 messages, 569 event hashes, active session and all compared Work records.
+
+### Installed DeepSeek checks on 0.23.3
+
+Two synthetic questions used the saved DeepSeek V4.1 Flash Free connection in separate chats. The first busbar attempt lost window focus and did not produce a verifiable scene. The table reports the completed runs. Each completed run used one provider call and recorded zero automatic retries or rejected proposals.
+
+| Subject | First scene saved | Temperatures at minutes 0 through 3 | Observed in the installed WebView |
+| --- | ---: | --- | --- |
+| Copper coil in a 30 °C room | 11.971 s | 110, 70, 50, 40 °C | Six wire turns, zero measured endpoint gap in CSS pixels at each cue, 12 shaded paths changed color |
+| Copper busbar in a 20 °C room, repeated manually | 32.610 s | 100, 60, 40, 30 °C | A shaded bar with end supports, two color changes relative to the opening frame and unexplained background shapes |
+
+For both runs, the expected gap halved each minute from 80 to 40, 20 and 10 °C. The displayed readings and captions agreed with the calculation at all eight cues. Both scenes included two traces and changing camera scale. The test chats remain in local history.
+
+Both prompts used the same cooling law. Their similar framing and generic “part” captions leave room for stronger subject identification. These observations do not establish general visual understanding, a speed improvement or which change caused the successful busbar response.
+
 ## What to measure next
 
 Compare a direct question against an inspected, user-reviewed Work brief on unseen projects. Run the same prompt with delegation enabled and disabled. Record prompt and model version, total requests, verified state transitions, first meaningful motion, cue alignment, identity after selection, fallback cause and time to resume. Score whether the learner can predict the next state. Keep project excerpts and secrets out of published fixtures.
