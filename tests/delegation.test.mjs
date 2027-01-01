@@ -108,6 +108,32 @@ test("paint review distinguishes attached fins from detached bars and surroundin
   assert.throws(()=>materialLayers(film),/spacing/);
 });
 
+test("bounded winding direction seats both terminals and survives an out-of-bounds primary",async()=>{
+  const utterance=discQuestion.replace("brake disc","copper coil");
+  const verified=explicitModel(utterance).program;
+  for(const [count,width,height,leads] of [[9,204,136,"up"],[3,340,70,"straight"],[6,276,112,"down"]]){
+    const input={drawing:{count,width,height,leads,color:"#e78235",focus:"left"}};
+    const repair=leads==="down";
+    const {delegate,meter}=init((_,opts)=>{
+      assert.ok(repair);
+      assert.ok(JSON.parse(opts.body).tools[0].function.parameters.properties.drawing.properties.leads);
+      return reply("propose_visual",input);
+    },{utterance});
+    assert.ok(delegate.director.coiled);
+    delegate.director.stage(verified,repair?{drawing:[{id:"wire",parts:[
+      {kind:"helix",box:[300,40,240,110],count,signal:"T",color:"#ff9861"}]}]}:input);
+    const result=await delegate.model(verified);
+    const trace=meter.report().artwork;
+    assert.equal(trace.at(-1),"composed",JSON.stringify(trace));
+    assert.equal(trace.includes("specialist"),repair);
+    for(const frame of result.views[0].frames){
+      const path=id=>frame.find(m=>m[1]==="art-"+id)[2].match(/[\d.]+/g);
+      assert.deepEqual(path("left_0").slice(0,2),path("wire_"+count).slice(0,2));
+      assert.deepEqual(path("right_0").slice(0,2),path("wire_"+(count-1)).slice(-2));
+    }
+  }
+});
+
 test("paint review keeps wire turns connected and rejects a fin bank posing as a winding",async()=>{
   const utterance=discQuestion.replace("brake disc","copper coil");
   const verified=explicitModel(utterance).program;

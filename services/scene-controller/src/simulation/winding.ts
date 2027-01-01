@@ -1,4 +1,45 @@
 import {round} from "./art.ts";
+import {z} from "zod";
+
+const spec=z.strictObject({drawing:z.strictObject({
+  count:z.number().int().min(3).max(9),
+  color:z.string().regex(/^#[a-fA-F0-9]{6}$/),
+  width:z.number().int().min(204).max(340),
+  height:z.number().int().min(70).max(136),
+  leads:z.enum(["straight","down","up"]),
+  focus:z.enum(["left","right","wire"])
+})});
+export function wireParameters(){
+  const {$schema:_,...parameters}=z.toJSONSchema(spec,{target:"draft-7"});
+  return parameters;
+}
+export const wireBrief="Design a continuous wire illustration. Choose turn count, bright material hex color, coil width and height, lead direction and shot focus. The controller computes connected front and rear turns, terminal positions and brightness over the verified sequence. Return only drawing.";
+
+export function wireFilm(input:unknown,cues:number){
+  const {drawing:d}=spec.parse(input);
+  const x=(480-d.width)/2,y=(174-d.height)/2;
+  const size=round(Math.min(14,d.height*.115,d.width/(d.count*2.3)));
+  // Use the exact endpoints of the projected half turns. Leads leave
+  // tangentially and their terminal centers never depend on model guesses.
+  const box=[x,y,d.width,d.height];
+  const turns=winding(box,d.count,d.color,"T",size);
+  const lead=(side:number)=>{
+    const a=side<0?turns[d.count].path:turns[d.count-1].path;
+    const coords=a.match(/[\d.]+/g)!.map(Number);
+    const [u,v]=side<0?coords:coords.slice(-2);
+    const end=240+side*(d.width/2+43);
+    const h=d.leads==="straight"?v:d.leads==="up"?16:151;
+    const bend=round(end-side*22);
+    return {id:side<0?"left":"right",parts:[
+      {kind:"path",path:"M"+u+" "+v+"C"+bend+" "+v+" "+bend+" "+h+" "+end+" "+h,
+        color:d.color,size,signal:"T"},
+      {kind:"disc",box:[end-10,h-10,20,20],color:"#b5cbd9"},
+      {kind:"disc",box:[end-5,h-5,10,10],color:"#172534"}
+    ]};
+  };
+  return {drawing:[lead(-1),lead(1),{id:"wire",parts:[{kind:"helix",box,size,count:d.count,color:d.color,signal:"T"}]}],
+    shots:Array.from({length:cues},(_,i)=>!i || i===cues-1?"wide":i===1?d.focus:"wire")};
+}
 
 // Project circular wire along the longer axis of the authored box. Split
 // each turn at the two tangencies and paint the return passes first.

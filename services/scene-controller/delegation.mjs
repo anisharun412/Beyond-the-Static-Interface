@@ -15,7 +15,8 @@ import {explicitModel,sampleClock} from "./src/simulation/explicit-model.ts";
 import {composeFilm} from "./src/simulation/film-composition.ts";
 import {subjectOf} from "./src/simulation/paint-review.ts";
 import {surfaceFilm} from "./src/simulation/surface-direction.ts";
-import {materialQuestion,studyParameters,studyGuide,repairParameters,repairGuide,repairSketch,materialLayers,studyIssue,artCorrection} from "./src/simulation/material-study.ts";
+import {wireBrief,wireFilm,wireParameters} from "./src/simulation/winding.ts";
+import {materialQuestion,studyGuide,repairParameters,repairGuide,repairSketch,materialLayers,studyIssue,artCorrection} from "./src/simulation/material-study.ts";
 import {connectedFilm,chainGuide,assemblyGuide} from "./src/simulation/connected-film.ts";
 import {reviewFills} from "./src/simulation/visual-critic.ts";
 import {revealFills,repairLayers,degreesPerUnit} from "./src/simulation/film-design.ts";
@@ -94,6 +95,7 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
     ?"Use instruments for the complete tanks, side-by-side identical box sizes with room between. Each includes its shell, gauge and liquid. Do not redraw them. In drawing illustrate the pump and context. Include one flow part using an M L polyline between facing edges with 2 bends, size 5, signal "+instruments.keys[1]+". Do not duplicate the pipe."
     :"Use instruments for the complete thermometer near the right edge, width 24 height 130. In subject give the object a short identifying label, width 90-110, height 65-90, hot color, metallic trim and a distinctive beveled outline of 6-10 local [x,y] vertices in the range 0 to 100. The compiler fits this object to the left of the gauge, lights it from T and reserves layer id subject. In drawing add only independent optional scenery such as rising heat near the top. No extra gauges, charts or indicators.";
   const director=qualitative?{qualitative:true}:wantsArt?{
+    coiled,
     study:study?coiled?studyGuide+wireGuide:studyGuide+" For parallel upright ribs use kind ribs, box for their entire footprint, count 3..10 and optional size for individual thickness. A shared base is included. Keep the backdrop clear. Avoid floating dot patterns."+
       (finned?" Use ribs for the full finned heat sink facing the viewer, with signal T on ribs. Add your own thermal field or mounting details. Avoid a background panel, halo or dots.":""):undefined,
     surface:study && known && !/\b(?:free[ -]?form|custom|cross.section|cutaway|side view|perspective|profile view|schematic|illustration of|draw|sketch|compare|multiple|square|rectangular)\b/i.test(utterance)?
@@ -173,8 +175,8 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
           " Changing keys: "+signals.map(s=>s.key).join(", ")+".";
       }
       if(visual && study){
-        parameters=coiled?studyParameters(signals.map(s=>s.key)):repairParameters;
-        brief=coiled?studyGuide.replace("film.drawing","drawing")+wireGuide:repairGuide+" Illumination follows "+signals[0].label+".";
+        parameters=coiled?wireParameters():repairParameters;
+        brief=coiled?wireBrief:repairGuide+" Illumination follows "+signals[0].label+".";
       }
       if(visual && finned)brief+=" Use rect stamps for at least three separated upright fins. Each must end exactly at the top of a shared wide base rect. Light the fins. Omit dots, halo and background panels.";
       if(visual && repair && !((finned || coiled) && repair==="subject"))brief+=" The critic rejected the previous illustration. "+artCorrection(repair);
@@ -204,7 +206,9 @@ export function createDelegator({meter,sessionId,handoff,utterance,endpoint,mode
       let proposal=typeof raw!=="string"?raw:role==="visual"?drawingArguments(raw):JSON.parse(raw);
       if(visual && study){
         reason="parts";
-        if(inline!==undefined && director.surface && proposal?.drawing && !Array.isArray(proposal.drawing)){
+        if(coiled && !Array.isArray(proposal?.drawing)){
+          proposal=wireFilm(proposal,data.verifiedFrames.length);
+        }else if(inline!==undefined && director.surface && proposal?.drawing && !Array.isArray(proposal.drawing)){
           proposal=surfaceFilm(proposal,director.surface,signals[0].key,data.verifiedFrames.length);
         }else if(inline===undefined && !proposal?.drawing?.[0]?.parts){
           proposal=repairSketch(proposal,signals[0].key);
