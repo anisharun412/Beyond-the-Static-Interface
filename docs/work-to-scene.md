@@ -78,6 +78,38 @@ The script navigated each cue and checked the diagnostics in the installed appli
 
 The 0.21.2 installation preserved the checked IDs, heads and drafts for 574 chats, 1,621 messages, 555 event hashes, the active session and all compared Work records. Both databases passed integrity and foreign key checks. The installed binary and 23 controller files matched the Windows build. TypeScript and 468 JavaScript tests passed. Earlier in this upgrade the focused Rust turn-metrics test and browser playback and reduced-motion tests passed. Full native release testing, a clean-machine installation and independent human scoring remain open.
 
+## Installed 0.22.0 review
+
+The material critic now paints the opaque illustration at 240 × 120. It samples cues and transition midpoints, using the player’s interpolated marks and group camera. It checks visible area, contrast against underlying paint and changes before camera motion. A failed camera review keeps the previously checked illustration. A failed primary drawing can still go to the bounded specialist. The critic excludes labels and numeric traces so an updated number cannot pass as a physical change.
+
+For verified disc and light-source questions the director can describe a surface with six fields. The host expands these choices into selectable layers and applies the measured brightness change. Disc faces and emitter surfaces must carry a detectable change, and an unlabeled bar pattern can trigger **Subject mismatch**. Explicit custom views and other material studies retain the layered drawing contract. The compact option limits the range of silhouettes for those two families. The paint model approximates SVG edges, ignores browser text rendering and does not judge the scientific meaning of arbitrary shapes.
+
+The installed app used the saved DeepSeek V4.1 Flash Free connection. Each question started in an empty Chat. First save is measured by the app and includes worker overhead. Times are one observation per version and can vary with provider load.
+
+| Question | 0.21.2 first save | 0.22.0 first save | 0.22.0 observation |
+| --- | ---: | ---: | --- |
+| Brake disc | 57.697 s | 10.211 s | One call. A slotted disc filled the left field with the temperature and remaining gap on the right. No proxy bars or specialist retry. |
+| Phosphor indicator | 43.214 s | 12.239 s | One call. The lens and rays dimmed together. The four intensities were 80, 60, 45 and 33.75 units. |
+| Finned copper heat sink | — | 24.697 s | One call on the free-form path. Five fins met a common plate, but a large pale rectangle, an orange disk and scattered dots competed with the subject. All four temperature and gap readings matched the specified law. |
+
+The two compact requests used 962 and 958 input tokens. Output counts were 289 and 902 respectively. The indicator used more output tokens than the previous 618, so faster completion cannot be attributed to fewer output tokens alone. Both scenes used the same broad composition. A blind recognition test and a separate assessment of visual variety remain open.
+
+The installer matched the built executable and 23 controller files. SQLite checks preserved 576 chat records with heads and drafts, 1,627 messages, 557 event hashes and the active session. All compared Work rows survived. Both databases passed integrity and foreign key checks before the synthetic chats ran.
+
+## Installed 0.22.1 follow-up
+
+The free-form material language gained a repeated upright rib operation. It expands one footprint into a base and individually selectable ribs with shared signal bindings. For an explicitly finned heat sink in a verified cooling study, the critic looks for at least three exposed separated rectangles seated on one plate. It requires a change on those parts and checks their share of painted area. Perspective views and custom drawings remain outside this narrow geometric test.
+
+Repeat in a new Chat with “How does a 130 C finned copper heat sink cool in a 30 C room if the temperature gap halves each minute? Show the temperature and remaining gap at 0, 1, 2 and 3 minutes.”
+
+The same saved model returned the revised heat sink on its first call. The installed WebView showed six fins attached to a plate, without the large background and floating dots. The pale bands above the fins were still ambiguous. The copper surface darkened from #b8733d to #58371d. Camera scale went from 1.01 to 1.33 and settled at 1.20. Temperature fell from 130 to 80, 55 and 42.5 C. The corresponding gaps were 100, 50, 25 and 12.5 C. Output fell from 3,275 to 446 tokens but first save **increased** from 24.697 to 31.312 seconds. The provider portion increased from 15.404 to 24.035 seconds.
+
+The final disc and indicator runs also completed in one provider call each. The disc first saved at 10.143 s and the indicator at 10.823 s. All four readings and captions matched the original numerical checks. The disc swept surface changed from #bd4e13 to #5b2509 while the fixed gray metal retained #66879c. The light changed from #ffd166 to #7a6431. These are dominant paint samples from first and final screenshots. Discard the probe’s initial changed-mark counts because rendered region IDs include the cue number. The recorded camera transforms showed scale changes from 1.07 to 1.41 to 1.27 for the disc and 1.06 to 1.39 to 1.26 for the indicator.
+
+The second installation verified all 23 controller files and the executable. Both SQLite databases passed integrity and foreign key checks. The original 579 session records, 1,636 messages, 560 event hashes, active session and compared Work rows survived. All live requests used synthetic questions in new chats with the saved connection. These test chats remain in local history.
+
+The final build passed TypeScript, 472 JavaScript tests, browser playback and reduced motion, and the focused native turn-metrics test. The other 59 native tests were filtered out. The local NSIS installer used uncompressed packaging. The six synthetic chats across the two builds are individual observations, insufficient to estimate a provider success rate or establish a latency improvement across tasks.
+
 ## What to measure next
 
 Compare a direct question against an inspected, user-reviewed Work brief on unseen projects. Run the same prompt with delegation enabled and disabled. Record prompt and model version, total requests, verified state transitions, first meaningful motion, cue alignment, identity after selection, fallback cause and time to resume. Score whether the learner can predict the next state. Keep project excerpts and secrets out of published fixtures.

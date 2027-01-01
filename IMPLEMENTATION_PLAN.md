@@ -6,7 +6,11 @@
 - [x] Distinguish sampled material changes from mechanical motion. Ground the artist's revision in checked frames and a bounded critic finding.
 - [x] Check hidden animation, sparse artwork, optional scenery, unsupported shapes and valid fallback. Surface the decision sequence in Settings.
 - [x] Bind artwork to checked temperature gaps and compound percentage changes. Recheck the director and compact specialist in the installed 0.21.2 executable. [Recorded outcomes](docs/work-to-scene.md)
-- [ ] Evaluate whether the subject is visually dominant. Detect ungrounded chart-like marks and ambiguous scales in rendered scenes.
+- [x] Inspect painted area, contrast, occlusion and motion during sampled material changes and after camera composition. Reject detached bar patterns on recognized subjects.
+- [x] Offer compact direction for measured disc and emitter scenes. Retain free-form layers for custom compositions and preserve verified readings during repair.
+- [x] Check repeated upright fins as an assembly and verify changing surface colors, camera transforms and numerical cues in installed 0.22.1.
+- [ ] Distinguish meaningful environmental effects from unrelated scenery and test which surfaces should retain fixed paint.
+- [ ] Evaluate visual dominance and chart meaning beyond the measured material path. Test ambiguous scales, compound subjects and free-form viewpoints.
 - [ ] Establish subject recognition and comprehension on diverse held-out tasks. A structural check cannot establish either.
 
 ## Claude Agent SDK · Work surface

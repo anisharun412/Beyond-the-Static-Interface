@@ -1,6 +1,8 @@
 # DyUI · Dynamic UI with Agents
 
-## Visual explanations · 0.21.2
+## Visual explanations · 0.22.1
+
+For a cooling brake disc, watch the swept surface dim around a fixed hub. For a fading indicator, follow the lens and compare the displayed readings. Brightness is a visual cue. Use the numbers for the measured change. Ask for a **custom cutaway** to use the full drawing tools instead of the compact surface controls.
 
 In a new Chat, try “How does a phosphor indicator fade if its light intensity starts at 80 units and falls by 25 percent each second? Show the intensity at 0, 1, 2 and 3 seconds.” With a configured DeepSeek connection, use the timeline to inspect each reading. Under **Settings → Model connection → Last request details**, the artwork trace shows the director, correction and composition decisions for eligible simulation turns. A turn can retain the verified readings when illustration fails. [Architecture, tests and known limitations](docs/work-to-scene.md)
 
