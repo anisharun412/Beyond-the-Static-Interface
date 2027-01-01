@@ -140,6 +140,10 @@ fn authored_motion_recovers_and_grounds_a_selected_mark() {
     assert!(host.stream_beat(&q, &beat).is_err());
     assert_eq!(host.projection().unwrap()["rev"], 0);
     beat["ops"][0]["content"]["tracks"][0]["id"] = json!("line");
+    beat["ops"][0]["content"]["finish"] = json!("unsupported");
+    assert!(host.stream_beat(&q, &beat).is_err());
+    assert_eq!(host.projection().unwrap()["rev"], 0);
+    beat["ops"][0]["content"]["finish"] = json!("section");
     let receipt = host.stream_beat(&q, &beat).unwrap().unwrap();
     let id = &receipt["refMap"]["demo"];
     drop(host);
@@ -156,6 +160,7 @@ fn authored_motion_recovers_and_grounds_a_selected_mark() {
     assert_eq!(reference["excerpt"], "Step 2 · line · Fetch a line");
     let next = host.begin_question(&view, Some(&reference), true).unwrap();
     assert_eq!(next.handoff["nodes"][0]["studio"]["tracks"][0]["id"], "line");
+    assert_eq!(next.handoff["nodes"][0]["studio"]["finish"], "section");
 }
 
 #[test]

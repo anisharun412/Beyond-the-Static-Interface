@@ -184,6 +184,7 @@ pub enum SceneContent {
     Studio {
         title: String,
         background: String,
+        finish: Option<String>,
         steps: Vec<String>,
         frames: Vec<Value>,
         tracks: Option<Vec<Value>>,
@@ -283,8 +284,14 @@ impl SceneContent {
             {
                 Ok(("prose", json!({"text":text})))
             }
-            Self::Studio { title, background, steps, frames, tracks } => {
+            Self::Studio { title, background, finish, steps, frames, tracks } => {
                 let mut props = json!({"title":title,"background":background,"steps":steps,"frames":frames});
+                if let Some(finish) = finish {
+                    if !matches!(finish.as_str(), "flat" | "alloy" | "section" | "luminous") {
+                        return Err(Error::Denied);
+                    }
+                    props["finish"] = json!(finish);
+                }
                 if let Some(tracks) = tracks {
                     props["tracks"] = json!(tracks);
                 }
