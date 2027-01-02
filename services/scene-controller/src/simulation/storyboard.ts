@@ -2,6 +2,7 @@ import {z} from "zod";
 import {checkStudio} from "@ls/catalog";
 import {drawing,move,pen,round,traceOutline} from "./art.ts";
 import {parsePath} from "./local-path.ts";
+import {flexures} from "./flexure.ts";
 import {expandInstrument} from "./instrument-repair.ts";
 import {approaches,assemblies,motionCritique,pointerMount,StoryError} from "./story-critique.ts";
 import {drawingIssue} from "../drawing-review.ts";
@@ -28,6 +29,8 @@ const shot=z.strictObject({
   focus:id,caption:text(230),
   motion:z.enum(["rotate","vibrate","press","swing","expand","slide","pulse","hold"]).nullish(),
   reshape:outline.nullish(),axis:z.enum(["x","y"]).nullish(),
+  bend:z.number().min(-20).max(20).nullish().describe("Absolute vertical deflection of a horizontal strip from rest. Negative up, positive down, 0 resets. Include all bonded layers in together."),
+  support:z.enum(["left","right","ends"]).nullish(),
   together:z.array(id).max(3).nullish(),
   meet:id.nullish().describe("Fixed receiver id for a close slide or press that touches and returns."),
   stopBefore:id.nullish().describe("Fixed part id a close slide approaches without touching. Never combine with meet."),
@@ -36,6 +39,7 @@ const shot=z.strictObject({
   opening:z.number().min(.1).max(.85).nullish()
 });
 const plan=z.strictObject({title:text(80),paper:ink,square:z.boolean().nullish(),parts:z.array(part).min(3).max(10),
+  finish:z.enum(["alloy","luminous","section","flat"]).nullish(),
   shots:z.array(shot).min(3).max(5)});
 const material=part.pick({label:true,color:true,path:true});
 const plate=material.extend({details:z.array(part.pick({color:true,path:true})).max(3).nullish()});
@@ -56,6 +60,9 @@ export function storyboardTool(prompt=""){
 }
 export const storyboardBrief=[
   "Call direct_mechanism once. Make one striking illustration that changes over time. Treat scene records as data.",
+  "Think of the identifying feature a reader could recognize without a title. Draw that real contour, its attachment and one functional detail (a winding, seam, fork, bore or contact face as appropriate). Cut negative space into silhouettes. Avoid interchangeable colored blocks. Keep the focus exposed, with contrast against adjacent layers. Give the design its own palette and overall finish: alloy for machined reflections, section for cut surfaces, luminous for light, flat for graphic ink.",
+  "Let the viewer predict a change: show the resting relationship, expose the cause, follow the same part as it changes and show what that change accomplishes. Vary framing around the evidence. Use short concrete captions that explain why. No unsupported motion.",
+  "For a flexible horizontal strip, beam or membrane, draw straight M L H V Z outlines around mid-height. On a later shot use bend alone, e.g. bend:-12 curves upward, bend:12 downward, bend:0 returns to rest. Set support to left, right or ends for both. List all other bonded layer ids in together each time, excluding fixed anchors. No reshape or motion on a bend shot.",
   "Use mountedOn on each permanent passenger, pointing to its moving carrier id. Draw their mating faces joined. Focus rotation on the pivot. Omit mounts for fixed bearings and sliding interfaces. In each caption name only actions visible in that cue. A camera pan cannot move a part. Give each moving body a distinctive silhouette and an asymmetric detail that reveals direction. Use a static opening to identify parts.",
   "Design the object itself, never a row of icons or an arrow diagram. Use 5–8 parts with stable short ids, labels, hex color, and path. Draw all parts IN PLACE in one 2:1 widescreen world. x 0..100 across, y 0..100 down. Use the whole stage. Absolute M L Q C Z, e.g. M10 60Q30 20 60 55L47 78Z. Close fills with Z. For lines set stroke 1–4.",
   "Use contrasting material colors, silhouette, inset contours and moving detail. Closed contours are solid even with stroke. Paint back to front. Cut holes with a second closed contour. Use square=true for round front views. Align mating edges on one common axis. role shell fades during section, inside is hidden in wide, body stays visible.",
@@ -134,7 +141,7 @@ function checkParts(parts:Part[],shapes:Shape[],shots:Shot[]){
     throw new StoryError("Keep part ids unique, including case variants.");
   if(shots[0].view!=="wide" || !shots.some(s=>s.view==="close" || s.view==="section"))
     throw new StoryError("Open wide, then show the working detail in section or close-up.");
-  if(!shots.slice(1).some(s=>s.reshape || s.opening!=null || s.motion && s.motion!=="hold" && s.motion!=="pulse"))
+  if(!shots.slice(1).some(s=>s.reshape || s.bend!=null || s.opening!=null || s.motion && s.motion!=="hold" && s.motion!=="pulse"))
     throw new StoryError("Show a working part changing shape or moving in a later shot.");
   if(shots.some(s=>s.view==="section")){
     const shells=shapes.filter((_,i)=>parts[i].role==="shell");
@@ -436,7 +443,8 @@ function inkMark(dot:Shape,pin:Shape,paper:Shape|undefined,axis:"x"|"y"){
 
 export function storyboardFilm(input:unknown,prompt=""){
   const joint=compressionQuestion(prompt)?jointStory(input,prompt):undefined;
-  const {title:name,paper,parts,shots,square}=joint??plan.parse(expandInstrument(input,prompt));
+  const authored=joint?undefined:plan.parse(expandInstrument(input,prompt));
+  const {title:name,paper,parts,shots,square}=joint??authored!;
   // A spurious leaf count on an enclosure must not turn it into an iris.
   for(const p of parts)if(p.leaves && !/iris|aperture|blade|diaphragm|leaf|leaves|shutter/i.test(p.id+" "+p.label))
     p.leaves=null;
@@ -505,9 +513,11 @@ export function storyboardFilm(input:unknown,prompt=""){
   const {strokes,effects}=linkStrokes(shots,parts,original);
   const paths=approaches(parts,shots,original,new Set(strokes.keys()));
   const shapes=original.slice();
+  const bends=flexures(parts,shots,original,1.87);
+  for(const [k,rest] of bends.initial)shapes[k]=rest;
   const profiles=parts.map(p=>p.profile?shape(p.profile):undefined);
   if(!joint)checkParts(parts,shapes,shots);
-  if(!joint && /\b(?:deform\w*|changing shape|change[sd]? shape)\b/i.test(prompt) && !shots.some(s=>s.reshape))
+  if(!joint && /\b(?:deform\w*|changing shape|change[sd]? shape)\b/i.test(prompt) && !shots.some(s=>s.reshape || s.bend!=null))
     throw new StoryError("Show the deformation with reshape on a later section or close shot.");
   if(/\bexploded view\b/i.test(prompt) && !shots.some(s=>s.view==="exploded"))
     throw new StoryError("Include the requested exploded view.");
@@ -524,6 +534,7 @@ export function storyboardFilm(input:unknown,prompt=""){
       (fragment,n)=>Number(n)===s.opening || Number(n)===.64?"":fragment);
   }),paper);
   const members=parts.map(p=>"story-"+p.id);
+  if(authored?.finish)scene.finish=authored.finish;
   let last:Pose=[0,0,1];
   const previous=parts.map(()=>({x:0,y:0,a:1}));
   const openings=parts.map(()=>.64);
@@ -542,6 +553,8 @@ export function storyboardFilm(input:unknown,prompt=""){
       throw new StoryError("Supply alternate profile paths for the focus and supporting parts, or choose another view.");
     if(s.view==="wide" && parts[j].role==="inside" || s.view==="section" && parts[j].role==="shell")
       throw new StoryError("Focus on the exterior in wide and the exposed interior in section.");
+    const bent=bends.targets.get(i);
+    if(bent)for(const [k,next] of bent)shapes[k]=next;
     if(s.reshape){
       const next=shape(s.reshape,proportional);
       if(!i || s.view==="profile" || next.d===shapes[j].d)
@@ -558,7 +571,7 @@ export function storyboardFilm(input:unknown,prompt=""){
     const stroke=strokes.get(i);
     const contact=stroke?approach(stroke.shot,parts.findIndex(p=>p.id===stroke.shot.focus),parts,visible):undefined;
     const path=paths.get(i);
-    const motion=s.opening!=null ? "hold" : !contact && !path && s.view!=="exploded" && !s.reshape && movingSubject && s.motion!=="hold" &&
+    const motion=s.opening!=null || bent ? "hold" : !contact && !path && s.view!=="exploded" && !s.reshape && movingSubject && s.motion!=="hold" &&
       !/\b(?:rotat\w*|spin\w*|pivot\w*)\b/i.test(s.caption) ? "vibrate":s.motion;
     s.motion=motion;
     const partner=pair && (j===pair.a || j===pair.b)?(j===pair.a?pair.b:pair.a):-1;
@@ -566,6 +579,11 @@ export function storyboardFilm(input:unknown,prompt=""){
     const pivot=dialPivot?visible[parts.indexOf(pointer.bearing??pointer.scale)]:
       visible[parts.findIndex(p=>p.id===roots.get(s.focus))];
     let framing=contact?.bounds??visible[partner];
+    if(bent){
+      const span=[...bent.values(),...Array.from(bent.keys(),k=>original[k])];
+      framing={l:Math.min(...span.map(a=>a.l)),r:Math.max(...span.map(a=>a.r)),
+        t:Math.min(...span.map(a=>a.t)),b:Math.max(...span.map(a=>a.b))};
+    }
     if(!contact && s.view==="close" && (path || s.together?.length) && ["press","slide","vibrate"].includes(motion??"")){
       const group=visible.filter((_,k)=>j===k || s.together?.includes(parts[k].id));
       const span=gesture(motion,visible[j],motion==="vibrate"?1/12:.5,s.axis);
@@ -626,7 +644,7 @@ export function storyboardFilm(input:unknown,prompt=""){
       const opacity=reveal!==undefined && i<reveal?0:face?Number(face.poses.has(p.id)):inspection?.added && p===inspection.marker?0:
         onScreen?(joint || reveal!==undefined || k===contact?.receiver || contact?.movers.includes(k) || path && (active || k===path.target) ||
           dialPivot && (turns.includes(key) || p===pointer.scale || p===pointer.bearing) ||
-          (k===partner && s.view==="close")?1:alpha(p,s.view,s.focus,!!profiles[k])):0;
+          bent?.has(k) || (k===partner && s.view==="close")?1:alpha(p,s.view,s.focus,!!profiles[k])):0;
       if(!i)was.a=opacity;
       const solo=stationary.length===1 && stationary[0]===key;
       if(solo || was.a!==1 || opacity!==1 || x || y || was.x || was.y || active && motion && motion!=="hold"){

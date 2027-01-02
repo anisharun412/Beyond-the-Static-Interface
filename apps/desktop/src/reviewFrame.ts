@@ -151,6 +151,15 @@ export async function reviewStudioPixels({objects}:ReviewFrame){
       const pixels=await paint(scene);
       count++;
       if(!visibleDelta(blank,pixels,16,measured?80:8))return "pixels:covered:"+op+":"+(index+1);
+      // Compare the composited frame with the same projection minus the
+      // named subject. A visible case, rule or caption cannot stand in for it.
+      const prefix="subject-"+index+"-";
+      const label=marks.find(m=>m[0]==="text" && m[1].startsWith(prefix));
+      const id=label && "story-"+label[1].slice(prefix.length);
+      if(id && /^story-[\w-]+$/.test(id) && marks.some(m=>m[1]===id) && marks.some(m=>m[1]==="take-"+index)){
+        const omit=new RegExp("^cue-"+index+"-"+id+"$");
+        if(!visibleDelta(pixels,await paint(scene,1,omit),24,16))return "pixels:subject:"+op+":"+(index+1);
+      }
       const copies=marks.filter(m=>m[0]==="path" && /^art-rotor_r\d+$/.test(m[1])).length;
       if(copies && marks.some(m=>m[1]==="art-tracer_edge")){
         const vanes=/-art-rotor_r\d+$/;

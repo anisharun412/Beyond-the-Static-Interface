@@ -3307,6 +3307,45 @@ test("signal payloads distinguish pressure, voltage and charge and omit unbound 
 });
 
 import {cutawayStory,compressedJoint,rotaryStudy,pinStudy,impactStudy,approachStudy} from "./model-fixtures.mjs";
+import {storyboardFilm} from "../services/scene-controller/src/simulation/storyboard.ts";
+
+const laminate=()=>({title:"Thermal strip",paper:"#fffbeb",finish:"alloy",parts:[
+  {id:"case",label:"Case",role:"shell",path:"M6 20H94V80H6ZM10 25H90V75H10Z",color:"#163451"},
+  {id:"clamp",label:"Fixed support",role:"body",path:"M8 32H18V68H8Z",color:"#435567"},
+  {id:"top",label:"Brass",role:"inside",path:"M18 42H86V50H18Z",color:"#ce7817"},
+  {id:"base",label:"Steel",role:"inside",path:"M18 50H86V58H18Z",color:"#40648d"}
+],shots:[
+  {view:"wide",focus:"case",caption:"The case protects a bonded strip."},
+  {view:"section",focus:"top",caption:"The metals share a seam."},
+  {view:"close",focus:"top",support:"left",bend:14,together:["base"],caption:"The brass and steel bend together."},
+  {view:"close",focus:"base",bend:0,together:["top"],caption:"The steel straightens as it cools."}
+]});
+
+test("bonded layers share a curved seam through a bend, seek and return",()=>{
+  const scene=storyboardFilm(laminate());
+  assert.equal(scene.finish,"alloy");
+  for(const i of [2,3])for(const t of [0,.25,.5,.75,1]){
+    const layers=sampleStudio(scene.frames,i,t);
+    const pts=id=>layers.find(l=>l.mark[1]==="story-"+id && !l.departing).mark[2].match(/[\d.]+/g).map(Number);
+    const a=pts("top"),b=pts("base");
+    assert.deepEqual(a.slice(6,12),[b[4],b[5],b[2],b[3],b[0],b[1]]);
+    assert.equal(b[1],131);
+    const eased=t*t*(3-2*t);
+    assert.ok(Math.abs(b[5]-(131+26.18*(i===2?eased:1-eased)))<.02);
+  }
+});
+
+test("a bend cannot pass for a camera move or include a stationary support",()=>{
+  const p=laminate();
+  p.shots[2].together.push("clamp");
+  assert.throws(()=>storyboardFilm(p),/fixed support/);
+  const q=laminate();
+  q.shots[1].caption="The brass bends.";
+  assert.throws(()=>storyboardFilm(q),/Motion mismatch/);
+  const r=laminate();
+  r.shots[3].together=[];
+  assert.throws(()=>storyboardFilm(r),/same bend layers/);
+});
 
 test("a dial swings on its fixed jewel with a painted tip even after a reversed mount",()=>{
   const p={title:"Direction",paper:"#fff",parts:[

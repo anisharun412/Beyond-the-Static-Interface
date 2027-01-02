@@ -120,10 +120,21 @@ const bundle=await build({
         const studio={title:"Drive",background:"#eee",steps:["Start","Turn"],frames:[marks,marks]};
         return reviewStudioPixels({objects:[{op:2,stage:{studio}}]});
       };
+      const section=async(hidden)=>{
+        const caseMark=["path","story-case","M30 60H420V170H30Z","#123",0];
+        const reed=["path","story-reed","M70 90H310V108H70Z","#fe9",0];
+        const frames=["case","reed"].map((id,i)=>[
+          ...(!i || hidden?[reed,caseMark]:[caseMark,reed]),
+          ["text","take-"+i,60,13,"View","#123",9],["text","subject-"+i+"-"+id,380,13,id,"#123",10]
+        ]);
+        const studio={title:"Bender",background:"#eee",finish:"alloy",steps:["Case","Reed"],frames};
+        return reviewStudioPixels({objects:[{op:2,stage:{studio}}]});
+      };
       return [await review(false,false,"luminous"),await review(true,false,"alloy"),
         await review(false,true,"flat"),await review(false,false,undefined),
         await blade(20,"#ffc"),await blade(1,"#ffc"),await blade(20,"#124"),await blade(20,"#ffc",true),
-        await wheels("#fff"),await wheels("#123"),await blade(20,"#ffc","midpoint")];
+        await wheels("#fff"),await wheels("#123"),await blade(20,"#ffc","midpoint"),
+        await section(true),await section(false)];
     };
     window.materialProbe=async()=>{
       const node=document.createElement("div");
@@ -473,7 +484,7 @@ try{
     assert.deepEqual(await page.evaluate(()=>window.pixelProbe()),
       ["pixels:pass:2","pixels:frozen:2:2","pixels:covered:2:1","pixels:pass:2",
        "pixels:pass:2","pixels:vanes:2:1","pixels:vanes:2:1","pixels:vanes:2:1","pixels:pass:2","pixels:wheel:2:1",
-       "pixels:vanes:2:2"]);
+       "pixels:vanes:2:2","pixels:subject:2:2","pixels:pass:2"]);
     const [start,end,rewound,old,...paint]=await page.evaluate(()=>window.materialProbe());
     assert.equal(paint[0][0][0],1);
     assert.ok(paint.slice(1).every(([first])=>first[0]>1));

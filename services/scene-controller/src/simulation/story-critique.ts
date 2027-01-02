@@ -174,7 +174,7 @@ export function motionCritique(scene:Studio,parts:Part[],shots:Shot[]){
   const aliases=names(parts);
   const keys=[...aliases.keys()].sort((a,b)=>b.length-a.length).join("|");
   if(!keys)return;
-  const verb="rotates?|spins?|pivots?|swings?|slides?|travels?|moves?|retracts?|advances?|vibrates?|oscillates?|remains fixed|stays still|stays stationary";
+  const verb="rotates?|spins?|pivots?|swings?|slides?|travels?|moves?|retracts?|advances?|vibrates?|oscillates?|bends?|flex(?:es)?|bows?|straightens?|remains fixed|stays still|stays stationary";
   const claim=new RegExp("\\b("+keys+")(?: and (?:the )?("+keys+"))? ("+verb+")\\b","g");
   const driven=new RegExp("\\b(?:drives|pushes|pulls|carries) (?:the )?("+keys+") and (?:the )?("+keys+") (?:forward|back|toward|along|together|up|down)\\b","g");
   for(const [i,s] of shots.entries()){
@@ -190,13 +190,15 @@ export function motionCritique(scene:Studio,parts:Part[],shots:Shot[]){
         const own=tracks.find(t=>"id" in t && t.id===id);
         const group=tracks.find(t=>"members" in t && t.members.includes(id));
         const path=(frame:number)=>scene.frames[frame]?.find(mark=>mark[1]===id)?.[2];
-        const morph=i>0 && s.focus===p.id && (s.reshape || s.opening!=null) && path(i)!==path(i-1);
+        const flex=s.bend!=null && (s.focus===p.id || s.together?.includes(p.id));
+        const morph=i>0 && (flex || s.focus===p.id && (s.reshape || s.opening!=null)) && path(i)!==path(i-1);
         const turns=(morph && p.leaves && s.opening!=null && /^pivot/.test(m[3])) ||
           [own,group].some(t=>t?.points.some(v=>Math.abs(v[2]-t.points[0][2])>.1));
         const shifts=!!own && linear(s) && own.points.some(v=>Math.hypot(v[0]-own.points[0][0],v[1]-own.points[0][1])>.1);
         const visible=(!own || own.points.some(v=>v[4]>.4)) && (!group || group.points.some(v=>v[4]>.4));
         const still=/fixed|still|stationary/.test(m[3]);
         const matches=still?!(turns || shifts || morph):/^rotat|^spin|^pivot|^swing/.test(m[3])?turns:
+          /^bend|^flex|^bow|^straighten/.test(m[3])?morph:
           /^move/.test(m[3])?turns || shifts || morph:shifts;
         if(visible && matches)continue;
         throw new StoryError("Motion mismatch in cue "+(i+1)+", part "+(parts.indexOf(p)+1)+
