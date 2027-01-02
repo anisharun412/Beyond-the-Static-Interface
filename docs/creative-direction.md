@@ -1,5 +1,9 @@
 # Creative direction and reference retrieval
 
+## Coordinated direction in 0.26.1
+
+See [visual research and installed results](visual-research-architecture.md) for automatic source selection, the shared plan and the limits of relationship checks. Explicit manual research is still available. Automatic research requires a supported DeepSeek route and a one-time decision for the displayed public phrase.
+
 ## Local image review in 0.25
 
 During a live Studio proposal, the host asks the renderer for an offscreen check before committing the verified plan. The WebView renders the actual Studio SVG for each non-text cue endpoint at 480 × 240. The renderer removes text. For measured scenes with an explicit finish and art marks it also removes readouts and plots. With an RGB channel difference of at least 16 from the paper, the minimum visible area is 80 pixels for these measured drawings and eight for other drawings.

@@ -1,5 +1,11 @@
 # Work analysis and the Living Scene director
 
+## Automatic lookup from Chat
+
+On an empty scene, a short English technical question to a DeepSeek Chat Completions model can trigger a one-time permission dialog. The phrase is proposed locally. Check for private terms before choosing **Allow this search**. The same restricted Wikipedia worker used by Work receives just the displayed phrase. DyUI ranks titles, filters obvious instructions and selects a sentence. A matched source title, revision link and quotation travel with the prompt and persist in the transcript. The provider can see this material. The research request can add model usage. A source can still be mistaken or incomplete.
+
+To skip the lookup, choose **Continue without search** or press Escape. This still sends your original question to the configured model. If lookup fails, the original question proceeds alone. The existing Work permissions for project files, commands, connections and approvals stay separate. Chat receives no general web or project tools.
+
 ## Research a visual
 
 Open Work with a connected provider, an empty Chat draft and no unsaved editor changes. **Research a visual** also works before you choose a folder. The project must allow requests. You can enter a source and observation by hand without making a search request.

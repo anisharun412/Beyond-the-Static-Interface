@@ -1,6 +1,6 @@
 # Living Scene runtime
 
-See the [0.25 visual research architecture review](docs/visual-research-architecture.md) for the separate Work and Chat tool paths, measured execution traces and proposed director changes. Public source selection is currently manual. Studio image criticism is local and checks visibility.
+See the [visual research architecture review](docs/visual-research-architecture.md) for the Work and Chat tool paths, measured execution traces and limitations. On eligible DeepSeek turns, [local routing](apps/desktop/src/visualResearch.ts) proposes a phrase. Approval permits one lookup through the existing native Work command. [Research](services/scene-controller/visual-research.mjs) consumes a separate slot before the director. It returns a typed plan without file, tool or commit authority. The director and visual specialist can share this plan while the simulation works from the original problem. For supported measured artwork, the critic checks visible relationships before presentation.
 
 ## Measured artwork
 

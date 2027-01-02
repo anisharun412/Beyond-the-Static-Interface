@@ -4,7 +4,27 @@
 
 The user should be able to ask a single question in Chat. The director should decide what evidence is missing and request it. The user controls disclosure to external services. Finding sources, extracting visual facts and checking artwork belong to the system. Retain the 0.25.0 manual brief as an override for a reference the user already trusts.
 
-## What runs today
+## Implementation in 0.26
+
+For a short, standalone DeepSeek engineering question on an empty scene, [Chat](../apps/desktop/src/main.tsx) can propose a topic using a local English phrase parser. It does not infer consent from a prompt. The displayed search phrase is the only query sent to Wikipedia after approval. The worker has no conversation, project directory or model key. If a title matches, [the selector](../apps/desktop/src/visualResearch.ts) favors exact titles and sentences describing structure or action, limits the excerpt length and drops several common instruction patterns. Retrieved material remains untrusted. A matching title is a relevance heuristic. It cannot establish the truth of an excerpt.
+
+The approved revision and quotation are stored as a reference block alongside the question. The provider runner splits that block off before solver routing. [The research specialist](../services/scene-controller/visual-research.mjs) gets the question and reference with one structured return tool. It names a changing part and a reference part, describes their visible relation and proposes a viewpoint, action, revealing detail and consequence. Its plan is transient. The excerpt and the committed scene remain available for replay. An inferred feature is marked as inferred in the plan. Conflicting material is dropped when the specialist flags a conflict. If planning itself fails, the director can still use the short reference as untrusted data.
+
+The research request runs only in the live turn with the same cancellation signal, endpoint and usage meter. It has a 25-second deadline, a 768-token output cap and no retry. The first provider slot can be research. A distinct slot remains available for one subsequent visual, staging or simulation specialist. Calls remain serial. The plan travels as user data, separate from the solver's numerical inputs. No subagent can commit a scene. Other providers and nonmatching questions retain their existing paths.
+
+For eligible measured material illustrations, the director and repair artist must use the same active and anchor layer identities. Each cue and three intermediate fractions are checked with the existing 240 × 120 projected paint model. The active layer must visibly respond to a verified quantity. The critic checks exposure and opening proportions. Containment requires at least 90 percent of visible active pixels over the anchor stencil. Contact requires adjacent pixels. Separate objects must have low overlap and no shared edge. These are sampled 2D checks. They cannot establish physical contact in depth or identify a mislabeled object. The independent full-size SVG raster check still runs on Studio endpoints before commit. Other scene types use the direction as advice and their own existing validators.
+
+### Installed trials
+
+The 0.26.0 upgrade preserved all 600 existing sessions, 1,693 messages and 578 event hashes checked before the trial. The installed app automatically proposed “optical fiber” for the question below. After one approval it selected Wikipedia revision 1392727132. DeepSeek accepted the research plan. The critic rejected the first illustration for a subject mismatch. The artist repaired the illustration with reduced detail using the verified samples. Three provider calls used 4,954 input and 1,888 output tokens. First save took 60.496 seconds in the provider runner, excluding the approval and lookup. All four pixel checks passed. After restarting the installed app, navigating the four cues in a different order recovered each intensity and five active regions per cue with no new generation. The saved revision link was verified in SQLite. The image still includes unlabeled marks. These results do not establish improved human recognition.
+
+An unrelated centrifugal pump question uncovered a separate routing defect. The research plan succeeded, but the generic rotating mechanism path rejected three drawings, ending in text. Version 0.26.1 recognizes implicit centrifugal discharge during normal operation, including descriptions of energy transfer. The agent draws the inlet, casing, wheel and outlet. The existing compiler owns the common axis, blade repetition, duct connection and tracer path. Exclusions include blocked outlets, reverse flow, axial flow and cavitation.
+
+Retesting the identical question on installed 0.26.1 produced four navigable cues, two HTTP 200 responses, no rejected proposals and no retries. The research specialist and director used 5,139 input tokens and 889 output tokens in total. The first committed scene arrived at 20.636 seconds on the runner clock. Four endpoint image checks passed. The rotating blades, central entry and discharge path were visible. The schematic used a round housing and straight duct. It did not clearly show the expanding volute described by the narration, and the inlet pressure assumption was not supplied in the question. The sequence is an illustration, not a verified fluid simulation.
+
+The final installer preserved the 602 session rows, 1,698 messages, 579 original event hashes and checked Work records present at upgrade. The executable and 23 controller files matched the build. Regression evidence includes 491 Node tests, TypeScript checking, four focused native tests and the Work, film and mechanism browser suites. The full native suite and broader release matrix remain pending.
+
+## Baseline paths in 0.25
 
 | Stage | Actual route | Consequence |
 | --- | --- | --- |
@@ -16,7 +36,7 @@ The user should be able to ask a single question in Chat. The director should de
 | Validation | [Material review](../services/scene-controller/src/simulation/paint-review.ts), [sequence checks](../services/scene-controller/src/simulation/sequence-review.ts) and [rendered review](../apps/desktop/src/reviewFrame.ts) | Measured artwork can be visible and respond correctly to a signal while depicting the wrong object. The material classifier identifies rotors and emitters, with separate specialized checks elsewhere. Broad reference observations never become required spatial relations. |
 | Display and recovery | [Host](../apps/desktop/src-tauri/src/host.rs), [controller](../services/scene-controller/src/index.ts), [layout](../packages/layout/src/index.ts), [choreography](../packages/choreography/src/index.ts), [store](../crates/scene-store/src/lib.rs) and [player](../apps/desktop/src/LiveStage.tsx) | A preview is private. The host verifies the plan before saving and releasing the presentation. Retain this boundary and the existing scoped selection, playback and history path. |
 
-## Installed comparison
+## Installed comparison in 0.25
 
 The Windows upgrade from 0.24.2 to 0.25.0 preserved all 598 session rows, 1,687 messages and 576 event hashes checked before testing. The installed binary and 23 controller files matched the build after accounting for the NSIS bundle marker. The two live tests used separate new chats, the saved DeepSeek V4.1 Flash Free connection and this question.
 
@@ -29,7 +49,7 @@ The Windows upgrade from 0.24.2 to 0.25.0 preserved all 598 session rows, 1,687 
 
 Both showed 80, 60, 45 and 33.75 units. Both produced a four-cue pixel pass and allowed cue navigation. Neither result certifies subject identity. This single pair has different retry paths. It cannot isolate the effect of retrieval or establish a speed advantage.
 
-## Proposed execution order
+## Original execution order and remaining acceptance goals
 
 1. **Route the question.** Preserve single-call conversation and simple verified scenes. For an unfamiliar subject where shape, connectivity or sequence affects correctness, ask the planner for the subject, the causal event, a short public search phrase and two to four observable requirements. Use local definitions and approved existing evidence first. Decompose long explanations into consistent shots. Avoid running all roles for every turn.
 2. **Broker public research.** Show the proposed public query and destination in Chat when external access is needed. Approval covers that query and turn. Reuse the native lookup service as a capability with no project or general browsing access. The system ranks relevant results, retains revision links and extracts supported relationships. Mark inference, uncertainty and conflicts. Declining or losing the connection keeps the local path available. Never send the full conversation, attachments, credentials or workspace to a search endpoint.

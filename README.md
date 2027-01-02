@@ -1,8 +1,12 @@
 # DyUI · Dynamic UI with Agents
 
-## Visual explanations · 0.25.0
+## Visual explanations · 0.26.1
 
-For a reference-guided explanation, start an empty chat with a connected provider, then choose **Work → Research a visual**. Search Wikipedia or enter your own source. Describe the visual feature to preserve, enter the question and choose **Move to Chat draft**. Check the draft before pressing **Send**. [What leaves the computer](docs/work-to-scene.md)
+Start a new Chat with a DeepSeek model on a compatible Chat Completions endpoint. Try “How does a fluorescent optical fiber fade if its intensity starts at 80 units and drops by 25 percent each second? Show intensity at 0, 1, 2 and 3 seconds.”
+
+When DyUI identifies a public engineering subject, review the proposed phrase. **Allow this search** lets DyUI find a source, extract a relevant sentence and coordinate the illustration with its research specialist. **Continue without search** skips retrieval. Other prompts can go straight to generation. In Settings, expand **Last request details** to see which roles ran and whether the artist repaired a rejected drawing.
+
+Prefer a particular source? **Work → Research a visual** still lets you supply one. [What leaves the computer](docs/work-to-scene.md) · [Research and design checks](docs/visual-research-architecture.md)
 
 The desktop now renders proposed Studio drawings offscreen to check visibility before saving. For measured illustrations it also tests whether a changing material is hidden by another layer. This local check works with DeepSeek and uses no additional image service.
 

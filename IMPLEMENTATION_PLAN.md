@@ -8,8 +8,11 @@
 - [x] Add optional public reference lookup in Work and an editable observation handoff. Keep lookup outside Chat.
 - [x] Rasterize Studio cue endpoints locally and check exposed artwork and hidden material changes before committing a proposal.
 - [x] [Trace the actual agent paths and compare two installed DeepSeek runs](docs/visual-research-architecture.md).
-- [ ] Add shared, versioned visual requirements for the planner, research role, artist and critic. Check relations against rendered parts and preserve verified state during repair.
-- [ ] Allow the director to propose a public query and delegate source selection after approval. Keep manual entry optional. Test revoked approvals, offline behavior and stale results.
+- [x] Add a versioned research plan for the director and artist. Verify sampled active and anchor relationships for supported material scenes and reuse executed samples on repair.
+- [x] Propose one public subject from an eligible Chat question, allow approval or dismissal and select source evidence automatically. Keep the Work override.
+- [x] Retest the installed optical fiber explanation with research and artist repair, reopen it without generation and check the stored revision. Route implicit centrifugal discharge through the existing flow compiler and verify the pump retry on 0.26.1.
+- [ ] Test whether narrated changes in chamber width are visible in the artwork and flag unsupported operating assumptions. Expand comparisons beyond this pair of examples.
+- [ ] Extend relation checks to general storyboards and mechanical assemblies. Evaluate stale retrieval during navigation and a disconnected network with the installed app.
 - [ ] Compare [reviewed references, procedural art and frame review](docs/creative-direction.md) on held-out concepts before expanding retrieval or enabling external image review for Studio.
 
 - [x] Fit readouts around the swept artwork, respect valid director anchors and draw history through the selected cue.
