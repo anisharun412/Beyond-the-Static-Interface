@@ -19,6 +19,7 @@ import {normalizeRectangle,rectanglePath} from "./rectangle.ts";
 import {parsePath} from "./local-path.ts";
 import {normalizeSignalArt,signalFilm,signalQuestion,signalTool} from "./signal-film.ts";
 import {storyboardFilm,storyboardTool,StoryError} from "./storyboard.ts";
+import {axialQuestion} from "./axial-span.ts";
 import {rotaryIntent,rotaryFilm,rotaryTool,RotaryError} from "./rotary-slide.ts";
 import {ContactError,compressionQuestion} from "./compression.ts";
 import {reviewRelations} from "./scene-criticism.ts";
@@ -963,7 +964,7 @@ export function storyQuestion(q:string){
   if(switching(q) || interruptedPath(q) || inclinedQuestion(q) || driveKind(q) || linearMode(q) ||
     passageQuestion(q) || hingedQuestion(q) || dischargeQuestion(q) || springReturn(q) ||
     /\b(?:shaft rotation|detent|stylus|spring.loaded|belt drive|solenoid|gripper|pulley|contacts?)\b/i.test(q))return false;
-  if(/\b(?:cross[ -]section|cutaway|exploded view|profile view|side view|end view|close[ -]?up|inner workings|internal structure|changing viewpoints?)\b/i.test(q))return true;
+  if(axialQuestion(q) || /\b(?:cross[ -]section|cutaway|exploded view|profile view|side view|end view|close[ -]?up|inner workings|internal structure|changing viewpoints?)\b/i.test(q))return true;
   if(signalQuestion(q) || rotatingQuestion(q))return false;
   if(/\b(?:bimetal\w* strips?|capacitive pressure sensors?|(?:slide|sliding|linear|slider) potentiometers?)\b/i.test(q))return true;
   return /\b(?:deform\w*|vibrat\w*|refract\w*|compress\w*|flex\w*|expand\w*|bend\w*|magnif\w*|resona\w*|polariz\w*|absorb\w*|focus(?:es|ing)?|transform\w*|converts?|stores?)\b/i.test(q) ||

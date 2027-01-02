@@ -170,7 +170,7 @@ export function approaches(parts:Part[],shots:Shot[],shapes:Contour[],impacts:Re
 
 // Test local motion in the compiled result. A group pan or zoom cannot
 // prove translation, and a fade cannot prove physical movement.
-export function motionCritique(scene:Studio,parts:Part[],shots:Shot[]){
+export function motionCritique(scene:Studio,parts:Part[],shots:Shot[],span?:ReadonlyMap<number,Contour>){
   const aliases=names(parts);
   const keys=[...aliases.keys()].sort((a,b)=>b.length-a.length).join("|");
   if(!keys)return;
@@ -194,7 +194,8 @@ export function motionCritique(scene:Studio,parts:Part[],shots:Shot[]){
         const morph=i>0 && (flex || s.focus===p.id && (s.reshape || s.opening!=null)) && path(i)!==path(i-1);
         const turns=(morph && p.leaves && s.opening!=null && /^pivot/.test(m[3])) ||
           [own,group].some(t=>t?.points.some(v=>Math.abs(v[2]-t.points[0][2])>.1));
-        const shifts=s.sweep && (s.focus===p.id || s.together?.includes(p.id)) && path(i)!==path(i-1) ||
+        const shifts=i>0 && span?.has(parts.indexOf(p)) && path(i)!==path(i-1) ||
+          s.sweep && (s.focus===p.id || s.together?.includes(p.id)) && path(i)!==path(i-1) ||
           !!own && linear(s) && own.points.some(v=>Math.hypot(v[0]-own.points[0][0],v[1]-own.points[0][1])>.1);
         const visible=(!own || own.points.some(v=>v[4]>.4)) && (!group || group.points.some(v=>v[4]>.4));
         const still=/fixed|still|stationary/.test(m[3]);
