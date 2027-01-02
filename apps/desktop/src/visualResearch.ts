@@ -49,7 +49,15 @@ export function selectEvidence(query:string,results:Source[]){
 
 export async function prepareResearch(prompt:string,query:string,lookup:(term:string)=>Promise<Source[]>){
   const local=engineeringSources(query);
-  const results=local.length>=2?[]:await lookup(query).catch(()=>[]);
+  let results:Source[]=[];
+  if(local.length<2){
+    try{results=await lookup(query);}
+    catch{
+      // Keep local evidence when available. Otherwise distinguish a failed
+      // lookup from an empty or irrelevant result without exposing errors.
+      if(!local.length)throw Error("lookup unavailable");
+    }
+  }
   const sources=[...local];
   for(const domain of ["https://europepmc.org/","https://en.wikipedia.org/"]){
     if(sources.length===2)break;

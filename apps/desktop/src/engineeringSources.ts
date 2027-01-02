@@ -3,6 +3,11 @@ import type {VisualEvidence} from "@ls/protocol";
 // Source-specific teaching notes. Keep geometry, timing and numerical
 // assumptions out of these sources. A citation is never a fetch target.
 const references:{subject:RegExp;notes:VisualEvidence[]}[]=[
+  {subject:/^(?:open )?belt drives?$/,notes:[
+    {source:"PMEC · Basic Mechanical Engineering · https://pmec.ac.in/wp-content/uploads/2025/04/Basic-Mechanical-Engineering-23ES1006.pdf#page=199",
+      observation:"In an open drive the belt spans do not cross. The input and output pulleys turn in the same direction."},
+    {source:"UPTTI · Belt and Chain Drives, eq. 9.32 · https://www.uptti.ac.in/classroom-content/data/belt%20rope%20chain%20drives.pdf",
+      observation:"For ideal pulleys with no slip or belt creep, both rims travel at the belt speed. The larger pulley makes fewer turns per minute."}]},
   {subject:/^(?:centrifugal|radial flow) pumps?$/,notes:[
     {source:"US DOE · Mechanical Science, vol. 1 · https://www.energy.gov/sites/default/files/2026-04/DOE-HDBK-1018-93_VOL1.pdf#page=104",
       observation:"In a volute pump the collecting passage grows in area. Water decelerates there and part of its velocity head becomes static pressure head."},

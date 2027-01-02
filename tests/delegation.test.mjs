@@ -79,7 +79,18 @@ test("a new subject pairs relevant open literature with a public revision and re
   assert.match(brief.text,/MED\/321[\s\S]+oldid=454/);
   const offline=async()=>{throw Error("unavailable");};
   assert.match((await prepareResearch("How does a centrifugal compressor work?","centrifugal compressor",offline)).text,/NASA Glenn/);
-  assert.equal(await prepareResearch(question,"thermal switch",offline),undefined);
+  await assert.rejects(prepareResearch(question,"thermal switch",offline),/lookup unavailable/);
+  assert.equal(await prepareResearch(question,"thermal switch",async()=>[]),undefined);
+});
+
+test("open belt references are available without search and exclude crossed drives",async()=>{
+  for(const question of ["How does a belt drive work?","Explain how an open belt drive works."]){
+    let calls=0;
+    const brief=await prepareResearch(question,researchSubject(question),async()=>{calls++;return [];});
+    assert.equal(calls,0);
+    assert.match(brief.text,/pmec\.ac\.in[\s\S]+uptti\.ac\.in/);
+  }
+  assert.equal(await prepareResearch("How does a crossed belt drive work?","crossed belt drive",async()=>[]),undefined);
 });
 
 test("research shares usage and cancellation but preserves one independent specialist slot",async()=>{

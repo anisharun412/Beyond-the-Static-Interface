@@ -387,13 +387,16 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
         if(request.cancelled || questionPending.current!==request)return;
         if(approved){
           setProgress(local?"Checking built-in engineering references…":"Checking public references…");
-          const evidence=await prepareResearch(draft,subject,query=>invoke("work_reference",{view:initial.viewId,query})).catch(()=>undefined);
+          let unavailable=false;
+          const evidence=await prepareResearch(draft,subject,query=>invoke("work_reference",{view:initial.viewId,query}))
+            .catch(()=>{unavailable=true;return undefined;});
           if(request.cancelled || questionPending.current!==request)return;
           if(evidence){
             prompt=evidence.text;
             setProgress("Planning the illustration…");
           }else{
-            setReviewNotice("No reliable public match was available. Generated from your question alone.");
+            setReviewNotice(unavailable?"Reference lookup failed. Continuing with your question alone.":
+              "No suitable reference matched. Continuing with your question alone.");
           }
         }
         // Approval and lookup can outlive a resize. Do not submit a stale
