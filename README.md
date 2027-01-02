@@ -1,12 +1,14 @@
 # DyUI · Dynamic UI with Agents
 
-## Visual explanations · 0.27.1
+## Visual explanations · 0.28.2
 
 Start a new Chat with a DeepSeek model on a compatible Chat Completions endpoint. Try “How does a fluorescent optical fiber fade if its intensity starts at 80 units and drops by 25 percent each second? Show intensity at 0, 1, 2 and 3 seconds.”
 
 Try “How does a centrifugal pump work?” to see the path from the eye of the impeller through a widening collector. DyUI checks the narrated direction of named shafts and flags unsupported inlet pressure claims in this type of illustration.
 
-For recognized subjects such as optical fiber and centrifugal pumps, DyUI can send two built-in source notes to the model with your question. When external research is needed, review the proposed phrase. **Allow this search** sends that phrase to English Wikipedia and Europe PMC. **Continue without search** sends your question alone. In Settings, expand **Last request details** to see which roles ran and whether the artist repaired a rejected drawing.
+For a different shot sequence, try “How does a friction drive work? Start at the small driver, track the contact point and pull back to compare both wheels.” The director can choose each camera target and the surface treatment. The camera keeps the complete assembly in frame. Local image checks test whether blade silhouettes and wheel markers remain visible.
+
+For recognized subjects such as optical fiber, centrifugal pumps and open belt drives, DyUI can send two built-in source notes to the model with your question. When external research is needed, review the proposed phrase. **Allow this search** sends that phrase to English Wikipedia and Europe PMC. **Continue without search** sends your question alone. In Settings, expand **Last request details** to see which roles ran and whether the artist repaired a rejected drawing.
 
 Prefer a particular source? **Work → Research a visual** still lets you supply one. [What leaves the computer](docs/work-to-scene.md) · [Research and design checks](docs/visual-research-architecture.md)
 

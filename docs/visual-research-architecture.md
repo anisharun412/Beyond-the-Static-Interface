@@ -4,9 +4,45 @@
 
 The user should be able to ask a single question in Chat. The director should decide what evidence is missing and request it. The user controls disclosure to external services. Finding sources, extracting visual facts and checking artwork belong to the system. Retain the 0.25.0 manual brief as an override for a reference the user already trusts.
 
+## Research decoding and rotating assemblies in 0.28
+
+The researcher can return a tool argument object, a JSON string or a single JSON code fence. A small vocabulary maps spelling variants such as “cross-section” and “in contact” to existing directions. The 2,048-character bound, strict fields and distinct role names still apply. The broker separates invalid JSON from invalid plan fields. An explicit conflict suppresses the reference. A malformed plan falls back to ordinary direction without spending another request. Earlier traces did not record raw arguments, so the exact cause of the 0.27.1 fallback cannot be reconstructed.
+
+For an eligible independent first turn, the existing Chat Completions broker now handles a single centrifugal discharge or two-wheel transmission in the same way it handles a direct animated transfer. This avoids SDK process startup. It retains the shared budget, cancellation, admission, raster review and matching receipt checks. Selected objects, continuations, existing scenes, ordinary conversation and Work remain outside this shortcut.
+
+The director can specify four camera targets and choose a material finish. The compiler maps a rolling contact shot to the point between shaft centres determined by the radii. Open belts use a wide shot for the coupling. The camera follows a common transform across both wheels and the housing. Shot targets adjust framing within the safe field, so tight assemblies can have limited camera travel.
+
+The local critic compares each pump cue and transition midpoint with a second rendering that omits the repeated vane copies. At 480 by 240 it requires eight high-contrast 3 by 3 interior windows per copy in aggregate. It also checks each wheel index separately at the opening pose. These are provisional thresholds. They do not certify every blade individually, every instant of motion or every type of illustration. The native host binds a fixed repair message to the operation and cue. The existing four-second image budget falls back to structural review if rendering is unavailable.
+
+### Installed 0.28.2 verification
+
+The saved DeepSeek V4.1 Flash Free connection accepted the paired research plan on the same open-belt prompt. It saved the first drawing at 23.011 s with two provider calls, 4,007 input tokens, 2,659 output tokens, zero retries and zero rejections. All four image checks passed. The framing scale moved from 1.00 to 0.84 and back to 1.00. At the final cue the input and output angles were 158° and 73.73°, consistent with the illustrated 35/75 radius ratio. Both labels were visible. After restart both source links, both index marks and the four saved captions were present with no new generation.
+
+The upgrade compared the installed binary and 23 controller files, checked SQLite integrity and foreign keys and retained all 614 checked session records, 1,731 messages, 590 event hashes and the original rows in eight Work tables. TypeScript, 502 repository tests and the Work, film and mechanism browser suites passed. The film suite includes an occlusion that occurs only at the midpoint of a turn. Four focused Rust tests ran on 0.28.0. The full native suite and broad hardware evaluation remain open.
+
+### Installed 0.28.1 follow-up
+
+On the same provider, the pump saved at 24.122 s with two calls and no rejected drawings. The research plan was accepted. Its four captions and both citations survived restart without generation. The blade silhouettes were prominent, though their broad shape resembled a gear. The friction drive saved at 20.849 s with two calls and no rejected drawings. Its 135° input and −67.5° output agreed with the half-speed narration.
+
+The open belt ran twice without a matched reference. Both attempts produced a viewable four-cue sequence, and both failed the research assertion. The first saved at 17.652 s after an outline repair. The second saved at 27.672 s without a repair. The worker returned a paper when run separately. The original UI combined lookup failures and irrelevant results, so the reason for those two misses is unknown. Version 0.28.2 distinguishes those messages and uses paired teaching notes from [PMEC](https://pmec.ac.in/wp-content/uploads/2025/04/Basic-Mechanical-Engineering-23ES1006.pdf#page=199) and [UPTTI](https://www.uptti.ac.in/classroom-content/data/belt%20rope%20chain%20drives.pdf) for the conventional open drive. A crossed-drive subject is outside this pair.
+
+### Installed 0.28.0 run
+
+The same synthetic pump and friction-drive questions used on 0.27.1 ran against the saved DeepSeek V4.1 Flash Free connection. An additional open-belt prompt requested a luminous drawing on dark paper and an input, wide, output sequence. All three research proposals were accepted. The local critic passed the four rendered cues for each scene.
+
+| Question | First save | Model calls | Input / output tokens | Result |
+| --- | ---: | ---: | ---: | --- |
+| Centrifugal pump | 37.719 s | 4 | 15,602 / 5,620 | Two rejected scene proposals before acceptance |
+| Friction drive | 35.710 s | 2 | 3,799 / 785 | First drawing accepted |
+| Open belt drive | 43.749 s | 3 | 6,657 / 5,918 | Initial generation reached 4,096 tokens. One automatic retry |
+
+The pump replay recovered the four captions, tracer and two source links without generation. The friction drive ended at 135° and −75.94° across the touching wheels. The open belt ended at 160° and 71.11° and changed scale from 1.39 to 1.17 and back to 1.39. Its input label did not fit. The pump used section hatching and the friction drive used metallic shading. These are individual observations. Provider latency and proposal quality varied, and the sample cannot establish an average speed improvement.
+
+In 0.28.1 the volute tool asks directly for shell, well, channel and rim colors. The previous schema requested casing and duct paths even though the compiler only used their colors. The agent retains control over blade contours, inlet detail, palette, geometry choices, camera targets and captions. The pump trace only recorded a scene-field failure, so the redundant paths cannot be identified as the cause of either rejection.
+
 ## Engineering references and assembly review in 0.27
 
-The local subject matcher can resolve two cited notes before any external lookup. The current pairs cover centrifugal pumps, optical fiber and gear examples. A centrifugal compressor has one local note. For approved lookups the worker searches two fixed origins concurrently and retains results from either if the other fails. Each response has an eight-second deadline and a 64 KiB limit. The selector prefers a local note, then a matching open article abstract, then a Wikipedia sentence. Source eligibility and title matching cannot establish scientific agreement.
+The local subject matcher can resolve two cited notes before any external lookup. The original pairs cover centrifugal pumps, optical fiber and gear examples. A centrifugal compressor has one local note. For approved lookups the worker searches two fixed origins concurrently and retains results from either if the other fails. Each response has an eight-second deadline and a 64 KiB limit. The selector prefers a local note, then a matching open article abstract, then a Wikipedia sentence. Source eligibility and title matching cannot establish scientific agreement.
 
 The v2 block preserves one or two sources with separate observations. Older v1 drafts remain valid. The specialist compares the evidence and may flag a conflict. An explicit conflict removes the reference from direction. The mechanical critic checks uniquely named clockwise or counterclockwise claims against the change in shaft angle at that cue. A forward flow scene must retain the direction of rotation. The critic also rejects specific unsupported absolute pressure claims and reversed pressure-recovery explanations. These are bounded English rules. Ambiguous names, conditional claims and unfamiliar paraphrases may escape review.
 

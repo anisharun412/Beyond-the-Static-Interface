@@ -1,6 +1,10 @@
 # Living Scene runtime
 
-See the [visual research architecture review](docs/visual-research-architecture.md) for the Work and Chat tool paths, measured execution traces and limitations. On eligible DeepSeek turns, [local routing](apps/desktop/src/visualResearch.ts) proposes a phrase. Approval permits one lookup through the existing native Work command. [Research](services/scene-controller/visual-research.mjs) consumes a separate slot before the director. It returns a typed plan without file, tool or commit authority. The director and visual specialist can share this plan while the simulation works from the original problem. For supported measured artwork, the critic checks visible relationships before presentation.
+See the [visual research architecture review](docs/visual-research-architecture.md) for the Work and Chat paths, measurements and limitations. On eligible DeepSeek turns, [local routing](apps/desktop/src/visualResearch.ts) looks for paired engineering references. When more evidence is needed, approval permits a public phrase lookup through the native Work command. [Research](services/scene-controller/visual-research.mjs) consumes a separate slot before the director. It returns a typed plan without file, tool or commit authority. The director and visual specialist can share this plan while the simulation works from the original problem.
+
+As of 0.28, the [Windows turn handler](services/scene-controller/windows-turn.mjs) can submit eligible independent pump and transmission proposals through the same bounded broker as single-turn transfer scenes. The compiler accepts authored shot targets and a finish. For volute cutaways the provider chooses the housing and outlet palette while the compiler solves their shared profile. Earlier full-outline proposals remain valid. Length-limited mechanism replies get one compact retry within the existing budget. The displayed response still depends on an acknowledged scene commit.
+
+The [offscreen reviewer](apps/desktop/src/reviewFrame.ts) compares rendered frames with and without selected features. The native host accepts only fixed diagnostics tied to an existing operation and cue. Review cannot grant new tools, bypass admission or trigger a second commit.
 
 ## Measured artwork
 

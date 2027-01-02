@@ -14,6 +14,10 @@
 - [x] Compare two source notes, supplement missing evidence with approved public literature and keep the existing manual path. Check partial failure and malformed evidence.
 - [x] Draw the widening volute and tangential outlet, check both spin directions and four outlet sides and flag unsupported pressure claims. Verify both citations on restart.
 - [x] Check explicit rotation claims on named shafts and relative angular speeds of coupled wheels. Exercise direct contact and belt transmission separately.
+- [x] Normalize bounded research proposals, check blade visibility during motion and independently verify wheel markers. Exercise directed framing and the first-turn assembly broker with installed DeepSeek.
+- [x] Remove redundant volute outline generation and distinguish incomplete output from other invalid tool arguments. Verify the old and new pump contracts produce matching geometry.
+- [x] Verify paired open-belt references, directed framing, shaft angles and replay on installed 0.28.2. Distinguish an unavailable lookup from an empty match.
+- [ ] Test human recognition of generated silhouettes separately from contrast. Compare unseen non-rotary assemblies across repeated runs and measure research coverage, first-save latency, retry cost and label retention.
 - [ ] Extend checks to general storyboard relationships and verify rendered part recognition across unfamiliar assemblies. Evaluate stale retrieval during navigation and a disconnected network with the installed app.
 - [ ] Compare [reviewed references, procedural art and frame review](docs/creative-direction.md) on held-out concepts before expanding retrieval or enabling external image review for Studio.
 
