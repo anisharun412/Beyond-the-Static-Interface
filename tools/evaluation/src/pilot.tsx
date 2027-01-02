@@ -47,6 +47,7 @@ function Pilot(){
   const [slot,setSlot]=useState(0),[phase,setPhase]=useState<Phase>("start"),[i,index]=useState(0);
   const [reduced,setReduced]=useState(()=>matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [p,setP]=useState(0),[paused,pause]=useState(false);
+  const [receipt,setReceipt]=useState("");
   const start=useRef(0),rows=useRef<Trial[]>([]),recallFrom=useRef<number[]>([]);
   const title=useRef<HTMLHeadingElement>(null);
   const {mode,task}=schedule(slot)[i],spec=stimulus(task),pair=STIMULI[task],name=tasks[task][0];
@@ -90,13 +91,15 @@ function Pilot(){
     return ()=>cancelAnimationFrame(frame);
   },[phase,paused]);
   function reset(){
-    rows.current=[];recallFrom.current=[];index(0);next("start");
+    setReceipt("");rows.current=[];recallFrom.current=[];index(0);next("start");
   }
   function save(){
     const record:RecordSet={slot,protocol,reduced,trials:rows.current};
     const url=URL.createObjectURL(new Blob([JSON.stringify(record,null,2)],{type:"application/json"}));
     const a=document.createElement("a");
-    a.download="dyui-pilot-"+crypto.randomUUID()+".json";a.href=url;a.click();
+    const code=receipt || crypto.randomUUID();
+    setReceipt(code);
+    a.download="dyui-pilot-"+code+".json";a.href=url;a.click();
     setTimeout(()=>URL.revokeObjectURL(url),3000);
   }
   const prompt=phase==="predict"?"Where will B go next under the rule?":
@@ -112,7 +115,8 @@ function Pilot(){
     <h1 ref={title} tabIndex={-1}>{phase==="start"?"Following a change":phase==="done"?"Session complete":name}</h1>
     {phase==="start" && <div className="intro">
       <p>Compare two versions of a fictional process. Both start together. After a pause, B takes a different path. Remember the routing rule, watch B and identify the station you were following.</p>
-      <p>Six short trials are followed by a memory check. Participation is optional. Choices, timings, tab changes and motion settings stay in memory until you choose to export. No names, network requests or chat data. Withdraw at any time to clear the session.</p>
+      <p>Taking part is optional. Read the study information and consent form first. Ask any questions before you begin. There are six trials and a memory check. Each answer is needed to continue. You may stop at any time.</p>
+      <p>This page keeps your sequence, answers, ratings, timings, motion setting and a flag for pauses or leaving the page in memory. It sends nothing online. You decide whether to save a file at the end. Clearing the session does not delete downloaded files.</p>
       <label>Assigned sequence <select value={slot} onChange={e=>setSlot(+e.target.value)}>
         {Array.from({length:36},(_,n)=><option key={n}>{n}</option>)}</select></label>
       <label><input type="checkbox" checked={reduced} onChange={e=>setReduced(e.target.checked)}/> Reduce motion</label>
@@ -148,7 +152,10 @@ function Pilot(){
       if(i+1===tasks.length){index(0);next("recall");}
       else{index(i+1);next("learn");}
     }}>{n===1?"1 · Hard":n===5?"5 · Easy":n}</button>)}</div>}
-    {phase==="done" && <div className="intro"><p>Six trials recorded. Export one anonymous response file for the researcher, or clear the session. Closing the window discards unexported responses.</p>
+    {phase==="done" && <div className="intro"><p>Your answers are in memory. To share them, save one response file and give it to the researcher as described in the consent form. Otherwise, clear the session. Closing this window discards unsaved answers.</p>
+      {receipt && <div role="status"><p>Keep this private receipt code for questions about your file.</p>
+        <p><code>{receipt}</code></p>
+        <p>Check that the download finished. Exporting again creates a copy. Clearing here does not remove a saved file.</p></div>}
       <button onClick={save}>Export responses</button> <button className="quiet" onClick={reset}>Clear session</button></div>}
   </main>;
 }

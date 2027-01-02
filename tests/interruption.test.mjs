@@ -8,6 +8,7 @@ import {relationships,editRelationship} from "../services/scene-controller/src/r
 import {routeAlternatives,comparisonSummary} from "../services/scene-controller/src/alternatives.ts";
 import {limitBeatRepairs} from "../services/scene-controller/windows-turn.mjs";
 import {conditions,decision,protocol,schedule,score,stimulus,tasks} from "../tools/evaluation/src/interruption.ts";
+import {demonstration} from "../tools/evaluation/src/pilot-example.mjs";
 import {report} from "../tools/evaluation/src/score-pilot.mjs";
 import prompts from "./p2-prompts.json" with {type:"json"};
 
@@ -114,6 +115,16 @@ function session(slot,reduced=false){
       firstMotionMs:!reduced && mode==="motion"?850:null,exposureMs:2801,hidden:false,ease:4};
   })};
 }
+test("the worked pilot example shows denominators, paired directions and exclusions",()=>{
+  const r=demonstration();
+  assert.deepEqual([r.sessions,r.standard.sessions,r.reduced.sessions,r.standardWithoutExtraPauses.sessions],[7,6,1,5]);
+  assert.deepEqual(conditions.map(k=>r.standard.arms[k].correct.prediction),[6,8,10]);
+  assert.deepEqual(r.standard.predictionDirection,{higher:1,same:5,lower:0});
+  assert.equal(r.standard.meanWithinSessionAccuracyDifference.motionMinusInstant.prediction,1/6);
+  assert.equal(r.standardWithoutExtraPauses.meanWithinSessionAccuracyDifference.motionMinusInstant.prediction,.2);
+  assert.equal(r.reduced.arms.motion.medianFirstMotionMs,null);
+  assert.ok(!JSON.stringify(r).includes('"task":'));
+});
 test("pilot scoring separates arms and accessibility, flags interruptions and rejects incomplete or duplicate exports",()=>{
   const a=session(0),b=session(2,true);
   assert.equal(score(a.trials[0]).prediction,false);

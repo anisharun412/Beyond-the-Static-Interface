@@ -13,5 +13,9 @@ apps/desktop/src-tauri/gen/
 *.db-shm
 *.sqlite*
 *.log
+# Keep pilot exports and local study administration outside version control.
+dyui-pilot-*.json
+dyui-summary-*.json
+pilot-private/
 .DS_Store
 Thumbs.db
