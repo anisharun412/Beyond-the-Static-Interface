@@ -5,8 +5,37 @@ import {mkdirSync,writeFileSync,readFileSync,mkdtempSync,rmSync,linkSync,symlink
 import {tmpdir} from "node:os";
 import {openWorkStore} from "../services/scene-controller/work-store.mjs";
 import {projectTools} from "../services/scene-controller/work-project.mjs";
-import {lookupReference} from "../services/scene-controller/work-reference.mjs";
-import {visualBrief,parseVisualBrief} from "../packages/protocol/src/visual-reference.ts";
+import {lookupReference,researchSources} from "../services/scene-controller/work-reference.mjs";
+import {visualBrief,parseVisualBrief,evidenceBrief} from "../packages/protocol/src/visual-reference.ts";
+
+test("public research isolates failed sources and admits only open, identified articles",async()=>{
+  const paper={title:"Optical fiber",pmid:"52345",source:"MED",isOpenAccess:"Y",abstractText:"<p>Light propagates through a core.</p>"};
+  const calls=[];
+  const request=async(url,options)=>{
+    calls.push(url.origin);
+    assert.equal(options.credentials,"omit");
+    assert.equal(options.redirect,"error");
+    if(url.hostname==="en.wikipedia.org")throw Error("unavailable");
+    assert.equal(url.searchParams.get("query"),'TITLE:"Optical fiber" AND OPEN_ACCESS:y AND SRC:MED');
+    return Response.json({resultList:{result:[paper,{...paper,title:"Retraction notice"}]}});
+  };
+  await assert.rejects(researchSources("private\nsubject",request));
+  assert.deepEqual(calls,[]);
+  assert.deepEqual(await researchSources("Optical fiber",request),[
+    {title:"Optical fiber",extract:"Light propagates through a core.",url:"https://europepmc.org/article/MED/52345"}]);
+  assert.deepEqual(calls.sort(),["https://en.wikipedia.org","https://www.ebi.ac.uk"]);
+  await assert.rejects(researchSources("Optical fiber",async()=>{throw Error("offline");}),/lookup/);
+});
+
+test("paired observations round trip separately and reject partial or nested briefs",()=>{
+  const sources=[{source:"A",observation:"An inner part."},{source:"B",observation:"An outer part."}];
+  const prompt="How does a pump work?",draft=evidenceBrief(prompt,sources);
+  assert.deepEqual(parseVisualBrief(draft),{question:prompt,reference:{...sources[0],sources}});
+  for(const bad of [draft+"\nextra",draft+draft,draft.slice(0,draft.lastIndexOf("\n"))])
+    assert.deepEqual(parseVisualBrief(bad),{question:bad});
+  assert.equal(evidenceBrief(draft,sources),"");
+  assert.equal(evidenceBrief(prompt,[...sources,...sources]),"");
+});
 
 test("reference lookup transmits one public subject and constructs revision links locally",async()=>{
   let calls=0;

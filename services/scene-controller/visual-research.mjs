@@ -16,7 +16,7 @@ const instructions=[
   "Choose the relationship visible throughout the shot. Inside means a cutaway revealing an inner part enclosed by the anchor. Touching means joined surfaces. Beside or separate means independent visible forms.",
   "Choose long for a slender object, compact for a roughly equal footprint, free otherwise. Select the most revealing viewpoint.",
   "Plan three visual beats in change, detail and consequence. Preserve part identity. Show one distinctive feature, its causal action, then the outcome. No measurements or styling instructions.",
-  "Use basis excerpt only when the supplied sentence directly supports the relationship. Mark inferred physical features as inferred. Mark conflicting or unrelated evidence conflict."
+  "Use the full sources list when present. Compare the sources and use only compatible facts about this subject. Do not assume operating conditions, values or dimensions. Use basis excerpt only for directly supported relationships. Mark inferred features inferred. Mark conflicting or unrelated evidence conflict."
 ].join(" ");
 
 export async function researchDirection({meter,model,key,endpoint,signal,question,reference}){

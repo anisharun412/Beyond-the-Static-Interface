@@ -25,13 +25,13 @@ export function ReferenceResearch({view,onDraft}:{view:string;onDraft?:(text:str
     finally{setSearching(false);}
   }
   return <div className="pa-research">
-    <p>Use your own source below or search English Wikipedia. Search sends only this phrase to Wikipedia. Keep private details out.</p>
+    <p>Use your own source or send this phrase to English Wikipedia and Europe PMC. Keep private details out.</p>
     <label>Public subject<input maxLength={96} disabled={searching} placeholder="Optical fiber" value={subject} onChange={e=>setSubject(e.target.value)}/></label>
-    <button type="button" onClick={()=>void search()} disabled={searching||!remaining||subject.trim().length<3}>Search Wikipedia</button>
+    <button type="button" onClick={()=>void search()} disabled={searching||!remaining||subject.trim().length<3}>Search public sources</button>
     <small role="status">{searching?"Searching…":notice} {!remaining&&!searching?"Search limit reached for this panel.":""}</small>
     {results.map(s=><details key={s.url}>
       <summary>{s.title}</summary>
-      <p>{s.extract}</p><small>Wikipedia contributors · CC BY-SA · {s.url}</small>
+      <p>{s.extract}</p><small>{s.url.startsWith("https://europepmc.org/")?"Europe PMC · Article abstract":"Wikipedia contributors · CC BY-SA"} · {s.url}</small>
       <button type="button" onClick={()=>setSource(s.title+" "+s.url)}>Use {s.title}</button>
     </details>)}
     <label>Source<input maxLength={200} placeholder="Source name or public URL" value={source} onChange={e=>setSource(e.target.value)}/></label>

@@ -105,7 +105,7 @@ try{
   }
   await button("Research a visual").click();
   await page.getByLabel("Public subject").fill("Fibre");
-  await button("Search Wikipedia").click();
+  await button("Search public sources").click();
   await page.getByText("Fibre",{exact:true}).click();
   await button("Use Fibre").click();
   await page.getByLabel("Observation",{exact:true}).fill("Thin inner core");

@@ -11,7 +11,7 @@ import {oauthConnection} from "./work-oauth.mjs";
 import {workTrace} from "./work-trace.mjs";
 import {gitReview} from "./work-git.mjs";
 import {terminal} from "./work-terminal.mjs";
-import {lookupReference} from "./work-reference.mjs";
+import {researchSources} from "./work-reference.mjs";
 
 const input=createInterface({input:process.stdin,crlfDelay:Infinity});
 const lines=input[Symbol.asyncIterator]();
@@ -32,7 +32,7 @@ async function approve(detail){
 try{
   const req=JSON.parse((await lines.next()).value);
   if(process.argv[2]==="--reference"){
-    emit({references:await lookupReference(req.query)});
+    emit({references:await researchSources(req.query)});
   }else{
   const {root,chat,project,file,action,turn}=req;
   const {DYUI_PROVIDER_ENDPOINT:endpoint,DYUI_PROVIDER_PROTOCOL:protocol,DYUI_AGENT_MODEL:model,DYUI_ANTHROPIC_API_KEY:key}=process.env;

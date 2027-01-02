@@ -77,7 +77,7 @@ try {
   let reference=brief;
   if(brief && !variant && !offline && meter.policy.directScenes && handoff.revision===0 &&
     !handoff.scope && !handoff.continuation && !handoff.nodes?.length && utterance.length<=512 &&
-    brief.observation.startsWith("“") && brief.source.includes("https://en.wikipedia.org/w/index.php?oldid=")){
+    (brief.sources || (brief.observation.startsWith("“") && brief.source.includes("https://en.wikipedia.org/w/index.php?oldid=")))){
     const plan=await researchDirection({meter,model,key,endpoint,signal:controller.signal,question:utterance,reference:brief});
     if(plan?.conflict)reference=undefined;
     else if(plan)reference={...brief,plan};

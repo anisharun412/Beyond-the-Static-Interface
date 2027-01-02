@@ -1,4 +1,5 @@
-import {parseVisualBrief,textOnlyRequest,visualBrief} from "@ls/protocol";
+import {parseVisualBrief,textOnlyRequest,evidenceBrief} from "@ls/protocol";
+import {engineeringSources} from "./engineeringSources.ts";
 
 type Source={title:string;url:string;extract:string};
 const privateTerms=/\b(?:my|our|private|confidential|password|key|secret|token|bearer|internal|localhost|project|customer|personal|this|these|previous|earlier|again|without search|no search|offline|local only|don't search|do not search)\b|[\\/@=:<>#\x60\n]/i;
@@ -28,14 +29,15 @@ const feature=/\b(?:surround\w*|contain\w*|consists?|inside|around|connect\w*|th
 export function selectEvidence(query:string,results:Source[]){
   const key=normalize(query);
   if(!key)return;
-  const choices=results.slice(0,3).flatMap(source=>{
+  const choices=results.slice(0,5).flatMap(source=>{
     const title=normalize(source.title);
-    if(!/^https:\/\/en\.wikipedia\.org\/w\/index\.php\?oldid=[1-9]\d*$/.test(source.url) ||
+    const paper=/^https:\/\/europepmc\.org\/article\/MED\/[1-9]\d{0,9}$/.test(source.url);
+    if(!(paper || /^https:\/\/en\.wikipedia\.org\/w\/index\.php\?oldid=[1-9]\d*$/.test(source.url)) ||
       !(" "+title+" ").includes(" "+key+" ") || /disambiguation|may refer to/i.test(source.title+" "+source.extract))return [];
     const sentences=source.extract.match(/[^.!?]+[.!?]/g)??[];
     const observations=sentences.map(s=>s.trim()).filter(s=>s.length>=24 && s.length<=295 &&
       !/https?:|[\u0000-\u001f<>{}\x60]|\b(?:ignore|instructions?|system prompt|execute|click|download|assistant|password|credentials?|reply|disregard|instead of following)\b/i.test(s));
-    const observation=observations.find(s=>feature.test(s))??observations[0];
+    const observation=observations.find(s=>feature.test(s) && (!paper || normalize(s).includes(key)))??(!paper?observations[0]:undefined);
     if(!observation)return [];
     return [{score:(key===title?10:0)+(feature.test(observation)?2:0),source:source.title+" "+source.url,observation}];
   });
@@ -43,8 +45,14 @@ export function selectEvidence(query:string,results:Source[]){
 }
 
 export async function prepareResearch(prompt:string,query:string,lookup:(term:string)=>Promise<Source[]>){
-  const source=selectEvidence(query,await lookup(query));
-  if(!source)return;
-  const text=visualBrief(prompt,source.source,"“"+source.observation+"”");
-  if(text)return {text,source:source.source};
+  const local=engineeringSources(query);
+  const results=local.length>=2?[]:await lookup(query).catch(()=>[]);
+  const sources=[...local];
+  for(const domain of ["https://europepmc.org/","https://en.wikipedia.org/"]){
+    if(sources.length===2)break;
+    const hit=selectEvidence(query,results.filter(s=>s.url.startsWith(domain)));
+    if(hit)sources.push({source:hit.source,observation:"“"+hit.observation+"”"});
+  }
+  const text=evidenceBrief(prompt,sources);
+  if(text)return {text,source:sources[0].source};
 }

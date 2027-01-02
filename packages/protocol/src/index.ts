@@ -1,5 +1,5 @@
 export { effortLevels, textOnlyRequest, geminiEndpoint, usesGeminiThinking } from "./chat.ts";
-export { parseVisualBrief, visualBrief } from "./visual-reference.ts";
+export { parseVisualBrief, visualBrief, evidenceBrief,type VisualEvidence } from "./visual-reference.ts";
 
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface Point { x: number; y: number }

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {ResearchPermission} from "./ResearchPermission";
 import {prepareResearch,researchSubject} from "./visualResearch";
+import {engineeringSources} from "./engineeringSources";
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 import { createCatalog } from "@ls/catalog";
 import { createSolver } from "@ls/layout-worker";
@@ -377,14 +378,15 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
         workspace==="chat" && provider.source!=="fixture" && provider.route?.protocol==="openai" &&
         /(?:^|\/)deepseek[-/]/i.test(provider.model??"") && researchSubject(draft);
       if(subject && initial.viewId){
-        const approved=await new Promise<boolean>(resolve=>{
+        const local=engineeringSources(subject).length>=2;
+        const approved=local || await new Promise<boolean>(resolve=>{
           const choose=(allow:boolean)=>{dismissResearch.current=undefined;setResearch(undefined);resolve(allow);};
           dismissResearch.current=()=>{request.cancelled=true;choose(false);};
           setResearch({subject,choose});
         });
         if(request.cancelled || questionPending.current!==request)return;
         if(approved){
-          setProgress("Checking public references…");
+          setProgress(local?"Checking built-in engineering references…":"Checking public references…");
           const evidence=await prepareResearch(draft,subject,query=>invoke("work_reference",{view:initial.viewId,query})).catch(()=>undefined);
           if(request.cancelled || questionPending.current!==request)return;
           if(evidence){
