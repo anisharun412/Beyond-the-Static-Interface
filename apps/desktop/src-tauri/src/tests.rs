@@ -156,11 +156,88 @@ fn authored_motion_recovers_and_grounds_a_selected_mark() {
     }
     let hit = json!({"nodeId":id,"stamp":plan["stamp"],"frameId":2,"revision":1,
         "modality":"pointer","regionId":"cue-1-line"});
-    let reference = host.ground(&hit).unwrap();
+    let mut sampled=hit.clone();
+    for bad in [json!({"index":0,"progress":0.45,"entrance":1.0}),
+                json!({"index":1,"progress":1.1,"entrance":1.0})] {
+        sampled["studioSample"]=bad;
+        assert!(host.ground(&sampled).is_none());
+    }
+    sampled["studioSample"]=json!({"index":1,"progress":0.45,"entrance":1.0});
+    let reference = host.ground(&sampled).unwrap();
+    assert_eq!(reference["studioSample"],sampled["studioSample"]);
     assert_eq!(reference["excerpt"], "Step 2 · line · Fetch a line");
     let next = host.begin_question(&view, Some(&reference), true).unwrap();
     assert_eq!(next.handoff["nodes"][0]["studio"]["tracks"][0]["id"], "line");
     assert_eq!(next.handoff["nodes"][0]["studio"]["finish"], "section");
+    assert_eq!(next.handoff["scope"]["studioSample"],sampled["studioSample"]);
+}
+
+#[test]
+#[ignore = "Sends synthetic creation and scoped edit prompts using saved DeepSeek after cargo build"]
+fn live_deepseek_semantic_scene() {
+    let dir = tempfile::tempdir().unwrap();
+    let view = display();
+    let mut node = serde_json::Value::Null;
+    let mut prior = serde_json::Value::Null;
+    for revision in 0..=2 {
+        let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+        host.viewport(true);
+        host.focus(true);
+        let reference = if revision == 0 { None } else {
+            let scene = host.projection().unwrap();
+            assert_eq!(scene["rev"], revision);
+            let saved = &scene["nodes"][0];
+            assert_eq!(saved["id"], node);
+            assert_eq!(saved["props"], prior);
+            let plan = host.restore_plan(&view, revision, node.as_str(), None).unwrap();
+            for (phase, frame) in [("started",1), ("settled",2)] {
+                assert!(host.acknowledge(&json!({"stamp":plan["stamp"],"revision":revision,"phase":phase,"frameId":frame})));
+            }
+            let hit = json!({"nodeId":node,"stamp":plan["stamp"],"frameId":2,"revision":revision,
+                "modality":"pointer","regionId":"cue-2-story-wiper",
+                "studioSample":{"index":2,"progress":0.4,"entrance":1.0}});
+            let selected = host.ground(&hit).unwrap();
+            if revision == 2 {
+                let w = &prior["semantic"]["wiring"];
+                let start = w["start"].as_f64().unwrap();
+                assert!((0.1..0.9).contains(&start));
+                assert_eq!(w["highEnd"], "right");
+                assert_eq!(w["start"], prior["semantic"]["plan"]["shots"][2]["sweep"]["to"]);
+                eprintln!("Reopened the same node at revision 2, held fraction {start:.5}");
+                break;
+            }
+            assert_eq!(prior["semantic"]["wiring"]["highEnd"], "left");
+            assert!(prior["steps"][2].as_str().unwrap().contains("slides left"));
+            Some(selected)
+        };
+        let q = host.begin_question(&view, reference.as_ref(), true).unwrap();
+        let model = &q.provider.as_ref().expect("No saved connection").model;
+        assert!(model.to_ascii_lowercase().contains("deepseek"));
+        host.start_scene_stream(&q).unwrap();
+        let prompt = if revision == 0 {
+            "How does a slide potentiometer work? Show a cutaway and a close-up. The left end is at higher potential. Move the wiper to the left."
+        } else {
+            "Swap the end connections on this slider. Keep the wiper exactly at the selected position. Update the existing animation."
+        };
+        let clock = std::time::Instant::now();
+        let mut attempts = 0;
+        q.run(prompt.into(),None,|_|{},|beat,_| {
+            attempts+=1;
+            match host.stream_beat(&q,&beat) {
+                Ok(Some(receipt))=>Ok(receipt),
+                Err(Error::Rejected(message))=>Ok(json!({"error":message})),
+                _=>Err(Error::Protocol)
+            }
+        }).unwrap();
+        eprintln!("Turn {} in {:.2}s, host submissions {attempts}",revision+1,clock.elapsed().as_secs_f64());
+        let scene=host.projection().unwrap();
+        assert_eq!(scene["rev"],revision+1);
+        assert_eq!(scene["nodes"].as_array().unwrap().len(),1);
+        if revision==0 {node=scene["nodes"][0]["id"].clone();}
+        assert_eq!(scene["nodes"][0]["id"],node);
+        prior=scene["nodes"][0]["props"].clone();
+        assert_eq!(prior["semantic"]["version"],1);
+    }
 }
 
 #[test]

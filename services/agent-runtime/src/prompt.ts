@@ -42,5 +42,11 @@ export function scenePrompt(visual: boolean, selection: boolean, createItem: boo
   else instructions.push(createItem
     ? 'Propose one scene item. For a sequence, process or flow diagram return {"type":"spawn_flow","steps":["First","Next"]} with 2–8 ordered single-line labels of at most 96 UTF-16 units each. Otherwise return {"type":"spawn_prose","text":"the explanation"}. Use only JSON, no extra keys. A diagram illustrates steps and never executes them. Return null if unable to comply.'
     : "Answer directly. This is a read-only question. Do not propose or claim scene changes.");
+  if(selection)instructions.push(
+    "For a question about the selected instant, scene.scope.displayedState is the sampled pose. Report its slider.positionFromLeft and outputFraction as percentages if useful. These are normalized illustrative values, not measured volts. Do not use the caption endpoint or infer an absent sample."
+  );
+  if(selection && visual)instructions.push(
+    "For a requested edit to a selected node with graph, use exactly one mcp__scene__submit_beat on beat 1. Use scene.revision and ops [{type:'update',id:scene.scope.nodeId,content:{type:'edit_relationship',change:{action:'swapEnds'}}}]. Use the actual ID string. This takes precedence over drawing a replacement. The host preserves the captured slider position on swapEnds. Other change objects are {action:'setHighEnd',end:'left'|'right'}, {action:'slide',direction:'left'|'right'}, {action:'mount',parent:partId|null} for the selected passenger, {action:'frameWith',partner:partId|null} for the selected shot focus, or {action:'response',amount:0..1} for a coupled material. Use IDs in the graph. Do not invent support for other edits. Answer inspection questions without changing the scene."
+  );
   return instructions.join("\n");
 }

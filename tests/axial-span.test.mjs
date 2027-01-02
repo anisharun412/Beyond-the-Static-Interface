@@ -1,4 +1,6 @@
 import test from "node:test";
+import {editSelected} from "../services/scene-controller/src/semantic-edit.ts";
+import {compileGraph} from "../services/scene-controller/src/simulation/storyboard.ts";
 import assert from "node:assert/strict";
 import {sampleStudio,sampleMotion,drawingTime} from "@ls/choreography";
 import {spatialFilm,spatialTool} from "../services/scene-controller/src/simulation/spatial-film.ts";
@@ -21,6 +23,13 @@ test("profile authoring seats a serial mount with changing widths, repeated ink 
   for(const direction of ["up","down","right","left"]){
     a.coupling.direction=direction;
     const s=spatialFilm(a,undefined,q);
+    assert.deepEqual(compileGraph(s.semantic),s);
+    const selection={regionId:"cue-1-story-material",studioSample:{index:1,progress:.8,entrance:1}};
+    const changed=editSelected(s,selection,{action:"response",amount:.2},"Change the bulge.").scene;
+    assert.equal(changed.semantic.plan.coupling.response,.2);
+    assert.equal(s.semantic.plan.coupling.response,.8);
+    assert.notDeepEqual(changed.frames[1],s.frames[1]);
+    assert.deepEqual(changed.semantic.plan.coupling.second,s.semantic.plan.coupling.second);
     const dim=["up","down"].includes(direction)?"h":"w";
     const size=(i,k)=>box(sampleStudio(s.frames,i,1),k)[dim];
     assert.ok(size(1,"material")<size(0,"material"));

@@ -22,7 +22,12 @@ const bundle=await build({stdin:{resolveDir:process.cwd(),loader:"tsx",contents:
   import {createRoot} from "react-dom/client";
   import {LiveStage} from "./apps/desktop/src/LiveStage";
   import {reviewFrame} from "./apps/desktop/src/reviewFrame";
+  import {readHit} from "./apps/desktop/src/proseInput";
   window.reviewFrame=reviewFrame;
+  for(const type of ["pointerdown","keydown"])
+    document.addEventListener(type,e=>{
+      window.lastHit=readHit("example",document.querySelector("main"),e.target,type==="keydown"?"keyboard":"pointer");
+    },true);
   const root=createRoot(document.querySelector("main"));
   window.loadStage=(stage,key)=>root.render(<LiveStage key={key} stage={stage} interactive storageKey={key}/>);
 `},jsx:"automatic",bundle:true,write:false,outdir:"out",define:{"process.env.NODE_ENV":'"production"'}});
@@ -198,6 +203,9 @@ try{
   await cursor.focus();
   await page.keyboard.press("Enter");
   assert.equal(await page.locator(".live-stage").getAttribute("data-running"),"false");
+  const keyboardHit=await page.evaluate(()=>window.lastHit);
+  assert.equal(keyboardHit.regionId,"cue-1-cursor");
+  assert.deepEqual(keyboardHit.studioSample,{index:1,progress:1,entrance:1});
   const review=await page.evaluate(stage=>window.reviewFrame({width:1040,height:630,
     objects:[{op:1,band:"focus",rect:{x:0,y:0,w:1040,h:630},stage}]}),studio);
   assert.match(review,/^data:image\/png;base64,iVBOR/);
@@ -208,6 +216,10 @@ try{
   // its witnessed position before it settles or the next cue starts.
   const box=await page.locator('[data-region="cue-0-cell1"]').boundingBox();
   await page.mouse.click(box.x+box.width/2,box.y+box.height/2);
+  const hit=await page.evaluate(()=>window.lastHit);
+  assert.equal(hit.regionId,"cue-0-cell1");
+  assert.equal(hit.studioSample.index,0);
+  assert.ok(hit.studioSample.progress>0 && hit.studioSample.progress<1);
   assert.equal(await page.locator(".live-stage").getAttribute("data-cue"),"0");
   assert.equal(await page.locator(".live-stage").getAttribute("data-running"),"false");
   const transform=()=>page.locator('[data-region="cue-0-cell1"]').evaluate(el=>el.style.transform);

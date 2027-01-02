@@ -1,3 +1,4 @@
+import {editSelected,sampledPart} from "./src/semantic-edit.ts";
 import {independentBrief} from "./src/visual-brief.ts";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -80,7 +81,7 @@ function drawingFeedback(error,frames){
 
 // Scope retries to this admitted turn. A claimed ordinal change must not
 // refresh the allowance. Only a successful host receipt starts a new beat.
-export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter,delegate) {
+export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter,delegate,handoff) {
   let failures=0;
   const stop="Visual repair limit reached. Explain the limitation in text and finish without further tool calls.";
   return async (beat,drawings)=>{
@@ -95,6 +96,22 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter,dele
     let rejectionCategory;
     let standardLayout=false;
     const first=beat?.ops?.[0];
+    const scoped=handoff?.scope;
+    const selected=scoped && handoff.nodes?.find(n=>n.id===scoped.nodeId)?.studio;
+    let editSummary;
+    if(beat.ops?.some(op=>op?.content?.type==="edit_relationship")){
+      if(!selected?.semantic || scoped.revision!==handoff.revision || beat.version!==1 ||
+          beat.beatNo!==1 || beat.baseRev!==handoff.revision || beat.ops.length!==1 ||
+          first.type!=="update" || first.id!==scoped.nodeId || textOnlyRequest(prompt))
+        error="Use one revision-bound edit on the selected storyboard.";
+      else try{
+        const result=editSelected(selected,scoped,first.content.change,prompt);
+        simulation=[result.scene];
+        editSummary=result.summary;
+      }catch(issue){
+        error=issue.name==="ZodError"?"Invalid relationship edit. Check the action and its fields.":issue.message;
+      }
+    }
     const eligible=delegate && beat?.version===1 && beat.baseRev===0 && beat.beatNo===1 &&
       Array.isArray(beat.ops) && beat.ops.length===1 && first?.type==="create" && !textOnlyRequest(prompt);
     const sampleIssue=first?.content?.type==="simulate_model"?first.content.program?.sampleIssue:undefined;
@@ -241,7 +258,9 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter,dele
         error && kind==="simulate_model"?(hint?sampleIssue:failureCategory(error)):
           rejectionCategory??(error?.includes("28 KiB")?"size":undefined));
     }
-    if((simulation || lesson) && !receipt.error && receipt.beatNo===beat.beatNo && receipt.revision===beat.baseRev+ops.length){
+    if(editSummary && !receipt.error && receipt.beatNo===1 && receipt.revision===beat.baseRev+1)
+      onSimulation(editSummary);
+    if(!editSummary && (simulation || lesson) && !receipt.error && receipt.beatNo===beat.beatNo && receipt.revision===beat.baseRev+ops.length){
       const ids=ops.map(op=>receipt.refMap?.[op.alias]);
       if(ids.every(id=>typeof id==="string" && id) && ids.includes(receipt.nodeId) && new Set(ids).size===ids.length){
         const summary=modelSummary??simulation[0].steps.map((step,i)=>[step,simulation[1]?.steps[i]].filter(Boolean).join(" ")).join("\n\n");
@@ -339,7 +358,22 @@ export async function runWindowsTurn({ executable, resources, handoff, utterance
   const admitBeat=submitBeat && limitBeatRepairs(beat=>{
     deadline.throwIfAborted();
     return submitBeat(beat);
-  },utterance,text=>{simulationAnswer=text;},meter,delegate);
+  },utterance,text=>{simulationAnswer=text;},meter,delegate,handoff);
+  // Only the broker owns the full recording. Project the state from the
+  // selected sample once, never from the latest mutable player cursor.
+  let projection=handoff;
+  const selected=scoped && handoff.nodes?.find(n=>n.id===handoff.scope.nodeId)?.studio;
+  if(selected && handoff.scope.studioSample){
+    const state=sampledPart(selected,handoff.scope);
+    if(!state)throw new Error("Invalid selection evidence");
+    projection={...handoff,scope:{...handoff.scope,displayedState:state}};
+    if(selected.semantic){
+      const {parts,shots,coupling}=selected.semantic.plan;
+      const graph={mode:selected.semantic.mode,parts:parts.map(({id,label,role,mountedOn,surfaceOf})=>
+        ({id,label,role,mountedOn,surfaceOf})),coupling,shot:shots[state.index],wiring:selected.semantic.wiring};
+      projection.nodes=handoff.nodes.map(n=>n.id===handoff.scope.nodeId?{...n,studio:undefined,graph}:n);
+    }
+  }
   if(directTransferEligible({handoff,utterance,delegate,meter,submitBeat,evidence}))
     return directTransfer({utterance,model,send,deadline,admitBeat,handoff,summary:()=>simulationAnswer});
   const bridge = spawn(executable, ["--agent-bridge", resources], {
@@ -404,7 +438,7 @@ export async function runWindowsTurn({ executable, resources, handoff, utterance
       if (["ready", "spawn", "provider", "done", "failed", "cliInput", "cliEnd", "cliKill"].includes(event.kind)) trace("SDK %s", event.kind);
       if (event.kind === "ready" && !ready) {
         ready = true;
-        sdkInput({ handoff, utterance, model, canReadSelection: scoped, createNote, sceneTurn:!!submitBeat,work:work?.config,reportActivity:!!activity });
+        sdkInput({ handoff:projection, utterance, model, canReadSelection: scoped, createNote, sceneTurn:!!submitBeat,work:work?.config,reportActivity:!!activity });
       } else if(ready && work && event.kind==="work" && Number.isSafeInteger(event.id)){
         if(event.name==="store")trace("Session mirror operation");
         concurrent(work.call(event.name,event.input).then(result=>sdkInput({kind:"workReply",id:event.id,result})));
