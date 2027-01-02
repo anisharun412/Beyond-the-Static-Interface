@@ -49,9 +49,17 @@ function streamPreview(emit){
       try{e=JSON.parse(data);}catch{continue;}
       if(e?.type==="message_start")emit(null);
       if(e?.type==="content_block_delta" && e.delta?.type==="text_delta" && typeof e.delta.text==="string" && left>0){
-        const text=e.delta.text.slice(0,Math.min(left,4096));
-        left-=text.length;
-        if(text)emit(text);
+        // Keep complete Unicode scalars on the native JSON boundary. A
+        // single large delta can span more than one preview frame.
+        const text=e.delta.text.toWellFormed();
+        for(let i=0;i<text.length && left>0;){
+          let end=Math.min(text.length,i+left,i+4096);
+          if(end<text.length && /[\uD800-\uDBFF]/.test(text[end-1]))end--;
+          if(end===i){left=0;break;}
+          emit(text.slice(i,end));
+          left-=end-i;
+          i=end;
+        }
       }
     }
   };

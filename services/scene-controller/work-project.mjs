@@ -86,7 +86,7 @@ export function projectTools({root,readOnly,signal,approve,checkpoint,run=runCom
         before.indexOf(old)<0 || before.indexOf(old)!==before.lastIndexOf(old)))throw Error("batch");
       const after=manual || before===null?text:before.replace(old,()=>text);
       size+=(before?.length??0)+after.length;
-      if(before===after || (before?.length??0)>16000 || after.length>16000 || size>96000)throw Error("batch");
+      if(before===after || (before?.length??0)>16000 || after.length>16000 || size>96000 || !after.isWellFormed())throw Error("batch");
       return {path,before,after};
     });
     const hunks=files.map(ranges);
@@ -150,14 +150,15 @@ export function projectTools({root,readOnly,signal,approve,checkpoint,run=runCom
         if(name==="edit" && (before===null || typeof args.old!=="string" || !args.old ||
           before.indexOf(args.old)<0 || before.indexOf(args.old)!==before.lastIndexOf(args.old)))return reject();
         const after=name==="write"?args.text:before.replace(args.old,()=>args.text);
-        if(after===before || after.length>16000)return reject();
+        // Splitting a surrogate pair in an edit can invalidate an otherwise
+        // well-formed replacement. Check the full text before requesting approval.
+        if(after===before || after.length>16000 || !after.isWellFormed())return reject();
         const files=[{path,before,after}],hunks=files.map(ranges);
         const decision=await approve({name,detail:path,before,after,hunks});
         if(!decision)return reject();
         const selected=resolveEdits(files,hunks,decision)[0];
         const save=checkpoint(selected);
-        replace(path,before,selected.after);
-        save();
+        apply([selected],save);
         return result("Saved "+path+(after!==selected.after?". User accepted only some changes. Do not retry omissions.":""));
       }
       if(name==="command" && typeof args.command==="string" && args.command.trim() &&
@@ -228,7 +229,8 @@ export function projectTools({root,readOnly,signal,approve,checkpoint,run=runCom
       if(e.message==="rollback")throw e;
       return reject();
     }},
-    undo:({path,before,after,files})=>files?apply(files.map(f=>({path:f.path,before:f.after,after:f.before}))):replace(path,after,before)
+    undo:({path,before,after,files},finish)=>apply(
+      (files??[{path,before,after}]).map(f=>({path:f.path,before:f.after,after:f.before})),finish)
   };
 }
 

@@ -114,9 +114,14 @@ export function openWorkStore(file,scope){
         if(archived())throw Error("archived");
         const row=latest();
         if(!row || JSON.parse(row.data).path!==path)throw Error("changed");
-        try{tools.undo(JSON.parse(row.data));}catch(e){throw Error(e.message==="rollback"?"rollback":"changed");}
-        // Zero is reserved for an unconfirmed write or a pre-0.16.2 rollback.
-        run("UPDATE checkpoint SET applied=-1 WHERE rowid=?",row.id);
+        // Confirm while apply() can still restore the affected files. Zero
+        // remains reserved for an unconfirmed write or pre-0.16.2 rollback.
+        try{
+          tools.undo(JSON.parse(row.data),()=>{
+            if(!run("UPDATE checkpoint SET applied=-1 WHERE session=? AND rowid=? AND applied=1",id,row.id).changes)
+              throw Error("changed");
+          });
+        }catch(e){throw Error(e.message==="rollback"?"rollback":"changed");}
       },
       complete(prompt,answer,parent){
         transaction(()=>{

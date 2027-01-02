@@ -137,7 +137,7 @@ try {
   const answer = await runWindowsTurn({ executable: process.argv[2], resources: process.argv[3],
     activity:reportProgress && !offline && protocol==="openai"?event=>{
       if(["answer","reset"].includes(event.phase))
-        preview(event.phase==="reset"?null:event.text.slice(0,4096));
+        preview(event.phase==="reset"?null:event.text.slice(0,4096).toWellFormed());
     }:undefined,
     geminiThinking:protocol==="openai" && usesGeminiThinking(endpoint,model),
     model:protocol ? "claude-sonnet-4-6" : model, send, completeBeat:upstream.completeBeat, meter, delegate,

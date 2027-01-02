@@ -66,6 +66,17 @@ test("Messages streams visible Unicode text before the provider closes and exclu
   writer.close();
   await pending;
 });
+test("large provider text deltas preserve Unicode and order across bounded native preview frames",async()=>{
+  const seen=[];
+  const meter=createTurnMeter({...settings,protocol:"anthropic",preview:value=>seen.push(value),
+    request:async()=>{
+      const events=["A".repeat(4095)+"🙂"+"B".repeat(4094)+"😄","more"];
+      return new Response(events.map(text=>"data: "+JSON.stringify({type:"content_block_delta",delta:{type:"text_delta",text}})+"\n\n").join(""));
+    }});
+  await meter.generate(endpoint,{body:JSON.stringify({max_tokens:4096,stream:true})});
+  assert.ok(seen.every(s=>s.length<=4096 && s.isWellFormed()));
+  assert.equal(seen.join(""),"A".repeat(4095)+"🙂"+"B".repeat(4094));
+});
 const reply=usage=>Response.json({usage,choices:[{finish_reason:"stop",message:{role:"assistant",content:"OK"}}]});
 
 test("route policy preserves provider restrictions and never grants delegation by model name",()=>{

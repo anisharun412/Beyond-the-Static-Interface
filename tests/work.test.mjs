@@ -4,6 +4,7 @@ import {join} from "node:path";
 import {mkdirSync,writeFileSync,readFileSync,mkdtempSync,rmSync,linkSync,symlinkSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {openWorkStore} from "../services/scene-controller/work-store.mjs";
+import {DatabaseSync} from "node:sqlite";
 import {projectTools} from "../services/scene-controller/work-project.mjs";
 import {lookupReference,researchSources} from "../services/scene-controller/work-reference.mjs";
 import {visualBrief,parseVisualBrief,evidenceBrief} from "../packages/protocol/src/visual-reference.ts";
@@ -571,6 +572,46 @@ test("read-only tools and rejected requests never run a command or contact a URL
     }
   }
   assert.equal(calls,0);
+});
+test("a failed checkpoint cannot leave a single-file tool edit on disk",async t=>{
+  const {root,tools}=sample(t,{checkpoint:()=>()=>{throw Error("disk");}});
+  const path="note.txt",file=join(root,path);
+  assert.ok((await tools.call("write",{path,text:"new"})).error);
+  assert.throws(()=>readFileSync(file),/ENOENT/);
+  writeFileSync(file,"prior");
+  assert.ok((await tools.call("edit",{path,old:"prior",text:"next"})).error);
+  assert.equal(readFileSync(file,"utf8"),"prior");
+});
+test("failed SQLite undo confirmation restores the working tree and can be retried",async t=>{
+  const {root,folder,tools,s}=sample(t);
+  const path="note.txt",file=join(root,path);
+  const db=new DatabaseSync(join(folder,"session.sqlite3"));
+  try{
+    db.exec("CREATE TRIGGER refuse_undo BEFORE UPDATE ON checkpoint WHEN NEW.applied=-1 BEGIN SELECT RAISE(ABORT,'disk');END");
+    assert.equal((await tools.call("write",{path,text:"mine"})).error,false);
+    await tools.save([{path,old:"mine",text:"next"},{path:"extra.txt",old:null,text:"other"}]);
+    assert.throws(()=>s.undo(tools,s.history().undo),/changed/);
+    assert.equal(readFileSync(file,"utf8"),"next");
+    assert.equal(readFileSync(join(root,"extra.txt"),"utf8"),"other");
+    db.exec("DROP TRIGGER refuse_undo");
+    s.undo(tools,s.history().undo);
+    assert.equal(readFileSync(file,"utf8"),"mine");
+    assert.throws(()=>readFileSync(join(root,"extra.txt")),/ENOENT/);
+    s.undo(tools,path);
+    assert.throws(()=>readFileSync(file),/ENOENT/);
+  }finally{db.close();}
+});
+test("all Work edits require exact UTF-8 round trips before approval",async t=>{
+  let grants=0;
+  const {root,tools}=sample(t,{approve:async()=>{grants++;return true;}});
+  const path="note.txt",file=join(root,path);
+  writeFileSync(file,"🧭");
+  assert.ok((await tools.call("write",{path,text:"\ud800"})).error);
+  const edit={path,old:"\udded",text:"?"};
+  assert.ok((await tools.call("edit",edit)).error);
+  assert.ok((await tools.call("edit_files",{edits:[edit]})).error);
+  assert.equal(grants,0);
+  assert.equal(readFileSync(file,"utf8"),"🧭");
 });
 test("one file approval cannot overwrite changes made while waiting",async t=>{
   const {root,tools}=sample(t,{approve:async()=>{writeFileSync(join(root,"sample"),"mine");return true;}});
