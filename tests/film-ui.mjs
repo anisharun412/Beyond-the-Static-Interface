@@ -105,6 +105,13 @@ const bundle=await build({
           ["path","art-rotor_r1","M200 120 L200 54 L"+(200+width)+" 54 Z",ink,0],
           ["circle","art-tracer_edge",covered?200:350,90,covered?65:10,"#aaa"]];
         const studio={title:"Rotor",background:"#eee",steps:["Start","Turn"],frames:[marks,marks]};
+        if(covered==="midpoint"){
+          // An opaque foreground part clears both endpoint frames but
+          // hides the moving blade halfway through the second cue.
+          marks[2][2]=60;
+          studio.tracks=[{frame:1,members:["art-tracer_edge"],pivot:[60,90],
+            points:[[0,0,0,1,1],[280,0,0,1,1]]}];
+        }
         return reviewStudioPixels({objects:[{op:2,stage:{studio}}]});
       };
       const wheels=async(ink)=>{
@@ -116,7 +123,7 @@ const bundle=await build({
       return [await review(false,false,"luminous"),await review(true,false,"alloy"),
         await review(false,true,"flat"),await review(false,false,undefined),
         await blade(20,"#ffc"),await blade(1,"#ffc"),await blade(20,"#124"),await blade(20,"#ffc",true),
-        await wheels("#fff"),await wheels("#123")];
+        await wheels("#fff"),await wheels("#123"),await blade(20,"#ffc","midpoint")];
     };
     window.materialProbe=async()=>{
       const node=document.createElement("div");
@@ -465,7 +472,8 @@ try{
   {
     assert.deepEqual(await page.evaluate(()=>window.pixelProbe()),
       ["pixels:pass:2","pixels:frozen:2:2","pixels:covered:2:1","pixels:pass:2",
-       "pixels:pass:2","pixels:vanes:2:1","pixels:vanes:2:1","pixels:vanes:2:1","pixels:pass:2","pixels:wheel:2:1"]);
+       "pixels:pass:2","pixels:vanes:2:1","pixels:vanes:2:1","pixels:vanes:2:1","pixels:pass:2","pixels:wheel:2:1",
+       "pixels:vanes:2:2"]);
     const [start,end,rewound,old,...paint]=await page.evaluate(()=>window.materialProbe());
     assert.equal(paint[0][0][0],1);
     assert.ok(paint.slice(1).every(([first])=>first[0]>1));

@@ -232,6 +232,15 @@ const discharge=story.omit({rig:true}).extend({
     thickness:z.number().min(30).max(60).optional()}),
   tracer:color,paper:color.optional()
 });
+// The spiral and its tangential port are solved as a pair. Only ask
+// the artist for paint and labels there, retaining full rotor and inlet art.
+const collectorScene=discharge.extend({
+  casing:piece.pick({label:true}).extend({shell:color,well:color}),
+  outlet:discharge.shape.outlet.pick({label:true,side:true,length:true}).extend({channel:color,rim:color})
+});
+function hasVolute(prompt:string){
+  return /\b(?:volute|centrifugal pumps?)\b/i.test(prompt) && !/\b(?:without (?:a )?volute|diffuser pump)\b/i.test(prompt);
+}
 export function dischargeQuestion(s:string){
   if(/\b(?:closed|blocked|multiple|reverse|backflow|without|not|shut[- ]?off|axial[- ]flow|cavitati\w*|stall\w*|compare)\b/i.test(s))return false;
   const explicit=/\b(?:rotor|impeller|blower)\b/i.test(s) &&
@@ -243,6 +252,14 @@ export function dischargeQuestion(s:string){
   return explicit || (radial && /\b(?:works?|operat\w*|flow\w*|energy|pressure|velocity|outward|discharge\w*)\b/i.test(s));
 }
 export const dischargeGuide="Illustrate a centrifugal flow cutaway. Supply four short causal steps in order: at the inlet, gaining speed between blades, moving outward near the rim, passing through the outlet. Only name the outlet in step four and use the phrase through the outlet once. Use the same noun for the traveller. Each piece has a short label and original parts, each with color and ONE local shape: circle [cx,cy,r], rect [x,y,width,height] or path M L Q C Z. All points and extents within 0..100. Draw a layered casing with solid base circle [50,50,50] and contrasting inner well. For rotor draw ONE large curved filled blade path from near [50,50] to the edge. Include rotor.repeat and four increasing clockwise angles. Inlet is a small concentric disc. Outlet is a duct with filled base rect [0,0,100,100], edge bands and a side of your choice. Offset shifts it across the rim. Tracer is just a bright hex color. Compiler fits the rotor, docks the outlet and routes the particle. No boxes, coordinates outside parts or extra fields.";
+export function flowBrief(prompt:string){
+  if(!hasVolute(prompt))return dischargeGuide;
+  return "Direct one pump cutaway. The compiler builds the widening volute and docks its outlet. "+
+    "Give casing only shell and well hex colors and a short label. Give outlet only side, channel and rim hex colors and a short label. "+
+    "Choose tracer as a bright hex color. Author rotor.parts with one broad, closed swept blade path from near [50,50] to the rim using M Q L Z, color contrasting with well. "+
+    "Use rotor.repeat and four increasing clockwise angles. Inlet.parts uses a central circle [50,50,45] and color. All local points within 0..100. "+
+    "Four brief steps: entry at inlet, gaining speed between blades, moving outward to the rim, pressure recovery and discharge. Only step four says through the outlet. Avoid claims about initial energy or speed.";
+}
 // Build the collecting channel in the shaft's coordinate system. The
 // outward tangent at the tongue must follow the authored spin. Eight
 // quadratic spans preserve the path budget in a rotated or mirrored view.
@@ -267,20 +284,24 @@ function collector(vertical:boolean,sign:number,spin:number,length:number){
     centers:[world(0,0),world(-28,33),world(0,80),[x,y]]};
 }
 function dischargeAxis(plan:Record<string,unknown>,details:AxisDetails){
-  const {title,steps,casing,inlet,rotor,outlet,tracer,paper,finish,shots=["wide","rotor","tracer","wide"]}=discharge.parse(plan);
+  const compact=details.volute && plan.casing && typeof plan.casing==="object" && "well" in plan.casing;
+  const parsed=compact?collectorScene.parse(plan):discharge.parse(plan);
+  const {title,steps,inlet,rotor,tracer,paper,finish,shots=["wide","rotor","tracer","wide"]}=parsed;
   details.finish=finish;
   if(!/\bthrough (?:the |an? )?outlet\b/i.test(steps.at(-1)!) ||
       steps.slice(0,-1).some(s=>/\b(?:through|into|reaches|at) (?:the |an? )?outlet\b/i.test(s)))
     throw Error("Missing arrival");
-  const {side,offset=0,length=134,thickness=42,...duct}=outlet;
+  const {side,length=134}=parsed.outlet;
   const {angles,repeat,...wheel}=rotor;
   const vertical=side==="top" || side==="bottom";
   const sign=side==="left" || side==="top"?-1:1;
   if(details.volute){
     const {spiral,band,box,centers}=collector(vertical,sign,Math.sign(angles[3]-angles[0])||1,length);
-    const shell=casing.parts[0].color,well=casing.parts[1]?.color??shell;
-    const channel=silhouetteInk(duct.parts[0].color,well);
-    const rim=legibleInk(duct.parts[1]?.color??shell,channel);
+    const {casing,outlet:duct}=parsed;
+    const shell="shell" in casing?casing.shell:casing.parts[0].color;
+    const well="well" in casing?casing.well:casing.parts[1]?.color??shell;
+    const channel=silhouetteInk("channel" in duct?duct.channel:duct.parts[0].color,well);
+    const rim=legibleInk("rim" in duct?duct.rim:duct.parts[1]?.color??shell,channel);
     return {title,steps,paper,shots,actors:[
       {id:"casing",label:casing.label,box:[140,20,200,200],parts:[
         {path:spiral(0),color:rim},{path:spiral(1),color:channel},
@@ -292,6 +313,10 @@ function dischargeAxis(plan:Record<string,unknown>,details:AxisDetails){
       {id:"tracer",box:[0,0,14,14],centers,parts:[{circle:[50,50,45],color:tracer}]}
     ]};
   }
+  const {casing,outlet}=parsed;
+  if(!("parts" in casing && "parts" in outlet))throw Error("Invalid flow geometry");
+  const {offset=0,thickness=42,label,parts}=outlet;
+  const duct={label,parts};
   // The mouth begins inside the 100-unit chamber and the duct
   // extends past it even for the shortest permitted length.
   const project=(r:number,d:number)=>vertical?[240+d,120+r*sign]:[240+r*sign,120+d];
@@ -921,7 +946,7 @@ export function spatialTool(prompt:string){
     interruptedPath(prompt)?sightScene:passageQuestion(prompt)?passageScene:inclinedQuestion(prompt)?inclinedScene:
     switching(prompt)?illustratedStory.extend({rig:illustratedRig.required({contact:true})}):
     hingedQuestion(prompt)?(needsSurface(prompt)?crossingTool:hingeScene):driveKind(prompt)?driveScene:
-    dischargeQuestion(prompt)?discharge:rotatingQuestion(prompt)?axisScene:springReturn(prompt)?returnStory:
+    dischargeQuestion(prompt)?(hasVolute(prompt)?collectorScene:discharge):rotatingQuestion(prompt)?axisScene:springReturn(prompt)?returnStory:
     springStop(prompt)?valveScene:slidingOutlet(prompt)?outletScene:freeTool;
   const {$schema:_,...parameters}=z.toJSONSchema(schema,{target:"draft-7"});
   return {type:"function",function:{name:"direct_mechanism",parameters,
@@ -1661,7 +1686,7 @@ export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;
     input=inclinedLayout(input,prompt);
   const direct=input && typeof input==="object" && (Object.hasOwn(input,"driver") || Object.hasOwn(input,"actors") || Object.hasOwn(input,"casing") || Object.hasOwn(input,"arm"));
   const details:AxisDetails={linear,profile,repeated:new Map(),markers:new Map(),resizing:new Map(),
-    volute:/\b(?:volute|centrifugal pumps?)\b/i.test(prompt) && !/\b(?:without (?:a )?volute|diffuser pump)\b/i.test(prompt),
+    volute:hasVolute(prompt),
     discharge:!!direct && Object.hasOwn(input as object,"casing"),
     drive:direct && Object.hasOwn(input as object,"driver")?driveKind(prompt):undefined};
   const hinged=!!direct && Object.hasOwn(input as object,"arm");

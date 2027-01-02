@@ -1332,6 +1332,19 @@ test("radial energy conversion uses the connected flow path even without an expl
     assert.equal(spatialTool(q).function.parameters.properties.tracer,undefined,q);
 });
 
+test("the volute tool asks for paint instead of discarded chamber and duct outlines",()=>{
+  const question="How does a centrifugal pump work?";
+  const fields=spatialTool(question).function.parameters.properties;
+  assert.ok(fields.casing.properties.well && fields.outlet.properties.channel);
+  assert.ok(!fields.casing.properties.parts && !fields.outlet.properties.parts);
+  assert.ok(fields.rotor.properties.parts && fields.inlet.properties.parts);
+  const compact={...dischargeFilm,casing:{label:"Housing",shell:"#375",well:"#375"},
+    outlet:{label:"Outlet",side:"right",channel:"#478",rim:"#375"}};
+  assert.deepEqual(spatialFilm(compact,undefined,question),spatialFilm(dischargeFilm,undefined,question));
+  assert.throws(()=>spatialFilm({...compact,casing:{...compact.casing,parts:[]}},undefined,question));
+  assert.throws(()=>spatialFilm(compact,undefined,questions.blower));
+});
+
 test("the discharge tool accepts a single authored cutaway without model world coordinates",async()=>{
   const utterance=questions.impeller;
   const {delegate,meter}=init((_,options)=>{
@@ -3788,6 +3801,24 @@ test("single assembly turns use the broker and retain directed shots, verified b
       assert.notEqual(mark[3],blade.color);
     }
   }
+});
+
+test("truncated mechanism calls get one compact retry without replaying untrusted fragments",async()=>{
+  let requests=0,writes=0;
+  const opts=transferRuntime((_,init)=>{
+    const body=JSON.parse(init.body);
+    if(!requests++)return Response.json({choices:[{finish_reason:"length",message:{content:"private fragment",tool_calls:[]}}]});
+    assert.match(JSON.stringify(body.messages),/one compact valid JSON tool call/);
+    assert.doesNotMatch(JSON.stringify(body),/private fragment/);
+    return reply("direct_mechanism",driveFixture);
+  },async()=>{
+    writes++;
+    return {revision:1,beatNo:1,refMap:{lesson:"film"},nodeId:"film"};
+  },"How does a friction drive work?");
+  await runWindowsTurn(opts);
+  assert.equal(requests,2);
+  assert.equal(writes,1);
+  assert.equal(opts.meter.report().attempts[1].retryCause,"length");
 });
 
 test("direct transfer uses the bounded gateway and only finishes with actual saved captions",async()=>{
