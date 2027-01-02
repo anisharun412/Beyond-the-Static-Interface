@@ -4,7 +4,7 @@ import {storyTime} from "@ls/choreography";
 import {drawing,move,pen,round,traceOutline} from "./art.ts";
 import {parsePath} from "./local-path.ts";
 import {flexures} from "./flexure.ts";
-import {axialQuestion,compileSpan} from "./axial-span.ts";
+import {axialQuestion,compileSpan,serialQuestion,type Coupling} from "./axial-span.ts";
 import {bindSweep,sliderQuestion} from "./sweep.ts";
 import {layerQuestion,layerStory,layerTool} from "./layer-study.ts";
 import {expandInstrument} from "./instrument-repair.ts";
@@ -23,6 +23,8 @@ const outline=z.string().max(250).regex(/^[MLHVQCZA\d.,\s+-]+$/i);
 const part=z.strictObject({
   id,label:text(28),role:z.enum(["shell","inside","body"]),
   mountedOn:id.nullish().describe("Rigid parent id. Moves with the parent in every working view."),
+  surfaceOf:id.nullish().describe("Axial artwork only. Clip-fit this painted mark or telescoping insert to its material id. Omit mountedOn for paint."),
+  copies:z.number().int().min(2).max(6).nullish().describe("Repeat a single painted motif along its parent material at even spacing."),
   roundFace:z.boolean().nullish().describe("Fit a solid circular face into this path's bounds in front view. Keep markings separate."),
   path:outline,color:ink,stroke:z.number().min(0).max(8).nullish(),
   profile:outline.nullish(),finish:z.enum(["linework","solid"]).nullish(),
@@ -34,6 +36,7 @@ const shot=z.strictObject({
   frameWith:id.nullish().describe("Include this second part in the frame with the focus."),
   camera:z.enum(["push","follow","reveal"]).nullish().describe("Push in slowly, track changing geometry, or pull out for context."),
   lengthRatio:z.number().min(.5).max(1.6).nullish().describe("Absolute fraction of original coupling length. 1 restores rest. Omit to hold."),
+  secondRatio:z.number().min(.5).max(1.6).nullish().describe("Optional second material length relative to its own rest length. Omit to hold."),
   inspect:z.enum(["left","right","center","top","bottom"]).nullish().describe("Optional tight framing on a stationary detail during a close shot."),
   sweep:z.strictObject({rail:id,to:z.number().min(.1).max(.9),color:ink}).nullish()
     .describe("One horizontal slide on a fixed rectangular rail. Focus its small contact. The highlighted length follows the contact to this fraction from the left and stays there."),
@@ -48,7 +51,10 @@ const shot=z.strictObject({
   reveal:id.nullish().describe("Optional separate effect that first appears on impact, such as an imprint."),
   opening:z.number().min(.1).max(.85).nullish()
 });
-const coupling=z.strictObject({fixed:id,material:id,moving:id,axis:z.enum(["x","y"])});
+const section=z.strictObject({material:id,moving:id,
+  response:z.number().min(0).max(1).nullish().describe("Transverse shape change. 0 for sliding folds, 0.8 for rubber that bulges or necks.")});
+const coupling=section.extend({fixed:id,axis:z.enum(["x","y"]),
+  second:section.nullish().describe("Optional next material and final rigid end. The first moving end is their shared separator.")});
 const plan=z.strictObject({title:text(80),paper:ink,square:z.boolean().nullish(),parts:z.array(part).min(3).max(10),
   coupling:coupling.nullish().describe("Optional axial assembly. Name a fixed solid, a deformable span and its moving end. Drive with lengthRatio only."),
   finish:z.enum(["alloy","luminous","section","flat"]).nullish(),
@@ -56,8 +62,8 @@ const plan=z.strictObject({title:text(80),paper:ink,square:z.boolean().nullish()
 const material=part.pick({label:true,color:true,path:true});
 const spanPlan=plan.extend({
   coupling,
-  parts:z.array(part.pick({id:true,label:true,role:true,path:true,color:true,mountedOn:true})).min(3).max(7),
-  shots:z.array(shot.pick({focus:true,caption:true,frameWith:true,camera:true,lengthRatio:true,inspect:true})
+  parts:z.array(part.pick({id:true,label:true,role:true,path:true,color:true,mountedOn:true,surfaceOf:true,copies:true})).min(3).max(9),
+  shots:z.array(shot.pick({focus:true,caption:true,frameWith:true,camera:true,lengthRatio:true,secondRatio:true,inspect:true})
     .extend({view:z.enum(["wide","section","close"])})).min(3).max(5)
 });
 // Ask for the artist's choices once. The repeated part references, mount
@@ -122,7 +128,7 @@ const mix=(a:number,b:number,u:number)=>a+(b-a)*u;
 
 export function storyboardTool(prompt=""){
   if(!compressionQuestion(prompt) && layerQuestion(prompt))return layerTool(prompt);
-  const schema=compressionQuestion(prompt)?clampPlan:sliderQuestion(prompt)?sliderPlan:axialQuestion(prompt)?spanPlan:plan;
+  const schema=sliderQuestion(prompt)?sliderPlan:axialQuestion(prompt)?spanPlan:compressionQuestion(prompt)?clampPlan:plan;
   const {$schema:_,...parameters}=z.toJSONSchema(schema,{target:"draft-7"});
   return {type:"function",function:{name:"direct_mechanism",parameters,
     description:"Direct a continuous illustrated scene with interior views, changing forms and active parts."}};
@@ -233,7 +239,7 @@ function checkParts(parts:Part[],shapes:Shape[],shots:Shot[],exposedLayers=false
     throw new StoryError("Keep part ids unique, including case variants.");
   if(shots[0].view!=="wide" || !shots.some(s=>s.view==="close" || s.view==="section"))
     throw new StoryError("Open wide, then show the working detail in section or close-up.");
-  if(!shots.slice(1).some(s=>s.reshape || s.lengthRatio!=null || s.bend!=null || s.opening!=null || s.motion && s.motion!=="hold" && s.motion!=="pulse"))
+  if(!shots.slice(1).some(s=>s.reshape || s.lengthRatio!=null || s.secondRatio!=null || s.bend!=null || s.opening!=null || s.motion && s.motion!=="hold" && s.motion!=="pulse"))
     throw new StoryError("Show a working part changing shape or moving in a later shot.");
   if(!exposedLayers && shots.some(s=>s.view==="section")){
     const shells=shapes.filter((_,i)=>parts[i].role==="shell");
@@ -322,7 +328,7 @@ function slottedProjection(parts:Part[],shots:Shot[],prompt:string,paper:string)
   return {first,poses,disc,sensor,marker,ink,added:!index};
 }
 
-function identifyParts(parts:Part[],shots:Shot[],prompt:string,shapes:Shape[]){
+function identifyParts(parts:Part[],shots:Shot[],prompt:string,shapes:Shape[],spec?:Coupling|null){
   const names=new Map(parts.map(p=>[p.id.toLowerCase(),p.id]));
   const normalize=(name:string)=>name.toLowerCase().replace(/[^a-z0-9]/g,"");
   const resolve=(id:string)=>{
@@ -331,6 +337,14 @@ function identifyParts(parts:Part[],shots:Shot[],prompt:string,shapes:Shape[]){
     const matches=parts.filter(p=>normalize(p.label)===normalize(id));
     return matches.length===1?matches[0].id:id;
   };
+  if(spec){
+    spec.fixed=resolve(spec.fixed);
+    for(const s of [spec,spec.second])if(s){
+      s.material=resolve(s.material);
+      s.moving=resolve(s.moving);
+    }
+    for(const p of parts)if(p.surfaceOf)p.surfaceOf=resolve(p.surfaceOf);
+  }
   for(const shot of shots){
     shot.focus=resolve(shot.focus);
     if(shot.frameWith)shot.frameWith=resolve(shot.frameWith);
@@ -535,7 +549,7 @@ function inkMark(dot:Shape,pin:Shape,paper:Shape|undefined,axis:"x"|"y"){
 }
 
 export function storyboardFilm(input:unknown,prompt=""){
-  const joint=compressionQuestion(prompt)?jointStory(input,prompt):undefined;
+  const joint=compressionQuestion(prompt) && !axialQuestion(prompt) && !sliderQuestion(prompt)?jointStory(input,prompt):undefined;
   const layered=!joint && layerQuestion(prompt);
   const authored=joint?undefined:layered?layerStory(input,prompt):
     sliderQuestion(prompt) && input && typeof input==="object" && !("parts" in input)?
@@ -555,7 +569,8 @@ export function storyboardFilm(input:unknown,prompt=""){
     return p.roundFace?roundFace(a.x,a.y,Math.min(a.w,a.h)/2):a;
   });
   const pointer=joint?undefined:pointerMount(parts,shots,prompt);
-  const pair=joint?undefined:identifyParts(parts,shots,prompt,original);
+  const spec=authored && "coupling" in authored?authored.coupling:undefined;
+  const pair=joint?undefined:identifyParts(parts,shots,prompt,original,spec);
   if(!joint && /\bdot[ -]matrix\b/i.test(prompt) && /\bribbon\b/i.test(prompt) && /\bpin\b/i.test(prompt)){
     const pins=parts.filter(p=>/\b(?:pin|needle|stylus)\b/i.test(p.label));
     const ribbons=parts.filter(p=>/\bribbon\b/i.test(p.label));
@@ -607,8 +622,17 @@ export function storyboardFilm(input:unknown,prompt=""){
   }
   if(sliderQuestion(prompt) && !shots.some(s=>s.sweep))
     throw new StoryError("Bind the wiper with sweep on one close slide: rail is the strip id, to is 0.75, color is a contrasting hex. Other shots hold.");
+  if(spec && serialQuestion(prompt) && !spec.second)
+    throw new ContactError("Name the second material and final end in coupling.second. The shared plate is coupling.moving.");
+  if(parts.some(p=>p.copies && (!spec || !p.surfaceOf)))
+    throw new ContactError("Set surfaceOf to the host id for a repeated painted detail.");
+  for(const p of parts)if(p.surfaceOf){
+    if(!spec || p.mountedOn && p.mountedOn!==p.surfaceOf ||
+       ![spec.material,spec.second?.material,spec.moving,spec.fixed,spec.second?.moving].includes(p.surfaceOf))
+      throw new ContactError("Set surfaceOf to one coupling body id only.");
+    p.mountedOn=p.surfaceOf;
+  }
   const roots=assemblies(parts,shots);
-  const spec=authored && "coupling" in authored?authored.coupling:undefined;
   if(!joint && !layered && axialQuestion(prompt) && !spec)
     throw new ContactError("Supply the three ids and axis in coupling, and lengthRatio on the working shot.");
   const spanMotion=compileSpan(spec,parts,shots,original,roots);

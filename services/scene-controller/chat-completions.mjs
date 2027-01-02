@@ -292,11 +292,11 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
     else if(directing)messages.push({role:"system",content:directorBrief+graphGuide(utterance)+
       (retriedDirector?" Return compact valid JSON. Use only three actors and at most six steps.":"")});
     else if(story && rotaryIntent(utterance))messages.push({role:"system",content:rotaryBrief(rotaryIntent(utterance))});
-    else if(story && compressionQuestion(utterance))messages.push({role:"system",content:compressionBrief});
+    else if(story && compressionQuestion(utterance) && !axialQuestion(utterance) && !sliderQuestion(utterance))messages.push({role:"system",content:compressionBrief});
     else if(story && layerQuestion(utterance))messages.push({role:"system",content:layerBrief(utterance)});
     else if(repairStudy)messages.push({role:"system",content:repairStudy.brief});
     else if(story && sliderQuestion(utterance))messages.push({role:"system",content:sliderBrief});
-    else if(story && axialQuestion(utterance))messages.push({role:"system",content:axialBrief});
+    else if(story && axialQuestion(utterance))messages.push({role:"system",content:axialBrief(utterance)});
     else if(story)messages.push({role:"system",content:storyboardBrief+
       (/\b(?:needle|pointer)\b/i.test(utterance) && /\bfixed (?:scale|dial)\b/i.test(utterance)?
         " Use a square front view. Give the instrument a shell case, body scale with a clear center and visible radial ticks, inside pivot at 50,50, inside needle centered there, and separate colored tip mountedOn needle. Do not mount anything on the bearing. Use a wide still overview, a section focused on the pivot bearing at rest and a final close swing focused on needle. Describe the pointer deflecting and settling over the fixed scale. No full turns or measured readings.":"")+

@@ -2,8 +2,71 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {sampleStudio,sampleMotion,drawingTime} from "@ls/choreography";
 import {spatialFilm,spatialTool} from "../services/scene-controller/src/simulation/spatial-film.ts";
+import {walkPaint} from "../services/scene-controller/src/simulation/spatial-constraints.ts";
 
 const question="Show how an anchored tie stretches and contracts under changing load.";
+function box(layers,id){
+  const path=layers.find(v=>v.mark[1]==="story-"+id && !v.departing).mark[2];
+  const start=Array.from(path.matchAll(/([MLQCZ])([^MLQCZ]*)/g),([,verb,p])=>({
+    verb,values:p.match(/[-.\d]+/g)?.map(Number)??[]
+  }));
+  const xs=[],ys=[];
+  walkPaint({parts:[{start}]},(x,y)=>{xs.push(x);ys.push(y);});
+  const l=Math.min(...xs),r=Math.max(...xs),t=Math.min(...ys),b=Math.max(...ys);
+  const mid=ys.filter((_,i)=>Math.abs(xs[i]-(l+r)/2)<.1);
+  return {l,r,t,b,w:r-l,h:b-t,middle:mid.length?Math.max(...mid)-Math.min(...mid):null};
+}
+
+test("paint stays inside the narrow gauge section and an unbound liner cannot stick out on compression",()=>{
+  const a=fixture(true);
+  a.parts[1].path="M39 24H61V32Q61 35 56 35V46Q61 46 61 49V62H39V49Q39 46 44 46V35Q39 35 39 32Z";
+  a.parts[3].path="M38 38H62V42H38Z";
+  delete a.parts[3].mountedOn;
+  a.parts[3].surfaceOf="tie";
+  a.parts[3].copies=null;
+  a.parts.push({id:"liner",label:"Inner liner",role:"body",color:"#a08",path:"M48 26H52V61H48Z"});
+  const s=spatialFilm(a,undefined,question);
+  for(const i of [1,3,4])for(const t of [0,.2,.55,.87,1]){
+    const layers=sampleStudio(s.frames,i,t);
+    const stripe=box(layers,"rib"),core=box(layers,"tie"),liner=box(layers,"liner");
+    assert.ok(stripe.l>214 && stripe.r<266 && stripe.w>30);
+    assert.ok(liner.t>core.t && liner.b<core.b);
+  }
+});
+
+test("two nonlinear spans transfer motion across a rigid separator without accumulating drift",()=>{
+  const q="Explain how two rubber pads in series compress between plates with a floating separator.";
+  assert.ok(spatialTool(q).function.parameters.properties.coupling.properties.second);
+  const parts=[
+    ["anchor",9,17],["lower",17,44],["divider",44,49],["upper",49,76],["cap",76,84]
+  ].map(([id,x,u],k)=>({id,label:id,role:"body",color:["#123","#643","#289","#946","#555"][k],
+    path:"M"+x+" 35H"+u+"V65H"+x+"Z"}));
+  const a={title:"Two stages",paper:"#fff",parts,coupling:{axis:"x",fixed:"anchor",material:"lower",moving:"divider",response:.9,
+    second:{material:"upper",moving:"cap",response:.6}},shots:[
+    {view:"wide",focus:"anchor",caption:"Two pads share a divider."},
+    {view:"close",focus:"lower",lengthRatio:.65,caption:"The first pad shortens."},
+    {view:"close",focus:"upper",secondRatio:.8,caption:"The second pad shortens."},
+    {view:"close",focus:"divider",lengthRatio:1.14,secondRatio:1,caption:"Both surfaces move outward."},
+    {view:"wide",focus:"cap",lengthRatio:1,caption:"Both pads return."}
+  ]};
+  const s=spatialFilm(a,undefined,q);
+  const rest=sampleStudio(s.frames,0,1);
+  for(const i of [4,1,3,2])for(let n=0;n<=16;n++){
+    const layers=sampleStudio(s.frames,i,n/16);
+    const boxes=parts.map(p=>box(layers,p.id));
+    for(let k=1;k<boxes.length;k++)assert.ok(Math.abs(boxes[k].l-boxes[k-1].r)<.025);
+    for(const k of [0,2,4])assert.ok(Math.abs(boxes[k].w-box(rest,parts[k].id).w)<.025);
+  }
+  const at=(i,id)=>box(sampleStudio(s.frames,i,1),id);
+  assert.ok(at(1,"lower").h>at(0,"lower").h+8);
+  assert.equal(at(3,"lower").h,at(0,"lower").h);
+  assert.ok(at(3,"lower").middle>0 && at(3,"lower").middle<at(0,"lower").middle-2);
+  assert.equal(at(1,"upper").w,at(0,"upper").w);
+  assert.ok(at(2,"upper").h>at(1,"upper").h);
+  assert.deepEqual(at(4,"cap"),at(0,"cap"));
+  a.coupling.second.moving="divider";
+  assert.throws(()=>spatialFilm(a,undefined,q),/distinct/);
+});
 function fixture(vertical=false,reversed=false){
   const rect=(id,label,x,y,u,v,color,mountedOn)=>{
     const pt=(a,b)=>{const n=reversed?100-a:a;return (vertical?[b,n]:[n,b]).join(" ");};
@@ -52,6 +115,24 @@ test("free contours keep both seams in either direction on both axes at arbitrar
     assert.ok(sampleMotion(camera(2),.7)[3]!==camera(2).at(-1)[3]);
     assert.equal(drawingTime(s.frames[1],1,0,.74),1);
   }
+});
+
+test("a single authored motif becomes stable repeated bands with a common selection id",()=>{
+  const p=fixture();
+  delete p.parts[3].mountedOn;
+  Object.assign(p.parts[3],{surfaceOf:"Elastic_band",copies:4});
+  Object.assign(p.coupling,{material:"TIE",fixed:"Fixed_mount",moving:"Clamp"});
+  p.coupling.response=.8;
+  const s=spatialFilm(p,undefined,question);
+  for(let i=1;i<s.frames.length;i++)for(const t of [.25,.75,1]){
+    const layers=sampleStudio(s.frames,i,t);
+    const bands=layers.filter(l=>l.mark[1]==="story-rib");
+    assert.equal(bands.length,1);
+    assert.equal(bands[0].mark[2].split("M").length,5);
+    assert.ok(box(layers,"rib").w<box(layers,"tie").w);
+  }
+  p.parts[3].surfaceOf="missing";
+  assert.throws(()=>spatialFilm(p,undefined,question),/surfaceOf/);
 });
 
 test("invalid span references, impossible travel and incompatible motion never reach the stage",()=>{
