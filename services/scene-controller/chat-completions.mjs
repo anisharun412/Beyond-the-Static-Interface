@@ -318,6 +318,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
         (needsSurface(utterance)?crossingGuide:hingeGuide+
           " Label the arm. Keep roles optional and use up to six parts per piece. Place scenery behind moving objects."):
         driveKind(utterance)?driveGuide(driveKind(utterance)):dischargeQuestion(utterance)?dischargeGuide+
+          " Avoid unsupported pressure values or atmospheric inlet assumptions. For a centrifugal pump with volute, the compiler uses your casing and duct palette to form an expanding spiral with tangential discharge. Omit offset and thickness. Give the blades a distinctive swept profile in a contrasting color."+
           " The casing, inlet, rotor and outlet are the only bodies. Map any reference roles to these fields. Use 1-3 separate parts per body. Never bundle multiple subpaths or shapes in a part. Leave all tracer coordinates to the compiler. Explain energy transfer by the spinning impeller and the recovery of static pressure as flow slows in the collecting passage, when applicable.":rotatingQuestion(utterance)?axisGuide+
         (/\b(?:impeller|blower|fan blades|propeller|windmill)\b/i.test(utterance)?
           ' Use a multi-blade wheel. Include repeat INSIDE turn, e.g. {"pivot":[50,50],"angles":[0,35,115,210],"repeat":5}. Use a concentric small inlet with mount. ':"")+

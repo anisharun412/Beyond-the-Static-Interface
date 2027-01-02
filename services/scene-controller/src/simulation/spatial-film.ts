@@ -10,6 +10,7 @@ import {fallingStream,groundTravel,openStream,travelGuides} from "./motion-story
 import {slidingOutlet,slideOutlet,outletGuide} from "./relationships.ts";
 import {anchorLayer,constrainFlow,groundRider,hingeBracket,jointAnchor,resolveArrivals,supportBraces,walkPaint} from "./spatial-constraints.ts";
 import {legibleInk,silhouetteInk} from "./visual-critic.ts";
+import {AssemblyError,reviewAssembly} from "./assembly-review.ts";
 import {relate,opposedQuestion,checkOpposition,seatSpring,springStop,stopGuide} from "./relationships.ts";
 import {linearMode,linearLayout,linearSchema,springReturn} from "./linear-drive.ts";
 import {drawSight,interruptedPath,sightGuide,solveSight,type Sight} from "./sight-line.ts";
@@ -240,7 +241,30 @@ export function dischargeQuestion(s:string){
   return explicit || (radial && /\b(?:works?|operat\w*|flow\w*|energy|pressure|velocity|outward|discharge\w*)\b/i.test(s));
 }
 export const dischargeGuide="Illustrate a centrifugal flow cutaway. Supply four short causal steps in order: at the inlet, gaining speed between blades, moving outward near the rim, passing through the outlet. Only name the outlet in step four and use the phrase through the outlet once. Use the same noun for the traveller. Each piece has a short label and original parts, each with color and ONE local shape: circle [cx,cy,r], rect [x,y,width,height] or path M L Q C Z. All points and extents within 0..100. Draw a layered casing with solid base circle [50,50,50] and contrasting inner well. For rotor draw ONE large curved filled blade path from near [50,50] to the edge. Include rotor.repeat and four increasing clockwise angles. Inlet is a small concentric disc. Outlet is a duct with filled base rect [0,0,100,100], edge bands and a side of your choice. Offset shifts it across the rim. Tracer is just a bright hex color. Compiler fits the rotor, docks the outlet and routes the particle. No boxes, coordinates outside parts or extra fields.";
-function dischargeAxis(plan:Record<string,unknown>){
+// Build the collecting channel in the shaft's coordinate system. The
+// outward tangent at the tongue must follow the authored spin. Eight
+// quadratic spans preserve the path budget in a rotated or mirrored view.
+function collector(vertical:boolean,sign:number,spin:number,length:number){
+  const [ux,uy]=vertical?[0,sign]:[sign,0];
+  const [vx,vy]=[uy*spin,-ux*spin];
+  const world=(a:number,b:number)=>[240+a*ux+b*vx,120+a*uy+b*vy];
+  const spiral=(inset:number)=>{
+    const point=(k:number)=>{
+      const angle=k*Math.PI/4;
+      const r=(42+ k-inset)/(Number.isInteger(k)?1:Math.cos(Math.PI/8));
+      const a=r*Math.sin(angle),b=r*Math.cos(angle);
+      return [ux*a+vx*b,uy*a+vy*b].map(n=>Math.round(50+n)).join(" ");
+    };
+    let path="M"+point(0);
+    for(let k=1;k<=8;k++)path+="Q"+point(k-.5)+" "+point(k);
+    return path+"Z";
+  };
+  const [x,y]=world(length/2-5,90),[w,h]=vertical?[20,length]:[length,20];
+  const band=(n:number)=>vertical?[n,0,8,100]:[0,n,100,8];
+  return {spiral,band,box:[x-w/2,y-h/2,w,h],
+    centers:[world(0,0),world(-28,33),world(0,80),[x,y]]};
+}
+function dischargeAxis(plan:Record<string,unknown>,volute:boolean){
   const {title,steps,casing,inlet,rotor,outlet,tracer,paper}=discharge.parse(plan);
   if(!/\bthrough (?:the |an? )?outlet\b/i.test(steps.at(-1)!) ||
       steps.slice(0,-1).some(s=>/\b(?:through|into|reaches|at) (?:the |an? )?outlet\b/i.test(s)))
@@ -249,6 +273,22 @@ function dischargeAxis(plan:Record<string,unknown>){
   const {angles,repeat,...wheel}=rotor;
   const vertical=side==="top" || side==="bottom";
   const sign=side==="left" || side==="top"?-1:1;
+  if(volute){
+    const {spiral,band,box,centers}=collector(vertical,sign,Math.sign(angles[3]-angles[0])||1,length);
+    const shell=casing.parts[0].color,well=casing.parts[1]?.color??shell;
+    const channel=silhouetteInk(duct.parts[0].color,well);
+    const rim=legibleInk(duct.parts[1]?.color??shell,channel);
+    return {title,steps,paper,shots:["wide","rotor","tracer","wide"],actors:[
+      {id:"casing",label:casing.label,box:[140,20,200,200],parts:[
+        {path:spiral(0),color:rim},{path:spiral(1),color:channel},
+        {circle:[50,50,40],color:shell},{circle:[50,50,39],color:well}]},
+      {...wheel,id:"rotor",box:[160,40,160,160],turn:{pivot:[50,50],repeat,angles}},
+      {...inlet,id:"inlet",box:[222,102,36,36]},
+      {id:"outlet",label:duct.label,box,parts:[{rect:[0,0,100,100],color:channel},
+        {rect:band(0),color:rim},{rect:band(92),color:rim}]},
+      {id:"tracer",box:[0,0,14,14],centers,parts:[{circle:[50,50,45],color:tracer}]}
+    ]};
+  }
   // The mouth begins inside the 100-unit chamber and the duct
   // extends past it even for the shortest permitted length.
   const project=(r:number,d:number)=>vertical?[240+d,120+r*sign]:[240+r*sign,120+d];
@@ -552,7 +592,7 @@ function axisInput(input:unknown,contactRequired:boolean,details:AxisDetails){
     plan[role]=piece;
   }
   if(Object.hasOwn(plan,"driver") && details.drive)return driveAxis(plan,details.drive,details);
-  if(Object.hasOwn(plan,"casing"))return dischargeAxis(plan);
+  if(Object.hasOwn(plan,"casing"))return dischargeAxis(plan,details.volute);
   if(Object.hasOwn(plan,"arm")){
     const rider=plan.rider as {x?:unknown}|undefined;
     const angles=(plan.arm as {angles?:unknown}|undefined)?.angles;
@@ -568,6 +608,7 @@ function axisInput(input:unknown,contactRequired:boolean,details:AxisDetails){
   return plan;
 }
 type AxisDetails={
+  volute:boolean;
   trail?:string;
   index?:Indexing;
   rules?:Relation[];
@@ -657,6 +698,7 @@ function compileAxis(input:unknown,details:AxisDetails,contactRequired:boolean){
 
 // Return only a bounded category. No provider strings enter telemetry.
 export function mechanismIssue(error:unknown){
+  if(error instanceof AssemblyError)return "motion";
   if(error instanceof RotaryError)return error.issue;
   if(error instanceof ContactError)return "contact";
   if(error instanceof StoryError){
@@ -707,6 +749,7 @@ export function mechanismIssue(error:unknown){
 }
 
 export function mechanismFeedback(error:unknown){
+  if(error instanceof AssemblyError)return error.message+" Keep unrelated artwork unchanged.";
   if(error instanceof RotaryError)return error.message+" Preserve every valid layer. Resubmit the complete plan.";
   if(error instanceof ContactError)return error.message+" Keep the rest of the illustration unchanged.";
   if(error instanceof StoryError)return error.message;
@@ -1544,7 +1587,10 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
     groundTravel(actors,view.steps);
     if(!springStop(freePrompt))travelGuides(view,actors,extent);
   }
-  if(!run)reviewRelations(actors,view.steps,links,freePrompt);
+  if(!run){
+    reviewAssembly(actors,view.steps,axisPrompt??freePrompt,discharge);
+    reviewRelations(actors,view.steps,links,freePrompt);
+  }
   return hinges;
 }
 
@@ -1579,6 +1625,7 @@ export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;
     input=inclinedLayout(input,prompt);
   const direct=input && typeof input==="object" && (Object.hasOwn(input,"driver") || Object.hasOwn(input,"actors") || Object.hasOwn(input,"casing") || Object.hasOwn(input,"arm"));
   const details:AxisDetails={linear,profile,repeated:new Map(),markers:new Map(),resizing:new Map(),
+    volute:/\b(?:volute|centrifugal pumps?)\b/i.test(prompt) && !/\b(?:without (?:a )?volute|diffuser pump)\b/i.test(prompt),
     discharge:!!direct && Object.hasOwn(input as object,"casing"),
     drive:direct && Object.hasOwn(input as object,"driver")?driveKind(prompt):undefined};
   const hinged=!!direct && Object.hasOwn(input as object,"arm");
@@ -1599,7 +1646,8 @@ export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;
   const scene=baseline?drawing(baseline.source.title,baseline.source.steps):
     "title" in plan?drawing(plan.title,plan.steps):undefined;
   if(!scene)throw Error("Missing cue sequence");
-  if(/\b(?:cutaway|cross[ -]section|sectional)\b/i.test(prompt))scene.finish="section";
+  if(details.volute && details.discharge)scene.finish="alloy";
+  else if(/\b(?:cutaway|cross[ -]section|sectional)\b/i.test(prompt))scene.finish="section";
   else if(/\b(?:machined|metallic|steel|machinery|hydraulic|pneumatic|bearing|crankshaft)\b/i.test(prompt))
     scene.finish="alloy";
   const design="rig" in plan?plan.rig:plan;
