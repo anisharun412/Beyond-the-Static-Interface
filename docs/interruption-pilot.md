@@ -1,5 +1,7 @@
 # Following a change • P2 pilot protocol
 
+For human evaluation, begin with the [researcher field guide](pilot/field-guide.md), [consent template](pilot/consent-form.docx), [participant instructions](pilot/participant-instructions.docx) and [blank assignment sheet](pilot/allocation-template.csv). The [handoff](semantic-scene-human-pilot.md) records the verification and remaining decisions.
+
 ## Question
 
 After an interruption, can a viewer predict a hypothetical route's next state and find the actor they were tracking? The primary comparison is retained motion versus retained instant change. The comparison with a replaced panel also changes spatial stability, so it cannot isolate animation alone.
@@ -8,12 +10,12 @@ This is a pilot instrument. Synthetic trials verify behavior and scoring. They p
 
 ## Run locally
 
-1. From the repository root use `npm run pilot`. Open `target/interruption-pilot.html` in a browser. The generated file is self-contained. The build embeds six invented route pairs validated by DyUI and a trace interval from its cue compiler. No provider, user profile or server is needed during a session.
+1. From the repository root use `npm run pilot`. Open `target/interruption-pilot.html` in a browser. Both that file and the researcher page `target/pilot-results.html` are self-contained. The build embeds six invented route pairs validated by DyUI and a trace interval from its cue compiler. No provider, user profile or server is needed during a session.
 2. Before recruiting, establish the consent, access and retention procedure appropriate to the study. Use a fresh window per participant, keep zoom and screen size consistent and explain that the paths are fictional. Keep the full pair and response buttons visible. Check whether the participant prefers reduced motion. Avoid giving answers, showing the test script or rehearsing the six items.
 3. Assign an unused sequence from a shuffled block of 0–35. To run smaller blocks, randomize the order of six consecutive slots starting at a multiple of six, then rotate the starting task in the next block. The participant selects that sequence and opts in. Slots are assignments, not participant IDs.
 4. The participant studies each routing rule, starts the trial and follows the token in B. At the interruption, they read the follow-up and resume. After the paths diverge they predict B's next destination, select the actor B was approaching at interruption and rate ease from 1 to 5. All six memory questions come after the final trial. No answer feedback is shown during the session.
-5. The participant can withdraw and clear at any point. Closing or refreshing loses unexported work. A completed session can be exported to one local JSON file. Clearing the page does not delete previously exported files. Keep consent records separate and exclude response files from Git. File timestamps and timings may be identifying in small samples.
-6. Run `npm run pilot:score -- "path/to/session-a.json" "path/to/session-b.json"` with explicit paths. The output is descriptive JSON. The scorer checks the protocol, schedule, response choices, completion and timing ranges and rejects identical records. It cannot authenticate a person or detect every repeat submission. Use one export per session. Do not pool scripted exports with participant files.
+5. The participant can withdraw and clear at any point. Closing or refreshing loses unexported work. A completed session can be exported to one local JSON file. Preserve its original filename for withdrawal. Repeated downloads use the same random receipt until the page is cleared. Clearing the page does not delete previously exported files. Keep consent records separate and exclude response files from Git. File timestamps and timings may be identifying in small samples.
+6. Open `target/pilot-results.html` and choose all eligible original exports at once. Review the standard, sensitivity and reduced-motion tabs separately. For a terminal report run `npm run --silent pilot:score -- "path/to/session-a.json" "path/to/session-b.json"` with explicit paths. The output is descriptive JSON. The scorer checks the protocol, schedule, response choices, completion and timing ranges and rejects identical records. It cannot authenticate a person or detect every repeat submission. Use one export per session. Do not pool scripted exports with participant files.
 
 ## Manipulation and timing
 

@@ -61,4 +61,3 @@ export function report(inputs){
     standard:group(records.filter(r=>!r.reduced)),reduced:group(records.filter(r=>r.reduced)),
     standardWithoutExtraPauses:group(records.filter(r=>!r.reduced && r.trials.every(t=>!t.hidden)))};
 }
-

@@ -1,6 +1,6 @@
 # P2 • Synchronized alternatives and understanding after interruption
 
-Resume on `codex/interruption-study-p2` from P1 commit `64cc525`. Check the actual branch, pending edits and Git history. Read the [original research record](design/LIVING-SCENE-RECORD.md) §§1–3, 5.6–5.9 and 8, [ADR 001](design/ADR-001-interactive-explanations.md), the [P1 handoff](semantic-scene-p1.md) and the [pilot protocol](interruption-pilot.md). The research question concerns a viewer's understanding of change across an interruption. Keep model generation, renderer behavior and human learning as separate outcomes.
+Continue with the [human pilot handoff](semantic-scene-human-pilot.md) on `codex/human-pilot-p2`. The engineering work below was completed on `codex/interruption-study-p2` from P1 commit `64cc525`. Check the actual branch, pending edits and Git history. Read the [original research record](design/LIVING-SCENE-RECORD.md) §§1–3, 5.6–5.9 and 8, [ADR 001](design/ADR-001-interactive-explanations.md), the [P1 handoff](semantic-scene-p1.md) and the [pilot protocol](interruption-pilot.md). The research question concerns a viewer's understanding of change across an interruption. Keep model generation, renderer behavior and human learning as separate outcomes.
 
 ## What is implemented
 
@@ -16,7 +16,7 @@ Pause during cue two and select Build on B. Ask “Focus on the selected Build a
 
 For a mechanism, ask “Compare a linear potentiometer with reversed wiring side by side in 4 shots. In the reference the left terminal is positive. Move the wiper right. Show a cutaway and a close-up.” A and B use one authored design. The host derives the opposite polarity, recompiles the explanations and displays complementary output percentages.
 
-For the human pilot, run `npm run pilot` and open `target/interruption-pilot.html`. See [the protocol](interruption-pilot.md) before collecting data. Use `npm run pilot:score -- file1.json file2.json` with explicit local exports. Never commit individual response files.
+For the human pilot, run `npm run pilot` and open `target/interruption-pilot.html`. See the [researcher field guide](pilot/field-guide.md) and [protocol](interruption-pilot.md) before collecting data. Use `target/pilot-results.html` for offline scoring and synthetic practice. Use `npm run pilot:score -- file1.json file2.json` with explicit local exports. Never commit individual response files.
 
 ## Saved DeepSeek trials
 
