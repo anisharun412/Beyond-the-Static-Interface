@@ -229,9 +229,16 @@ const discharge=story.omit({rig:true}).extend({
     thickness:z.number().min(30).max(60).optional()}),
   tracer:color,paper:color.optional()
 });
-export const dischargeQuestion=(s:string)=>/\b(?:rotor|impeller|blower)\b/i.test(s) &&
-  /\b(?:through|to|towards?|into)\s+(?:(?:an?|the|its)\s+)?outlet\b/i.test(s) &&
-  !/\b(?:closed|blocked|multiple|reverse|backflow|without|not)\b/i.test(s);
+export function dischargeQuestion(s:string){
+  if(/\b(?:closed|blocked|multiple|reverse|backflow|without|not|shut[- ]?off|axial[- ]flow|cavitati\w*|stall\w*|compare)\b/i.test(s))return false;
+  const explicit=/\b(?:rotor|impeller|blower)\b/i.test(s) &&
+    /\b(?:through|to|towards?|into)\s+(?:(?:an?|the|its)\s+)?outlet\b/i.test(s);
+  // A volute or centrifugal machine implies an inlet-to-rim flow even
+  // when the question describes energy conversion instead of an outlet.
+  const radial=/\b(?:centrifugal|radial[- ]flow)\s+(?:pumps?|blowers?|compressors?|fans?)\b/i.test(s) ||
+    (/\bimpeller\b/i.test(s) && /\b(?:volute|diffuser|radial flow)\b/i.test(s));
+  return explicit || (radial && /\b(?:works?|operat\w*|flow\w*|energy|pressure|velocity|outward|discharge\w*)\b/i.test(s));
+}
 export const dischargeGuide="Illustrate a centrifugal flow cutaway. Supply four short causal steps in order: at the inlet, gaining speed between blades, moving outward near the rim, passing through the outlet. Only name the outlet in step four and use the phrase through the outlet once. Use the same noun for the traveller. Each piece has a short label and original parts, each with color and ONE local shape: circle [cx,cy,r], rect [x,y,width,height] or path M L Q C Z. All points and extents within 0..100. Draw a layered casing with solid base circle [50,50,50] and contrasting inner well. For rotor draw ONE large curved filled blade path from near [50,50] to the edge. Include rotor.repeat and four increasing clockwise angles. Inlet is a small concentric disc. Outlet is a duct with filled base rect [0,0,100,100], edge bands and a side of your choice. Offset shifts it across the rim. Tracer is just a bright hex color. Compiler fits the rotor, docks the outlet and routes the particle. No boxes, coordinates outside parts or extra fields.";
 function dischargeAxis(plan:Record<string,unknown>){
   const {title,steps,casing,inlet,rotor,outlet,tracer,paper}=discharge.parse(plan);

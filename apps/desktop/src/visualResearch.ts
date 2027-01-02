@@ -10,7 +10,15 @@ export function researchSubject(prompt:string){
   if(text.length>512 || privateTerms.test(text) || textOnlyRequest(text) || parseVisualBrief(text).reference ||
     !/\b(?:how|why|explain|simulate|animate|visuali[sz]e|show|illustrate|demonstrate)\b/i.test(text) ||
     /\b(?:code|programming|mermaid|sort|algorithm|search|email|essay|poem|recipe|write|answer briefly|just text|skip research|no research)\b/i.test(text))return;
-  const subject=text.match(/^(?:(?:please|can you|could you)\s+)?(?:(?:explain|show|animate|visuali[sz]e|illustrate|simulate|demonstrate)\s+(?:me\s+)?)?(?:(?:how|why)\s+)?(?:(?:does|do|would|can|is|a|an|the|inside|what happens inside|what happens to|operation of|working of|fluorescent|heated|hot|cold|rotating|glowing|moving)\s+)*([a-z][a-z-]*(?:\s+[a-z][a-z-]*){0,5}?)(?=\s+(?:work\w*|operat\w*|function\w*|respond\w*|fad\w*|cool\w*|heat\w*|glow\w*|move\w*|rotate\w*|generat\w*|convert\w*|drive\w*|transmit\w*|transfer\w*|chang\w*|carry|carries|control\w*|regulate\w*|store\w*|when|if|at|with|from|in|during|under|using|as|that|start\w*)\b|[?.!,]|$)/i)?.[1];
+  const words=text.replace(/^(?:(?:please|can you|could you)\s+)?(?:(?:explain|show|animate|visuali[sz]e|illustrate|simulate|demonstrate)\s+(?:me\s+)?)?(?:(?:how|why)\s+)?/i,"")
+    .replace(/^(?:what happens (?:inside|to)|operation of|working of)\s+/i,"")
+    .replace(/^(?:(?:does|do|would|can|is|a|an|the|inside|fluorescent|heated|hot|cold|rotating|glowing|moving)\s+)*/i,"")
+    .split(/[?.!,]/,1)[0].trim().split(/\s+/);
+  const end=words.findIndex((word,i)=>i>0 &&
+    /^(?:works?|operate\w*|function\w*|respond\w*|fade\w*|cools?|heats?|glows?|moves?|rotate\w*|generate\w*|convert\w*|drive\w*|transmit\w*|transfer\w*|change\w*|carry|carries|control\w*|regulate\w*|store\w*|when|if|at|with|from|in|during|under|using|as|that|starts?)$/i.test(word));
+  const phrase=end<0?words:words.slice(0,end);
+  if(phrase.length>6 || phrase.some(w=>!/^[a-z]+(?:-[a-z]+)*$/i.test(w)))return;
+  const subject=phrase.join(" ");
   if(!subject || subject.length<3 || subject.length>60 || /\b(?:is|it|its|what|how|why|to|you|me|and|by|for|give|help|tell|about|make|are|should|can|i|we|please|hi|hello|thanks|light|time|something|happens|would|could|of)\b/i.test(subject))return;
   if(!/\b(?:work\w*|operat\w*|mechanism|cutaway|section|signal|light|intensity|force|motion|transmit\w*|pressure|energy|thermal|temperature|voltage|current|power|speed|flow|rotat\w*|vibration|decay|engineering|simulate|illustrate|animate|diagram|inside)\b/i.test(text))return;
   return subject;

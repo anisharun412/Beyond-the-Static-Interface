@@ -50,6 +50,8 @@ const plan={active:"core",anchor:"cladding",relation:"inside",profile:"long",vie
 test("visual research extracts the subject locally, ranks revisions, excludes directives and leaves ordinary prompts alone",async()=>{
   assert.equal(researchSubject(fiberQuestion),"optical fiber");
   assert.equal(researchSubject("Explain how a planetary gearbox works."),"planetary gearbox");
+  assert.equal(researchSubject("How does a centrifugal pump work?"),"centrifugal pump");
+  assert.equal(researchSubject("How does an optical filter cool under thermal load?"),"optical filter");
   for(const text of ["hello","How does my internal pump work?","How does a heat sink work? No search.",
     "How does a gear work? Text only.","How does this work?","How does a private key work?","Explain binary search."])
     assert.equal(researchSubject(text),undefined,text);
@@ -1288,6 +1290,18 @@ test("role references preserve component identity and compact travel across ever
   assert.throws(()=>spatialFilm({...plan,arm:{...plan.arm,angles:[0,-20,-85,0]}}));
   assert.throws(()=>spatialFilm({...plan,steps:["[ghost]","Raise","Wait","Lower"]}),/Conflicting identity/);
   assert.throws(()=>spatialFilm({...plan,rider:{...plan.rider,parts:[{...part,unknown:1}]}}));
+});
+
+test("radial energy conversion uses the connected flow path even without an explicit outlet",()=>{
+  for(const q of ["How does a centrifugal pump work? Explain how the impeller transfers energy to water and the volute converts velocity into pressure.",
+    "How does a radial-flow compressor raise pressure?", "How does an impeller transfer energy to flow in a diffuser?"]){
+    assert.ok(spatialTool(q).function.parameters.properties.rotor?.properties.repeat,q);
+    const scene=spatialFilm(dischargeFilm,undefined,q);
+    assert.equal(scene.frames.length,4);
+  }
+  for(const q of ["How does a centrifugal pump work with a blocked outlet?", "Explain cavitation in a centrifugal pump under low pressure.",
+    "How does an axial flow pump work?","How does an impeller rotate without flow?"])
+    assert.equal(spatialTool(q).function.parameters.properties.tracer,undefined,q);
 });
 
 test("the discharge tool accepts a single authored cutaway without model world coordinates",async()=>{

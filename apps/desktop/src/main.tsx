@@ -394,6 +394,9 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
             setReviewNotice("No reliable public match was available. Generated from your question alone.");
           }
         }
+        // Approval and lookup can outlive a resize. Do not submit a stale
+        // display measurement if the original view was replaced.
+        if(shownRevision.current!==request.revision)return;
       }
       // Focusing a field drawing and removing the previous answer can each
       // resize the display. Wait for the host's acknowledgement of the latest
