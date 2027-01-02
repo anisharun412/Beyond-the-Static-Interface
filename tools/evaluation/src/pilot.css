@@ -1,0 +1,30 @@
+*{box-sizing:border-box}
+body{margin:0;background:#f4f5ef;color:#172e32;font:17px/1.55 "Segoe UI",system-ui,sans-serif}
+main{margin:0 auto;width:min(1120px,94%);padding:3vh 0 5vh}
+header{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding-bottom:16px;border-bottom:1px solid #cdd7d2;font-size:14px}
+header b{margin-right:auto;color:#11665b;letter-spacing:.05em}
+h1{font-size:clamp(32px,4vw,50px);font-weight:620;line-height:1.15;letter-spacing:-.045em;margin:5vh 0 24px;outline:none}
+h2{font-size:clamp(20px,2.3vw,28px);font-weight:540;max-width:42ch}
+.intro{max-width:66ch}
+p{margin:0 0 1.4em}
+button,select{font:inherit;font-weight:600;border-radius:10px;border:1px solid transparent;background:#13594e;color:white;padding:.65em 1.15em;cursor:pointer}
+button:hover{filter:brightness(1.12)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #bd4a06;outline-offset:4px}
+button.quiet,select{background:white;border-color:#c8d6d2;color:#163939;font-size:15px}
+label{display:block;margin:20px 0}
+select{margin-left:18px}input{width:18px;height:18px;vertical-align:middle}
+.rule{margin:1em 0;font-size:clamp(20px,3vw,30px);font-weight:600;white-space:pre-wrap;background:#fff;padding:1em;border-left:5px solid #247065}
+.pair:not([hidden]),.choices{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:24px}
+.choices button{min-width:86px}
+.board{flex:1 1 350px;max-width:640px;border:1px solid #ceddd6;border-radius:18px;background:#fff;padding:16px;color:#106356}
+.board:nth-child(2),main[data-phase=track]>.board{color:#414f9b}
+h3{font-size:17px;margin:0;padding:0 6px 12px;border-bottom:1px solid #e1e5e2}
+.grid{position:relative;aspect-ratio:600/260}
+.grid svg{width:100%;height:100%}
+.station{position:absolute;transform:translate(-50%,-50%);width:28%;padding:2.5% 0;line-height:1.2;text-align:center;color:#1f353a;background:#f4f7f6;border:2px solid #c8d6d2;border-radius:12px;font-size:clamp(14px,1.6vw,18px);font-weight:600}
+button.station:hover{border-color:#414f9b;background:#e2e7ff}
+.station.source{border-color:currentColor;color:inherit}
+.station.filled{background:#106356;border-color:#106356;color:white}
+.board:nth-child(2) .filled{background:#414f9b;border-color:#414f9b}
+.line{text-align:center;font-size:18px;font-weight:600}
+@media(max-width:760px){h1{margin:12px 0}.board{padding:8px}.pair:not([hidden]){gap:8px}h3{padding-bottom:4px}.grid{max-width:420px;margin:auto}}
