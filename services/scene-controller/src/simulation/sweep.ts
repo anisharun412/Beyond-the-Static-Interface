@@ -4,7 +4,20 @@ import {StoryError} from "./story-critique.ts";
 import type {Part,Shot} from "./storyboard.ts";
 import {silhouetteInk} from "./visual-critic.ts";
 
-export const sliderQuestion=(q:string)=>/\b(?:slide|sliding|linear|slider) potentiometers?\b/i.test(q);
+export function railContact(q:string){
+  return !/\b(?:rotary|rotating|circular|angular)\b/i.test(q) && /\b(?:shoe|contact|wiper|follower|brush|carriage)\b/i.test(q) &&
+    /\b(?:slides?|sliding|glides?|sweeps?|travels?|moves?)\b/i.test(q) &&
+    /\b(?:horizontal|straight|linear)\b/i.test(q) && /\b(?:rail|track|strip)\b/i.test(q);
+}
+
+export function sliderQuestion(q:string){
+  if(/\b(?:rotary|rotating|circular|angular)\b/i.test(q))return false;
+  const divider=/\bpotentiometers?\b/i.test(q);
+  const resistive=/\bresist(?:ive|ance) (?:tracks?|strips?|rails?)\b/i.test(q);
+  const contact=/\b(?:wiper|contact|brush|tap)\b/i.test(q);
+  const linear=/\b(?:slide[rs]?|sliding|linear|straight|leftward|rightward|horizontal)\b/i.test(q);
+  return linear && (divider || resistive && contact && /\b(?:voltage|output|divider)\b/i.test(q));
+}
 
 // A track has one fixed origin. A moving contact and its highlighted span
 // interpolate the same coordinates on the same clock, including after seek.
@@ -54,5 +67,5 @@ export function bindSweep(parts:Part[],shots:Shot[],shapes:Contour[],paper:strin
     color:silhouetteInk(spec.color,base),path:parts[rail].path});
   target.set(shapes.length,span(to));
   shapes.push(span(origin));
-  return {i,rail,target};
+  return {i,rail,target,distance};
 }

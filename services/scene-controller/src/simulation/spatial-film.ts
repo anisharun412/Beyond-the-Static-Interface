@@ -18,6 +18,7 @@ import {crossing,relations,RelationError,sweptOverlap,type Relation} from "./sce
 import {normalizeRectangle,rectanglePath} from "./rectangle.ts";
 import {parsePath} from "./local-path.ts";
 import {normalizeSignalArt,signalFilm,signalQuestion,signalTool} from "./signal-film.ts";
+import {railContact,sliderQuestion} from "./sweep.ts";
 import {storyboardFilm,storyboardTool,StoryError} from "./storyboard.ts";
 import {axialQuestion} from "./axial-span.ts";
 import {rotaryIntent,rotaryFilm,rotaryTool,RotaryError} from "./rotary-slide.ts";
@@ -959,7 +960,7 @@ export function storyQuestion(q:string){
   if(!/\b(how|why|explain|show|illustrate|animate|demonstrate|what happens|visualize)\b/i.test(q) ||
     /\d|\b(?:briefly|one sentence|no visuals?|no animation|text only|code|algorithm|mermaid|compare|diagram only|table|calculate|simulate|plot|chart|network|packets?|routers?|feedback loop|software|program|function|database|protocol|api|system design|server|transactions?|history)\b/i.test(q))return false;
   // Contact, linkage and flow questions retain their stronger physical checks.
-  if(rotaryIntent(q))return true;
+  if(rotaryIntent(q) || sliderQuestion(q) || railContact(q))return true;
   if(compressionQuestion(q) && !linearMode(q) && !driveKind(q))return true;
   if(switching(q) || interruptedPath(q) || inclinedQuestion(q) || driveKind(q) || linearMode(q) ||
     passageQuestion(q) || hingedQuestion(q) || dischargeQuestion(q) || springReturn(q) ||

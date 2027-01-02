@@ -20,7 +20,7 @@
     "desktop:build": "npm run tauri -w @ls/desktop -- build",
     "component": "node --experimental-strip-types tools/component-author/register.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test --test-concurrency=1 tests/repository.test.mjs tests/scene.test.mjs tests/catalog.test.mjs tests/composition.test.mjs tests/studio.test.mjs tests/semantic-scene.test.mjs tests/axial-span.test.mjs tests/simulation.test.mjs tests/model.test.mjs tests/layout.test.mjs tests/choreography.test.mjs tests/performance.test.mjs tests/agent.test.mjs tests/turn-meter.test.mjs tests/work.test.mjs tests/data-plane.test.mjs tests/guest.test.mjs tests/narration.test.mjs tests/director.test.mjs tests/cache.test.mjs tests/delegation.test.mjs tests/evaluation.test.mjs",
+    "test": "node --experimental-strip-types --test --test-concurrency=1 tests/repository.test.mjs tests/scene.test.mjs tests/catalog.test.mjs tests/composition.test.mjs tests/studio.test.mjs tests/semantic-scene.test.mjs tests/capability-plan.test.mjs tests/axial-span.test.mjs tests/simulation.test.mjs tests/model.test.mjs tests/layout.test.mjs tests/choreography.test.mjs tests/performance.test.mjs tests/agent.test.mjs tests/turn-meter.test.mjs tests/work.test.mjs tests/data-plane.test.mjs tests/guest.test.mjs tests/narration.test.mjs tests/director.test.mjs tests/cache.test.mjs tests/delegation.test.mjs tests/evaluation.test.mjs",
     "evaluation": "node tools/evaluation/src/score.mjs",
     "test:live": "node tests/live-ui.mjs",
     "test:composition": "node tests/composition-ui.mjs",

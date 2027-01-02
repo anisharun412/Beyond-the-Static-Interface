@@ -1,4 +1,4 @@
-import {editSelected,sampledPart} from "./src/semantic-edit.ts";
+import {editRelationship,relationships} from "./src/relationships.ts";
 import {independentBrief} from "./src/visual-brief.ts";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -8,14 +8,14 @@ import {cinemaIssue,parseComposition} from "@ls/catalog";
 import {drawingIssue,reviewArtwork} from "./src/drawing-review.ts";
 import {simulate} from "./src/simulation/index.ts";
 import {simulateModel} from "./src/simulation/model.ts";
-import {spatialFilm,switching,mechanismFeedback,mechanismIssue,storyQuestion,dischargeQuestion} from "./src/simulation/spatial-film.ts";
-import {driveKind} from "./src/simulation/transmission.ts";
+import {spatialFilm,switching,mechanismFeedback,mechanismIssue} from "./src/simulation/spatial-film.ts";
+import {planVisual,reviewPlan} from "./src/capability-plan.ts";
+import {compileRoutes} from "./src/route-plan.ts";
 import {compileExplanation} from "./src/explanation-director.ts";
 import {cacheScene} from "./src/simulation/cache.ts";
 import {InvalidSimulation,program as simulationProgram} from "@ls/simulation";
 import {textOnlyRequest} from "@ls/protocol";
 import { boundedMessages } from "./provider-gateway.mjs";
-import {signalQuestion} from "./src/simulation/signal-film.ts";
 const trace = debuglog("dyui-turn");
 
 const sampleHints=new Map([
@@ -97,16 +97,16 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter,dele
     let standardLayout=false;
     const first=beat?.ops?.[0];
     const scoped=handoff?.scope;
-    const selected=scoped && handoff.nodes?.find(n=>n.id===scoped.nodeId)?.studio;
-    let editSummary;
+    const selected=scoped && handoff.nodes?.find(n=>n.id===scoped.nodeId);
+    let editSummary,editedContent;
     if(beat.ops?.some(op=>op?.content?.type==="edit_relationship")){
-      if(!selected?.semantic || scoped.revision!==handoff.revision || beat.version!==1 ||
+      if(!selected || scoped.revision!==handoff.revision || beat.version!==1 ||
           beat.beatNo!==1 || beat.baseRev!==handoff.revision || beat.ops.length!==1 ||
           first.type!=="update" || first.id!==scoped.nodeId || textOnlyRequest(prompt))
-        error="Use one revision-bound edit on the selected storyboard.";
+        error="Use one revision-bound edit on the selected scene.";
       else try{
-        const result=editSelected(selected,scoped,first.content.change,prompt);
-        simulation=[result.scene];
+        const result=editRelationship(selected,scoped,first.content.change,prompt);
+        editedContent=result.content;
         editSummary=result.summary;
       }catch(issue){
         error=issue.name==="ZodError"?"Invalid relationship edit. Check the action and its fields.":issue.message;
@@ -142,8 +142,16 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter,dele
           return op;
         }
         try{
+          const plan=planVisual(prompt);
+          if(plan.network){
+            const scene=compileRoutes(op.content.plan,plan.count,plan.actorCount);
+            lesson={ops:[{...op,content:{type:"spawn_performance",...scene}}],
+              summary:scene.cues.map(c=>c.caption).join("\n\n")};
+            return op;
+          }
           if(switching(prompt) && !op.content.plan?.rig?.contact)throw Error("Missing contact");
-          const film=spatialFilm(op.content.plan,undefined,prompt);
+          const film=spatialFilm(op.content.plan,undefined,plan.topic);
+          reviewPlan(plan,film);
           simulation=[film];
           modelSummary=film.steps.join("\n\n");
         }catch(issue){
@@ -229,6 +237,10 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter,dele
       if(issue){error=prefix+issue;return op;}
       return {...op,content:{type:"spawn_studio",...result.data}};
     });
+    if(editedContent){
+      ops=[{...first,content:editedContent}];
+      rendered=1;
+    }
     if(simulation){
       const primary=ops[0];
       rendered=simulation.length;
@@ -244,7 +256,7 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter,dele
         error="Use the same number of steps for both linked drawings.";
     }
     if(lesson){
-      if(eligible)lesson=await delegate.stage(first.content.plan,lesson)??lesson;
+      if(eligible && first.content.type==="direct_explanation")lesson=await delegate.stage(first.content.plan,lesson)??lesson;
       ops=lesson.ops;
       rendered=ops.length;
       modelSummary=lesson.summary;
@@ -299,12 +311,11 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter,dele
 export function directTransferEligible({handoff,utterance,delegate,meter,submitBeat,evidence}){
   // These tools return a complete single mechanism. The existing broker
   // can validate and commit them without warming a separate SDK session.
-  const assembly=typeof utterance==="string" && !/\d|\b(?:mermaid|dashboard|code|briefly|one sentence|table only)\b/i.test(utterance) &&
-    (dischargeQuestion(utterance) || !!driveKind(utterance));
+  const plan=planVisual(utterance??"");
   return !!(submitBeat && evidence==null && meter?.policy.directScenes &&
     delegate?.director?.qualitative && handoff.turn && handoff.revision===0 &&
     !handoff.scope && !handoff.continuation && independentBrief(handoff,utterance??"") && !handoff.nodes?.length &&
-    (signalQuestion(utterance) || storyQuestion(utterance) || assembly) && !textOnlyRequest(utterance));
+    plan.renderer?.fast);
 }
 
 async function directTransfer({utterance,model,send,deadline,admitBeat,summary,handoff}){
@@ -362,16 +373,15 @@ export async function runWindowsTurn({ executable, resources, handoff, utterance
   // Only the broker owns the full recording. Project the state from the
   // selected sample once, never from the latest mutable player cursor.
   let projection=handoff;
-  const selected=scoped && handoff.nodes?.find(n=>n.id===handoff.scope.nodeId)?.studio;
-  if(selected && handoff.scope.studioSample){
-    const state=sampledPart(selected,handoff.scope);
-    if(!state)throw new Error("Invalid selection evidence");
-    projection={...handoff,scope:{...handoff.scope,displayedState:state}};
-    if(selected.semantic){
-      const {parts,shots,coupling}=selected.semantic.plan;
-      const graph={mode:selected.semantic.mode,parts:parts.map(({id,label,role,mountedOn,surfaceOf})=>
-        ({id,label,role,mountedOn,surfaceOf})),coupling,shot:shots[state.index],wiring:selected.semantic.wiring};
-      projection.nodes=handoff.nodes.map(n=>n.id===handoff.scope.nodeId?{...n,studio:undefined,graph}:n);
+  const selected=scoped && handoff.nodes?.find(n=>n.id===handoff.scope.nodeId);
+  if(selected){
+    const hit=relationships(selected,handoff.scope);
+    if(!hit && (handoff.scope.studioSample || handoff.scope.cueProgress!==undefined))
+      throw new Error("Invalid selection evidence");
+    if(hit){
+      projection={...handoff,scope:{...handoff.scope,displayedState:hit.state}};
+      if(hit.graph)projection.nodes=handoff.nodes.map(n=>n===selected
+        ?{...n,[hit.graph.format]:undefined,graph:hit.graph}:n);
     }
   }
   if(directTransferEligible({handoff,utterance,delegate,meter,submitBeat,evidence}))

@@ -3404,6 +3404,9 @@ test("a swept span follows its contact during interpolation and persists after r
     {view:"close",focus:"tap",caption:"The path to the left end is longer."}
   ]};
   const scene=spatialFilm(p,undefined,q);
+  const rail="Show how the shoe slides along a horizontal rail. Show a cutaway and a close-up.";
+  assert.throws(()=>spatialFilm(p,undefined,rail+" Move the shoe leftward."),/Move the contact left/);
+  assert.deepEqual(spatialFilm(p,undefined,rail+" Move from left to right.").frames,scene.frames);
   let last=0;
   for(const t of [0,.25,.5,.75,1]){
     const layers=sampleStudio(scene.frames,2,t);

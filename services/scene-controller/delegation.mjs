@@ -6,9 +6,8 @@ import {textOnlyRequest} from "@ls/protocol";
 import {luminance} from "@ls/catalog";
 import {executeModel,parseModel,InvalidSimulation} from "@ls/simulation";
 import {parseJob,matchProposal,staging} from "./src/turn-policy.ts";
-import {wantsDirector} from "./src/explanation-director.ts";
-import {computationGuide,computationTool,likelyModel} from "./src/simulation/model-guide.ts";
-import {likelySystem} from "./src/simulation/index.ts";
+import {planVisual} from "./src/capability-plan.ts";
+import {computationGuide,computationTool} from "./src/simulation/model-guide.ts";
 import {simulateModel} from "./src/simulation/model.ts";
 import {spatialQuestion,spatialFilm,spatialParameters,rigGuide,hanging,cableGuide,suspensionRig} from "./src/simulation/spatial-film.ts";
 import {explicitModel,sampleClock} from "./src/simulation/explicit-model.ts";
@@ -57,11 +56,10 @@ const tasks={
 export function createDelegator({meter,sessionId,handoff,utterance,endpoint,model,key,sceneTurn,signal,offer,reference}){
   if(!sceneTurn || !meter.policy.directScenes || !sessionId || !handoff.turn || handoff.revision!==0 ||
     handoff.scope || handoff.continuation || !independentBrief(handoff,utterance??"") || handoff.nodes?.length ||
-    !utterance || utterance.length>512 || textOnlyRequest(utterance) || likelySystem(utterance) ||
+    !utterance || utterance.length>512 || textOnlyRequest(utterance) ||
     /\b(?:briefly|short answer|one sentence|(?:no|without|skip|avoid) (?:agents?|specialists?|delegation)|(?:do not|don't) delegate|mermaid|code only)\b/i.test(utterance))return;
-  const lesson=wantsDirector(utterance);
-  const numeric=!lesson && likelyModel(utterance) && /\d/.test(utterance);
-  const qualitative=!lesson && !numeric && !/\d/.test(utterance) && spatialQuestion(utterance);
+  const {lesson,numeric,renderer}=planVisual(utterance);
+  const qualitative=!!renderer;
   if(!lesson && !numeric && !qualitative)return;
   const illustrate=/\b(?:animat\w*|illustrat\w*|visuali[sz]\w*|depict\w*|moving|motion|choreograph\w*)\b/i.test(utterance);
   const temporal=/\b(?:history|paired|synchroni[sz]\w*|over time|steps?|seconds?|minutes?|hours?|ticks?|samples?)\b/i.test(utterance);

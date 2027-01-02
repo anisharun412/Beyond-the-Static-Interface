@@ -6,6 +6,7 @@ import {SceneController} from "@ls/scene-controller";
 import {batch,fixture} from "./scene-fixture.mjs";
 import {compileGraph,storyboardFilm} from "../services/scene-controller/src/simulation/storyboard.ts";
 import {editSelected,sampledPart} from "../services/scene-controller/src/semantic-edit.ts";
+import {relationships} from "../services/scene-controller/src/relationships.ts";
 import {limitBeatRepairs} from "../services/scene-controller/windows-turn.mjs";
 
 const input={title:"Slider",paper:"#fff",finish:"alloy",track:"#123",metal:"#b65",highlight:"#0cc",
@@ -16,6 +17,16 @@ const question="How does a slide potentiometer work? Show a cutaway.";
 const hit=(progress,part="wiper")=>({nodeId:"source",revision:7,regionId:"cue-2-story-"+part,
   studioSample:{index:2,progress,entrance:1}});
 const slider=()=>storyboardFilm(input,question);
+test("a paraphrased slider exposes the same shared edges, position and actions",()=>{
+  const scene=storyboardFilm(input,"Show a potentiometer with a sliding wiper. Move from right to left.");
+  const {state,graph}=relationships({studio:scene},hit(.4));
+  assert.equal(graph.selected,"wiper");
+  assert.ok(graph.actions.includes("swapEnds"));
+  assert.ok(graph.edges.some(e=>e.kind==="slidesAlong" && e.from==="wiper" && e.to==="rail"));
+  assert.ok(graph.edges.some(e=>e.kind==="mountedOn" && e.from==="handle" && e.to==="wiper"));
+  assert.ok(state.slider.positionFromLeft>sampledPart(scene,hit(.8)).slider.positionFromLeft);
+});
+
 test("travel and output obey the request in both directions with either wiring",()=>{
   for(const direction of ["left","right"])for(const high of ["left","right"]){
     const scene=storyboardFilm(input,question+" The "+high+" end is at higher potential. Move the wiper to the "+direction+".");

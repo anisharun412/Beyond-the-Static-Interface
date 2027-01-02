@@ -6,7 +6,7 @@ import {parsePath} from "./local-path.ts";
 import {flexures} from "./flexure.ts";
 import {axialQuestion,compileSpan,serialQuestion,type Coupling} from "./axial-span.ts";
 import {sectionDrawing,sectionQuestion,sectionSchema} from "./section-director.ts";
-import {bindSweep,sliderQuestion} from "./sweep.ts";
+import {bindSweep,railContact,sliderQuestion} from "./sweep.ts";
 import {layerQuestion,layerStory,layerTool} from "./layer-study.ts";
 import {expandInstrument} from "./instrument-repair.ts";
 import {approaches,assemblies,motionCritique,pointerMount,StoryError} from "./story-critique.ts";
@@ -509,7 +509,9 @@ function inkMark(dot:Shape,pin:Shape,paper:Shape|undefined,axis:"x"|"y"){
 }
 
 export function sliderRequirements(prompt:string){
-  const direction=/\b(?:move|slide|shift|drag|push|travel|go|sweep)s?\s+(?:(?:the |this )?(?:wiper|slider|contact|handle|it) )?(?:(?:to|towards?) (?:the )?)?(left|right)(?:ward|wards)?\b/i.exec(prompt)?.[1].toLowerCase();
+  const direction=/\b(?:move|slide|shift|drag|push|travel|go|sweep)s?\s+(?:(?:the |this )?(?:wiper|slider|contact|handle|shoe|brush|carriage|follower|it) )?(?:(?:to|towards?) (?:the )?)?(left|right)(?:ward|wards)?\b/i.exec(prompt)?.[1].toLowerCase()
+    ?? /\b(left|right)wards?\b/i.exec(prompt)?.[1].toLowerCase()
+    ?? /\bfrom (?:the )?(?:left to (?:the )?(right)|right to (?:the )?(left))\b/i.exec(prompt)?.slice(1).find(Boolean)?.toLowerCase();
   const high=/\b(left|right)(?:[- ]hand)? (?:end|terminal|side|pin) (?:is |at |is at |has |to |as )*(?:a |the )?(?:high(?:er)?|positive|\+)/i.exec(prompt)?.[1].toLowerCase();
   return {direction,high};
 }
@@ -642,6 +644,12 @@ export function storyboardFilm(input:unknown,prompt="",recorded?:SemanticGraph){
   const spanMotion=compileSpan(spec,parts,shots,original,roots);
   if(spanMotion)for(const [k,c] of spanMotion.initial)original[k]=c;
   const sweep=bindSweep(parts,shots,original,paper,wiring?.start);
+  if(!recorded && !wiring && railContact(prompt)){
+    if(!sweep)throw new StoryError("Bind the moving contact to the fixed rail with sweep on one close slide.");
+    const {direction}=sliderRequirements(prompt);
+    if(direction && (direction==="left"?sweep.distance>=0:sweep.distance<=0))
+      throw new StoryError("Move the contact "+direction+" along the rail. Adjust the starting position and sweep.to.");
+  }
   const {strokes,effects}=linkStrokes(shots,parts,original);
   const paths=approaches(parts,shots,original,new Set(strokes.keys()));
   if(graph?.success)for(const [i,path] of paths)

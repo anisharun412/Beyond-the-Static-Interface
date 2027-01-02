@@ -1,6 +1,8 @@
 // Only the trusted provider runner translates validated scene tools and evidence.
 import {visualBrief} from "./src/visual-brief.ts";
 import {cinemaParameters} from "@ls/catalog";
+import {planVisual} from "./src/capability-plan.ts";
+import {networkGuide,networkTool} from "./src/route-plan.ts";
 import {driveKind} from "./src/simulation/transmission.ts";
 import {inclinedQuestion,inclineGuide} from "./src/simulation/inclined-contact.ts";
 import {passageQuestion,passageGuide} from "./src/simulation/flow-passage.ts";
@@ -8,8 +10,8 @@ import {opposedQuestion,springStop,stopGuide,slidingOutlet,outletGuide} from "./
 import {interruptedPath,sightGuide} from "./src/simulation/sight-line.ts";
 import {relationGuide} from "./src/simulation/scene-relations.ts";
 import {translationGuide} from "./src/simulation/travel-order.ts";
-import {usesTranslationTool,storyQuestion} from "./src/simulation/spatial-film.ts";
-import {signalBrief,signalQuestion} from "./src/simulation/signal-film.ts";
+import {usesTranslationTool} from "./src/simulation/spatial-film.ts";
+import {signalBrief} from "./src/simulation/signal-film.ts";
 import {sliderBrief,storyboardBrief} from "./src/simulation/storyboard.ts";
 import {axialBrief,axialQuestion} from "./src/simulation/axial-span.ts";
 import {sectionBrief,sectionQuestion} from "./src/simulation/section-director.ts";
@@ -19,11 +21,11 @@ import {instrumentRepair} from "./src/simulation/instrument-repair.ts";
 import {rotaryIntent,rotaryBrief} from "./src/simulation/rotary-slide.ts";
 import {compressionBrief,compressionQuestion} from "./src/simulation/compression.ts";
 import {linearMode,linearGuide} from "./src/simulation/linear-drive.ts";
-import {driveGuide,spatialParameters,rigGuide,spatialGuide,spatialQuestion,spatialTool,switching,switchGuide,hanging,cableGuide,rotatingQuestion,axisGuide,hingedQuestion,hingeGuide,needsSurface,crossingGuide,dischargeQuestion,flowBrief,springReturn,returnGuide} from "./src/simulation/spatial-film.ts";
-import {likelySystem,simulationTool} from "./src/simulation/index.ts";
-import {directorBrief,directorTool,wantsDirector} from "./src/explanation-director.ts";
+import {driveGuide,spatialParameters,rigGuide,spatialGuide,spatialTool,switching,switchGuide,hanging,cableGuide,rotatingQuestion,axisGuide,hingedQuestion,hingeGuide,needsSurface,crossingGuide,dischargeQuestion,flowBrief,springReturn,returnGuide} from "./src/simulation/spatial-film.ts";
+import {simulationTool} from "./src/simulation/index.ts";
+import {directorBrief,directorTool} from "./src/explanation-director.ts";
 import {graphGuide} from "./src/graph-check.ts";
-import {cacheInput,cacheTool,cacheBrief} from "./src/simulation/cache.ts";
+import {cacheTool,cacheBrief} from "./src/simulation/cache.ts";
 import {layoutGuide} from "./src/simulation/guide.ts";
 import {drawingArguments,filmParameters} from "./src/simulation/specialist-art.ts";
 import {wireBrief,wireParameters} from "./src/simulation/winding.ts";
@@ -31,7 +33,7 @@ import {surfaceBrief,surfaceParameters} from "./src/simulation/surface-direction
 import {studyParameters} from "./src/simulation/material-study.ts";
 import {sampleClock} from "./src/simulation/explicit-model.ts";
 import {scalarGuide,compileSamples,scalarTask,scalarTool} from "./src/simulation/sampled-program.ts";
-import {likelyModel,modelTool,modelGuide,sampleGuide,computationGuide,computationTool} from "./src/simulation/model-guide.ts";
+import {modelTool,modelGuide,sampleGuide,computationGuide,computationTool} from "./src/simulation/model-guide.ts";
 import { randomUUID } from "node:crypto";
 import {providerPolicy} from "./src/turn-policy.ts";
 import {chatUsage} from "./turn-meter.mjs";
@@ -261,23 +263,23 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
         try{return typeof JSON.parse(text(result?.content))?.error==="string";}
         catch{return false;}
       });
-    const systemKind=direct && likelySystem(utterance);
-    const cache=direct && !systemKind && cacheInput(utterance);
+    const plan=planVisual(direct?utterance??"":"");
+    const systemKind=plan.system;
+    const cache=plan.cache;
     const greeting=direct && !previous.length && message.messages.length===1 &&
       /^(?:hi|hello|hey|good (?:morning|afternoon|evening))(?: dyui)?[.!?\s]*$/i.test(utterance?.trim()??"");
-    const directing=direct && !systemKind && wantsDirector(utterance);
-    const preferModel=direct && !systemKind && likelyModel(utterance);
+    const directing=plan.lesson;
+    const preferModel=plan.model;
     const compute=delegateArt && preferModel && !directing && !director?.qualitative;
     const joint=compute && director && !previous.length && !inputsOnly;
     const verified=joint && director.verified;
     const schedule=compute && !verified?sampleClock(utterance):undefined;
     const compactScalars=joint && director.assembly && scalarTask(schedule,utterance);
-    const mechanism=direct && director?.qualitative && !systemKind && !compute && !cache && !directing && !inputsOnly &&
-      utterance && !/\d|\b(?:mermaid|dashboard|code|briefly|one sentence|table only)\b/i.test(utterance) &&
-      !textOnlyRequest(utterance) && spatialQuestion(utterance);
-    const story=mechanism && storyQuestion(utterance);
-    const repairStudy=story && previous.length?instrumentRepair(utterance):undefined;
-    const handoffs=mechanism && !story && signalQuestion(utterance);
+    const mechanism=direct && director?.qualitative && !inputsOnly && !!plan.renderer;
+    const story=mechanism && plan.story;
+    const network=mechanism && plan.network;
+    const repairStudy=story && previous.length?instrumentRepair(plan.topic):undefined;
+    const handoffs=mechanism && plan.renderer.kind==="signal";
     const requireVisual=animate && firstRevision===0 && message.tools.length===1 &&
       ["openai/gpt-oss-120b","openai/gpt-oss-20b","qwen/qwen3.8-27b"].includes(model) && closedTransfer(utterance);
     const saved=groq && history.some(block=>{
@@ -292,6 +294,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
       (retriedDirector?" Use a compact palette only. Return valid JSON.":"")});
     else if(directing)messages.push({role:"system",content:directorBrief+graphGuide(utterance)+
       (retriedDirector?" Return compact valid JSON. Use only three actors and at most six steps.":"")});
+    else if(network)messages.push({role:"system",content:networkGuide});
     else if(story && rotaryIntent(utterance))messages.push({role:"system",content:rotaryBrief(rotaryIntent(utterance))});
     else if(story && compressionQuestion(utterance) && !axialQuestion(utterance) && !sliderQuestion(utterance))messages.push({role:"system",content:compressionBrief});
     else if(story && layerQuestion(utterance))messages.push({role:"system",content:layerBrief(utterance)});
@@ -377,7 +380,10 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
         (direct && retriedCinema && !previous.length?(
           retriedCinema==="author_scene"?"\nTry author_scene again with compact valid JSON and single quotes inside draw.":"\nGenerate a fresh direct_scene call with valid JSON. Use 2 or 3 actors, 2 short shots and simple path silhouettes. Keep it compact."):"")});
     }
-    if(mechanism && !previous.length && messages.at(-1)?.role==="system")
+    if(mechanism && plan.count)messages.at(-1).content+=" Use exactly "+plan.count+" cues.";
+    if(story && plan.renderer.kind==="rail")
+      messages.at(-1).content+=" Use sweep on a close slide. Draw a fixed horizontal rectangular rail and put the contact directly above it. Set sweep.rail to its id, sweep.color to contrasting ink, and sweep.to to the destination fraction. Hold other shots.";
+    if(mechanism && !network && !previous.length && messages.at(-1)?.role==="system")
       messages.at(-1).content+=visualBrief(utterance);
     if(mechanism && retriedDirector)messages.push({role:"system",content:
       "The previous tool response was unreadable or incomplete. Return one compact valid JSON tool call. Keep the required roles and cue count. Use short captions, simple solid contours, no optional ornament or explanatory text."});
@@ -387,7 +393,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
       // A fresh transfer plan needs just the admitted question. The SDK's
       // empty scene envelope and general tool instructions add no context.
       // Preserve every subsequent call and genuine repair receipt.
-      if((handoffs || story) && item===message.messages[0] && item.role==="user" && !previous.length && message.messages.length===1){
+      if((network || handoffs || story) && item===message.messages[0] && item.role==="user" && !previous.length && message.messages.length===1){
         messages.push({role:"user",content:utterance});
         continue;
       }
@@ -442,7 +448,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
     else if(requireVisual)tools.splice(0,tools.length,cycleTool);
     else if(cache)tools.splice(0,tools.length,cacheTool);
     else if(directing)tools.splice(0,tools.length,directorTool);
-    else if(mechanism)tools.splice(0,tools.length,repairStudy?.tool??spatialTool(utterance));
+    else if(mechanism)tools.splice(0,tools.length,network?networkTool:repairStudy?.tool??spatialTool(plan.topic));
     else if(compute){
       const tool=computationTool();
       if(schedule)Object.assign(tool.function.parameters.properties.steps,{minItems:schedule.times.length,maxItems:schedule.times.length});

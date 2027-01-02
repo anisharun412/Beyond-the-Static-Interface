@@ -7,6 +7,7 @@ export {partTree,assemblyRegions} from "./assembly.ts";
 export { validFigurePath } from "./figure.ts";
 import { performanceProps, resolvePerformance, performanceRegions, type Performance, type PerformanceCue } from "./performance.ts";
 import { compositionProps, parseComposition, compositionRegions, type Composition } from "./composition.ts";
+export {performanceProps,resolvePerformance,resolveCinema,type Cinema,type Performance};
 export { parseComposition, compositionRegions, isGroup, partText, valueAt, type Composition, type Layer, type Part } from "./composition.ts";
 import {studioProps,resolveStudio,studioRegions,preservesStudioIdentity,type Studio} from "./studio.ts";
 export {checkStudio,prepareStudio,studioProps,type Studio,type Mark} from "./studio.ts";
