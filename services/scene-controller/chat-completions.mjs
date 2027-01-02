@@ -11,6 +11,7 @@ import {translationGuide} from "./src/simulation/travel-order.ts";
 import {usesTranslationTool,storyQuestion} from "./src/simulation/spatial-film.ts";
 import {signalBrief,signalQuestion} from "./src/simulation/signal-film.ts";
 import {storyboardBrief} from "./src/simulation/storyboard.ts";
+import {layerQuestion,layerBrief} from "./src/simulation/layer-study.ts";
 import {instrumentRepair} from "./src/simulation/instrument-repair.ts";
 import {rotaryIntent,rotaryBrief} from "./src/simulation/rotary-slide.ts";
 import {compressionBrief,compressionQuestion} from "./src/simulation/compression.ts";
@@ -290,6 +291,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
       (retriedDirector?" Return compact valid JSON. Use only three actors and at most six steps.":"")});
     else if(story && rotaryIntent(utterance))messages.push({role:"system",content:rotaryBrief(rotaryIntent(utterance))});
     else if(story && compressionQuestion(utterance))messages.push({role:"system",content:compressionBrief});
+    else if(story && layerQuestion(utterance))messages.push({role:"system",content:layerBrief(utterance)});
     else if(repairStudy)messages.push({role:"system",content:repairStudy.brief});
     else if(story)messages.push({role:"system",content:storyboardBrief+
       (/\b(?:needle|pointer)\b/i.test(utterance) && /\bfixed (?:scale|dial)\b/i.test(utterance)?

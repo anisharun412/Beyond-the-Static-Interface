@@ -3,6 +3,7 @@ import {checkStudio} from "@ls/catalog";
 import {drawing,move,pen,round,traceOutline} from "./art.ts";
 import {parsePath} from "./local-path.ts";
 import {flexures} from "./flexure.ts";
+import {layerQuestion,layerStory,layerTool} from "./layer-study.ts";
 import {expandInstrument} from "./instrument-repair.ts";
 import {approaches,assemblies,motionCritique,pointerMount,StoryError} from "./story-critique.ts";
 import {drawingIssue} from "../drawing-review.ts";
@@ -54,6 +55,7 @@ const ease=(n:number)=>{const t=clamp(n,0,1);return t*t*(3-2*t);};
 const mix=(a:number,b:number,u:number)=>a+(b-a)*u;
 
 export function storyboardTool(prompt=""){
+  if(!compressionQuestion(prompt) && layerQuestion(prompt))return layerTool();
   const {$schema:_,...parameters}=z.toJSONSchema(compressionQuestion(prompt)?clampPlan:plan,{target:"draft-7"});
   return {type:"function",function:{name:"direct_mechanism",parameters,
     description:"Direct a continuous illustrated scene with interior views, changing forms and active parts."}};
@@ -136,14 +138,14 @@ function aperture(a:Shape,count:number,opening:number){
   }).join("");
 }
 
-function checkParts(parts:Part[],shapes:Shape[],shots:Shot[]){
+function checkParts(parts:Part[],shapes:Shape[],shots:Shot[],exposedLayers=false){
   if(new Set(parts.map(p=>p.id.toLowerCase())).size!==parts.length)
     throw new StoryError("Keep part ids unique, including case variants.");
   if(shots[0].view!=="wide" || !shots.some(s=>s.view==="close" || s.view==="section"))
     throw new StoryError("Open wide, then show the working detail in section or close-up.");
   if(!shots.slice(1).some(s=>s.reshape || s.bend!=null || s.opening!=null || s.motion && s.motion!=="hold" && s.motion!=="pulse"))
     throw new StoryError("Show a working part changing shape or moving in a later shot.");
-  if(shots.some(s=>s.view==="section")){
+  if(!exposedLayers && shots.some(s=>s.view==="section")){
     const shells=shapes.filter((_,i)=>parts[i].role==="shell");
     if(!parts.some((p,i)=>p.role==="inside" && shells.some(b=>intersects(b,shapes[i]))))
       throw new StoryError("Place at least one inside part under the shell in the same coordinate space.");
@@ -443,7 +445,8 @@ function inkMark(dot:Shape,pin:Shape,paper:Shape|undefined,axis:"x"|"y"){
 
 export function storyboardFilm(input:unknown,prompt=""){
   const joint=compressionQuestion(prompt)?jointStory(input,prompt):undefined;
-  const authored=joint?undefined:plan.parse(expandInstrument(input,prompt));
+  const layered=!joint && layerQuestion(prompt);
+  const authored=joint?undefined:layered?layerStory(input,prompt):plan.parse(expandInstrument(input,prompt));
   const {title:name,paper,parts,shots,square}=joint??authored!;
   // A spurious leaf count on an enclosure must not turn it into an iris.
   for(const p of parts)if(p.leaves && !/iris|aperture|blade|diaphragm|leaf|leaves|shutter/i.test(p.id+" "+p.label))
@@ -516,7 +519,7 @@ export function storyboardFilm(input:unknown,prompt=""){
   const bends=flexures(parts,shots,original,1.87);
   for(const [k,rest] of bends.initial)shapes[k]=rest;
   const profiles=parts.map(p=>p.profile?shape(p.profile):undefined);
-  if(!joint)checkParts(parts,shapes,shots);
+  if(!joint)checkParts(parts,shapes,shots,layered);
   if(!joint && /\b(?:deform\w*|changing shape|change[sd]? shape)\b/i.test(prompt) && !shots.some(s=>s.reshape || s.bend!=null))
     throw new StoryError("Show the deformation with reshape on a later section or close shot.");
   if(/\bexploded view\b/i.test(prompt) && !shots.some(s=>s.view==="exploded"))
@@ -555,6 +558,15 @@ export function storyboardFilm(input:unknown,prompt=""){
       throw new StoryError("Focus on the exterior in wide and the exposed interior in section.");
     const bent=bends.targets.get(i);
     if(bent)for(const [k,next] of bent)shapes[k]=next;
+    if(layered && bent && s.bend){
+      const plate=parts.findIndex(p=>p.id==="plate");
+      if(plate>=0){
+        const k=s.bend>0?parts.length-1:j;
+        const gap=(a:Shape)=>s.bend!>0?clearance(a,original[plate],"y"):clearance(original[plate],a,"y");
+        const end=gap(shapes[k]);
+        if(end<2 || end>=gap(original[k]))throw new StoryError("The working gap must shrink without closing.");
+      }
+    }
     if(s.reshape){
       const next=shape(s.reshape,proportional);
       if(!i || s.view==="profile" || next.d===shapes[j].d)
@@ -581,6 +593,7 @@ export function storyboardFilm(input:unknown,prompt=""){
     let framing=contact?.bounds??visible[partner];
     if(bent){
       const span=[...bent.values(),...Array.from(bent.keys(),k=>original[k])];
+      if(layered && parts.some(p=>p.id==="plate"))span.push(original[parts.findIndex(p=>p.id==="plate")]);
       framing={l:Math.min(...span.map(a=>a.l)),r:Math.max(...span.map(a=>a.r)),
         t:Math.min(...span.map(a=>a.t)),b:Math.max(...span.map(a=>a.b))};
     }

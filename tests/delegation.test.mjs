@@ -3347,6 +3347,32 @@ test("a bend cannot pass for a camera move or include a stationary support",()=>
   assert.throws(()=>storyboardFilm(r),/same bend layers/);
 });
 
+test("a clamped membrane approaches its counterface while both ends stay fixed",()=>{
+  const q="How does a capacitive pressure sensor work? Show a cutaway and how the diaphragm flexes toward the stationary electrode.";
+  const plan={title:"Pressure to capacitance",paper:"#fff",mount:"#235",finish:"section",
+    layers:[{label:"Diaphragm",color:"#923",thickness:4}],support:"ends",
+    opposingPlate:{label:"Fixed electrode",color:"#158"},direction:"down",travel:12,
+    surroundings:[{label:"Pressure port",color:"#335",path:"M40 5H44V25H40ZM56 5H60V25H56Z"}],
+    overview:"A housing supports the membrane.",rest:"A narrow gap separates the surfaces.",
+    loaded:"The diaphragm flexes toward the stationary electrode.",release:"The diaphragm straightens."};
+  const scene=spatialFilm(plan,undefined,q);
+  const outline=(i,id)=>scene.frames[i].find(m=>m[1]==="story-"+id)[2];
+  assert.equal(outline(1,"plate"),outline(2,"plate"));
+  assert.equal(outline(1,"layer0"),outline(3,"layer0"));
+  assert.notEqual(outline(1,"layer0"),outline(2,"layer0"));
+  const nums=i=>outline(i,"layer0").match(/[\d.]+/g).map(Number);
+  assert.deepEqual(nums(1).slice(0,2),nums(2).slice(0,2));
+  assert.deepEqual(nums(1).slice(4,6),nums(2).slice(4,6));
+  assert.ok(nums(2)[3]>nums(1)[3]);
+  assert.throws(()=>spatialFilm({...plan,opposingPlate:null},undefined,q),/stationary electrode/);
+  assert.throws(()=>spatialFilm({...plan,loaded:"The diaphragm bends upward."},undefined,q),/direction/);
+  const strip="How does a bimetallic strip work? Show how the two bonded layers bend together when heated and straighten on cooling.";
+  const pair={...plan,support:"left",opposingPlate:null,layers:[{label:"Copper",color:"#c63",thickness:4},
+    {label:"Steel",color:"#567",thickness:5}],loaded:"The copper and steel bend together.",release:"The layers straighten."};
+  assert.equal(spatialFilm(pair,undefined,strip).steps.length,4);
+  assert.throws(()=>spatialFilm({...pair,release:null},undefined,strip),/release/);
+});
+
 test("a dial swings on its fixed jewel with a painted tip even after a reversed mount",()=>{
   const p={title:"Direction",paper:"#fff",parts:[
     {id:"case",label:"Compass case",path:"M5 5H95V95H5Z",role:"shell",color:"#164"},
