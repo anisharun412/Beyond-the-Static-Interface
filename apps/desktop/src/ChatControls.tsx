@@ -45,6 +45,14 @@ export function ChatControls({ visualDraft, view, flush, onSwitch, choose, examp
   const [recent,setRecent] = useState<Chat[]>([]);
   const [loading,setLoading] = useState(true);
   const [work,setWork]=useState(workDraft);
+  const [unsaved,setUnsaved]=useState(false);
+  const pendingEdits="Save or discard your edits in Work → Project → Editor before leaving this workspace.";
+  useEffect(()=>{if(!unsaved)setError(message=>message===pendingEdits?"":message);},[unsaved]);
+  function protectEditor(){
+    if(!unsaved)return false;
+    setError(pendingEdits);
+    return true;
+  }
   const workQueue=useRef(Promise.resolve());
   const [projectOpen,setProjectOpen]=useState(false);
   const [messages,setMessages] = useState<Message[]>([]);
@@ -61,6 +69,7 @@ export function ChatControls({ visualDraft, view, flush, onSwitch, choose, examp
   }
   function show(which:typeof panel, chat?:Chat) {
     if (disabled || lock.current || document.querySelector("dialog[open]")) return;
+    if(which==="commands" && protectEditor())return;
     setProjectOpen(which==="projects");setQuery("");setOffset(0);setChats([]);
     setPanel(which); setError(""); setRename(chat); setOpen(true);
     dialog.current?.showModal();
@@ -71,6 +80,7 @@ export function ChatControls({ visualDraft, view, flush, onSwitch, choose, examp
   function select(action:()=>void) { dialog.current?.close(); action(); }
   async function change(action:{type:string;[key:string]:unknown}, nextSurface?:Surface) {
     if (lock.current || disabled) return;
+    if(action.type!=="rename" && protectEditor())return;
     lock.current=true; setBusy(true); onBusy(true);setError("");
     try {
       await Promise.all([flush(),workQueue.current]);
@@ -157,7 +167,7 @@ export function ChatControls({ visualDraft, view, flush, onSwitch, choose, examp
     {conversation.open && <SceneConversation state={conversation} messages={messages} loading={reading}
       title={rows.find(c=>c.status==="active")?.title} earlier={older?()=>void earlier():undefined}
       waiting={asking} error={error} retry={()=>{setError("");setRefresh(n=>n+1);}}/>}
-    <Desktop surface={surface} opening={opening} navigate={navigate} active={active} asking={asking} blocked={disabled||busy}
+    <Desktop surface={surface} opening={opening} navigate={next=>{if(next===surface || !protectEditor())navigate(next);}} active={active} asking={asking} blocked={disabled||busy}
       settings={settings} commands={()=>show("commands")} projects={()=>show("projects")}
       manage={chat=>show(chat?"manage":"search",chat)} create={()=>void change({type:"new"})}
       createWork={()=>void change({type:"new"},"work")}
@@ -165,7 +175,9 @@ export function ChatControls({ visualDraft, view, flush, onSwitch, choose, examp
       chats={rows.filter(c=>!c.blank || c.hasDraft)} current={rows.find(c=>c.status==="active")} project={project?.name}
       fullscreen={()=>void invoke("scene_toggle_fullscreen").catch(()=>setError("Could not change the display."))}
       messages={messages} earlier={older?()=>void earlier():undefined}
-      projectAgent={connected && project?.allowed!==false && <ProjectAgent visualize={!asking&&!hasDraft?visualDraft:undefined} key={view+"-"+project?.id} view={view} disabled={disabled||busy}/>}
+      projectAgent={(unsaved || connected && project?.allowed!==false) && <ProjectAgent onDirty={setUnsaved}
+        visualize={!asking&&!hasDraft?visualDraft:undefined} key={view+"-"+project?.id} view={view}
+        disabled={disabled||busy||!connected||project?.allowed===false}/>}
       work={open && panel==="tasks"?null:tasks}
       error={open?"":error} retry={()=>{setError(""); setRefresh(n=>n+1);}} loading={loading}/>
     {surface==="scene" && createPortal(<button className="chat-edge" aria-label="Open chat history" type="button" onClick={()=>show("chats")}

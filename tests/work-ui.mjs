@@ -11,7 +11,7 @@ const bundle=await build({bundle:true,write:false,outdir:"target/work-ui",jsx:"a
     import {ResearchPermission} from "./apps/desktop/src/ResearchPermission";
     const modal=createRoot(document.body.appendChild(document.createElement("div")));
     window.requestResearch=()=>modal.render(<ResearchPermission subject="planetary gearbox" choose={v=>{window.choice=v;modal.render(null);}}/>);
-    createRoot(document.getElementById("root")).render(<ProjectAgent view="view" disabled={false} visualize={text=>window.brief=text}/>);`}});
+    createRoot(document.getElementById("root")).render(<ProjectAgent view="view" disabled={false} onDirty={dirty=>window.edited=dirty} visualize={text=>window.brief=text}/>);`}});
 const browser=await chromium.launch({channel:process.env.DYUI_BROWSER||"msedge",headless:true});
 try{
   const page=await browser.newPage({viewport:{width:420,height:800}});
@@ -202,10 +202,12 @@ try{
   await button("Decline").click();
   await page.locator(".pa-turn").getByText("Done",{exact:true}).waitFor();
   assert.ok(await button("Visualize in Chat").isDisabled());
+  assert.equal(await page.evaluate(()=>window.edited),true);
   await button("Editor").click();
   for(let i=0;i<2;i++){
     await button("Close file").click();
     await button("Discard changes").click();
+    assert.equal(await page.evaluate(()=>window.edited),i===0);
   }
   await button("Close inspector").click();
   await button("Visualize in Chat").click();

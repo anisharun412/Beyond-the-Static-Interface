@@ -1,5 +1,5 @@
 import {Channel,invoke} from "@tauri-apps/api/core";
-import {useEffect,useRef,useState} from "react";
+import {useEffect,useLayoutEffect,useRef,useState} from "react";
 import {Reply} from "./Reply";
 import {ReferenceResearch} from "./ReferenceResearch";
 import {Review,sections,WorkInspector,type Section,type TaskChange,type Records,type AgentEvent} from "./WorkInspector";
@@ -48,7 +48,7 @@ const errors:Record<string,string>={
   capacity:"This transcript reached the resume limit. Start another session.",tools:"The SDK requested an unavailable tool."
 };
 const headings={git:"Confirm local Git operation",ask:"A question for you",command:"Run a PowerShell command?",write:"Save this file?",edit:"Apply this edit?",edit_files:"Apply these file changes together?",terminal:"Terminal",fetch:"Contact this address?",mcp:"Allow this remote MCP request?",oauth:"Authorize this connection?",trace:"Export trace for this run?"};
-export function ProjectAgent({view,disabled,visualize}:{view:string;disabled:boolean;visualize?:(brief:string)=>void}){
+export function ProjectAgent({view,disabled,visualize,onDirty}:{view:string;disabled:boolean;visualize?:(brief:string)=>void;onDirty?:(dirty:boolean)=>void}){
   const [brief,setBrief]=useState("");
   const [folder,setFolder]=useState<Folder>();
   const [history,setHistory]=useState(empty);
@@ -72,6 +72,8 @@ export function ProjectAgent({view,disabled,visualize}:{view:string;disabled:boo
   const [section,setSection]=useState<Section>();
   const [files,setFiles]=useState<Draft[]>([]);
   const dirty=files.filter(d=>d.old!==d.text);
+  const unsaved=dirty.length>0;
+  useLayoutEffect(()=>{onDirty?.(unsaved);},[onDirty,unsaved]);
   const consolePort=useRef<ConsolePort>({}).current;
   const [notice,setNotice]=useState("");
   const [ignored,setIgnored]=useState<string[]>([]);

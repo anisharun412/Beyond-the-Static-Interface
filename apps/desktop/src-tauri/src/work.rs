@@ -211,6 +211,20 @@ struct FileEdit {
     old: Option<String>,
     text: String,
 }
+// Match textarea.maxLength and the native chat prompt contract. UTF-8
+// byte lengths reject valid non-Latin prompts long before the UI limit.
+fn valid_prompt(text: &str) -> bool {
+    !text.trim().is_empty() && text.encode_utf16().count() <= 4096
+}
+
+#[test]
+fn work_prompt_uses_the_composer_length_unit() {
+    assert!(valid_prompt(&"图".repeat(4096)));
+    assert!(valid_prompt(&"📐".repeat(2048)));
+    assert!(!valid_prompt(&"📐".repeat(2049)));
+    assert!(!valid_prompt(" \t "));
+}
+
 #[tauri::command]
 pub async fn work_run(
     window: WebviewWindow,
@@ -240,7 +254,7 @@ pub async fn work_run(
            (request.action=="organize")!=request.labels.is_some() ||
            request.labels.as_ref().is_some_and(|l|request.id.is_none() || l.title.trim().is_empty() || l.title.encode_utf16().count()>120 || l.tag.encode_utf16().count()>40) ||
            request.search.as_ref().is_some_and(|q|q.encode_utf16().count()>120) ||
-           request.action=="send" && request.prompt.as_ref().is_none_or(|p|p.trim().is_empty() || p.len()>4096) ||
+           request.action=="send" && !request.prompt.as_deref().is_some_and(valid_prompt) ||
            request.id.as_ref().is_some_and(|id|id.len()!=36) ||
            request.effort.as_deref().is_some_and(|e|!matches!(e,"low"|"medium"|"high")) ||
            request.skill.as_ref().is_some_and(|s|s.len()>49) ||

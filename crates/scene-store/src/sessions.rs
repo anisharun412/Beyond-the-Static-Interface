@@ -302,6 +302,53 @@ impl SceneStore {
         body: &str,
         revision: i64,
     ) -> Result<(), Error> {
+        self.persist_message(id, turn, role, body, revision, body)
+    }
+
+    /// Keep the source record in the transcript. Only consume the exact
+    /// pre-research draft when the supplied envelope matches the question.
+    pub fn record_prompt(
+        &mut self,
+        id: &str,
+        turn: &str,
+        body: &str,
+        original: Option<&str>,
+        revision: i64,
+    ) -> Result<(), Error> {
+        if let Some(draft) = original {
+            let question = draft.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+            let sources = body
+                .strip_prefix(question)
+                .and_then(|rest| rest.strip_prefix("\n\nVisual sources v2\n"))
+                .ok_or(Error::InvalidBeat)?;
+            let lines = sources.split('\n');
+            if question.is_empty()
+                || draft.encode_utf16().count() > 4096
+                || !matches!(lines.clone().count(), 2 | 4)
+                || lines.enumerate().any(|(i, line)| {
+                    line.trim().is_empty()
+                        || line.encode_utf16().count() > if i % 2 == 0 { 240 } else { 300 }
+                        || line.chars().any(|ch| {
+                            matches!(ch, '\u{0}'..='\u{1f}' | '\u{7f}' |
+                            '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+                        })
+                })
+            {
+                return Err(Error::InvalidBeat);
+            }
+        }
+        self.persist_message(id, turn, "user", body, revision, original.unwrap_or(body))
+    }
+
+    fn persist_message(
+        &mut self,
+        id: &str,
+        turn: &str,
+        role: &str,
+        body: &str,
+        revision: i64,
+        draft: &str,
+    ) -> Result<(), Error> {
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -313,7 +360,7 @@ impl SceneStore {
             tx.execute(
                 "UPDATE session SET title=coalesce(title,substr(trim(?2),1,60)),
                 draft=CASE WHEN draft=?2 THEN '' ELSE draft END WHERE session_id=?1",
-                params![id, body],
+                params![id, draft],
             )?;
         }
         tx.commit()?;

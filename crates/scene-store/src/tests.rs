@@ -320,6 +320,40 @@ fn background_questions_cannot_cross_chats_or_overwrite_cancellation() {
 }
 
 #[test]
+fn researched_prompt_consumes_exact_draft_without_losing_sources_or_overwriting_edits() {
+    let (_dir, mut store) = profile();
+    let draft = "  How does a membrane bend?  ";
+    let body = "How does a membrane bend?\n\nVisual sources v2\nJournal\nA membrane moves.\nBook\nA rim supports it.";
+    store.save_draft("s", draft, "prompt").unwrap();
+    for bad in [
+        "Different question\n\nVisual sources v2\nBook\nSource",
+        "How does a membrane bend?\n\nVisual sources v2\nBook",
+        "How does a membrane bend?\n\nVisual sources v2\nBook\n\u{202e}Source",
+    ] {
+        assert!(store
+            .record_prompt("s", "invalid", bad, Some(draft), 0)
+            .is_err());
+    }
+    assert!(store.recent_messages("s", None).unwrap().is_empty());
+    assert_eq!(store.draft("s").unwrap().0, draft);
+    store
+        .record_prompt("s", "t1", body, Some(draft), 0)
+        .unwrap();
+    assert_eq!(store.draft("s").unwrap().0, "");
+    assert_eq!(store.recent_messages("s", None).unwrap()[0]["body"], body);
+    assert_eq!(store.chats("", 0).unwrap()[0]["title"], draft.trim());
+    store.save_draft("s", "New draft", "prompt").unwrap();
+    store
+        .record_prompt("s", "t2", body, Some(draft), 0)
+        .unwrap();
+    assert_eq!(store.draft("s").unwrap().0, "New draft");
+    // Manual uploads still consume the full literal message.
+    store.save_draft("s", body, "prompt").unwrap();
+    store.record_prompt("s", "t3", body, None, 0).unwrap();
+    assert_eq!(store.draft("s").unwrap().0, "");
+}
+
+#[test]
 fn recording_a_user_message_consumes_only_its_matching_chat_draft() {
     let (_dir, mut store) = profile();
     store.save_work_draft("s", "Work draft").unwrap();

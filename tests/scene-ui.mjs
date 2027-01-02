@@ -273,6 +273,8 @@ try {
           case "playback":return null;
         }
       }
+      if (command === "scene_agent_status" && sessionStorage.fresh)
+        return {source:"environment",model:"deepseek-v4.1-flash:free",route:{protocol:"openai"}};
       if (command === "scene_agent_status") return window.localSettings
         ? { source: "offline", model: null } : { source: "environment", model: "claude-test" };
       if (command === "scene_ask") {
@@ -290,6 +292,11 @@ try {
       }
       if (command === "scene_cancel_question") { window.cancelled = args; return; }
       if (command === "scene_create_content") {
+        if(sessionStorage.fresh){
+          window.freshTurns.push({display:args.display,original:args.originalDraft,utterance:args.utterance});
+          args.started.onmessage("admitted-turn");
+          return {conversational:true,revision:0,answer:"Fixture"};
+        }
         if (args.utterance === "Rate limited") {
           args.started.onmessage("limited-turn");
           throw "Provider rate limit";
@@ -377,6 +384,7 @@ try {
         delete sessionStorage.failStartup;
         throw "Scene unavailable";
       }
+      if(sessionStorage.fresh)return {rev:0,saveCount:0,activeMs:0,viewId:"empty",sessionId:"fresh",total:0,nodes:[]};
       if(sessionStorage.cinemaFixture)return {rev:1,saveCount:1,activeMs:0,viewId:"drawer",sessionId:"scene",total:1,
         exploration:{trail:[{id:"cpu",title:"CPU"},{id:"scene",title:"Message transfer"}],children:[{id:"cache",title:"Cache"}]},
         nodes:[{id:"new-note",component,props:{text:"Local harvest"},intentQ:0,intentAtMs:0}]};
@@ -747,6 +755,29 @@ try {
   await button("Close conversation").click();
   await button("Response options").click();
   assert.equal(await page.getByLabel("Response format").inputValue(),"auto");
+  await page.evaluate(()=>{sessionStorage.fresh="1";});
+  await page.reload();
+  await page.locator(".model-picker").filter({hasText:"deepseek"}).first().waitFor();
+  await page.evaluate(()=>{window.freshTurns=[];document.hasFocus=()=>false;});
+  const inquiry="How does a belt drive work?";
+  await input.fill(inquiry);
+  await input.press("Enter");
+  await page.getByText("Return to DyUI to continue…").first().waitFor();
+  await button("Cancel request").click();
+  await button("Cancel request").waitFor({state:"hidden"});
+  assert.equal(await input.inputValue(),inquiry);
+  await input.press("Enter");
+  await page.getByText("Return to DyUI to continue…").first().waitFor();
+  await page.setViewportSize({width:944,height:720});
+  assert.equal(await page.evaluate(()=>window.freshTurns.length),0);
+  await page.evaluate(()=>{delete document.hasFocus;});
+  await page.waitForFunction(()=>window.freshTurns.length===1);
+  const [admission]=await page.evaluate(()=>window.freshTurns);
+  assert.equal(admission.original,inquiry);
+  assert.match(admission.utterance,/Visual sources v2/);
+  assert.equal(admission.display.w,944);
+  assert.equal(admission.display.h,720);
+  await page.waitForFunction(()=>document.querySelector("textarea")?.value==="");
   assert.deepEqual(errors, []);
   console.log("Chromium scene smoke test passed");
 } finally {

@@ -188,6 +188,8 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
   const [expected, setExpected] = useState(0);
   const [layoutFailed, setLayoutFailed] = useState(false);
   const [size, setSize] = useState({ w: 0, h: 0, bottom: 0, boxW: 0, boxH: 0, generation: 0 });
+  const latestSize=useRef(size);
+  useLayoutEffect(()=>{latestSize.current=size;},[size]);
   const readyDisplay = useRef<{display:NonNullable<Target["restoreDisplay"]>;revision:number}|undefined>(undefined);
   const composer = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLElement>(null);
@@ -252,6 +254,9 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
     setOpening(undefined);
     if (request.turn) void invoke("scene_cancel_question", { turn: request.turn, revision: request.revision }).catch(() => {});
   }
+  // A chat switch can retire this view while a reference lookup is in
+  // flight, before the native host has issued a turn id to cancel.
+  useEffect(()=>()=>{cancelPending();},[]);
 
   async function showSavedNote(receipt?: SceneReceipt, returnTo?:Surface) {
     const intent = ++viewIntent.current;
@@ -407,19 +412,35 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
       // resize the display. Wait for the host's acknowledgement of the latest
       // frame before opening the turn. Never resubmit a provider request.
       let display = { ...size, epoch };
-      if (savedView && revision>0) {
+      if (initial.viewId && (revision===0 || savedView)) {
         const deadline=performance.now()+12000;
-        let prior:typeof readyDisplay.current;
+        let prior:typeof readyDisplay.current|typeof size;
+        let waitingForFocus=false;
         for (;;) {
           await new Promise(resolve=>window.setTimeout(resolve,32));
           if (request.cancelled) return;
-          const ready=readyDisplay.current;
-          if (shownRevision.current!==revision || document.hidden || !composer.current || performance.now()>deadline)
+          if (shownRevision.current!==revision || !composer.current || performance.now()>deadline)
             throw "The scene isn't ready. Return to the current scene and send your draft again.";
-          if (ready && ready===prior && ready.revision===revision && ready.display.epoch===epoch &&
-              ready.display.boxW===composer.current.offsetWidth && ready.display.boxH===composer.current.offsetHeight &&
-              ready.display.w===document.documentElement.clientWidth && ready.display.h===document.documentElement.clientHeight) {
-            display=ready.display;
+          if(document.hidden || !document.hasFocus()){
+            if(!waitingForFocus)setProgress("Return to DyUI to continue…");
+            waitingForFocus=true;
+            prior=undefined;
+            continue;
+          }
+          if(waitingForFocus){
+            setProgress("Starting the agent…");
+            waitingForFocus=false;
+            continue;
+          }
+          // A new chat has no presentation to acknowledge. Read the latest
+          // measurement after the lookup and progress UI have settled.
+          const ready=revision===0?latestSize.current:readyDisplay.current;
+          const measured=ready && ("display" in ready?
+            ready.revision===revision && ready.display.epoch===epoch?ready.display:undefined : {...ready,epoch});
+          if (measured && prior===ready &&
+              measured.boxW===composer.current.offsetWidth && measured.boxH===composer.current.offsetHeight &&
+              measured.w===document.documentElement.clientWidth && measured.h===document.documentElement.clientHeight) {
+            display=measured;
             break;
           }
           prior=ready;
@@ -524,7 +545,8 @@ function Scene({ catalog, initial, warning, onSwitch, destination }: { catalog: 
         }));
       });
       const receipt = await invoke<SceneReceipt | {conversational:true; revision:number; answer:string}>(
-        "scene_create_content", {...args,beats,resume:resume ?? null,visualReview:policy});
+        "scene_create_content", {...args,beats,resume:resume ?? null,visualReview:policy,
+          originalDraft:prompt!==draft && !resume ? draft : null});
       // A commit can win the race with Cancel. Keep its recovery control
       // even if we have stopped displaying the answer for this request.
       if (!("conversational" in receipt) && shownRevision.current < receipt.revision) {

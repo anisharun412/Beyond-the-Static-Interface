@@ -1146,6 +1146,16 @@ impl SceneHost {
         self.projection()
     }
 
+    pub fn record_prompt(&mut self, turn: &str, text: &str, original: Option<&str>) -> Result<()> {
+        Ok(self.store.record_prompt(
+            &self.profile.session_id,
+            turn,
+            text,
+            original,
+            self.profile.head,
+        )?)
+    }
+
     pub fn message(&mut self, turn: &str, role: &str, text: &str) -> Result<()> {
         Ok(self.store.record_message(
             &self.profile.session_id,

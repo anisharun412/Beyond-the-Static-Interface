@@ -302,7 +302,7 @@ async fn scene_ask(
     effort: Option<ReasoningEffort>,
 ) -> Result<serde_json::Value, &'static str> {
     run_agent(
-        window, display, utterance, reference, started, effort, None, None, None,
+        window, display, utterance, reference, started, effort, None, None, None, None,
     )
     .await
 }
@@ -318,6 +318,7 @@ async fn scene_create_content(
     beats: tauri::ipc::Channel<serde_json::Value>,
     resume: Option<String>,
     visual_review: Option<String>,
+    original_draft: Option<String>,
 ) -> Result<serde_json::Value, &'static str> {
     run_agent(
         window,
@@ -329,6 +330,7 @@ async fn scene_create_content(
         Some(beats),
         resume,
         visual_review,
+        original_draft,
     )
     .await
 }
@@ -474,6 +476,7 @@ async fn run_agent(
     beats: Option<tauri::ipc::Channel<serde_json::Value>>,
     resume: Option<String>,
     visual_review: Option<String>,
+    original_draft: Option<String>,
 ) -> Result<serde_json::Value, &'static str> {
     let create_note = beats.is_some();
     if window.label() != "main"
@@ -530,12 +533,12 @@ async fn run_agent(
                     None => "Could not start this question. Reopen this chat and retry your draft.",
                 })?;
             if resume.is_none() && host
-                .message(
+                .record_prompt(
                     question.handoff["turn"]
                         .as_str()
                         .ok_or("Turn unavailable")?,
-                    "user",
                     &utterance,
+                    original_draft.as_deref(),
                 )
                 .is_err()
             {
