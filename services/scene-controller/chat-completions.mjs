@@ -10,7 +10,7 @@ import {relationGuide} from "./src/simulation/scene-relations.ts";
 import {translationGuide} from "./src/simulation/travel-order.ts";
 import {usesTranslationTool,storyQuestion} from "./src/simulation/spatial-film.ts";
 import {signalBrief,signalQuestion} from "./src/simulation/signal-film.ts";
-import {storyboardBrief} from "./src/simulation/storyboard.ts";
+import {sliderBrief,storyboardBrief} from "./src/simulation/storyboard.ts";
 import {layerQuestion,layerBrief} from "./src/simulation/layer-study.ts";
 import {sliderQuestion} from "./src/simulation/sweep.ts";
 import {instrumentRepair} from "./src/simulation/instrument-repair.ts";
@@ -294,9 +294,8 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
     else if(story && compressionQuestion(utterance))messages.push({role:"system",content:compressionBrief});
     else if(story && layerQuestion(utterance))messages.push({role:"system",content:layerBrief(utterance)});
     else if(repairStudy)messages.push({role:"system",content:repairStudy.brief});
+    else if(story && sliderQuestion(utterance))messages.push({role:"system",content:sliderBrief});
     else if(story)messages.push({role:"system",content:storyboardBrief+
-      (sliderQuestion(utterance)?
-        " For this slider draw a horizontal rectangular inside part id rail from x15 to 85 with top y60. Draw a narrow solid wiper at x30, bottom y60. Connect the handle directly to its top with mountedOn pointing to wiper. Use a still wide shell, still section on rail, close motion slide focused on wiper with sweep:{rail:'rail',to:0.75,color:'#ec832a'}, then a held close on the wiper. The host draws and preserves the active band. Omit separate highlights. Explain which end is wired to the higher voltage before describing the output.":"")+
       (/\b(?:needle|pointer)\b/i.test(utterance) && /\bfixed (?:scale|dial)\b/i.test(utterance)?
         " Use a square front view. Give the instrument a shell case, body scale with a clear center and visible radial ticks, inside pivot at 50,50, inside needle centered there, and separate colored tip mountedOn needle. Do not mount anything on the bearing. Use a wide still overview, a section focused on the pivot bearing at rest and a final close swing focused on needle. Describe the pointer deflecting and settling over the fixed scale. No full turns or measured readings.":"")+
       (/\b(?:focus|focusing)\b/i.test(utterance) && /\b(?:lens|objective)\b/i.test(utterance)?

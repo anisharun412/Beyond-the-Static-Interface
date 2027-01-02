@@ -3372,6 +3372,24 @@ test("inspection opens only a proven opaque cover and preserves apertures",()=>{
   assert.equal(lid(storyboardFilm(p))[1][4],0);
 });
 
+test("the compact slider tool binds the qualitative output to the wiring direction",()=>{
+  const q="How does a slide potentiometer work? Show a cutaway.";
+  const fields=spatialTool(q).function.parameters.properties;
+  assert.ok(fields.highEnd && fields.housing && !fields.shots);
+  const a={title:"Slider",paper:"#fff",finish:"alloy",track:"#123",metal:"#b65",highlight:"#0cc",
+    housing:{label:"Body",color:"#425",path:"M6 35L12 30H88L94 35V75H6Z"},
+    handle:{label:"Grip",color:"#578",path:"M23 14H37V35H35V40H25V35H23Z"},
+    destination:.75,highEnd:"right",introduction:"A slider sets the level on a mixing desk."};
+  for(const highEnd of ["left","right"]){
+    const scene=spatialFilm({...a,highEnd},undefined,q);
+    assert.equal(scene.frames.length,4);
+    assert.ok(JSON.stringify(scene).includes(highEnd==="left"?"output falls":"output rises"));
+  }
+  assert.throws(()=>spatialFilm({...a,destination:1},undefined,q));
+  assert.throws(()=>spatialFilm({...a,handle:{...a.handle,path:"M23 14H37L30 40Z"}},undefined,q),/flat lower edge/);
+  assert.throws(()=>spatialFilm({...a,handle:{...a.handle,path:"M10 10H45V40H10Z"}},undefined,q));
+});
+
 test("a swept span follows its contact during interpolation and persists after reframing",()=>{
   const q="How does a slide potentiometer work? Show a cutaway and a close-up.";
   const p={title:"Sliding contact",paper:"#fff",parts:[
