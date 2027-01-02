@@ -5,6 +5,7 @@ import {drawing,move,pen,round,traceOutline} from "./art.ts";
 import {parsePath} from "./local-path.ts";
 import {flexures} from "./flexure.ts";
 import {axialQuestion,compileSpan,serialQuestion,type Coupling} from "./axial-span.ts";
+import {sectionDrawing,sectionQuestion,sectionSchema} from "./section-director.ts";
 import {bindSweep,sliderQuestion} from "./sweep.ts";
 import {layerQuestion,layerStory,layerTool} from "./layer-study.ts";
 import {expandInstrument} from "./instrument-repair.ts";
@@ -128,7 +129,8 @@ const mix=(a:number,b:number,u:number)=>a+(b-a)*u;
 
 export function storyboardTool(prompt=""){
   if(!compressionQuestion(prompt) && layerQuestion(prompt))return layerTool(prompt);
-  const schema=sliderQuestion(prompt)?sliderPlan:axialQuestion(prompt)?spanPlan:compressionQuestion(prompt)?clampPlan:plan;
+  const schema=sliderQuestion(prompt)?sliderPlan:axialQuestion(prompt)?
+    (sectionQuestion(prompt)?sectionSchema(prompt):spanPlan):compressionQuestion(prompt)?clampPlan:plan;
   const {$schema:_,...parameters}=z.toJSONSchema(schema,{target:"draft-7"});
   return {type:"function",function:{name:"direct_mechanism",parameters,
     description:"Direct a continuous illustrated scene with interior views, changing forms and active parts."}};
@@ -553,7 +555,8 @@ export function storyboardFilm(input:unknown,prompt=""){
   const layered=!joint && layerQuestion(prompt);
   const authored=joint?undefined:layered?layerStory(input,prompt):
     sliderQuestion(prompt) && input && typeof input==="object" && !("parts" in input)?
-      sliderStory(input):plan.parse(expandInstrument(input,prompt));
+      sliderStory(input):axialQuestion(prompt) && sectionQuestion(prompt) && input &&
+      typeof input==="object" && !("parts" in input)?plan.parse(sectionDrawing(input,prompt)):plan.parse(expandInstrument(input,prompt));
   const {title:name,paper,parts,shots,square}=joint??authored!;
   // A spurious leaf count on an enclosure must not turn it into an iris.
   for(const p of parts)if(p.leaves && !/iris|aperture|blade|diaphragm|leaf|leaves|shutter/i.test(p.id+" "+p.label))

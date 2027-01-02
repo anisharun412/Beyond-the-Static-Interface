@@ -5,6 +5,30 @@ import {spatialFilm,spatialTool} from "../services/scene-controller/src/simulati
 import {walkPaint} from "../services/scene-controller/src/simulation/spatial-constraints.ts";
 
 const question="Show how an anchored tie stretches and contracts under changing load.";
+test("profile authoring seats a serial mount with changing widths, repeated ink and unequal strokes",()=>{
+  const q="How does a compression mount work? Show two rubber pads in series with a floating separator plate and a fixed base.";
+  const plate={label:"Base",weight:10,color:"#123",widths:[89,95,89]};
+  const pad={label:"Soft pad",weight:26,color:"#964",response:.8,bands:3,ink:"#fea",widths:[70,70]};
+  const a={paper:"#fff",title:"Shared stroke",finish:"alloy",coupling:{
+    direction:"up",fixed:plate,material:pad,moving:{...plate,label:"Divider"},
+    second:{material:{...pad,label:"Stiff pad",color:"#158"},moving:{...plate,label:"Cap"}}
+  },shots:[
+    {focus:"fixed",caption:"Two pads share a plate."},
+    {focus:"material",caption:"The lower pad compresses first.",lengthRatio:.7,camera:"follow"},
+    {focus:"secondMaterial",caption:"The upper pad follows.",secondRatio:.86,camera:"push"},
+    {focus:"end",caption:"Both recover.",lengthRatio:1,secondRatio:1,camera:"reveal"}
+  ]};
+  for(const direction of ["up","down","right","left"]){
+    a.coupling.direction=direction;
+    const s=spatialFilm(a,undefined,q);
+    const dim=["up","down"].includes(direction)?"h":"w";
+    const size=(i,k)=>box(sampleStudio(s.frames,i,1),k)[dim];
+    assert.ok(size(1,"material")<size(0,"material"));
+    assert.ok(Math.abs(size(1,"secondMaterial")-size(0,"secondMaterial"))<.02);
+    assert.ok(size(2,"secondMaterial")<size(1,"secondMaterial"));
+    assert.equal(size(3,"end"),size(0,"end"));
+  }
+});
 function box(layers,id){
   const path=layers.find(v=>v.mark[1]==="story-"+id && !v.departing).mark[2];
   const start=Array.from(path.matchAll(/([MLQCZ])([^MLQCZ]*)/g),([,verb,p])=>({

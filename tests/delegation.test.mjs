@@ -3837,15 +3837,14 @@ test("the compression tool fits touching faces before a single commit and withho
 
 test("the director routes an unfamiliar axial assembly through one bounded drawing request",async()=>{
   const q="How does a bellows expansion joint work? Show the folds compress from a fixed end and extend again.";
-  const study={title:"Flexible connection",paper:"#fff",coupling:{fixed:"left",material:"folds",moving:"right",axis:"x"},
-    parts:[
-      {id:"left",role:"body",label:"Anchor",color:"#234",path:"M10 20H20V80H10Z"},
-      {id:"folds",role:"body",label:"Bellows",color:"#456",path:"M20 35L30 25L40 35L50 25L60 35H70V65H60L50 75L40 65L30 75L20 65Z"},
-      {id:"right",role:"body",label:"Flange",color:"#a54",path:"M70 20H80V80H70Z"}
-    ],shots:[
-      {view:"wide",focus:"left",caption:"The left support stays fixed."},
-      {view:"close",focus:"right",camera:"follow",lengthRatio:.7,caption:"The folds shorten as the flange slides inward."},
-      {view:"wide",focus:"folds",camera:"reveal",lengthRatio:1,caption:"The folds extend again."}
+  const study={title:"Flexible connection",paper:"#fff",
+    coupling:{direction:"right",fixed:{label:"Anchor",color:"#234",weight:10,widths:[70,75]},
+      material:{label:"Bellows",color:"#456",weight:50,widths:[48,94,48,94,48,94,48,94,48],response:0},
+      moving:{label:"Flange",color:"#a54",weight:10,widths:[75,70]}},
+    shots:[
+      {focus:"fixed",caption:"The left support stays fixed."},
+      {focus:"moving",camera:"follow",lengthRatio:.7,caption:"The folds shorten as the flange slides inward."},
+      {focus:"material",camera:"reveal",lengthRatio:1,caption:"The folds extend again."}
     ]};
   let calls=0,saved;
   const options=transferRuntime((_,opts)=>{
@@ -3853,6 +3852,7 @@ test("the director routes an unfamiliar axial assembly through one bounded drawi
     calls++;
     assert.ok(tools[0].function.parameters.properties.coupling);
     assert.match(messages[0].content,/lengthRatio/);
+    assert.ok(tools[0].function.parameters.properties.coupling.properties.material.properties.widths);
     return reply("direct_mechanism",study);
   },async beat=>{
     saved=beat.ops[0].content;

@@ -12,6 +12,7 @@ import {usesTranslationTool,storyQuestion} from "./src/simulation/spatial-film.t
 import {signalBrief,signalQuestion} from "./src/simulation/signal-film.ts";
 import {sliderBrief,storyboardBrief} from "./src/simulation/storyboard.ts";
 import {axialBrief,axialQuestion} from "./src/simulation/axial-span.ts";
+import {sectionBrief,sectionQuestion} from "./src/simulation/section-director.ts";
 import {layerQuestion,layerBrief} from "./src/simulation/layer-study.ts";
 import {sliderQuestion} from "./src/simulation/sweep.ts";
 import {instrumentRepair} from "./src/simulation/instrument-repair.ts";
@@ -296,7 +297,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
     else if(story && layerQuestion(utterance))messages.push({role:"system",content:layerBrief(utterance)});
     else if(repairStudy)messages.push({role:"system",content:repairStudy.brief});
     else if(story && sliderQuestion(utterance))messages.push({role:"system",content:sliderBrief});
-    else if(story && axialQuestion(utterance))messages.push({role:"system",content:axialBrief(utterance)});
+    else if(story && axialQuestion(utterance))messages.push({role:"system",content:sectionQuestion(utterance)?sectionBrief(utterance):axialBrief(utterance)});
     else if(story)messages.push({role:"system",content:storyboardBrief+
       (/\b(?:needle|pointer)\b/i.test(utterance) && /\bfixed (?:scale|dial)\b/i.test(utterance)?
         " Use a square front view. Give the instrument a shell case, body scale with a clear center and visible radial ticks, inside pivot at 50,50, inside needle centered there, and separate colored tip mountedOn needle. Do not mount anything on the bearing. Use a wide still overview, a section focused on the pivot bearing at rest and a final close swing focused on needle. Describe the pointer deflecting and settling over the fixed scale. No full turns or measured readings.":"")+
