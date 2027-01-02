@@ -105,7 +105,13 @@ try {
   await page.evaluate(()=>{
     Object.defineProperty(window,"speechSynthesis",{configurable:true,value:{
       addEventListener(){},removeEventListener(){},getVoices:()=>[{localService:true}],
-      speak(utterance){window.lines.push([utterance.text,utterance.rate]);window.finishSpeech=()=>utterance.onend()},cancel(){}
+      speak(utterance){
+        window.lines.push([utterance.text,utterance.rate]);
+        // The voice started but outlasts this cue. Without onstart this
+        // simulates the separate three-second queue timeout instead.
+        utterance.onstart();
+        window.finishSpeech=()=>utterance.onend();
+      },cancel(){}
     }});
     window.lines=[];
     window.SpeechSynthesisUtterance=class{constructor(text){this.text=text}};
@@ -119,6 +125,8 @@ try {
   assert.deepEqual(await page.evaluate(()=>window.lines),[["Change sides",2]]);
   await page.evaluate(()=>window.finishSpeech());
   await page.waitForFunction(()=>document.querySelectorAll('.live-stage[data-cue="2"]').length===2);
+  await page.waitForFunction(()=>window.lines.length===2);
+  assert.deepEqual(await page.evaluate(()=>window.lines[1]),["Complete",2]);
   await dock.getByText("Voice on").click();
   await page.emulateMedia({reducedMotion:"reduce"});
   await dock.getByRole("button",{name:"Cue 3"}).click();
