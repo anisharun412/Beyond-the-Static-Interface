@@ -3359,6 +3359,19 @@ test("a bend cannot pass for a camera move or include a stationary support",()=>
   assert.throws(()=>storyboardFilm(r),/same bend layers/);
 });
 
+test("inspection opens only a proven opaque cover and preserves apertures",()=>{
+  const p=laminate();
+  p.parts.push({id:"lid",label:"Cover plate",role:"body",color:"#304358",path:"M16 23H90V77H16Z"});
+  p.shots[1].focus="top";
+  const lid=scene=>scene.frames.map(frame=>frame.find(m=>m[1]==="story-lid"));
+  const [wide,cut]=lid(storyboardFilm(p));
+  assert.equal(wide[4],0);
+  assert.ok(cut[4]>0);
+  assert.ok(!cut[2].includes("Z"));
+  p.parts.at(-1).path+="M22 30H80V64H22Z";
+  assert.equal(lid(storyboardFilm(p))[1][4],0);
+});
+
 test("a clamped membrane approaches its counterface while both ends stay fixed",()=>{
   const q="How does a capacitive pressure sensor work? Show a cutaway and how the diaphragm flexes toward the stationary electrode.";
   const plan={title:"Pressure to capacitance",paper:"#fff",mount:"#235",finish:"section",
@@ -3382,10 +3395,28 @@ test("a clamped membrane approaches its counterface while both ends stay fixed",
   assert.throws(()=>spatialFilm({...plan,support:"left"},undefined,q),/both diaphragm edges/);
   assert.equal(outline(1,"substrate"),outline(2,"substrate"));
   assert.equal(spatialFilm({...plan,surroundings:[]},undefined,q).steps.length,4);
+  const withPort=spatialFilm({...plan,travel:"12",paper:"ffffff",inlet:{color:"375681",lip:"rounded",bore:"8"},
+    consequence:"The smaller gap increases capacitance."},undefined,q);
+  assert.equal(withPort.steps.length,5);
+  assert.deepEqual(withPort.frames.map((frame,i)=>frame.find(m=>m[1]==="take-"+i)[4].split("/ ")[1].trim()),
+    ["Overview","Cross-section","Close-up","Close-up","Overview"]);
+  const pose=i=>withPort.tracks.find(t=>t.frame===i && t.members).points.at(-1);
+  assert.ok(pose(3)[3]>pose(2)[3]);
+  assert.equal(pose(4)[3],1);
+  assert.throws(()=>spatialFilm({...plan,travel:"12 px"},undefined,q));
   const strip="How does a bimetallic strip work? Show how the two bonded layers bend together when heated and straighten on cooling.";
   const pair={...plan,support:"left",opposingPlate:null,layers:[{label:"Copper",color:"#c63",thickness:4},
     {label:"Steel",color:"#567",thickness:5}],loaded:"The copper and steel bend together.",release:"The layers straighten."};
   assert.equal(spatialFilm(pair,undefined,strip).steps.length,4);
+  const refined=spatialFilm({...pair,consequence:"The free end now sits below the support.",
+    layers:pair.layers.map(l=>({...l,color:"#485963"})),
+    surroundings:[{label:"Spare bar",color:"#29334f",path:"M5 7H95V10H5Z"}]},undefined,strip);
+  const first=refined.frames[0];
+  assert.ok(!first.some(m=>m[1]==="story-detail0"));
+  assert.notEqual(first.find(m=>m[1]==="story-layer0")[3],first.find(m=>m[1]==="story-layer1")[3]);
+  const camera=i=>refined.tracks.find(t=>t.frame===i && t.members).points.at(-1);
+  assert.ok(camera(1)[0]>0 && camera(3)[0]<0);
+  assert.equal(camera(4)[3],1);
   assert.throws(()=>spatialFilm({...pair,release:null},undefined,strip),/release/);
 });
 

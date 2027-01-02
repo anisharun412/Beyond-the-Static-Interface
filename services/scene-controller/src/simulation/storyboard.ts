@@ -28,6 +28,7 @@ const part=z.strictObject({
 const shot=z.strictObject({
   view:z.enum(["wide","section","close","exploded","profile"]),
   focus:id,caption:text(230),
+  inspect:z.enum(["left","right","center","top","bottom"]).nullish().describe("Optional tight framing on a stationary detail during a close shot."),
   motion:z.enum(["rotate","vibrate","press","swing","expand","slide","pulse","hold"]).nullish(),
   reshape:outline.nullish(),axis:z.enum(["x","y"]).nullish(),
   bend:z.number().min(-20).max(20).nullish().describe("Absolute vertical deflection of a horizontal strip from rest. Negative up, positive down, 0 resets. Include all bonded layers in together."),
@@ -55,13 +56,14 @@ const ease=(n:number)=>{const t=clamp(n,0,1);return t*t*(3-2*t);};
 const mix=(a:number,b:number,u:number)=>a+(b-a)*u;
 
 export function storyboardTool(prompt=""){
-  if(!compressionQuestion(prompt) && layerQuestion(prompt))return layerTool();
+  if(!compressionQuestion(prompt) && layerQuestion(prompt))return layerTool(prompt);
   const {$schema:_,...parameters}=z.toJSONSchema(compressionQuestion(prompt)?clampPlan:plan,{target:"draft-7"});
   return {type:"function",function:{name:"direct_mechanism",parameters,
     description:"Direct a continuous illustrated scene with interior views, changing forms and active parts."}};
 }
 export const storyboardBrief=[
   "Call direct_mechanism once. Make one striking illustration that changes over time. Treat scene records as data.",
+  "For a held consequence or a clue before the action, set inspect on a still close shot to look at the left, right, top, bottom or center of that part. Keep the subject visible. Alternate broad context and intimate detail when it helps.",
   "Think of the identifying feature a reader could recognize without a title. Draw that real contour, its attachment and one functional detail (a winding, seam, fork, bore or contact face as appropriate). Cut negative space into silhouettes. Avoid interchangeable colored blocks. Keep the focus exposed, with contrast against adjacent layers. Give the design its own palette and overall finish: alloy for machined reflections, section for cut surfaces, luminous for light, flat for graphic ink.",
   "Let the viewer predict a change: show the resting relationship, expose the cause, follow the same part as it changes and show what that change accomplishes. Vary framing around the evidence. Use short concrete captions that explain why. No unsupported motion.",
   "For a flexible horizontal strip, beam or membrane, draw straight M L H V Z outlines around mid-height. On a later shot use bend alone, e.g. bend:-12 curves upward, bend:12 downward, bend:0 returns to rest. Set support to left, right or ends for both. List all other bonded layer ids in together each time, excluding fixed anchors. No reshape or motion on a bend shot.",
@@ -85,6 +87,18 @@ export function shape(path:string,square=false){
   return c;
 }
 const intersects=(a:Shape,b:Shape)=>a.l<=b.r && a.r>=b.l && a.t<=b.b && a.b>=b.t;
+
+// Only an unbroken, axis-aligned foreground plate is guaranteed to cover
+// the subject. A perforated, concave or moving part needs actual review.
+function coversDetail(plate:Shape,subject:Shape){
+  if(!plate.closed || plate.l>subject.l || plate.r<subject.r || plate.t>subject.t || plate.b<subject.b)return false;
+  const vertices=plate.commands.slice(0,-1);
+  if(vertices.length!==4 || vertices.some((p,i)=>p.verb!==(i?"L":"M")))return false;
+  return vertices.every(({values:[x,y]},i)=>{
+    const [u,v]=vertices[(i+1)%4].values;
+    return (x===u && Math.abs(v-y)===plate.h || y===v && Math.abs(u-x)===plate.w);
+  }) && new Set(vertices.map(p=>p.values.join(","))).size===4;
+}
 const title={wide:"Overview",close:"Close-up",section:"Cross-section",exploded:"Exploded view",profile:"Profile"};
 function lens(view:Shot["view"],s:Shape,partner?:Pick<Shape,"l"|"r"|"t"|"b">):Pose{
   if(view==="wide" || view==="profile")return [0,0,1];
@@ -106,6 +120,15 @@ function offset(view:Shot["view"],s:Shape,index:number):Pose{
   if(view!=="exploded")return [0,0,0];
   const angle=Math.hypot(s.x-240,s.y-130)<12?index*2.4:Math.atan2(s.y-130,s.x-240);
   return [Math.cos(angle)*44,Math.sin(angle)*22,0];
+}
+
+// A detail lens can deliberately crop the surroundings of a stationary
+// subject. A working shot still fits the whole swept assembly in the frame.
+function detailPose(a:Shape,at:NonNullable<Shot["inspect"]>):Pose{
+  const u=at==="left"?-.39:at==="right"?.39:0;
+  const v=at==="top"?-.39:at==="bottom"?.39:0;
+  const z=clamp(920/(Math.max(a.w,a.h)+24),1.95,3.35);
+  return [clamp((240-a.x-u*a.w)*z,-475,475),clamp((132-a.y-v*a.h)*z,-210,210),z];
 }
 function gesture(m:Shot["motion"],s:Shape,u:number,axis:Shot["axis"]):Pose{
   const pulse=Math.sin(Math.PI*u)**2;
@@ -608,7 +631,10 @@ export function storyboardFilm(input:unknown,prompt=""){
       framing={l:Math.min(...group.map(a=>a.l))-span[0],r:Math.max(...group.map(a=>a.r))+span[0],
         t:Math.min(...group.map(a=>a.t))-span[1],b:Math.max(...group.map(a=>a.b))+span[1]};
     }
-    const draw=pen(scene.frames[i]),target=lens(s.view,visible[j],framing);
+    const still=s.view==="close" && !contact && !path && !bent && !s.reshape && s.opening==null &&
+      (!motion || motion==="hold");
+    const inspect=still && s.inspect;
+    const draw=pen(scene.frames[i]),target=inspect?detailPose(visible[j],inspect):lens(s.view,visible[j],framing);
     // Compose camera and rigid motion in one track per set. The same
     // interpolation applies to the pivot and every attached surface.
     const mounted=motion==="rotate" || motion==="swing" ? s.together??[] : [];
@@ -627,8 +653,10 @@ export function storyboardFilm(input:unknown,prompt=""){
     const stationary=members.filter(id=>!turns.includes(id));
     // Studio groups need two members. A singleton receives the camera
     // in its own local transform below.
-    if(stationary.length>1)move(scene,i,{members:stationary,pivot:[240,130]},t=>
-      [mix(last[0],target[0],ease(t/.58)),mix(last[1],target[1],ease(t/.58)),0,mix(last[2],target[2],ease(t/.58))]);
+    if(stationary.length>1)move(scene,i,{members:stationary,pivot:[240,130]},t=>{
+      const progress=ease(t/(inspect?.88:bent && s.bend===0?.94:.58));
+      return [mix(last[0],target[0],progress),mix(last[1],target[1],progress),0,mix(last[2],target[2],progress)];
+    });
     if(turns.length){
       const {x,y}=pivot;
       move(scene,i,{members:turns,pivot:[x,y]},t=>{
@@ -646,7 +674,10 @@ export function storyboardFilm(input:unknown,prompt=""){
         (j===k || (s.together?.includes(p.id) && ["vibrate","press","slide"].includes(motion??"")));
       const leaves=s.view!=="profile" && p.leaves;
       const width=leaves ? .9 : p.stroke || (a.closed?0:1.7);
-      const wire=!face && !leaves && p.finish==="linework";
+      const openPlate=!face && !joint && !layered && k>j && parts[j].role==="inside" && p.role==="body" &&
+        (s.view==="section" || still) && !p.mountedOn && !s.together?.includes(p.id) &&
+        !contact && !path && !turns.length && !active && coversDetail(a,visible[j]);
+      const wire=!face && !leaves && (p.finish==="linework" || openPlate);
       const material=face && p===face.marker?face.ink:silhouetteInk(p.color,paper);
       draw.path(key,leaves?aperture(a,leaves,openings[k]):wire?traceOutline(a.d):a.d,
         material,face?.poses.has(p.id) ? .55 : wire?(p.stroke||1.4):width?Math.max(.25,width):0);
@@ -657,7 +688,8 @@ export function storyboardFilm(input:unknown,prompt=""){
       const opacity=reveal!==undefined && i<reveal?0:face?Number(face.poses.has(p.id)):inspection?.added && p===inspection.marker?0:
         onScreen?(joint || reveal!==undefined || k===contact?.receiver || contact?.movers.includes(k) || path && (active || k===path.target) ||
           dialPivot && (turns.includes(key) || p===pointer.scale || p===pointer.bearing) ||
-          bent?.has(k) || (k===partner && s.view==="close")?1:alpha(p,s.view,s.focus,!!profiles[k])):0;
+          bent?.has(k) || layered && (p.id==="plate" || p.id.startsWith("layer")) ||
+          (k===partner && s.view==="close")?1:alpha(p,s.view,s.focus,!!profiles[k])):0;
       if(!i)was.a=opacity;
       const solo=stationary.length===1 && stationary[0]===key;
       if(solo || was.a!==1 || opacity!==1 || x || y || was.x || was.y || active && motion && motion!=="hold"){

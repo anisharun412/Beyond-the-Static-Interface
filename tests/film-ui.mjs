@@ -78,6 +78,13 @@ const gate=spatialFilm({title:"Access",steps:["Closed","Raise","Hold","Lower"],
   surroundings:[{role:"rider",box:[250,180,14,14],centers:[[250,180],[375,150],[390,190],[410,180]],
     parts:[{path:"M0 10 H100 Q50 100 0 10 Z",color:"#fff"}]},
     {role:"surface",box:[40,193,400,24],parts:[{rect:[0,25,100,75],color:"#63b"}]}]});
+const ports=["rounded","flared","stepped"].map((lip,i)=>spatialFilm({
+  title:"Gap sensor",paper:"#eef",mount:"#124",finish:"section",
+  layers:[{label:"Diaphragm",color:"#933",thickness:4}],support:"ends",
+  opposingPlate:{label:"Electrode",color:"#158"},direction:"down",travel:12,
+  inlet:{lip,bore:6+7*i,color:"#236"},overview:"Pressure enters the port.",
+  rest:"The gap is open.",loaded:"The diaphragm flexes.",consequence:"Capacitance rises.",release:"The diaphragm straightens."
+},undefined,"How does a capacitive pressure sensor work? Show a cutaway."));
 const bundle=await build({
   stdin:{resolveDir:process.cwd(),loader:"tsx",contents:`
     import {createRoot} from "react-dom/client";
@@ -89,6 +96,24 @@ const bundle=await build({
     import {timeline} from "./apps/desktop/src/cinematicTimeline";
     const data=${JSON.stringify(data)};
     const root=createRoot(document.getElementById("root"));
+    window.portProbe=async()=>{
+      const mount=document.createElement("div");
+      document.body.appendChild(mount);
+      const preview=createRoot(mount);
+      const results=[];
+      for(const scene of ${JSON.stringify(ports)}){
+        const verdict=await reviewStudioPixels({objects:[{op:1,stage:{studio:scene}}]});
+        flushSync(()=>preview.render(<StudioView scene={scene} index={0} progress={1} time={1} interactive={false} hold={()=>{}}/>));
+        const paths=[...mount.querySelectorAll('g[data-region^="cue-0-story-"] path')];
+        const solid=(x,y)=>paths.some(p=>p.isPointInFill(new DOMPoint(x,y)));
+        const clear=Array.from({length:64},(_,j)=>j+44).every(y=>!solid(240,y));
+        const walls=solid(174,76) && solid(306,76);
+        results.push({verdict,clear,walls});
+      }
+      preview.unmount();
+      mount.remove();
+      return results;
+    };
     window.pixelProbe=async()=>{
       const review=async(covered,blank,finish)=>{
         const frames=["#f60","#268"].map((color,i)=>[
@@ -485,6 +510,8 @@ try{
       ["pixels:pass:2","pixels:frozen:2:2","pixels:covered:2:1","pixels:pass:2",
        "pixels:pass:2","pixels:vanes:2:1","pixels:vanes:2:1","pixels:vanes:2:1","pixels:pass:2","pixels:wheel:2:1",
        "pixels:vanes:2:2","pixels:subject:2:2","pixels:pass:2"]);
+    assert.deepEqual(await page.evaluate(()=>window.portProbe()),
+      Array(3).fill({verdict:"pixels:pass:5",clear:true,walls:true}));
     const [start,end,rewound,old,...paint]=await page.evaluate(()=>window.materialProbe());
     assert.equal(paint[0][0][0],1);
     assert.ok(paint.slice(1).every(([first])=>first[0]>1));
