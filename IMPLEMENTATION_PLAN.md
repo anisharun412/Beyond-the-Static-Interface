@@ -19,7 +19,12 @@
 - [x] Verify paired open-belt references, directed framing, shaft angles and replay on installed 0.28.2. Distinguish an unavailable lookup from an empty match.
 - [x] Compare the endpoint raster with and without the named storyboard subject. Check cue-specific rejection, lighting options, seam continuity during flexure, fixed supports and nonzero clearance in automated tests.
 - [x] Verify the installed 0.29.2 layer studies and offline replay of the strip. Record [measurements and unsuccessful checks](docs/visual-research-architecture.md).
-- [ ] Check interior passages against visible negative space. Compare different shot sequences and track first-attempt field errors on held-out prompts.
+- [x] Check the pressure inlet against visible negative space and compare the three flexible studies in the [installed 0.30.1 trials](docs/visual-research-architecture.md).
+- [x] Guard Work navigation while the editor is dirty, compensate for failed file confirmations, preserve Unicode previews and bind source-enriched prompts to their original drafts.
+- [x] Bind a sliding contact and its highlighted length to the same geometry. Sample the slide at five times and check that the following shot holds the new position.
+- [x] Recheck the rejected potentiometer prompt in installed 0.30.3 and replay all four cues without a new model request. [Results and limitations](docs/visual-research-architecture.md#0303-authoring-change).
+- [ ] Measure first-drawing acceptance on repeated unfamiliar examples. Force a Work view change at final result delivery and verify the destination.
+- [ ] Expand passage checking beyond symmetrical inlets, compare alternative shot sequences on independent domains and test interruption between a file write and database confirmation.
 - [ ] Test human recognition of generated silhouettes separately from contrast. Compare unseen non-rotary assemblies across repeated runs and measure research coverage, first-save latency, retry cost and label retention.
 - [ ] Extend checks to general storyboard relationships and verify rendered part recognition across unfamiliar assemblies. Evaluate stale retrieval during navigation and a disconnected network with the installed app.
 - [ ] Compare [reviewed references, procedural art and frame review](docs/creative-direction.md) on held-out concepts before expanding retrieval or enabling external image review for Studio.

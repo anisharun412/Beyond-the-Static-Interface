@@ -1,6 +1,12 @@
 # DyUI · Dynamic UI with Agents
 
-## Visual explanations · 0.29.2
+## Visual explanations · 0.30.3
+
+Try “How does a slide potentiometer work? Show a cutaway of its resistive track, then a close-up of the sliding wiper and explain how the output changes.” The highlighted length runs from the left end to the moving contact. Pause or seek to compare it with the final position. The highlight shows distance along the track. The output voltage also depends on the wiring, taper and load.
+
+The director can hold a loaded shape for a closer look at its free end or working gap. A dashed line can mark the resting position during that close-up. Pressure sensors have a cut-through inlet. The controller can separate nearly identical layer colors and outline a solid cover that hides an interior detail. Try “How does a cantilever beam work? Show how a load bends the free tip and how the beam returns when unloaded.”
+
+When Chat adds research to a question, it retains the source record in history and clears the matching original draft. Work protects unsaved editor contents during navigation. Save or discard those edits before switching workspaces.
 
 Try “How does a bimetallic strip work? Show how the two bonded layers bend together when heated and straighten on cooling.” In illustrated explanations the director can keep a common seam through a bend, reveal an interior and select the surface treatment. Use the cue controls to inspect the resting and displaced shapes. These drawings illustrate motion qualitatively. They do not predict real displacement or stress.
 

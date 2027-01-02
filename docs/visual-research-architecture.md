@@ -4,6 +4,58 @@
 
 The user should be able to ask a single question in Chat. The director should decide what evidence is missing and request it. The user controls disclosure to external services. Finding sources, extracting visual facts and checking artwork belong to the system. Retain the 0.25.0 manual brief as an override for a reference the user already trusts.
 
+## Inspection and visual repair in 0.30
+
+The director may request a closer look at an edge or the center of a stationary part. The camera approaches that detail over most of the cue. A moving assembly still uses its swept bounds. The controller compiles the camera into the saved Studio tracks, so replay needs no new inference. For flexible assemblies an optional consequence cue holds the loaded pose. The camera can move from the clamped end to the free tip, or from the port to the sensing gap. Unloading returns to the wide view.
+
+The sensor authoring tool exposes the inlet color, bore and lip. The controller constructs two walls around an open center and seats them on the supports. Browser tests check three profiles by sampling the SVG fill along the center and at the shoulders. The controller also separates near-identical adjacent layer colors and discards thin, detached rectangular bars in the flexible study. General storyboards can outline a rectangular cover in a section or held detail view when its opaque bounds completely contain an interior subject. Perforated covers keep their original outline. Composited pixel review still runs afterward.
+
+These checks target specific geometric failures. They do not prove that arbitrary flow paths are clear, that an assembly matches a real manufactured part or that a viewer can identify it without captions. The flexible study still constrains placement of the supports, active layers and electrode.
+
+### Installed trial and correction
+
+On 0.30.0 all three README prompts for flexible mechanisms saved their first drawing. The sensor showed an open inlet and the gap narrowed from 28 to 9.3 drawing units. The strip and beam exposed a different problem. Both described a widening gap that the model had no basis to claim. The cantilever had also acquired an unsolicited stop.
+
+Version 0.30.1 drops the optional plate from the tool schema for prompts without a counterface. For a free cantilever, details that would add support within the span are removed. During a held close-up the controller can show the unloaded centerline as a dashed reference and replace unsupported gap language with the observed direction of displacement. This correction covers specific phrases, not every possible statement.
+
+### 0.30.1 installed verification
+
+The Windows installer retained the pre-upgrade session data, messages, event hashes and checked Work tables. The installed executable and 23 controller files matched the release output accounting for the NSIS marker. The following single trials used the three flexible study questions in the README and the saved DeepSeek V4.1 Flash Free connection. Timings are from runner start to first save and exclude public lookup and application startup.
+
+| Subject | Calls | First save | Observations |
+|---|---:|---:|---|
+| Capacitive pressure sensor | 2 | 14.133 s | Open inlet, stationary electrode, fixed edges, midpoint gap reduced from 28 to 9.3 drawing units. |
+| Bimetallic strip | 2 | 34.101 s | Seam remained aligned, tip moved from 109 to 131.44 and back. The close-up showed the unloaded reference line. |
+| Cantilever beam | 1 | 21.242 s | Reference line, no unsolicited stop, tip returned to rest. Public lookup found no suitable match and the model proceeded without research evidence. |
+
+Each used a single drawing attempt. The extra calls on the first two rows were research calls. Each produced five cues with four distinct camera endpoints. The sensor reopened and all five captions and focus regions were checked in reverse without another generation. Each test chat had one matching user prompt, an empty draft, the expected title and one scene event. The two source-bearing prompts retained their references in the transcript. These observations do not establish a general success rate. The strip and cantilever still share much of the same camera sequence.
+
+### 0.30.2 sliding contact
+
+On a new slide potentiometer question, 0.30.1 rejected two proposals and saved the third after 65.118 s. The caption described an increasing length while the corresponding band stayed fixed. The visual check had accepted a moving wiper without checking what the band represented.
+
+A storyboard can now bind the contact to a stationary rectangular rail with `sweep`. The director chooses the contact, rail, color and destination fraction. The controller seats the moving group, checks travel limits, generates a span from the left end to the contact and holds the final pose for later shots. The camera includes both endpoints. A regression test compares the contact and highlighted endpoint at five positions and after the cut. The first implementation supports one horizontal slide. It illustrates distance and does not calculate voltage under load.
+
+The 0.30.2 upgrade retained all 630 existing sessions, 1,773 messages and 603 event records, the active chat and the checked Work rows. The installed executable and 23 controller files matched the release after accounting for the installer marker.
+
+### 0.30.3 authoring change
+
+The first installed 0.30.2 test of the same question failed. Three successful HTTP responses yielded two component field errors and one illustration rejection. No drawing reached the screen. The public lookup had found no matching reference. A passing interpolation test had established what a valid drawing would do, but left the burden of describing every attachment and shot with the model.
+
+For the slide potentiometer the director now provides the housing and handle contours, palette, finish, opening, higher-voltage end and travel fraction. The controller finds a flat edge on the handle, builds the contact and two track terminals, and derives the qualitative consequence for negligible load. Swapping the higher-voltage end reverses the narrated change. Tests cover both polarities, an invalid destination and a grip without a viable mounting edge. Other storyboards retain the general drawing and shot contract, including the optional sweep. The compact path limits this illustration to a rightward slide in a horizontal track.
+
+The 0.30.3 installer preserved 631 sessions, 1,775 messages, 603 scene event records, the active session and all checked Work rows. The executable and 23 controller resources matched the release. Repeating the same prompt with the saved DeepSeek connection again found no matching public source. One illustration rejection was followed by a successful drawing at 16.674 s. Pixel review passed all four cues. The rendered contact center and highlighted endpoint coincided at x = 148.5 before travel and x = 307.32 after travel. The last close-up held that position. Three camera endpoints were distinct. After restart the installed app recovered the four captions and six selectable regions per cue in reverse order with no new generation.
+
+These are individual trials with different provider responses. The time difference cannot establish a speedup or a first-attempt success rate. A live first-attempt failure remains on the slider. The final build passed type checking, 513 automated tests and the browser film test. The native review ran 60 desktop tests with two opt-in tests ignored, plus 23 scene-store tests. The desktop tests preceded the final controller-only adjustments and installer version bumps.
+
+### Cross-component review
+
+Chat waits for current focus and a settled viewport after preparing the references. The renderer sends the original draft separately from the enriched prompt. The host validates their association, records the source-bearing transcript and consumes only the matching draft in the same transaction. Newer typing survives. The Work editor guards navigation while files are dirty. File writes and undo keep a rollback path until SQLite confirms the checkpoint. This handles reported write failures. A process crash between the filesystem write and database confirmation still requires recovery testing.
+
+The Work prompt limit uses the same UTF-16 length as the composer. File edits reject malformed Unicode before approval. Large preview deltas split without breaking a Unicode scalar at the native message boundary.
+
+The review covered the agent pipeline, desktop integration and native persistence. It did not reproduce a suspected race between a Work view change and delivery of a completed result. That path still needs a controlled timing test.
+
 ## Subject visibility and flexible assemblies in 0.29
 
 The director starts with a distinguishing contour, an attachment and a visible working detail. Each shot names a focus id and explains an observable change. The director can choose a finish across the whole sequence. Alloy adds reflective bands, luminous uses radial light, section hatches supporting solids in cross-section and flat uses unshaded fills. Existing storyboards without a finish retain their original treatment.
