@@ -3,6 +3,16 @@ import type {VisualEvidence} from "@ls/protocol";
 // Source-specific teaching notes. Keep geometry, timing and numerical
 // assumptions out of these sources. A citation is never a fetch target.
 const references:{subject:RegExp;notes:VisualEvidence[]}[]=[
+  {subject:/^bimetal(?:lic)? strips?$/,notes:[
+    {source:"University of Iowa · Bimetal strip demonstration · https://instructional-resources.physics.uiowa.edu/4a3010-expansion-contraction-demo-bimetal-strip",
+      observation:"A demonstration strip can be made from laminated brass and Invar steel. Draw the bonded interface continuously along the strip."},
+    {source:"NYU Physics · Bimetal II · https://physics.nyu.edu/~physlab/Demos/updatedEquipment/thermodynamics/bimetal2.html",
+      observation:"During heating the strip bends away from the metal with greater thermal expansion, which lies on the outside of the curve."}]},
+  {subject:/^capacitive pressure sensors?$/,notes:[
+    {source:"Bi et al. · Capacitive pressure sensor · https://pmc.ncbi.nlm.nih.gov/articles/PMC12234868/",
+      observation:"In a non-contact design, pressure moves a flexible upper electrode toward a fixed lower one. The narrowing gap increases capacitance."},
+    {source:"Micromachines · Diaphragm sensitivity · https://www.mdpi.com/2072-666X/17/8/941",
+      observation:"Show supports at both edges and a substrate beneath the fixed electrode. Sensitivity can vary with load. Avoid assuming a linear response."}]},
   {subject:/^(?:open )?belt drives?$/,notes:[
     {source:"PMEC · Basic Mechanical Engineering · https://pmec.ac.in/wp-content/uploads/2025/04/Basic-Mechanical-Engineering-23ES1006.pdf#page=199",
       observation:"In an open drive the belt spans do not cross. The input and output pulleys turn in the same direction."},

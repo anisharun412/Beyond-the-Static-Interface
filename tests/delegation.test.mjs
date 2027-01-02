@@ -83,6 +83,18 @@ test("a new subject pairs relevant open literature with a public revision and re
   assert.equal(await prepareResearch(question,"thermal switch",async()=>[]),undefined);
 });
 
+test("flexible assembly research binds independent sources without a network lookup",async()=>{
+  for(const [q,sources] of [
+    ["How does a bimetallic strip work?",/uiowa\.edu[\s\S]+nyu\.edu/],
+    ["How does a capacitive pressure sensor work?",/PMC12234868[\s\S]+mdpi\.com/]
+  ]){
+    let calls=0;
+    const brief=await prepareResearch(q,researchSubject(q),async()=>{calls++;return [];});
+    assert.equal(calls,0);
+    assert.match(brief.text,sources);
+  }
+});
+
 test("open belt references are available without search and exclude crossed drives",async()=>{
   for(const question of ["How does a belt drive work?","Explain how an open belt drive works."]){
     let calls=0;
@@ -3366,6 +3378,10 @@ test("a clamped membrane approaches its counterface while both ends stay fixed",
   assert.ok(nums(2)[3]>nums(1)[3]);
   assert.throws(()=>spatialFilm({...plan,opposingPlate:null},undefined,q),/stationary electrode/);
   assert.throws(()=>spatialFilm({...plan,loaded:"The diaphragm bends upward."},undefined,q),/direction/);
+  assert.throws(()=>spatialFilm({...plan,loaded:"The gap closes, raising capacitance proportionally."},undefined,q),/ratio/);
+  assert.throws(()=>spatialFilm({...plan,support:"left"},undefined,q),/both diaphragm edges/);
+  assert.equal(outline(1,"substrate"),outline(2,"substrate"));
+  assert.equal(spatialFilm({...plan,surroundings:[]},undefined,q).steps.length,4);
   const strip="How does a bimetallic strip work? Show how the two bonded layers bend together when heated and straighten on cooling.";
   const pair={...plan,support:"left",opposingPlate:null,layers:[{label:"Copper",color:"#c63",thickness:4},
     {label:"Steel",color:"#567",thickness:5}],loaded:"The copper and steel bend together.",release:"The layers straighten."};
