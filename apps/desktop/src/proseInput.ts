@@ -30,5 +30,6 @@ export function readHit(nodeId: string, card: HTMLElement, target: EventTarget |
   const cue=regionId?.match(/^cue-(\d+)-/);
   const sample=cue && data?.studioProgress!==undefined && data.studioEntrance!==undefined
     ?{index:Number(cue[1]),progress:Number(data.studioProgress),entrance:Number(data.studioEntrance)}:undefined;
-  return { nodeId, modality, ...(regionId && { regionId }), ...(sample && {studioSample:sample}) };
+  return { nodeId, modality, ...(regionId && { regionId }), ...(sample && {studioSample:sample}),
+    ...(cue && data?.cueProgress!==undefined && {cueProgress:Number(data.cueProgress)}) };
 }

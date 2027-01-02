@@ -1749,6 +1749,9 @@ impl SceneHost {
             "excerpt":context["excerpt"], "selection":context["selection"],
             "dataCell":context["dataCell"],"modality":context["modality"],"component":context["component"],"frameId":context["frameId"]
         });
+        if let Some(progress) = context.get("cueProgress") {
+            scope["cueProgress"] = progress.clone();
+        }
         if let Some(sample) = context.get("studioSample") {
             scope["studioSample"] = sample.clone();
         }

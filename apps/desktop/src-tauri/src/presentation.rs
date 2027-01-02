@@ -169,6 +169,21 @@ impl Presentations {
         if hit.get("regionId").is_some() {
             context["regionId"] = region["id"].clone();
         }
+        if let Some(value) = hit.get("cueProgress") {
+            let progress = value.as_f64()?;
+            let stage = &item["stage"];
+            let (index, actor) = region["id"].as_str()?.strip_prefix("cue-")?.split_once('-')?;
+            let cue = stage["cues"].as_array()?.get(index.parse::<usize>().ok()?)?;
+            if modality == "text" || !(0.0..=1.0).contains(&progress)
+                || (stage["cinema"] != true && !stage["structure"].is_string())
+                || !cue["rows"].as_array()?.iter().any(|row| {
+                    row.as_array().is_some_and(|ids| ids.iter().any(|id| id == actor))
+                })
+            {
+                return None;
+            }
+            context["cueProgress"] = json!(progress);
+        }
         if let Some(sample) = hit.get("studioSample") {
             let index = usize::try_from(sample["index"].as_u64()?).ok()?;
             let progress = sample["progress"].as_f64()?;

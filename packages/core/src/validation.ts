@@ -47,6 +47,7 @@ const component = z.strictObject({
 const alias = name.refine(value => value !== "__proto__");
 const target = z.union([digest, z.strictObject({ ref: alias })]);
 const witness = z.strictObject({
+  cueProgress:z.number().min(0).max(1).optional(),
   studioSample:z.strictObject({index:z.int().min(0).max(7),progress:z.number().min(0).max(1),entrance:z.number().min(0).max(1)}).optional(),
   dataCell:z.strictObject({ref:z.strictObject({source:z.literal("filesystem"),schemaId:z.literal("csv.v1"),locator:name,snapshotId:digest}),row:clock,column:clock,header:z.string(),label:z.string()}).optional(),
   component:component.optional(),

@@ -173,8 +173,105 @@ fn authored_motion_recovers_and_grounds_a_selected_mark() {
 }
 
 #[test]
+#[ignore = "Uses saved DeepSeek on a disposable route diagram and a selected edit after cargo build"]
+fn live_deepseek_p1_routes() {
+    let dir = tempfile::tempdir().unwrap();
+    let view = display();
+    let mut node = serde_json::Value::Null;
+    let mut prior = serde_json::Value::Null;
+    for revision in 0..=2 {
+        let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+        host.viewport(true);
+        host.focus(true);
+        let reference = if revision == 0 {
+            None
+        } else {
+            let scene = host.projection().unwrap();
+            assert_eq!(scene["rev"], revision);
+            let saved = &scene["nodes"][0];
+            assert_eq!(saved["id"], node);
+            assert_eq!(saved["props"], prior);
+            if revision == 2 {
+                eprintln!("Reopened the edited route diagram at revision 2");
+                break;
+            }
+            let plan = host.restore_plan(&view, revision, node.as_str(), None).unwrap();
+            for (phase, frame) in [("started", 1), ("settled", 2)] {
+                assert!(host.acknowledge(&json!({"stamp":plan["stamp"],"revision":revision,
+                    "phase":phase,"frameId":frame})));
+            }
+            let actor = prior["cues"][0]["routes"][0]["from"].as_str().unwrap();
+            let mut hit = json!({"nodeId":node,"stamp":plan["stamp"],"frameId":2,"revision":revision,
+                "modality":"pointer","regionId":format!("cue-0-{actor}"),"cueProgress":1.1});
+            assert!(host.ground(&hit).is_none());
+            hit["cueProgress"] = json!(0.43);
+            Some(host.ground(&hit).unwrap())
+        };
+        let q = host.begin_question(&view, reference.as_ref(), true).unwrap();
+        let model = &q.provider.as_ref().expect("No saved connection").model;
+        assert!(model.to_ascii_lowercase().contains("deepseek"));
+        host.start_scene_stream(&q).unwrap();
+        let prompt = if revision == 0 {
+            "Show an editable route diagram in 2 cues. A parcel goes from the depot to the sorter, then from the sorter to the shop. Keep all three actors visible."
+        } else {
+            "Reverse the selected outgoing transfer in this cue only. Update the existing diagram and keep the other cue unchanged."
+        };
+        let clock = std::time::Instant::now();
+        let mut attempts = 0;
+        q.run(prompt.into(), None, |_| {}, |beat, _| {
+            attempts += 1;
+            match host.stream_beat(&q, &beat) {
+                Ok(Some(receipt)) => Ok(receipt),
+                Err(Error::Rejected(message)) => Ok(json!({"error":message})),
+                _ => Err(Error::Protocol),
+            }
+        }).unwrap();
+        eprintln!("Route turn {} in {:.2}s, host submissions {attempts}", revision+1, clock.elapsed().as_secs_f64());
+        let scene = host.projection().unwrap();
+        assert_eq!(scene["rev"], revision+1);
+        assert_eq!(scene["nodes"].as_array().unwrap().len(), 1);
+        let saved = &scene["nodes"][0];
+        let props = &saved["props"];
+        assert_eq!(props["structure"], "network");
+        assert_eq!(props["actors"].as_array().unwrap().len(), 3);
+        assert_eq!(props["cues"].as_array().unwrap().len(), 2);
+        let route = &props["cues"][0]["routes"][0];
+        if revision == 0 {
+            node = saved["id"].clone();
+            let label = |id: &serde_json::Value| {
+                props["actors"].as_array().unwrap().iter().find(|a| a["id"] == *id)
+                    .unwrap()["label"].as_str().unwrap().to_lowercase()
+            };
+            let next = &props["cues"][1]["routes"][0];
+            assert!(label(&route["from"]).contains("depot"));
+            assert!(label(&route["to"]).contains("sorter"));
+            assert_eq!(route["to"], next["from"]);
+            assert!(label(&next["to"]).contains("shop"));
+        } else {
+            let original = &prior["cues"][0]["routes"][0];
+            assert_eq!(route["from"], original["to"]);
+            assert_eq!(route["to"], original["from"]);
+            assert_eq!(props["actors"], prior["actors"]);
+            assert_eq!(props["cues"][1], prior["cues"][1]);
+        }
+        assert_eq!(saved["id"], node);
+        prior = props.clone();
+    }
+}
+
+#[test]
 #[ignore = "Sends synthetic creation and scoped edit prompts using saved DeepSeek after cargo build"]
 fn live_deepseek_semantic_scene() {
+    exercise_slider("How does a slide potentiometer work? Show a cutaway and a close-up. The left end is at higher potential. Move the wiper to the left.");
+}
+
+#[test]
+#[ignore = "Uses saved DeepSeek on a paraphrased slider and a scoped wiring edit after cargo build"]
+fn live_deepseek_p1_slider() {
+    exercise_slider("How does a potentiometer with a sliding wiper work? Show a cutaway and a close-up in 4 shots. The left terminal is positive. Move from right to left.");
+}
+
+fn exercise_slider(question: &str) {
     let dir = tempfile::tempdir().unwrap();
     let view = display();
     let mut node = serde_json::Value::Null;
@@ -215,7 +312,7 @@ fn live_deepseek_semantic_scene() {
         assert!(model.to_ascii_lowercase().contains("deepseek"));
         host.start_scene_stream(&q).unwrap();
         let prompt = if revision == 0 {
-            "How does a slide potentiometer work? Show a cutaway and a close-up. The left end is at higher potential. Move the wiper to the left."
+            question
         } else {
             "Swap the end connections on this slider. Keep the wiper exactly at the selected position. Update the existing animation."
         };

@@ -165,6 +165,9 @@ try{
   const start=await lens();
   await page.waitForFunction(t=>document.querySelector(".stage-world").style.transform!==t,start);
   await page.locator('[data-region="cue-0-arc"]').click();
+  const actorHit=await page.evaluate(()=>window.lastHit);
+  assert.equal(actorHit.regionId,"cue-0-arc");
+  assert.ok(actorHit.cueProgress>0 && actorHit.cueProgress<1);
   assert.equal(await page.locator(".live-stage").getAttribute("data-running"),"false");
   const held=await lens();
   await page.waitForTimeout(160);

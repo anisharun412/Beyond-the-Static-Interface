@@ -249,6 +249,7 @@ function StageView({stage:program,interactive,selected,review}:Props) {
             "--cell":(layout.cell-8)+"px","--label-size":actor.label.length>19?"13px":undefined,
             fontSize:Math.min(56,size*1.35/Math.max(3,actor.glyph?.length??1))} as CSSProperties;
           return <button type="button" key={actor.id} style={paint} aria-label={state?actor.label+" · "+state.value:actor.label} data-activity={state?.activity} className="stage-actor" data-region={region}
+            data-cue-progress={stage.cinema || stage.structure ? time : undefined}
             data-lit={lit} aria-current={selected===region || undefined} disabled={!interactive}
             onPointerDown={hold} onClick={hold}>
             <span className="actor-art" data-shape={shape} style={(design || stage.cinema) && impact?{transform:`scale(${1-impact*.10})`}:undefined}>
