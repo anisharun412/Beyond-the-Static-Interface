@@ -4,6 +4,38 @@
 
 The user should be able to ask a single question in Chat. The director should decide what evidence is missing and request it. The user controls disclosure to external services. Finding sources, extracting visual facts and checking artwork belong to the system. Retain the 0.25.0 manual brief as an override for a reference the user already trusts.
 
+## Subject visibility and flexible assemblies in 0.29
+
+The director starts with a distinguishing contour, an attachment and a visible working detail. Each shot names a focus id and explains an observable change. The director can choose a finish across the whole sequence. Alloy adds reflective bands, luminous uses radial light, section hatches supporting solids in cross-section and flat uses unshaded fills. Existing storyboards without a finish retain their original treatment.
+
+For a flexible strip, a shot can name a horizontal support at the left, right or both ends and a signed vertical deflection from rest. Each straight edge, including the closing edge, maps to a quadratic curve in a common coordinate system. Using the same curve commands at rest and under load keeps the shared boundary together through interpolation, rewind and replay. Geometry stays in ordinary Studio paths. There is no new stored program or database migration. This is qualitative motion for initially straight edges. It does not solve elasticity or infer which material expands more.
+
+The local reviewer renders each named storyboard endpoint again with just the focused part removed. At least 16 pixels in the 480 by 240 composite must change by 24 or more in a color channel. A failure produces a cue-specific correction through the native review channel. This test catches obscured subjects. It cannot establish human recognition, scientific accuracy or visibility between sampled endpoints.
+
+### What changed after the first installed trial
+
+On 0.29.0 the bimetallic strip exhausted three drawing attempts. The pressure sensor passed raster review on attempt three but the saved diaphragm outline did not change during the explanation. The observation is based on the actual SVG paths. A visible component alone does not prove the claimed motion.
+
+In 0.29.1, for questions about bending a layered strip, beam or diaphragm, the agent can describe the layers in order, the support, travel direction, surrounding artwork, optional opposing plate and causal captions. The controller constructs the seams, mount and plate, and verifies that the loaded clearance is smaller than the rest clearance and remains positive. This narrower tool deliberately constrains the mechanical geometry. The broader storyboard tool remains available for other illustrated mechanisms. Neither route establishes the independent truth of the selected materials or loads.
+
+The 0.29.1 strip run saved on the first drawing call. The pressure sensor saved on the second. The measured gap fell from 32 to 9.56 drawing units. The second run found no public match, and its caption inferred proportionality without a calculation. Version 0.29.2 rejects explicit proportional and linear claims for this qualitative sensor study and adds a fixed substrate. It supplies two reviewed notes per subject without asking the user to search.
+
+- The [Iowa demonstration](https://instructional-resources.physics.uiowa.edu/4a3010-expansion-contraction-demo-bimetal-strip) and [NYU demonstration](https://physics.nyu.edu/~physlab/Demos/updatedEquipment/thermodynamics/bimetal2.html) describe the laminated pair and thermal bending.
+- [Bi et al.](https://pmc.ncbi.nlm.nih.gov/articles/PMC12234868/) describe the moving and stationary electrodes. The [normalized sensitivity study](https://www.mdpi.com/2072-666X/17/8/941) discusses how diaphragm sensitivity depends on geometry and pressure.
+
+### Installed Windows results for 0.29.2
+
+The NSIS upgrade retained the 619 pre-upgrade sessions, 1,745 messages and 594 event hashes as well as the checked Work records. The installed binary and 23 controller files matched the packaged build, accounting for the NSIS bundle marker. The following measurements came from the installed WebView and the saved DeepSeek V4.1 Flash Free connection using the two README prompts.
+
+| Successful run | First save, runner time | Calls | Observed in the rendered paths |
+|---|---:|---:|---|
+| Brass and Invar strip | 31.236 s | 3 | The shared seam remained joined and the tip moved from 109 to 131.44 and back to 109. |
+| Capacitive pressure sensor | 69.800 s | 3 | Both edges stayed fixed, the electrode was stationary and the midpoint gap fell from 32 to 9.56 drawing units. |
+
+Both runs accepted a research proposal, rejected one drawing for scene fields and passed raster review on all four cues after correction. Two earlier strip checks were inconclusive due to a test wait timeout and a foreground admission block. The final strip session reopened and all four captions and focus regions were checked in reverse order without starting a generation. These timings are individual observations from successful runs. They exclude app startup and earlier attempts.
+
+Both designs still use a similar shot sequence. The sensor inlet reads as a solid stem, and the verifier does not establish a continuous pressure passage. Before Step 34, test additional held-out mechanisms, improve the visibility of cavities, collect human recognition judgments without titles and isolate which schema fields most often need repair.
+
 ## Research decoding and rotating assemblies in 0.28
 
 The researcher can return a tool argument object, a JSON string or a single JSON code fence. A small vocabulary maps spelling variants such as “cross-section” and “in contact” to existing directions. The 2,048-character bound, strict fields and distinct role names still apply. The broker separates invalid JSON from invalid plan fields. An explicit conflict suppresses the reference. A malformed plan falls back to ordinary direction without spending another request. Earlier traces did not record raw arguments, so the exact cause of the 0.27.1 fallback cannot be reconstructed.

@@ -1,6 +1,10 @@
 # DyUI · Dynamic UI with Agents
 
-## Visual explanations · 0.28.2
+## Visual explanations · 0.29.2
+
+Try “How does a bimetallic strip work? Show how the two bonded layers bend together when heated and straighten on cooling.” In illustrated explanations the director can keep a common seam through a bend, reveal an interior and select the surface treatment. Use the cue controls to inspect the resting and displaced shapes. These drawings illustrate motion qualitatively. They do not predict real displacement or stress.
+
+For a membrane supported on both sides, try “How does a capacitive pressure sensor work? Show a cutaway and how the diaphragm flexes toward the stationary electrode.” Both examples have built-in references. Generation still requires the configured provider.
 
 Start a new Chat with a DeepSeek model on a compatible Chat Completions endpoint. Try “How does a fluorescent optical fiber fade if its intensity starts at 80 units and drops by 25 percent each second? Show intensity at 0, 1, 2 and 3 seconds.”
 

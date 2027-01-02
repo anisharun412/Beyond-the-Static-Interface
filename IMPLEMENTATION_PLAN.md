@@ -17,6 +17,9 @@
 - [x] Normalize bounded research proposals, check blade visibility during motion and independently verify wheel markers. Exercise directed framing and the first-turn assembly broker with installed DeepSeek.
 - [x] Remove redundant volute outline generation and distinguish incomplete output from other invalid tool arguments. Verify the old and new pump contracts produce matching geometry.
 - [x] Verify paired open-belt references, directed framing, shaft angles and replay on installed 0.28.2. Distinguish an unavailable lookup from an empty match.
+- [x] Compare the endpoint raster with and without the named storyboard subject. Check cue-specific rejection, lighting options, seam continuity during flexure, fixed supports and nonzero clearance in automated tests.
+- [x] Verify the installed 0.29.2 layer studies and offline replay of the strip. Record [measurements and unsuccessful checks](docs/visual-research-architecture.md).
+- [ ] Check interior passages against visible negative space. Compare different shot sequences and track first-attempt field errors on held-out prompts.
 - [ ] Test human recognition of generated silhouettes separately from contrast. Compare unseen non-rotary assemblies across repeated runs and measure research coverage, first-save latency, retry cost and label retention.
 - [ ] Extend checks to general storyboard relationships and verify rendered part recognition across unfamiliar assemblies. Evaluate stale retrieval during navigation and a disconnected network with the installed app.
 - [ ] Compare [reviewed references, procedural art and frame review](docs/creative-direction.md) on held-out concepts before expanding retrieval or enabling external image review for Studio.
