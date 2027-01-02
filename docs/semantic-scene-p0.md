@@ -1,6 +1,6 @@
 # P0 • Persistent semantic scenes
 
-Resume work here on `codex/semantic-scene-p0`. Base commit `4746ec2`. See [research record](design/LIVING-SCENE-RECORD.md) §§1–3, 5.2a, 5.7, 5.9, 5.13 and 8. Keep the user's existing documentation and article drafts separate. Never record connection secrets.
+Continue with the [P1 handoff](semantic-scene-p1.md) on `codex/capability-planning-p1`. This document records the P0 milestone on `codex/semantic-scene-p0`. Base commit `4746ec2`. See [research record](design/LIVING-SCENE-RECORD.md) §§1–3, 5.2a, 5.7, 5.9, 5.13 and 8. Keep the user's existing documentation and article drafts separate. Never record connection secrets.
 
 ## Goal
 
@@ -62,6 +62,6 @@ For the live test, build the desktop first, then use `cargo test --locked -p dyu
 
 ## Subsequent research
 
-P1 covers intent-based routing across paraphrases, reusable physical constraints and targeted semantic review. P2 covers held-out subjects and a counterbalanced study of continuity after interruption. Compare panel replacement, retained instant changes and retained choreography using identical content. Measure next-state prediction, tracking, latency to meaningful motion, retries and failures. P3 considers training only after isolating model errors from runtime limits. Keep release hardening separate.
+The [P1 handoff](semantic-scene-p1.md) records capability planning, constraints, targeted review and cross-format edits. P2 covers held-out subjects and a counterbalanced study of continuity after interruption. Compare panel replacement, retained instant changes and retained choreography using identical content. Measure next-state prediction, tracking, latency to meaningful motion, retries and failures. P3 considers training only after isolating model errors from runtime limits. Keep release hardening separate.
 
 The review found that the compact tool forced a rightward slide, a numeral could change routing, region text was identical at different poses, and exchanging the handle and wiper paths passed the catalog's identity test. These are regression targets. A geometry pass alone cannot show comprehension.
