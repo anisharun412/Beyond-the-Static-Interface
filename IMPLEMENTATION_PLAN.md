@@ -11,8 +11,10 @@
 - [x] Add a versioned research plan for the director and artist. Verify sampled active and anchor relationships for supported material scenes and reuse executed samples on repair.
 - [x] Propose one public subject from an eligible Chat question, allow approval or dismissal and select source evidence automatically. Keep the Work override.
 - [x] Retest the installed optical fiber explanation with research and artist repair, reopen it without generation and check the stored revision. Route implicit centrifugal discharge through the existing flow compiler and verify the pump retry on 0.26.1.
-- [ ] Test whether narrated changes in chamber width are visible in the artwork and flag unsupported operating assumptions. Expand comparisons beyond this pair of examples.
-- [ ] Extend relation checks to general storyboards and mechanical assemblies. Evaluate stale retrieval during navigation and a disconnected network with the installed app.
+- [x] Compare two source notes, supplement missing evidence with approved public literature and keep the existing manual path. Check partial failure and malformed evidence.
+- [x] Draw the widening volute and tangential outlet, check both spin directions and four outlet sides and flag unsupported pressure claims. Verify both citations on restart.
+- [x] Check explicit rotation claims on named shafts and relative angular speeds of coupled wheels. Exercise direct contact and belt transmission separately.
+- [ ] Extend checks to general storyboard relationships and verify rendered part recognition across unfamiliar assemblies. Evaluate stale retrieval during navigation and a disconnected network with the installed app.
 - [ ] Compare [reviewed references, procedural art and frame review](docs/creative-direction.md) on held-out concepts before expanding retrieval or enabling external image review for Studio.
 
 - [x] Fit readouts around the swept artwork, respect valid director anchors and draw history through the selected cue.

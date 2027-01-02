@@ -4,6 +4,33 @@
 
 The user should be able to ask a single question in Chat. The director should decide what evidence is missing and request it. The user controls disclosure to external services. Finding sources, extracting visual facts and checking artwork belong to the system. Retain the 0.25.0 manual brief as an override for a reference the user already trusts.
 
+## Engineering references and assembly review in 0.27
+
+The local subject matcher can resolve two cited notes before any external lookup. The current pairs cover centrifugal pumps, optical fiber and gear examples. A centrifugal compressor has one local note. For approved lookups the worker searches two fixed origins concurrently and retains results from either if the other fails. Each response has an eight-second deadline and a 64 KiB limit. The selector prefers a local note, then a matching open article abstract, then a Wikipedia sentence. Source eligibility and title matching cannot establish scientific agreement.
+
+The v2 block preserves one or two sources with separate observations. Older v1 drafts remain valid. The specialist compares the evidence and may flag a conflict. An explicit conflict removes the reference from direction. The mechanical critic checks uniquely named clockwise or counterclockwise claims against the change in shaft angle at that cue. A forward flow scene must retain the direction of rotation. The critic also rejects specific unsupported absolute pressure claims and reversed pressure-recovery explanations. These are bounded English rules. Ambiguous names, conditional claims and unfamiliar paraphrases may escape review.
+
+For a conventional centrifugal pump the agent chooses the blade outline, palette, inlet, shaft angles and discharge side. The compiler constructs an expanding collector around the shaft and joins the outlet in the direction of rotation. It checks the path against the filled contours. A changing channel width in this teaching diagram illustrates area growth. The renderer does not solve fluid velocity, pressure or head.
+
+Version 0.27.1 keeps noun phrases such as “friction drive” intact. In direct wheel and belt scenes the critic compares explicit faster-than or slower-than statements with the two angular changes over the same cue. A relative comparison with an earlier time is outside this check. In pump cutaways the compiler searches beyond the housing for the impeller label and connects it to the rim. Labels may still be dropped when the drawing cannot fit.
+
+### Installed 0.27.1 observations
+
+Both synthetic prompts ran on the installed Windows executable using DeepSeek V4.1 Flash Free. Each produced four selectable cues, four passing endpoint pixel checks, two HTTP 200 responses, zero automatic retries and zero rejected drawings. Times below measure the first saved scene on the runner clock. They exclude time in the search dialog.
+
+| Subject | Research proposal | Input / output tokens | First save |
+| --- | --- | --- | --- |
+| Centrifugal pump | Accepted | 5,528 / 845 | 45.881 s |
+| Friction drive | Director fallback at argument decoding | 3,879 / 748 | 51.708 s |
+
+The pump showed the inlet, turning blades, a labeled impeller, a widening collector and tangential discharge. The final caption linked slowing flow to pressure recovery. No inlet pressure value was invented. The [DOE handbook](https://www.energy.gov/sites/default/files/2026-04/DOE-HDBK-1018-93_VOL1.pdf#page=104) and [KSB note](https://www.ksb.com/en-global/centrifugal-pump-lexicon/article/volute-casing-1117650) persisted with the question. Reopening restored all four captions and tracer regions without a new generation. The blade outlines were thin against the inner well despite passing visibility checks.
+
+The 0.27.0 parser proposed “friction” for “friction drive”. The test stopped before approving the incomplete query. The corrected version proposed the full phrase. The output showed contacting wheels of different sizes and narrated slower, opposite rotation of the large wheel. The research tool returned unusable arguments. This run demonstrates fallback and does not count as successful specialist direction.
+
+Installed Work returned three Wikipedia results and two Europe PMC records for “Optical fiber”. Closing the research dialog and returning to Chat left the empty draft intact. The 0.27.1 upgrade preserved all 605 session records checked, 1,704 messages and 581 event hashes plus the eight checked Work tables. Integrity and foreign-key checks passed. Automated coverage included 497 JavaScript tests, TypeScript checking, film and mechanism browser suites, plus Work UI and four targeted native tests during the 0.27 cycle.
+
+Keep Step 34 open. Improve structured research diagnostics without recording raw responses, test blade contrast across the motion, and evaluate additional assemblies and unseen questions before generalizing from this sample.
+
 ## Implementation in 0.26
 
 For a short, standalone DeepSeek engineering question on an empty scene, [Chat](../apps/desktop/src/main.tsx) can propose a topic using a local English phrase parser. It does not infer consent from a prompt. The displayed search phrase is the only query sent to Wikipedia after approval. The worker has no conversation, project directory or model key. If a title matches, [the selector](../apps/desktop/src/visualResearch.ts) favors exact titles and sentences describing structure or action, limits the excerpt length and drops several common instruction patterns. Retrieved material remains untrusted. A matching title is a relevance heuristic. It cannot establish the truth of an excerpt.

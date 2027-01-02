@@ -1,10 +1,12 @@
 # DyUI · Dynamic UI with Agents
 
-## Visual explanations · 0.26.1
+## Visual explanations · 0.27.1
 
 Start a new Chat with a DeepSeek model on a compatible Chat Completions endpoint. Try “How does a fluorescent optical fiber fade if its intensity starts at 80 units and drops by 25 percent each second? Show intensity at 0, 1, 2 and 3 seconds.”
 
-When DyUI identifies a public engineering subject, review the proposed phrase. **Allow this search** lets DyUI find a source, extract a relevant sentence and coordinate the illustration with its research specialist. **Continue without search** skips retrieval. Other prompts can go straight to generation. In Settings, expand **Last request details** to see which roles ran and whether the artist repaired a rejected drawing.
+Try “How does a centrifugal pump work?” to see the path from the eye of the impeller through a widening collector. DyUI checks the narrated direction of named shafts and flags unsupported inlet pressure claims in this type of illustration.
+
+For recognized subjects such as optical fiber and centrifugal pumps, DyUI can send two built-in source notes to the model with your question. When external research is needed, review the proposed phrase. **Allow this search** sends that phrase to English Wikipedia and Europe PMC. **Continue without search** sends your question alone. In Settings, expand **Last request details** to see which roles ran and whether the artist repaired a rejected drawing.
 
 Prefer a particular source? **Work → Research a visual** still lets you supply one. [What leaves the computer](docs/work-to-scene.md) · [Research and design checks](docs/visual-research-architecture.md)
 
