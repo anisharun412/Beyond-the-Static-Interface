@@ -172,6 +172,145 @@ fn authored_motion_recovers_and_grounds_a_selected_mark() {
     assert_eq!(next.handoff["scope"]["studioSample"],sampled["studioSample"]);
 }
 
+#[cfg(windows)]
+mod interruption_trials {
+    use super::*;
+    use serde_json::Value;
+
+    fn ask(host: &mut SceneHost, trial: &str, prompt: &str, selection: Option<&Value>) -> Value {
+        let q = host.begin_question(&display(), selection, true).unwrap();
+        let provider = q.provider.as_ref().expect("No saved connection");
+        assert!(provider.model.to_ascii_lowercase().contains("deepseek"));
+        host.start_scene_stream(&q).unwrap();
+        let clock = std::time::Instant::now();
+        let mut submissions = 0;
+        let mut receipt = Value::Null;
+        let mut metrics = Value::Null;
+        let result = q.run(prompt.into(), None, |frame| {
+            if let Some(report) = frame.get("metrics") {
+                metrics = report.clone();
+            }
+        }, |beat, _| {
+            submissions += 1;
+            match host.stream_beat(&q, &beat) {
+                Ok(Some(saved)) => {
+                    receipt = saved.clone();
+                    Ok(saved)
+                }
+                Err(Error::Rejected(message)) => Ok(json!({"error":message})),
+                _ => Err(Error::Protocol),
+            }
+        });
+        eprintln!("{trial} {:.2}s submissions={submissions} calls={:?} retries={} first_commit_ms={} rejections={}",
+            clock.elapsed().as_secs_f64(), metrics["attempts"].as_array().map(Vec::len),
+            metrics["retries"], metrics["firstCommitMs"], metrics["rejections"]);
+        result.unwrap();
+        assert!(receipt["revision"].is_number(), "No confirmed commit for {trial}");
+        receipt
+    }
+
+    fn trial(name: &str) {
+        let cases: Value = serde_json::from_str(include_str!("../../../../tests/p2-prompts.json")).unwrap();
+        let case = &cases[name];
+        let dir = tempfile::tempdir().unwrap();
+        let reopen = || {
+            let mut host = SceneHost::open(dir.path(), &resources()).unwrap();
+            host.viewport(true);
+            host.focus(true);
+            host
+        };
+        let mut host = reopen();
+        let receipt = ask(&mut host, name, case["prompt"].as_str().unwrap(), None);
+        let count = if name == "pad" { 1 } else { 2 };
+        assert_eq!(receipt["revision"], count);
+        let saved = host.projection().unwrap();
+        drop(host);
+        let mut host = reopen();
+        let scene = host.projection().unwrap();
+        assert_eq!(scene["nodes"], saved["nodes"]);
+        let nodes = scene["nodes"].as_array().unwrap();
+        assert_eq!(nodes.len(), count);
+        let ids = &receipt["refMap"];
+        let props = |alias: &str| nodes.iter().find(|n| n["id"] == ids[alias]).unwrap()["props"].clone();
+        let a = props("lesson");
+        if name == "pad" {
+            let graph = &a["semantic"]["plan"];
+            assert!(graph["coupling"]["material"].is_string());
+            let shots = graph["shots"].as_array().unwrap();
+            assert_eq!(shots.len(), 3);
+            assert!(shots[1]["lengthRatio"].as_f64().unwrap() < 1.0);
+            assert_eq!(shots[2]["lengthRatio"].as_f64(), Some(1.0));
+            return;
+        }
+        let second = if name == "wiring" { "output" } else { "alternative" };
+        let b = props(second);
+        let plan = host.restore_plan(&display(), 2, ids["lesson"].as_str(), None).unwrap();
+        for (phase, frame) in [("started", 1), ("settled", 2)] {
+            assert!(host.acknowledge(&json!({"stamp":plan["stamp"],"revision":2,"phase":phase,"frameId":frame})));
+        }
+        if name == "wiring" {
+            for (alias, item, high) in [("lesson",&a,"left"),(second,&b,"right")] {
+                assert_eq!(item["semantic"]["wiring"]["highEnd"], high);
+                assert_eq!(item["steps"].as_array().unwrap().len(), 4);
+                assert!(host.ground(&json!({"nodeId":ids[alias],"stamp":plan["stamp"],"frameId":2,
+                    "revision":2,"modality":"pointer","regionId":"cue-2-story-wiper",
+                    "studioSample":{"index":2,"progress":0.32,"entrance":1.0}})).is_some());
+            }
+            assert_eq!(a["semantic"]["plan"]["parts"], b["semantic"]["plan"]["parts"]);
+            assert_eq!(a["semantic"]["plan"]["shots"][2]["sweep"], b["semantic"]["plan"]["shots"][2]["sweep"]);
+            assert!(a["steps"][3].as_str().unwrap().contains("falls"));
+            assert!(b["steps"][3].as_str().unwrap().contains("rises"));
+            return;
+        }
+        assert_eq!(a["actors"], b["actors"]);
+        for (i, item) in [&a,&b].iter().enumerate() {
+            let expected = case["paths"][i].as_array().unwrap();
+            assert_eq!(item["structure"], "comparison");
+            assert_eq!(item["cues"].as_array().unwrap().len(), expected.len()-1);
+            for (j, edge) in expected.windows(2).enumerate() {
+                let r = &item["cues"][j]["routes"][0];
+                for (key, label) in [("from",&edge[0]),("to",&edge[1])] {
+                    assert!(item["actors"].as_array().unwrap().iter().any(|p| p["id"] == r[key] && p["label"] == *label));
+                }
+            }
+        }
+        let mut selected = None;
+        for (alias, item) in [("lesson",&a),(second,&b)] {
+            let actor = item["cues"][1]["routes"][0]["from"].as_str().unwrap();
+            selected = Some(host.ground(&json!({"nodeId":ids[alias],"stamp":plan["stamp"],"frameId":2,
+                "revision":2,"modality":"pointer","regionId":format!("cue-1-{actor}"),"cueProgress":0.39})).unwrap());
+        }
+        if name == "ci" {
+            let edit = ask(&mut host, "ci-followup",
+                "Focus on the selected Build actor in this cue of the hypothetical version only. Keep the reference unchanged.",
+                selected.as_ref());
+            assert_eq!(edit["revision"], 3);
+            drop(host);
+            let restored = reopen().projection().unwrap();
+            let nodes = restored["nodes"].as_array().unwrap();
+            assert_eq!(nodes.len(), 2);
+            let mut expected = b.clone();
+            expected["cues"][1]["focus"] = b["cues"][1]["routes"][0]["from"].clone();
+            for (alias, value) in [("lesson", a),(second, expected)] {
+                assert!(nodes.iter().any(|n| n["id"] == ids[alias] && n["props"] == value));
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "Saved DeepSeek, disposable synthetic CI paths and scoped edit"]
+    fn live_deepseek_p2_ci() { trial("ci"); }
+    #[test]
+    #[ignore = "Saved DeepSeek, disposable fictional archive"]
+    fn live_deepseek_p2_loom() { trial("loom"); }
+    #[test]
+    #[ignore = "Saved DeepSeek, disposable unfamiliar compression task"]
+    fn live_deepseek_p2_pad() { trial("pad"); }
+    #[test]
+    #[ignore = "Saved DeepSeek, disposable paired mechanism"]
+    fn live_deepseek_p2_wiring() { trial("wiring"); }
+}
+
 #[test]
 #[ignore = "Uses saved DeepSeek on a disposable route diagram and a selected edit after cargo build"]
 fn live_deepseek_p1_routes() {

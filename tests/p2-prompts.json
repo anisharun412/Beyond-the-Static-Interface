@@ -1,0 +1,40 @@
+{
+  "ci": {
+    "prompt": "Compare two synchronized simulated CI workflow paths in 2 cues. Reference path: Commit to Build to Deploy. Alternative path: Commit to Build to Review. Keep every actor visible. Use these exact labels.",
+    "paths": [
+      [
+        "Commit",
+        "Build",
+        "Deploy"
+      ],
+      [
+        "Commit",
+        "Build",
+        "Review"
+      ]
+    ]
+  },
+  "loom": {
+    "prompt": "Show two routes side by side in a fictional Jacquard archive. Use 3 handoffs per path. Reference: Loom to Card to Drawer to Vault. Alternative: Loom to Card to Scanner to Vault. Use these exact labels.",
+    "paths": [
+      [
+        "Loom",
+        "Card",
+        "Drawer",
+        "Vault"
+      ],
+      [
+        "Loom",
+        "Card",
+        "Scanner",
+        "Vault"
+      ]
+    ]
+  },
+  "pad": {
+    "prompt": "Show how a felt damper in a clavichord jig compresses between a fixed support and a moving jaw. Use 3 shots. Show the felt shorten, then return to its original length."
+  },
+  "wiring": {
+    "prompt": "Compare a linear potentiometer with reversed wiring side by side in 4 shots. In the reference the left terminal is positive. Move the wiper right. Show a cutaway and a close-up."
+  }
+}

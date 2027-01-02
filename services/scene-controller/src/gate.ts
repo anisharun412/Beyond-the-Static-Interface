@@ -81,6 +81,15 @@ export async function verifyPlan(state: SceneState, catalog: Catalog, view: View
           return ids.has(n.id) && ids.has(first.id);
         }
         const [lesson,trace]=n.causeOf===focusId?[first,n]:[n,first];
+        if(lesson.component.componentId==="performance" && trace.component.componentId==="performance" &&
+            scope.get("lesson")===lesson.id && scope.get("alternative")===trace.id){
+          const a=contents.get(lesson.id),b=contents.get(trace.id);
+          if(a?.kind!=="diagram" || b?.kind!=="diagram")return false;
+          const left=a.stage,right=b.stage;
+          return left?.structure==="comparison" && right?.structure==="comparison" &&
+            left.cues.length===right.cues.length && left.actors.length===right.actors.length &&
+            left.actors.every((p,i)=>p.id===right.actors[i].id && p.label===right.actors[i].label);
+        }
         if(lesson.component.componentId!=="performance" || trace.component.componentId!=="execution-trace" ||
           scope.get("lesson")!==lesson.id || scope.get("trace")!==trace.id)return false;
         const a=contents.get(lesson.id), b=contents.get(trace.id);

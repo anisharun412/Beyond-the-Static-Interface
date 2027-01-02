@@ -10,6 +10,7 @@ import {simulate} from "./src/simulation/index.ts";
 import {simulateModel} from "./src/simulation/model.ts";
 import {spatialFilm,switching,mechanismFeedback,mechanismIssue} from "./src/simulation/spatial-film.ts";
 import {planVisual,reviewPlan} from "./src/capability-plan.ts";
+import {comparisonSummary,routeAlternatives,wiringAlternatives} from "./src/alternatives.ts";
 import {compileRoutes} from "./src/route-plan.ts";
 import {compileExplanation} from "./src/explanation-director.ts";
 import {cacheScene} from "./src/simulation/cache.ts";
@@ -143,6 +144,14 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter,dele
         }
         try{
           const plan=planVisual(prompt);
+          if(plan.renderer?.kind==="paths"){
+            const pair=routeAlternatives(op.content.plan,plan.count,plan.actorCount);
+            lesson={ops:pair.map((scene,i)=>({type:"create",alias:i?"alternative":"lesson",
+              ...(i && {cause:"@lesson"}),content:{type:"spawn_performance",...scene}})),
+              summary:"Simulated comparison. A is the reference. B is hypothetical.\n\n"+
+                comparisonSummary(...pair.map(scene=>scene.cues.map(c=>c.caption)))};
+            return op;
+          }
           if(plan.network){
             const scene=compileRoutes(op.content.plan,plan.count,plan.actorCount);
             lesson={ops:[{...op,content:{type:"spawn_performance",...scene}}],
@@ -152,8 +161,8 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter,dele
           if(switching(prompt) && !op.content.plan?.rig?.contact)throw Error("Missing contact");
           const film=spatialFilm(op.content.plan,undefined,plan.topic);
           reviewPlan(plan,film);
-          simulation=[film];
-          modelSummary=film.steps.join("\n\n");
+          simulation=plan.renderer?.kind==="wiring"?wiringAlternatives(film):[film];
+          modelSummary=simulation.length===2?comparisonSummary(...simulation.map(s=>s.steps)):film.steps.join("\n\n");
         }catch(issue){
           rejectionCategory=mechanismIssue(issue);
           error=mechanismFeedback(issue)+" Resubmit the corrected scene.";

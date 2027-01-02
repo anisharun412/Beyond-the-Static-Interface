@@ -11,9 +11,11 @@ import {driveKind} from "./simulation/transmission.ts";
 import {signalQuestion} from "./simulation/signal-film.ts";
 import {railContact,sliderQuestion} from "./simulation/sweep.ts";
 
-type Capability="section"|"close"|"profile"|"exploded"|"axial"|"series"|"actors"|"routes"|"cueEdit"|"parts"|"slidingContact"|"voltageDivider"|"handoff"|"assembly"|"motion";
+type Capability="pairedPaths"|"pairedWiring"|"section"|"close"|"profile"|"exploded"|"axial"|"series"|"actors"|"routes"|"cueEdit"|"parts"|"slidingContact"|"voltageDivider"|"handoff"|"assembly"|"motion";
 type Renderer={kind:string;provides:Capability[];min:number;max:number;fast:boolean};
 const renderers=[
+  {kind:"paths",provides:["actors","routes","cueEdit","pairedPaths"],min:1,max:6,fast:true},
+  {kind:"wiring",provides:["parts","section","close","slidingContact","voltageDivider","pairedWiring"],min:4,max:4,fast:true},
   {kind:"network",provides:["actors","routes","cueEdit"],min:1,max:12,fast:true},
   {kind:"story",provides:["parts","section","close","profile","exploded"],min:3,max:5,fast:true},
   {kind:"rail",provides:["parts","section","close","slidingContact"],min:3,max:5,fast:true},
@@ -24,7 +26,7 @@ const renderers=[
   {kind:"rig",provides:["motion"],min:2,max:8,fast:false}
 ] satisfies Renderer[];
 const words=["zero","one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve"];
-const countPattern=/\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)[ -]+(shots?|cues?|views?|scenes?|actors?|participants?|nodes?|stations?)\b/gi;
+const countPattern=/\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)[ -]+(shots?|cues?|views?|scenes?|handoffs?|actors?|participants?|nodes?|stations?)\b/gi;
 
 // Only the planning copy is normalized. Keep the original request in the user
 // message and pass measurements, schedules and model inputs through verbatim.
@@ -45,16 +47,25 @@ export function planVisual(prompt=""){
   const model=!system && likelyModel(prompt);
   const numeric=!lesson && model && /\d/.test(topic);
   const needs:Capability[]=[];
+  const compare=/\b(?:compare|comparison|side[ -]by[ -]side|synchroni[sz]\w*|in sync)\b/i.test(topic);
+  const paths=compare && /\b(?:paths?|routes?|handoffs?|workflow|pipeline)\b/i.test(topic) &&
+    /\b(?:alternative|alternate|what if|versus|vs|two (?:paths|routes|workflows|pipelines))\b/i.test(topic);
+  const wiring=compare && sliderQuestion(topic) &&
+    /\b(?:opposite|reversed?|swapped?|flipped|inverted)\s+(?:end |terminal )?(?:wiring|polarit\w*|leads|terminals|connections|ends)\b/i.test(topic);
+  const paired=(paths || wiring) && !/\b(?:no animation|do not compare|without compar\w*|execute|run (?:the|my)|live data|measure[ds]?)\b/i.test(topic);
+  const subject=paired?topic.replace(/\b(?:compare|comparison)\b/gi,"show"):topic;
   if(!system && !cache && !lesson && !textOnlyRequest(prompt) &&
-      !/\d|\b(?:mermaid|dashboard|code|briefly|one sentence|table only|short answer|compare|no animation)\b/i.test(topic)){
+      !/\d|\b(?:mermaid|dashboard|code|briefly|one sentence|table only|short answer|compare|no animation)\b/i.test(subject)){
     const graph=/\b(?:network|routing|route|flow|handoff|workflow|process|dependency|transfer|directed)[ -](?:diagram|map|graph|network)\b/i.test(topic);
     const transfer=/\b(?:routes?|sends?|passes?|travels?|goes|moves?|handoffs?|hands? off|transfers?|flows?|from|through)\b|→|->/i.test(topic);
     const persistent=/\b(?:keep|retain|reuse)\b.{0,36}\b(?:actors|participants|nodes|stations)\b.{0,20}\b(?:visible|on screen|in view)\b/i.test(topic);
-    if((graph || persistent) && transfer && !/\b(?:simulate|calculate|plot|state machine)\b/i.test(topic)){
+    if((paths && paired || (graph || persistent) && transfer) && (paired || !/\bsimulate\b/i.test(topic)) && !/\b(?:calculate|plot|state machine)\b/i.test(topic)){
       needs.push("actors","routes");
+      if(paths && paired)needs.push("pairedPaths");
       if(/\b(?:editable|edit|change|redirect|reverse)\b/i.test(topic))needs.push("cueEdit");
-    }else if(storyQuestion(topic)){
+    }else if(storyQuestion(subject) || paired && wiring){
       needs.push("parts");
+      if(wiring && paired)needs.push("pairedWiring");
       if(/\b(?:cutaway|cross[ -]section)\b/i.test(topic))needs.push("section");
       if(/\b(?:close[ -]?up|magnify)\b/i.test(topic))needs.push("close");
       if(/\b(?:profile|side|end) view\b/i.test(topic))needs.push("profile");
@@ -70,11 +81,12 @@ export function planVisual(prompt=""){
     else if(spatialQuestion(topic))needs.push("motion");
   }
   const fitsCast=!cast.size || needs.includes("actors") && cast.size===1 &&
-    actorCount!==undefined && actorCount>=2 && actorCount<=12;
+    actorCount!==undefined && actorCount>=2 && actorCount<=(needs.includes("pairedPaths")?8:12) && (!needs.includes("pairedPaths") || actorCount>=3);
   const renderer=needs.length && counts.size<=1 && fitsCast?renderers.find((r:Renderer)=>
+    (r.kind==="paths")===needs.includes("pairedPaths") && (r.kind==="wiring")===needs.includes("pairedWiring") &&
     needs.every(c=>r.provides.includes(c)) && (count===undefined || count>=r.min && count<=r.max)):undefined;
-  return {topic,needs,count,actorCount,system,cache,lesson,model,numeric,renderer,
-    story:!!renderer && needs.includes("parts"),network:renderer?.kind==="network"};
+  return {topic:subject,needs,count,actorCount,system,cache,lesson,model,numeric,renderer,
+    story:!!renderer && needs.includes("parts"),network:!!renderer && needs.includes("routes")};
 }
 
 // Check the compiled result before admission. A schema-valid drawing can

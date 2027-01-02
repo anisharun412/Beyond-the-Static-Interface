@@ -1,7 +1,7 @@
 import {z} from "zod";
 import {checkStudio,type Studio} from "@ls/catalog";
 import {id} from "@ls/catalog/semantic";
-import {drawingTime,sampleMotion,sampleStudio} from "@ls/choreography";
+import {drawingTime,sliderPosition,sampleMotion,sampleStudio} from "@ls/choreography";
 import {compileGraph,sliderRequirements} from "./simulation/storyboard.ts";
 
 const sampleSchema=z.strictObject({index:z.int().min(0).max(7),progress:z.number().min(0).max(1),
@@ -26,16 +26,10 @@ export function sampledPart(scene:Studio,scope:Scope){
   const opacity=transforms.reduce((n,t)=>n*t.pose[4],layer.opacity);
   if(opacity<=(scene.semantic?.plan?.parts?.length ? .15 : 0))return;
   const part=scene.semantic?.plan.parts.find(p=>"story-"+p.id===key);
-  // A swept span begins at the left edge and ends exactly at the contact.
-  // Read its actual painted coordinates, including rounding and easing.
-  const path=(id:string)=>{
-    const mark=layers.find(l=>!l.departing && l.mark[0]==="path" && l.mark[1]==="story-"+id)?.mark;
-    return typeof mark?.[2]==="string"?mark[2].match(/[-+]?(?:\d+(?:\.\d*)?|\.\d+)/g)?.map(Number):undefined;
-  };
-  const rail=path("rail"),span=path("sweptLength"),wire=scene.semantic?.wiring;
-  const position=wire && span && rail && rail[2]>rail[0]?(span[2]-rail[0])/(rail[2]-rail[0]):undefined;
+  const wire=scene.semantic?.wiring;
+  const position=wire && sliderPosition(layers);
   return {index,progress,mark:layer.mark,transforms,opacity,part:part?.id,
-    ...(wire && position!=null && position>=0 && position<=1 && {slider:{positionFromLeft:position,
+    ...(wire && position!=null && {slider:{positionFromLeft:position,
       highEnd:wire.highEnd,outputFraction:wire.highEnd==="right"?position:1-position,
       assumption:"Linear track, negligible load. Relative to the terminal voltage span. Illustrative, not measured."}})};
 }

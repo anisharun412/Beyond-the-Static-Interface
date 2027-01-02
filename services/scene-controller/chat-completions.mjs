@@ -2,6 +2,7 @@
 import {visualBrief} from "./src/visual-brief.ts";
 import {cinemaParameters} from "@ls/catalog";
 import {planVisual} from "./src/capability-plan.ts";
+import {alternativeGuide,alternativeTool} from "./src/alternatives.ts";
 import {networkGuide,networkTool} from "./src/route-plan.ts";
 import {driveKind} from "./src/simulation/transmission.ts";
 import {inclinedQuestion,inclineGuide} from "./src/simulation/inclined-contact.ts";
@@ -278,6 +279,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
     const mechanism=direct && director?.qualitative && !inputsOnly && !!plan.renderer;
     const story=mechanism && plan.story;
     const network=mechanism && plan.network;
+    const paths=network && plan.renderer.kind==="paths";
     const repairStudy=story && previous.length?instrumentRepair(plan.topic):undefined;
     const handoffs=mechanism && plan.renderer.kind==="signal";
     const requireVisual=animate && firstRevision===0 && message.tools.length===1 &&
@@ -294,6 +296,8 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
       (retriedDirector?" Use a compact palette only. Return valid JSON.":"")});
     else if(directing)messages.push({role:"system",content:directorBrief+graphGuide(utterance)+
       (retriedDirector?" Return compact valid JSON. Use only three actors and at most six steps.":"")});
+    else if(paths)messages.push({role:"system",content:alternativeGuide});
+    else if(story && plan.renderer.kind==="wiring")messages.push({role:"system",content:sliderBrief+" Supply the reference only. The host derives the opposite polarity from it."});
     else if(network)messages.push({role:"system",content:networkGuide});
     else if(story && rotaryIntent(utterance))messages.push({role:"system",content:rotaryBrief(rotaryIntent(utterance))});
     else if(story && compressionQuestion(utterance) && !axialQuestion(utterance) && !sliderQuestion(utterance))messages.push({role:"system",content:compressionBrief});
@@ -448,7 +452,7 @@ export function chatCompletions(endpoint,key,model,request=fetch,firstRevision,u
     else if(requireVisual)tools.splice(0,tools.length,cycleTool);
     else if(cache)tools.splice(0,tools.length,cacheTool);
     else if(directing)tools.splice(0,tools.length,directorTool);
-    else if(mechanism)tools.splice(0,tools.length,network?networkTool:repairStudy?.tool??spatialTool(plan.topic));
+    else if(mechanism)tools.splice(0,tools.length,paths?alternativeTool:network?networkTool:repairStudy?.tool??spatialTool(plan.topic));
     else if(compute){
       const tool=computationTool();
       if(schedule)Object.assign(tool.function.parameters.properties.steps,{minItems:schedule.times.length,maxItems:schedule.times.length});

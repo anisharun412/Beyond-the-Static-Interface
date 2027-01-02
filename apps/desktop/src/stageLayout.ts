@@ -144,6 +144,14 @@ function arrange(cue:Cue,width:number,height:number,labelHeight:number,links:Cue
   }
   // Disconnected mechanisms keep separate lanes, including when some
   // transfers stop. The lane height is proportional to its widest branch.
+  // Match cast order even when a divergent path changes the topology.
+  if(cue.structure==="comparison" && cue.routes?.length===1 && n>=3 && width<n*step){
+    const cols=Math.min(n,Math.max(2,Math.floor(width/128))),rows=Math.ceil(n/cols);
+    const w=Math.max(width,128*cols),h=Math.max(height,row*rows);
+    ids.forEach((id,i)=>points.set(id,{x:w*(i%cols+.5)/cols,
+      y:h*(Math.floor(i/cols)+.5)/rows-labelHeight/2}));
+    return {points,w,h,size:Math.min(112,w/cols*.55,h/rows-labelHeight-30),cell:w/cols,labelHeight};
+  }
   if(edges.length && (cue.structure==="network" || cue.structure==="comparison") && width>=540){
     const sets=ids.map(id=>[id]);
     for(const {from,to} of edges){

@@ -6,13 +6,11 @@ import {SceneController} from "@ls/scene-controller";
 import {batch,fixture} from "./scene-fixture.mjs";
 import {compileGraph,storyboardFilm} from "../services/scene-controller/src/simulation/storyboard.ts";
 import {editSelected,sampledPart} from "../services/scene-controller/src/semantic-edit.ts";
+import {wiringAlternatives} from "../services/scene-controller/src/alternatives.ts";
 import {relationships} from "../services/scene-controller/src/relationships.ts";
 import {limitBeatRepairs} from "../services/scene-controller/windows-turn.mjs";
 
-const input={title:"Slider",paper:"#fff",finish:"alloy",track:"#123",metal:"#b65",highlight:"#0cc",
-  housing:{label:"Body",color:"#425",path:"M6 35L12 30H88L94 35V75H6Z"},
-  handle:{label:"Grip",color:"#578",path:"M23 14H37V35H35V40H25V35H23Z"},
-  destination:.75,highEnd:"right",introduction:"A slider sets the level on a mixing desk."};
+import {input} from "./slider-fixture.mjs";
 const question="How does a slide potentiometer work? Show a cutaway.";
 const hit=(progress,part="wiper")=>({nodeId:"source",revision:7,regionId:"cue-2-story-"+part,
   studioSample:{index:2,progress,entrance:1}});
@@ -27,6 +25,17 @@ test("a paraphrased slider exposes the same shared edges, position and actions",
   assert.ok(state.slider.positionFromLeft>sampledPart(scene,hit(.8)).slider.positionFromLeft);
 });
 
+test("the two wiring explanations share positions and produce complementary readings throughout the slide",()=>{
+  const source=slider(),before=structuredClone(source);
+  const [a,b]=wiringAlternatives(source);
+  assert.deepEqual(source,before);
+  for(const t of [0,.2,.34,.69,.91,1]){
+    const [x,y]=[a,b].map(f=>sampledPart(f,hit(t)).slider);
+    assert.equal(x.positionFromLeft,y.positionFromLeft);
+    assert.ok(Math.abs(x.outputFraction+y.outputFraction-1)<1e-9);
+  }
+  for(const f of [a,b])assert.deepEqual(compileGraph(f.semantic),f);
+});
 test("travel and output obey the request in both directions with either wiring",()=>{
   for(const direction of ["left","right"])for(const high of ["left","right"]){
     const scene=storyboardFilm(input,question+" The "+high+" end is at higher potential. Move the wiper to the "+direction+".");

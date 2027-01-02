@@ -60,6 +60,19 @@ export function sampleStudio<T extends Shape>(frames:T[][],index:number,progress
   return sampleDrawing(before,frame,progress);
 }
 
+// The visible readout and the native selection must use the same tween.
+export function sliderPosition(layers:{mark:Shape;departing:boolean}[]){
+  // A swept span begins at the left edge and ends exactly at the contact.
+  // Read its actual painted coordinates, including rounding and easing.
+  const path=(id:string)=>{
+    const mark=layers.find(l=>!l.departing && l.mark[0]==="path" && l.mark[1]==="story-"+id)?.mark;
+    return typeof mark?.[2]==="string"?mark[2].match(/[-+]?(?:\d+(?:\.\d*)?|\.\d+)/g)?.map(Number):undefined;
+  };
+  const rail=path("rail"),span=path("sweptLength");
+  const position=span && rail && rail[2]>rail[0]?(span[2]-rail[0])/(rail[2]-rail[0]):undefined;
+  return position!=null && position>=0 && position<=1?position:undefined;
+}
+
 export function sampleDrawing<T extends Shape>(before:T[],after:T[],progress:number) {
   const p=Math.max(0,Math.min(1,progress));
   const t=p*p*(3-2*p);

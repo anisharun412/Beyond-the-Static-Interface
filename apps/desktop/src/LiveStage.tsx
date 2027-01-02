@@ -1,7 +1,7 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { sampleLayer, type Stage } from "@ls/catalog";
-import {timeline} from "./cinematicTimeline";
+import {alignedProgress,timeline} from "./cinematicTimeline";
 import { arrival, cameraAt, compileCue, frameShot, sampleCue } from "@ls/choreography";
 import { clamp, composeStage, displayStage, ease, foreground, requiresCut, transfers } from "./stageLayout";
 import {designStage,waterMark,waterRole} from "./stageDesign";
@@ -115,8 +115,8 @@ function StageView({stage:program,interactive,selected,review}:Props) {
     return ()=>observer.disconnect();
   },[]);
 
-  const time=reduced?1:progress;
-  const sample=sampleCue(timing,progress,reduced);
+  const time=reduced?1:player?.aligned?alignedProgress(timing,progress):progress;
+  const sample=sampleCue(timing,time,reduced);
   const arrived=sample.move===1;
   const [relocated,setRelocated]=useState<number[]>([]);
   // Measure actual label boxes after layout, outside the animation loop.
@@ -172,10 +172,10 @@ function StageView({stage:program,interactive,selected,review}:Props) {
   const film=stage.studio?.tracks?.some(t=>"members" in t && t.members.every(id=>id.startsWith("art-"))) &&
     stage.studio.frames[0].some(m=>m[1].startsWith("v-"));
   return <div className="live-stage" data-film={film || undefined} data-structure={stage.structure} data-look={stage.studio?"studio":stage.trace?"trace":stage.cinema?"cinema":design?.name} data-camera={cue.camera} style={style} data-cue={index} data-running={running}
-    data-progress={progress}>
+    data-progress={progress} data-transfer={player?.aligned?sample.transfers[0]:undefined}>
     <div className="stage-title"><strong data-region="title">{stage.title}</strong></div>
     <div className="stage-area" ref={area} tabIndex={interactive?0:undefined} role="group" aria-label="Live explanation">
-      {stage.studio?<StudioView scene={stage.studio} time={sample.art} progress={reduced?1:progress} {...{index,interactive,selected,hold}}/>:
+      {stage.studio?<StudioView compare={player?.pairedWiring} scene={stage.studio} time={sample.art} progress={reduced?1:progress} {...{index,interactive,selected,hold}}/>:
        stage.trace?<TraceView trace={stage.trace} {...{index,interactive,selected,hold}}/>:
        panorama ?? <div className="stage-board" style={{width:layout.w,height:layout.h}}>
         {stage.scenery && camera && <svg width={layout.w} height={layout.h} viewBox="0 0 100 100"

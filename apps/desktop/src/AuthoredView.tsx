@@ -1,5 +1,5 @@
 import {useId} from "react";
-import {drawingTime,sampleMotion,sampleStudio} from "@ls/choreography";
+import {drawingTime,sliderPosition,sampleMotion,sampleStudio} from "@ls/choreography";
 import {luminance,type Mark,type Studio,type Trace} from "@ls/catalog";
 import {materialPaint} from "./MaterialPaint";
 import "./authored.css";
@@ -76,7 +76,7 @@ function shape(m:Mark,paper:string,material?:string,hatch=0,finish?:Studio["fini
       :<path d={m[2]} fill={m[4]?"none":m[3]} stroke={m[4]?m[3]:"none"} strokeWidth={m[4]} strokeLinejoin="round"/>;
   }
 }
-export function StudioView({scene,index,time,progress,interactive,selected,hold}:Controls & {scene:Studio;time:number;progress:number}){
+export function StudioView({scene,index,time,progress,interactive,selected,hold,compare}:Controls & {compare?:boolean;scene:Studio;time:number;progress:number}){
   const paintId=useId();
   const tracks=new Map<string,number[][]>();
   const groups=new Map<string,{transform:string;alpha:number}>();
@@ -161,11 +161,21 @@ export function StudioView({scene,index,time,progress,interactive,selected,hold}
           shape(mark,paper,story && id.startsWith("story-")?paintId+"-surface-"+order:undefined,hatch,scene.finish)}</g></g>;
     });
   // Only the moving world is cropped. Its shot label stays in screen space.
-  return <svg className="authored-view" viewBox="0 0 480 240" aria-label={scene.title}
+  const high=compare && scene.semantic?.wiring?.highEnd;
+  const position=high?sliderPosition(layers):undefined;
+  const output=position===undefined?undefined:high==="left"?1-position:position;
+  return <svg className="authored-view" viewBox={high?"0 0 480 282":"0 0 480 240"} aria-label={scene.title}
     strokeLinecap="round" strokeLinejoin="round">
     {story?<><svg x="0" y="26" width="480" height="212" viewBox="0 26 480 212" overflow="hidden">
       {painted.filter((_,i)=>layers[i].mark[1].startsWith("story-"))}
     </svg>{painted.filter((_,i)=>!layers[i].mark[1].startsWith("story-"))}</>:painted}
+    {high && output!==undefined && <g data-fraction={output} pointerEvents="none">
+      <rect x="0" y="241" width="480" height="41" fill="#112d35"/>
+      <text x="12" y="266" fill="white" fontSize="14">{high==="left"?"Left":"Right"} high · Unloaded output</text>
+      <rect x="223" y="257" width="166" height="9" rx="4" fill="#47646b"/>
+      <rect x="223" y="257" width={166*output} height="9" rx="4" fill="#86edd6"/>
+      <text x="462" y="267" textAnchor="end" fill="white" fontSize="16">{(output*100).toFixed(1)}%</text>
+    </g>}
   </svg>;
 }
 

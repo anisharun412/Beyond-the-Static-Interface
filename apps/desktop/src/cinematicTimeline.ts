@@ -10,6 +10,8 @@ export type Position = {index:number;progress:number};
 export function timeline(channels:Channel[],motion?:Mechanism,description=""){
   const tracks=channels.map(c=>({...c,stage:displayStage(c.stage)}));
   const count=Math.max(motion?1:0,...tracks.map(t=>t.stage.cues.length));
+  const pair=tracks.length===2 && tracks.some(t=>t.stage.title?.startsWith("A · ")) &&
+    tracks.some(t=>t.stage.title?.startsWith("B · "));
   const cues=Array.from({length:count},(_,index)=>{
     const lines=new Map<string,string>();
     let duration=0;
@@ -25,6 +27,12 @@ export function timeline(channels:Channel[],motion?:Mechanism,description=""){
     for(const line of lines.keys()){
       const reading=line.replace(/^Tick \d+ · /,"");
       if(reading!==line)lines.delete(reading);
+    }
+    if(pair && lines.size===2){
+      // Keep shared lines once, but identify each side of a divergence.
+      lines.clear();
+      for(const t of [...tracks].sort((a,b)=>a.stage.title.localeCompare(b.stage.title)))
+        lines.set(t.stage.title.slice(0,4)+t.stage.cues[index].caption.trim(),t.id);
     }
     const text=tracks.length?[...lines.keys()].join(" "):description;
     if(lines.size>1)duration=Math.max(duration,compileCue({caption:text}).duration);
@@ -45,7 +53,23 @@ export function timeline(channels:Channel[],motion?:Mechanism,description=""){
   const storage=tracks.length?tracks.every(t=>t.storageKey)?
     tracks.length===1 && !motion?tracks[0].storageKey:"dyui.timeline."+key:undefined:
     motion?"dyui.motion."+motion.key:undefined;
-  return {key,steps,total,storage,tracks,motion};
+  const aligned=tracks.length===2 && tracks.every(({stage})=>
+    stage.structure==="comparison" && stage.cues.length===count &&
+    stage.cues.every(c=>c.routes?.length===1) &&
+    stage.actors.length===tracks[0].stage.actors.length &&
+    stage.actors.every((a,i)=>a.id===tracks[0].stage.actors[i].id && a.label===tracks[0].stage.actors[i].label));
+  const pairedWiring=!!pair && tracks.every(t=>!!t.stage.studio?.semantic?.wiring);
+  return {key,steps,total,storage,tracks,motion,aligned,pairedWiring};
+}
+
+// Map shared departure, transit and arrival to the local caption clock.
+// Hit testing records this local time, so later sampling needs no peer.
+export function alignedProgress(cue:ReturnType<typeof compileCue>,p:number){
+  if(cue.traces.length!==1 || p===0 || p===1)return p;
+  const trace=cue.traces[0],start=trace.start/cue.duration,end=(trace.start+trace.duration)/cue.duration;
+  if(p<.2)return start*p/.2;
+  if(p>.9)return end+(1-end)*(p-.9)/.1;
+  return start+(end-start)*(p-.2)/.7;
 }
 
 export type Timeline=ReturnType<typeof timeline>;

@@ -15,7 +15,7 @@ export type CinemaHost={
   persist?:(sample:PlaybackSample)=>void;
   review?:{id:string;play:boolean;selection?:ExplanationPlayback["selection"];setPlaying:(v:boolean)=>void;ended:()=>void};
 };
-type Sample=Position & {running:boolean;reduced:boolean;fraction:number;pause:()=>void};
+type Sample=Position & {pairedWiring:boolean;aligned:boolean;running:boolean;reduced:boolean;fraction:number;pause:()=>void};
 const Clock=createContext<Sample|null>(null);
 export const useCinema=()=>useContext(Clock);
 
@@ -236,7 +236,7 @@ export function StageGroup({children,plan,host,ready=true,onCaption}:{
       }}>Voice {voice?"on":"off"}</button>}
     </div>
   </div>;
-  return <Clock.Provider value={cue?{index,progress,running,reduced,fraction,pause}:null}>
+  return <Clock.Provider value={cue?{aligned:plan.aligned,pairedWiring:plan.pairedWiring,index,progress,running,reduced,fraction,pause}:null}>
     {children}
     {host?host.dock && createPortal(controls,host.dock):controls}
   </Clock.Provider>;
