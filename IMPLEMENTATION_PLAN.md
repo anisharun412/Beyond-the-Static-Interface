@@ -2,6 +2,12 @@
 
 ## Before Step 34 · Verified visual generation
 
+- [x] Support agent-authored linear assemblies with rigid and deforming attachments. Validate contact, direction and travel in both directions on both axes.
+- [x] Share the shape clock with camera tracking and add paired framing, push-in and reveal controls for general storyboards.
+- [x] Verify the [installed 0.31.0 bellows and tensile trials](docs/visual-research-architecture.md#installed-0310-trials), including restart, material markings and rigid end contact.
+- [ ] Check additional liner clearance and whether painted details stay within the supporting contour. Reduce avoidable first-attempt contact rejections.
+- [ ] Evaluate oblique loads, changing contact faces and lateral expansion separately. The current axial model assumes a single straight travel axis.
+
 - [x] Decouple material finishes from charts, add bounded contour arrays and tailor direction to the engineering question.
 - [x] Check exposed signals between cues, rasterize the four finishes in Edge and test rewind.
 - [x] Register Studio v2. Check 479 historical Studio payloads against the v1 compatibility path.

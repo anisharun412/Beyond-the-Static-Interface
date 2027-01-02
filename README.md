@@ -1,6 +1,8 @@
 # DyUI · Dynamic UI with Agents
 
-## Visual explanations · 0.30.3
+## Visual explanations · 0.31.0
+
+Try “How does a bellows expansion joint work? Show the folds compress from a fixed end and extend again. Follow the sliding flange and then pull back.” Pause on a working shot and compare the changing span with the rigid ends. The director can bring a pair of parts into view together, move in gradually or return to a wider view. The linear material model illustrates motion along one axis. It does not calculate stress or predict a real part’s safe travel. See [spatial direction](docs/visual-research-architecture.md#spatial-direction-in-031).
 
 Try “How does a slide potentiometer work? Show a cutaway of its resistive track, then a close-up of the sliding wiper and explain how the output changes.” The highlighted length runs from the left end to the moving contact. Pause or seek to compare it with the final position. The highlight shows distance along the track. The output voltage also depends on the wiring, taper and load.
 

@@ -4,6 +4,35 @@
 
 The user should be able to ask a single question in Chat. The director should decide what evidence is missing and request it. The user controls disclosure to external services. Finding sources, extracting visual facts and checking artwork belong to the system. Retain the 0.25.0 manual brief as an override for a reference the user already trusts.
 
+## Spatial direction in 0.31
+
+The director can describe one linear relationship using three existing part IDs and an axis. The fixed end stays in place. The material changes length. The moving end follows its surface. Any of the three can carry authored details through `mountedOn`. A gauge mark on the material stretches with the specimen, while a bolt on the grip travels without changing size. The artist supplies the paths, palette, part roles, shot sequence and captions. The controller owns contact fitting and motion.
+
+Use `coupling` with `fixed`, `material`, `moving` and `axis` on a storyboard. A shot's `lengthRatio` is relative to the original length. Omit it to hold, or set it to 1 to return. The allowed interval of 0.5 to 1.6 is an illustration limit. These examples make no claim about stress, strength or physically achievable strain. Explicit anchored extension or compression questions can use a smaller schema. Specialized mechanisms retain their existing paths.
+
+The controller measures contour clearance and seats the two interfaces within an 18-unit correction budget on the 480-unit stage. Each pose is computed from the seated rest state. The controller checks both interfaces at the requested ratios and halfway between them, rejects excess travel, and keeps the same path commands for interpolation. It supports one straight axis, either direction, with opposing faces. The checks do not cover arbitrary contact, collisions with unrelated scenery, bending combined with stretching, lateral contraction or nonlinear constitutive models.
+
+The general storyboard accepts `frameWith` for a second subject, `camera: "push"` for a slow approach, `"follow"` for camera travel synchronized with a shape change, and `"reveal"` for a return to context. A follow shot interpolates to a frame fitted to the changed geometry using the player's existing story clock. The renderer replays saved tracks and does not generate new camera paths on seek.
+
+### Verification
+
+Run `node --experimental-strip-types --test tests/axial-span.test.mjs` to check both axes and directions, out-of-order seeks, independent detail motion, contact, caption contradictions and framing outside the coupled path. The director integration test in `tests/delegation.test.mjs` supplies a deterministic provider fixture. Live trials are reported separately.
+
+### Installed 0.31.0 trials
+
+Local verification passed TypeScript checking, the 517-test JavaScript suite, the film and mechanism browser suites and the Windows release build. This change used the existing native host. The Rust unit suites and remote Windows CI were not rerun for 0.31.0.
+
+The Windows upgrade from 0.30.3 preserved the 632 prior session IDs, head revisions and drafts, 1,778 chat messages, 604 event hashes, active session and checked rows in eight Work tables. Both database integrity and foreign key checks passed. The executable matched the release after accounting for the NSIS marker. All 23 controller resources matched.
+
+These synthetic questions went through the installed app's saved DeepSeek V4.1 Flash Free connection. Each generated five cues and three distinct camera endpoints. The measurements below use drawing units from SVG paths in the app. The replay check interpolated the recorded paths with the player and sampled both contact gaps and rigid end dimensions 21 times per cue. Each scene passed 105 samples at a tolerance of 0.04 drawing units. These are geometry checks, not measurements of physical equipment or a human recognition study.
+
+| Question | Measured result | Limits |
+|---|---|---|
+| How does a bellows expansion joint work? Show the folds compress from a fixed end and extend again. Follow the sliding flange and then pull back. | The span changed from 127 to 91.44 to 78.74 and back to 127. Its reinforcing band narrowed from 9 to 5.58. The flange bolt stayed 8 units wide. | The stationary liner visibly projects past the sliding face during compression. Its clearance through the flange is unspecified. A beam-only probe timed out on the fourth cue. After correcting the probe all five cues were measured on restart without generation. Original timing and proposal count were unavailable. |
+| How does a tensile test work? Show a vertical specimen stretching with a fixed jaw at the top. Follow the lower grip and show how the gauge marks separate before unloading within the elastic range. | The specimen length changed from 92 to 119.6 and back. Gauge spacing changed from 15 to 19.5 and back. The moving grip stayed 20 units tall. All five cues passed pixel review and reopened in reverse order without generation. | Public lookup returned no suitable match. Two proposals failed contact checks before the third saved at 46.348 s of runner time. The drawn marks extend beyond the specimen neck. The motion is exaggerated for visibility. |
+
+This trial exercised two uses of the same binding. It does not establish first-attempt reliability. Contact validation covers the three declared bodies. Further work includes clearance for additional stationary parts, containment of paint on narrow surfaces and distinguishing art feedback from mechanical contact errors.
+
 ## Inspection and visual repair in 0.30
 
 The director may request a closer look at an edge or the center of a stationary part. The camera approaches that detail over most of the cue. A moving assembly still uses its swept bounds. The controller compiles the camera into the saved Studio tracks, so replay needs no new inference. For flexible assemblies an optional consequence cue holds the loaded pose. The camera can move from the clamped end to the free tip, or from the port to the sensing gap. Unloading returns to the wide view.
