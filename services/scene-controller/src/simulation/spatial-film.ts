@@ -1557,7 +1557,10 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
       for(const gap of [12,20,28])for(const side of [-1,1])for(const sign of [-1,1])
         options.push({side,shift:sign*(a.boxes[0][2]-width)/2,gap});
     for(const {side,shift,gap=12} of options){
-      const poses=a.boxes.map(([x,y,w,h])=>{
+      // The impeller is nested in a fixed housing. Search outside the
+      // housing for a label and point back to the actual swept rim.
+      const housing=discharge && a.id==="rotor" && Math.abs(side)===2?lookup.get("casing"):undefined;
+      const poses=(housing??a).boxes.map(([x,y,w,h])=>{
         const u=Math.min(477-width/2,Math.max(3+width/2,x+w/2+(Math.abs(side)===2?Math.sign(side)*(w/2+width/2+5):shift)));
         const v=side===-1?Math.min(y-gap,ceiling):y+h/2+(side===1?h/2+gap:0);
         return [u,v];
@@ -1579,6 +1582,15 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
           return labels.some((next,i)=>i>0 && sweptOverlap(labels[i-1],b.boxes[i-1],next,b.boxes[i],1));
         }))continue;
       placed.push(sweep);
+      if(housing){
+        const [l,t,w,h]=a.boxes[0],s=Math.sign(side);
+        const tip=l+w/2+s*w/2,tail=poses[0][0]-s*(width/2+1);
+        const span:Box=[Math.min(tip,tail),t+h/2-1,Math.abs(tail-tip),2];
+        if(lookup.get("outlet")!.boxes.some(b=>overlaps(b,span))){placed.pop();continue;}
+        for(const frame of view.frames)pen(frame).path("art-rotor-guide",
+          "M"+round(tail)+" "+round(t+h/2)+" L"+round(tip)+" "+round(t+h/2),
+          legibleInk("#b6dcf4",view.background),1);
+      }
       poses.forEach(([x,y],i)=>pen(view.frames[i]).text("art-"+a.id+"_name",x,y,a.label!,legibleInk("#eff8ff",view.background),10));
       break;
     }
@@ -1588,7 +1600,7 @@ function drawWorld(view:Studio,plan:Rig,{repeated,markers,discharge,drive,belt,r
     if(!springStop(freePrompt))travelGuides(view,actors,extent);
   }
   if(!run){
-    reviewAssembly(actors,view.steps,axisPrompt??freePrompt,discharge);
+    reviewAssembly(actors,view.steps,axisPrompt??freePrompt,discharge,!!drive);
     reviewRelations(actors,view.steps,links,freePrompt);
   }
   return hinges;
@@ -1673,7 +1685,7 @@ export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;
   }
   if(!composed && direct && !baseline){
     // Prefer the tracked label and the signal over secondary captions.
-    scene.frames=scene.frames.map(f=>f.filter(m=>!m[1].endsWith("_name") ||
+    scene.frames=scene.frames.map(f=>f.filter(m=>m[1]!=="art-rotor-guide" && !m[1].endsWith("_name") ||
       m[1]==="art-arm_name" || m[1]==="art-rider_name" || m[1]==="art-outlet_name"));
     composed=compose();
   }

@@ -15,7 +15,10 @@ export function researchSubject(prompt:string){
     .replace(/^(?:what happens (?:inside|to)|operation of|working of)\s+/i,"")
     .replace(/^(?:(?:does|do|would|can|is|a|an|the|inside|fluorescent|heated|hot|cold|rotating|glowing|moving)\s+)*/i,"")
     .split(/[?.!,]/,1)[0].trim().split(/\s+/);
+  // In "how does a friction drive work" the drive is the subject.
+  // In "how do gears drive a shaft" it is the predicate.
   const end=words.findIndex((word,i)=>i>0 &&
+    !(/^drives?$/i.test(word) && /^(?:friction|belt|chain|direct|gear|worm|hydraulic|electric|speed|disk|hard|harmonic)$/i.test(words[i-1])) &&
     /^(?:works?|operate\w*|function\w*|respond\w*|fade\w*|cools?|heats?|glows?|moves?|rotate\w*|generate\w*|convert\w*|drive\w*|transmit\w*|transfer\w*|change\w*|carry|carries|control\w*|regulate\w*|store\w*|when|if|at|with|from|in|during|under|using|as|that|starts?)$/i.test(word));
   const phrase=end<0?words:words.slice(0,end);
   if(phrase.length>6 || phrase.some(w=>!/^[a-z]+(?:-[a-z]+)*$/i.test(w)))return;
