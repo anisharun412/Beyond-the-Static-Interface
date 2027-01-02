@@ -164,7 +164,10 @@ try{
   const lens=()=>world.evaluate(el=>el.style.transform);
   const start=await lens();
   await page.waitForFunction(t=>document.querySelector(".stage-world").style.transform!==t,start);
-  await page.locator('[data-region="cue-0-arc"]').click();
+  // A tracking camera keeps moving the actor's bounding box. A locator click
+  // may wait for stability until React has reused the button in cue two.
+  const spark=await page.locator('[data-region="cue-0-arc"]').boundingBox();
+  await page.mouse.click(spark.x+spark.width/2,spark.y+spark.height/2);
   const actorHit=await page.evaluate(()=>window.lastHit);
   assert.equal(actorHit.regionId,"cue-0-arc");
   assert.ok(actorHit.cueProgress>0 && actorHit.cueProgress<1);
