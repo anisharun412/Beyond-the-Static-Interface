@@ -48,6 +48,8 @@ fn pixel_issue(objects: &[Value], result: &str) -> Option<String> {
     let issue = match parts.next()? {
         "covered" => "The rendered artwork is nearly invisible. Increase contrast against the background and keep the subject in frame.",
         "frozen" => "The material changes color but the rendered change is hidden. Expose the active surface in front of opaque layers.",
+        "vanes" => "The rotating blades blend into the housing or are too thin during playback. Use one broad closed filled blade with strong contrast against the well. Leave the remaining parts intact.",
+        "wheel" => "A wheel's rotation marker is lost against its face. Leave a contrasting exposed rim around the inlays on both wheels.",
         _ => return None,
     };
     let op = parts.next()?.parse::<u64>().ok()?;
@@ -63,6 +65,9 @@ fn pixel_issue(objects: &[Value], result: &str) -> Option<String> {
 fn pixel_review_binds_the_cue_and_never_echoes_input() {
     let objects = [json!({"op":2,"stage":{"studio":{"frames":[[],[]]}}})];
     assert!(pixel_issue(&objects,"pixels:frozen:2:2").unwrap().contains("surface"));
+    assert!(pixel_issue(&objects,"pixels:vanes:2:1").unwrap().contains("blades"));
+    assert!(pixel_issue(&objects,"pixels:vanes:2:3").is_none());
+    assert!(pixel_issue(&objects,"pixels:wheel:2:1").unwrap().contains("rim"));
     for status in ["pixels:covered:1:1","pixels:covered:2:3","pixels:covered:2:0",
                    "pixels:covered:2:1:more","pixels:pass:2","pixels:other:2:1"] {
         assert!(pixel_issue(&objects,status).is_none());

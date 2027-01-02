@@ -99,8 +99,24 @@ const bundle=await build({
         const studio={title:"Lamp",background:"#112233",finish,steps:["Start","End"],frames};
         return reviewStudioPixels({objects:[{op:2,stage:{studio}}]});
       };
+      const blade=async(width,ink,covered=false)=>{
+        const marks=[
+          ["circle","art-casing_p0",200,120,85,"#123"],
+          ["path","art-rotor_r1","M200 120 L200 54 L"+(200+width)+" 54 Z",ink,0],
+          ["circle","art-tracer_edge",covered?200:350,90,covered?65:10,"#aaa"]];
+        const studio={title:"Rotor",background:"#eee",steps:["Start","Turn"],frames:[marks,marks]};
+        return reviewStudioPixels({objects:[{op:2,stage:{studio}}]});
+      };
+      const wheels=async(ink)=>{
+        const marks=[["circle","art-driver_p0",100,120,45,"#123"],["circle","art-driven_p0",200,120,55,"#123"],
+          ["line","art-driver_index",100,80,100,92,"#fff",3],["line","art-driven_index",200,70,200,85,ink,3]];
+        const studio={title:"Drive",background:"#eee",steps:["Start","Turn"],frames:[marks,marks]};
+        return reviewStudioPixels({objects:[{op:2,stage:{studio}}]});
+      };
       return [await review(false,false,"luminous"),await review(true,false,"alloy"),
-        await review(false,true,"flat"),await review(false,false,undefined)];
+        await review(false,true,"flat"),await review(false,false,undefined),
+        await blade(20,"#ffc"),await blade(1,"#ffc"),await blade(20,"#124"),await blade(20,"#ffc",true),
+        await wheels("#fff"),await wheels("#123")];
     };
     window.materialProbe=async()=>{
       const node=document.createElement("div");
@@ -448,7 +464,8 @@ try{
   }
   {
     assert.deepEqual(await page.evaluate(()=>window.pixelProbe()),
-      ["pixels:pass:2","pixels:frozen:2:2","pixels:covered:2:1","pixels:pass:2"]);
+      ["pixels:pass:2","pixels:frozen:2:2","pixels:covered:2:1","pixels:pass:2",
+       "pixels:pass:2","pixels:vanes:2:1","pixels:vanes:2:1","pixels:vanes:2:1","pixels:pass:2","pixels:wheel:2:1"]);
     const [start,end,rewound,old,...paint]=await page.evaluate(()=>window.materialProbe());
     assert.equal(paint[0][0][0],1);
     assert.ok(paint.slice(1).every(([first])=>first[0]>1));

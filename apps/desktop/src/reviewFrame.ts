@@ -98,6 +98,26 @@ function priorPaint(scene:Drawing,index:number){
   if(changed)return {...scene,frames:scene.frames.map((frame,i)=>i===index?marks:frame)};
 }
 
+// Compare with the very same frame minus the repeated vanes. Count
+// high-contrast 3x3 interiors so a long hairline or the casing alone
+// cannot pass as a readable blade. The review raster is always 480x240.
+function visibleVanes(full:Uint8ClampedArray,base:Uint8ClampedArray,copies:number){
+  const runs=new Uint16Array(480);
+  let remaining=8*copies;
+  for(let y=0;y<240;y++){
+    let width=0;
+    for(let x=0;x<480;x++){
+      const i=(480*y+x)*4;
+      const delta=.213*Math.abs(full[i]-base[i])+.715*Math.abs(full[i+1]-base[i+1])+
+        .072*Math.abs(full[i+2]-base[i+2]);
+      runs[x]=delta>=35?runs[x]+1:0;
+      width=runs[x]>=3?width+1:0;
+      if(width>=3 && --remaining===0)return true;
+    }
+  }
+  return false;
+}
+
 export async function reviewStudioPixels({objects}:ReviewFrame){
   const canvas=document.createElement("canvas");
   canvas.width=480;canvas.height=240;
@@ -113,11 +133,14 @@ export async function reviewStudioPixels({objects}:ReviewFrame){
     const blank=ctx.getImageData(0,0,480,240).data;
     for(const [index,marks] of scene.frames.entries()){
       if(!measured && !marks.some(m=>m[0]!=="text"))continue;
-      const paint=async(drawing:Drawing)=>{
+      const paint=async(drawing:Drawing,progress=1,omit?:RegExp)=>{
         if(performance.now()-start>4000)throw Error("Review timed out");
         const img=await renderSvg(createElement(StudioView,{scene:drawing,index,interactive:false,
-          time:1,progress:1,hold:()=>{}}),480,240,svg=>{
+          time:progress,progress,hold:()=>{}}),480,240,svg=>{
             svg.querySelectorAll("text").forEach(el=>el.remove());
+            if(omit)svg.querySelectorAll("g[data-region]").forEach(g=>{
+              if(omit.test(g.getAttribute("data-region")??""))g.remove();
+            });
             if(measured)svg.querySelectorAll("g[data-region]").forEach(g=>{
               if(!g.getAttribute("data-region")?.startsWith("cue-"+index+"-art-"))g.remove();
             });
@@ -128,6 +151,21 @@ export async function reviewStudioPixels({objects}:ReviewFrame){
       const pixels=await paint(scene);
       count++;
       if(!visibleDelta(blank,pixels,16,measured?80:8))return "pixels:covered:"+op+":"+(index+1);
+      const copies=marks.filter(m=>m[0]==="path" && /^art-rotor_r\d+$/.test(m[1])).length;
+      if(copies && marks.some(m=>m[1]==="art-tracer_edge")){
+        const vanes=/-art-rotor_r\d+$/;
+        if(!visibleVanes(pixels,await paint(scene,1,vanes),copies))return "pixels:vanes:"+op+":"+(index+1);
+        if(index && !visibleVanes(await paint(scene,.5),await paint(scene,.5,vanes),copies))
+          return "pixels:vanes:"+op+":"+(index+1);
+      }
+      // A visible disc can still look stationary. Require a discernible
+      // orientation mark on each wheel independently at the opening pose.
+      if(!index && marks.some(m=>m[1]==="art-driver_index") && marks.some(m=>m[1]==="art-driven_index")){
+        for(const role of ["driver","driven"]){
+          const bare=await paint(scene,1,new RegExp("-art-"+role+"_index$"));
+          if(!visibleDelta(bare,pixels,35,4))return "pixels:wheel:"+op+":1";
+        }
+      }
       const prior=measured && priorPaint(scene,index);
       if(prior && !visibleDelta(await paint(prior),pixels,5,12))return "pixels:frozen:"+op+":"+(index+1);
     }
