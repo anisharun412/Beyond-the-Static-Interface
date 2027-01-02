@@ -8,7 +8,7 @@ export const sliderQuestion=(q:string)=>/\b(?:slide|sliding|linear|slider) poten
 
 // A track has one fixed origin. A moving contact and its highlighted span
 // interpolate the same coordinates on the same clock, including after seek.
-export function bindSweep(parts:Part[],shots:Shot[],shapes:Contour[],paper:string){
+export function bindSweep(parts:Part[],shots:Shot[],shapes:Contour[],paper:string,startFraction?:number){
   const i=shots.findIndex(s=>s.sweep);
   if(i<0)return;
   const shot=shots[i],spec=shot.sweep!;
@@ -28,15 +28,16 @@ export function bindSweep(parts:Part[],shots:Shot[],shapes:Contour[],paper:strin
     const [u,v]=vertices[(k+1)%4].values;
     return verb!==(k?"L":"M") || (x!==u && y!==v);
   }))throw new StoryError("Use a simple horizontal rectangular rail. Name its id in sweep.");
-  const to=round(track.l+spec.to*track.w),distance=to-tap.x;
-  if(Math.abs(distance)<8 || tap.l<track.l || tap.r>track.r ||
-    tap.l+distance<track.l || tap.r+distance>track.r || Math.abs(tap.b-track.t)>10)
+  // A captured fraction belongs to the rail, independent of camera zoom.
+  const origin=startFraction==null?tap.x:round(track.l+startFraction*track.w);
+  const to=round(track.l+spec.to*track.w),distance=to-origin;
+  if(startFraction==null && Math.abs(distance)<8 || Math.min(origin,to)-tap.w/2<track.l || Math.max(origin,to)+tap.w/2>track.r || Math.abs(tap.b-track.t)>10)
     throw new StoryError("Put the small contact just above the rail, near its left end. Choose a destination inside its right half.");
   if((distance>0?/\b(?:moves?|slides?|travels?) (?:to the )?left\b/i:/\b(?:moves?|slides?|travels?) (?:to the )?right\b/i).test(shot.caption))
     throw new StoryError("Match the caption to the direction of travel along the rail.");
   const target=new Map<number,Contour>();
   for(const k of group){
-    const start=transformContour(shapes[k],"y",track.t-tap.b);
+    const start=transformContour(transformContour(shapes[k],"y",track.t-tap.b),"x",origin-tap.x);
     const end=transformContour(start,"x",distance);
     if([start,end].some(c=>c.l<0 || c.r>480 || c.t<26 || c.b>238))
       throw new StoryError("Keep the complete slider and attached handle in view at both ends.");
@@ -52,6 +53,6 @@ export function bindSweep(parts:Part[],shots:Shot[],shapes:Contour[],paper:strin
   parts.push({id:"sweptLength",label:"Track from left to contact",role:parts[rail].role,
     color:silhouetteInk(spec.color,base),path:parts[rail].path});
   target.set(shapes.length,span(to));
-  shapes.push(span(tap.x));
+  shapes.push(span(origin));
   return {i,rail,target};
 }

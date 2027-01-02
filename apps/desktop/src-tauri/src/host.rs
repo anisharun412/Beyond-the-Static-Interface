@@ -186,6 +186,7 @@ pub enum SceneContent {
         background: String,
         finish: Option<String>,
         steps: Vec<String>,
+        semantic: Option<Value>,
         frames: Vec<Value>,
         tracks: Option<Vec<Value>>,
     },
@@ -284,7 +285,7 @@ impl SceneContent {
             {
                 Ok(("prose", json!({"text":text})))
             }
-            Self::Studio { title, background, finish, steps, frames, tracks } => {
+            Self::Studio { title, background, finish, steps, frames, tracks, semantic } => {
                 let mut props = json!({"title":title,"background":background,"steps":steps,"frames":frames});
                 if let Some(finish) = finish {
                     if !matches!(finish.as_str(), "flat" | "alloy" | "section" | "luminous") {
@@ -295,6 +296,7 @@ impl SceneContent {
                 if let Some(tracks) = tracks {
                     props["tracks"] = json!(tracks);
                 }
+                if let Some(graph) = semantic { props["semantic"] = graph; }
                 Ok(("studio", props))
             }
             Self::Composition { title, background, accent, font, views, parts }
@@ -1741,12 +1743,16 @@ impl SceneHost {
     }
 
     fn agent_scope(context: &Value) -> Value {
-        json!({
+        let mut scope = json!({
             "nodeId":context["nodeId"], "revision":context["revision"],
             "regionId":context["regionId"], "contentVersion":context["contentVersion"],
             "excerpt":context["excerpt"], "selection":context["selection"],
             "dataCell":context["dataCell"],"modality":context["modality"],"component":context["component"],"frameId":context["frameId"]
-        })
+        });
+        if let Some(sample) = context.get("studioSample") {
+            scope["studioSample"] = sample.clone();
+        }
+        scope
     }
 
     pub fn acknowledge(&mut self, ack: &Value) -> bool {

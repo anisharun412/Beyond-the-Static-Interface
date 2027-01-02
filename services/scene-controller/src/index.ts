@@ -1,4 +1,5 @@
 import { verifyPlan } from "./gate.ts";
+import {compileGraph} from "./simulation/storyboard.ts";
 import {checkStudio} from "@ls/catalog";
 import {drawingIssue} from "./drawing-review.ts";
 import type { View } from "./gate.ts";
@@ -110,6 +111,12 @@ export class SceneController {
           candidate.state.nodes.get(op.id)?.component.componentId==="studio"){
         const checked=checkStudio(op.props);
         if("error" in checked || drawingIssue(checked.data))throw new SceneError("E2003");
+        if(checked.data.semantic){
+          try{
+            if(canonical(compileGraph(checked.data.semantic))!==canonical(checked.data))
+              throw new SceneError("E2003");
+          }catch{throw new SceneError("E2003");}
+        }
       }
     }
     const events = candidate.events;

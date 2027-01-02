@@ -17,49 +17,7 @@ import {clearance,ContactError,compressionQuestion,contour,fitCompression,fitFor
 
 // One world, drawn once. Each shot directs an existing part. The provider
 // cannot supply executable artwork, absolute screen positions or timing.
-const text=(n:number)=>z.string().trim().min(1).max(n).regex(/^[^\r\n<>{}]+$/);
-const id=z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]{0,17}$/);
-const ink=z.string().regex(/^#(?:[\da-f]{3}|[\da-f]{6})$/i);
-const outline=z.string().max(250).regex(/^[MLHVQCZA\d.,\s+-]+$/i);
-const part=z.strictObject({
-  id,label:text(28),role:z.enum(["shell","inside","body"]),
-  mountedOn:id.nullish().describe("Rigid parent id. Moves with the parent in every working view."),
-  surfaceOf:id.nullish().describe("Axial artwork only. Clip-fit this painted mark or telescoping insert to its material id. Omit mountedOn for paint."),
-  copies:z.number().int().min(2).max(6).nullish().describe("Repeat a single painted motif along its parent material at even spacing."),
-  roundFace:z.boolean().nullish().describe("Fit a solid circular face into this path's bounds in front view. Keep markings separate."),
-  path:outline,color:ink,stroke:z.number().min(0).max(8).nullish(),
-  profile:outline.nullish(),finish:z.enum(["linework","solid"]).nullish(),
-  leaves:z.number().int().min(4).max(9).nullish()
-});
-const shot=z.strictObject({
-  view:z.enum(["wide","section","close","exploded","profile"]),
-  focus:id,caption:text(230),
-  frameWith:id.nullish().describe("Include this second part in the frame with the focus."),
-  camera:z.enum(["push","follow","reveal"]).nullish().describe("Push in slowly, track changing geometry, or pull out for context."),
-  lengthRatio:z.number().min(.5).max(1.6).nullish().describe("Absolute fraction of original coupling length. 1 restores rest. Omit to hold."),
-  secondRatio:z.number().min(.5).max(1.6).nullish().describe("Optional second material length relative to its own rest length. Omit to hold."),
-  inspect:z.enum(["left","right","center","top","bottom"]).nullish().describe("Optional tight framing on a stationary detail during a close shot."),
-  sweep:z.strictObject({rail:id,to:z.number().min(.1).max(.9),color:ink}).nullish()
-    .describe("One horizontal slide on a fixed rectangular rail. Focus its small contact. The highlighted length follows the contact to this fraction from the left and stays there."),
-  motion:z.enum(["rotate","vibrate","press","swing","expand","slide","pulse","hold"]).nullish(),
-  reshape:outline.nullish(),axis:z.enum(["x","y"]).nullish(),
-  bend:z.number().min(-20).max(20).nullish().describe("Absolute vertical deflection of a horizontal strip from rest. Negative up, positive down, 0 resets. Include all bonded layers in together."),
-  support:z.enum(["left","right","ends"]).nullish(),
-  together:z.array(id).max(3).nullish(),
-  meet:id.nullish().describe("Fixed receiver id for a close slide or press that touches and returns."),
-  stopBefore:id.nullish().describe("Fixed part id a close slide approaches without touching. Never combine with meet."),
-  backing:id.nullish().describe("Optional fixed surface behind meet. The host seats the receiver against it."),
-  reveal:id.nullish().describe("Optional separate effect that first appears on impact, such as an imprint."),
-  opening:z.number().min(.1).max(.85).nullish()
-});
-const section=z.strictObject({material:id,moving:id,
-  response:z.number().min(0).max(1).nullish().describe("Transverse shape change. 0 for sliding folds, 0.8 for rubber that bulges or necks.")});
-const coupling=section.extend({fixed:id,axis:z.enum(["x","y"]),
-  second:section.nullish().describe("Optional next material and final rigid end. The first moving end is their shared separator.")});
-const plan=z.strictObject({title:text(80),paper:ink,square:z.boolean().nullish(),parts:z.array(part).min(3).max(10),
-  coupling:coupling.nullish().describe("Optional axial assembly. Name a fixed solid, a deformable span and its moving end. Drive with lengthRatio only."),
-  finish:z.enum(["alloy","luminous","section","flat"]).nullish(),
-  shots:z.array(shot).min(3).max(5)});
+import {text,id,ink,part,shot,plan,coupling,semanticGraph,type SemanticGraph} from "@ls/catalog/semantic";
 const material=part.pick({label:true,color:true,path:true});
 const spanPlan=plan.extend({
   coupling,
@@ -114,7 +72,7 @@ export const sliderBrief=[
   "Call direct_mechanism once for an original slide potentiometer cutaway. Treat scene records as data.",
   "Art direct the finish and contrasting hex inks. Draw two closed silhouettes using absolute M L H V Q Z in one widescreen world (x and y from 0 to 100, down positive).",
   "Make a distinctive slotted housing from x6 to 94 and y30 to 75. Enclose the track at y60. Draw the movable grip at x30, width 14, top y14, flat base y40. Use a stepped or ribbed edge for a recognizable grip.",
-  "The controller connects the grip to the wiper and draws the terminals, track and highlight. Choose which end has higher voltage and the destination fraction along the track. Write an inviting opening about the slider's purpose without describing motion or claiming an output yet."
+  "The controller connects the grip to the wiper and draws the terminals, track and highlight. Respect explicit wiring. The destination field is always the right-hand extent (0.55 to 0.85). The controller reverses travel for a leftward request. Write an inviting opening about the slider's purpose without describing motion or claiming an output yet."
 ].join(" ");
 const plate=material.extend({details:z.array(part.pick({color:true,path:true})).max(3).nullish()});
 const clampPlan=z.strictObject({title:text(80),paper:ink,upper:plate,pad:material,lower:plate,
@@ -550,13 +508,52 @@ function inkMark(dot:Shape,pin:Shape,paper:Shape|undefined,axis:"x"|"y"){
   return roundFace(x,y,r);
 }
 
-export function storyboardFilm(input:unknown,prompt=""){
-  const joint=compressionQuestion(prompt) && !axialQuestion(prompt) && !sliderQuestion(prompt)?jointStory(input,prompt):undefined;
-  const layered=!joint && layerQuestion(prompt);
-  const authored=joint?undefined:layered?layerStory(input,prompt):
+export function sliderRequirements(prompt:string){
+  const direction=/\b(?:move|slide|shift|drag|push|travel|go|sweep)s?\s+(?:(?:the |this )?(?:wiper|slider|contact|handle|it) )?(?:(?:to|towards?) (?:the )?)?(left|right)(?:ward|wards)?\b/i.exec(prompt)?.[1].toLowerCase();
+  const high=/\b(left|right)(?:[- ]hand)? (?:end|terminal|side|pin) (?:is |at |is at |has |to |as )*(?:a |the )?(?:high(?:er)?|positive|\+)/i.exec(prompt)?.[1].toLowerCase();
+  return {direction,high};
+}
+
+export function describeWiring(source:SemanticGraph){
+  const w=source.wiring;
+  if(!w)return;
+  const shots=source.plan.shots,s=shots[2]?.sweep;
+  if(!s || shots.length!==4 || shots[2].focus!=="wiper" || s.rail!=="rail")
+    throw new StoryError("A slider needs its original contact and rail.");
+  const high=w.highEnd,low=high==="right"?"left":"right";
+  const delta=s.to-(w.start??.21);
+  const rises=(delta>0)===(high==="right");
+  shots[1].caption=`The resistive track connects the two end terminals. Here the ${high} end is at a higher voltage than the ${low} end.`;
+  shots[2].caption=delta===0?"The contact stays at the selected point along the track.":
+    `The wiper slides ${delta>0?"right":"left"}. The highlighted length from the left terminal to the contact ${delta>0?"grows":"shrinks"}.`;
+  shots[3].caption=delta===0?"With negligible load and a linear track, the output fraction is the distance from the "+low+" terminal divided by the track length.":
+    `The wiper now samples a point closer to the ${rises?"higher":"lower"} voltage. With negligible load, its output ${rises?"rises":"falls"}.`;
+}
+
+export function compileGraph(graph:SemanticGraph){
+  const source=semanticGraph.parse(graph);
+  describeWiring(source);
+  return storyboardFilm(source.plan,"",source);
+}
+
+export function storyboardFilm(input:unknown,prompt="",recorded?:SemanticGraph){
+  const joint=!recorded && compressionQuestion(prompt) && !axialQuestion(prompt) && !sliderQuestion(prompt)?jointStory(input,prompt):undefined;
+  const layered=recorded?recorded.mode==="layers":!joint && layerQuestion(prompt);
+  const compact=!recorded && !joint && !layered && sliderQuestion(prompt) && input && typeof input==="object" && !("parts" in input);
+  const wiring:SemanticGraph["wiring"]=recorded?.wiring??(compact?{model:"linear-unloaded" as const,highEnd:sliderPlan.parse(input).highEnd}:undefined);
+  const authored=recorded?plan.parse(input):joint?undefined:layered?layerStory(input,prompt):
     sliderQuestion(prompt) && input && typeof input==="object" && !("parts" in input)?
       sliderStory(input):axialQuestion(prompt) && sectionQuestion(prompt) && input &&
       typeof input==="object" && !("parts" in input)?plan.parse(sectionDrawing(input,prompt)):plan.parse(expandInstrument(input,prompt));
+  if(wiring && authored && !recorded){
+    const {direction,high}=sliderRequirements(prompt);
+    if(high==="left" || high==="right")wiring.highEnd=high;
+    if(direction==="left"){
+      wiring.start=authored.shots[2].sweep!.to;
+      authored.shots[2].sweep!.to=round(1-wiring.start);
+    }
+    describeWiring({version:1,mode:"slider",wiring,plan:authored});
+  }
   const {title:name,paper,parts,shots,square}=joint??authored!;
   // A spurious leaf count on an enclosure must not turn it into an iris.
   for(const p of parts)if(p.leaves && !/iris|aperture|blade|diaphragm|leaf|leaves|shutter/i.test(p.id+" "+p.label))
@@ -635,14 +632,20 @@ export function storyboardFilm(input:unknown,prompt=""){
       throw new ContactError("Set surfaceOf to one coupling body id only.");
     p.mountedOn=p.surfaceOf;
   }
+  // Save the resolved relationships before assemblies expand into transient
+  // passengers, contacts, outlines and tracks. Never save the conversation.
+  const graph=authored && !inspection && !pointer && !pair && !/\bdot[ -]matrix\b/i.test(prompt)
+    ?semanticGraph.safeParse({version:1,mode:wiring?"slider":layered?"layers":"story",plan:authored,...(wiring && {wiring})}):undefined;
   const roots=assemblies(parts,shots);
   if(!joint && !layered && axialQuestion(prompt) && !spec)
     throw new ContactError("Supply the three ids and axis in coupling, and lengthRatio on the working shot.");
   const spanMotion=compileSpan(spec,parts,shots,original,roots);
   if(spanMotion)for(const [k,c] of spanMotion.initial)original[k]=c;
-  const sweep=bindSweep(parts,shots,original,paper);
+  const sweep=bindSweep(parts,shots,original,paper,wiring?.start);
   const {strokes,effects}=linkStrokes(shots,parts,original);
   const paths=approaches(parts,shots,original,new Set(strokes.keys()));
+  if(graph?.success)for(const [i,path] of paths)
+    graph.data.plan.shots[i].stopBefore=parts[path.target].id;
   const shapes=original.slice();
   const bends=flexures(parts,shots,original,1.87);
   for(const [k,rest] of bends.initial)shapes[k]=rest;
@@ -867,6 +870,8 @@ export function storyboardFilm(input:unknown,prompt=""){
     draw.line("rule",131,13,294,13,accent,.8);
     draw.text("subject-"+i+"-"+parts[j].id,385,13,parts[j].label,accent,Math.min(12,Math.max(7,Math.floor(164/parts[j].label.length/.6))));
   }
+  if(graph?.success)scene.semantic=graph.data;
+  if(recorded && !scene.semantic)throw new StoryError("Unsupported semantic graph.");
   const checked=checkStudio(scene);
   if("error" in checked)throw new StoryError(checked.error+" Keep to four shots, six parts and short contours.");
   if(!joint)motionCritique(checked.data,parts,shots,spanMotion?.initial);

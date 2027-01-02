@@ -23,6 +23,12 @@ export function readHit(nodeId: string, card: HTMLElement, target: EventTarget |
       return { nodeId, modality: "text", regionId: region.dataset.region, selection: { start, end } };
     }
   }
-  const regionId = target instanceof Node ? regionOf(target)?.dataset.region : undefined;
-  return { nodeId, modality, ...(regionId && { regionId }) };
+  // Read the numbers from the painted element synchronously, before pause,
+  // composer resize or any native round trip can advance the player.
+  const data = target instanceof Node ? regionOf(target)?.dataset : undefined;
+  const regionId=data?.region;
+  const cue=regionId?.match(/^cue-(\d+)-/);
+  const sample=cue && data?.studioProgress!==undefined && data.studioEntrance!==undefined
+    ?{index:Number(cue[1]),progress:Number(data.studioProgress),entrance:Number(data.studioEntrance)}:undefined;
+  return { nodeId, modality, ...(regionId && { regionId }), ...(sample && {studioSample:sample}) };
 }

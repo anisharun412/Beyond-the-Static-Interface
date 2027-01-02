@@ -269,7 +269,7 @@ export async function createCatalog(buildDigest: string, flowDigest: string, csv
     a11y:{role:"figure",describe:"compositionRegions"},
     implementation:{lane:"native",entry:"composition",buildDigest:compositionDigest ?? ""}};
   if(studioDigest!==undefined && !/^[0-9a-f]{64}$/.test(studioDigest))throw Error("Missing studio digest");
-  const studio={...stage,componentId:"studio",version:2,displayName:"Authored scene",
+  const studio={...stage,componentId:"studio",version:3,displayName:"Authored scene",
     purpose:"Inspect the changing parts of an original visual explanation",propSchema:z.toJSONSchema(studioProps),
     subRegions:[{id:"art",label:"Drawing elements",kind:"step",rect:{fn:"studioRegions"}}],
     a11y:{role:"figure",describe:"studioRegions"},verify:"resolveStudio",
@@ -338,8 +338,10 @@ export async function createCatalog(buildDigest: string, flowDigest: string, csv
       // predate explicit finishes. Do not accept arbitrary historical hashes
       // or let a new property change the appearance of a v1 recording.
       const legacy=version===1 && hash==="c475b686a1a318d329521e8402471979ca880b761996960ddd633d06e06539ed";
-      if(legacy){
-        if(!props || typeof props!=="object" || Object.hasOwn(props,"finish"))return;
+      const v2=version===2 && hash==="8e10f062d95e85aeb831db620c3ccde016b8b6ac122a1733a5b4666e43cd16a6";
+      if(legacy || v2){
+        if(!props || typeof props!=="object" || Object.hasOwn(props,"semantic") ||
+          legacy && Object.hasOwn(props,"finish"))return;
       }else if(version!==studioRef.version || hash!==studioRef.hash)return;
       const stage=resolveStudio(props);
       if(!stage)return;

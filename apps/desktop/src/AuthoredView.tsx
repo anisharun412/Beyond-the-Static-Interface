@@ -148,6 +148,7 @@ export function StudioView({scene,index,time,progress,interactive,selected,hold}
         aria-hidden={departing || undefined} role={active?"button":undefined} tabIndex={active?0:undefined}
         aria-label={mark[0]==="text"?mark[4]:name??id.replace(/[_-]+/g," ")}
         data-subject={subject===id && !departing || undefined}
+        data-studio-progress={active?progress:undefined} data-studio-entrance={active?time:undefined}
         data-region={departing?undefined:region} aria-current={selected===region || undefined}
         onPointerDown={active?hold:undefined} onClick={active?hold:undefined}
         onKeyDown={e=>{

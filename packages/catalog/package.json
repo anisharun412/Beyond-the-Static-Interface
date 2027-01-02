@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "exports": "./src/index.ts",
+  "exports": {".":"./src/index.ts","./semantic":"./src/semantic.ts"},
   "dependencies": {
     "@ls/protocol": "0.0.0",
     "canonicalize": "5.1.0",

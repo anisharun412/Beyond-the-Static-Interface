@@ -169,6 +169,19 @@ impl Presentations {
         if hit.get("regionId").is_some() {
             context["regionId"] = region["id"].clone();
         }
+        if let Some(sample) = hit.get("studioSample") {
+            let index = usize::try_from(sample["index"].as_u64()?).ok()?;
+            let progress = sample["progress"].as_f64()?;
+            let entrance = sample["entrance"].as_f64()?;
+            let key = region["id"].as_str()?.strip_prefix(&format!("cue-{index}-"))?;
+            let frame = item["stage"]["studio"]["frames"].as_array()?.get(index)?.as_array()?;
+            if modality == "text" || !(0.0..=1.0).contains(&progress)
+                || !(0.0..=1.0).contains(&entrance) || !frame.iter().any(|m| m[1] == key)
+            {
+                return None;
+            }
+            context["studioSample"] = json!({"index":index,"progress":progress,"entrance":entrance});
+        }
         if let Some(component) = item.get("component") {
             context["component"] = component.clone();
         }

@@ -140,6 +140,7 @@ export interface AgentEvent {
 
 /** UTF-16 offsets within one displayed text region, matching DOM Range. */
 export interface RegionHit {
+  studioSample?: {index:number;progress:number;entrance:number};
   nodeId: string;
   modality: "pointer" | "keyboard" | "text";
   regionId?: string;

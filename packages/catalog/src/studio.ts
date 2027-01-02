@@ -1,3 +1,4 @@
+import {semanticGraph,graphIssue} from "./semantic.ts";
 import {z} from "zod";
 import {validPath} from "./portal.ts";
 import type {Stage} from "./index.ts";
@@ -27,6 +28,7 @@ const track=z.union([
   z.strictObject({...samples,members:z.array(id).min(2).max(80),pivot:z.tuple([x,y])})
 ]);
 export const studioProps=z.strictObject({
+  semantic:semanticGraph.optional(),
   title:line(80),background:paint,
   finish:z.enum(["alloy","luminous","section","flat"]).optional(),
   tracks:z.array(track).max(48).optional(),
@@ -78,6 +80,11 @@ function identityIssue(before:Map<string,Identity>,frame:Mark[]){
 export function preservesStudioIdentity(previous:unknown,next:Studio){
   const prior=studioProps.safeParse(previous);
   if(!prior.success)return false;
+  if(prior.data.semantic){
+    const a=prior.data.semantic,b=next.semantic;
+    if(!b || a.mode!==b.mode || a.plan.parts.length!==b.plan.parts.length ||
+       a.plan.parts.some(p=>!b.plan.parts.some(q=>p.id===q.id && p.label===q.label && p.role===q.role)))return false;
+  }
   const last=new Map<string,Identity>();
   for(const [i,frame] of next.frames.entries()){
     for(const mark of prior.data.frames[i]??[])last.set(mark[1],identity(mark));
@@ -147,6 +154,10 @@ export function checkStudio(input:unknown):{error:string}|{data:Studio}{
   const result=studioProps.safeParse(input);
   if(!result.success)return {error:"Check drawing fields at "+result.error.issues[0].path.join(".")+". Use hex colors and the exact helper arguments."};
   const d=result.data;
+  if(d.semantic){
+    const error=graphIssue(d.semantic,d.frames);
+    if(error)return {error};
+  }
   if(d.frames.length!==d.steps.length || new TextEncoder().encode(JSON.stringify(d)).length>24576)
     return {error:"Use one drawing per caption and under 24 KiB total."};
   const animated=new Set<string>();

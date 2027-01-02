@@ -20,7 +20,10 @@ const plan={title:content.title,background:content.background,steps:content.step
 
 test("0.23.3 Studio remains replayable after finish registration without relabelling old events",()=>{
   const legacy={...catalog.studioRef,version:1,hash:"c475b686a1a318d329521e8402471979ca880b761996960ddd633d06e06539ed"};
-  assert.equal(catalog.studioRef.version,2);
+  assert.equal(catalog.studioRef.version,3);
+  const v2={...legacy,version:2,hash:"8e10f062d95e85aeb831db620c3ccde016b8b6ac122a1733a5b4666e43cd16a6"};
+  assert.deepEqual(catalog.resolve(v2,{...plan,finish:"flat"}).stage.studio,{...plan,finish:"flat"});
+  assert.equal(catalog.resolve(v2,{...plan,semantic:null}),undefined);
   assert.deepEqual(catalog.resolve(legacy,plan).stage.studio,plan);
   assert.equal(catalog.resolve({...legacy,hash:"1".repeat(64)},plan),undefined);
   assert.equal(catalog.resolve({...legacy,version:2},plan),undefined);
