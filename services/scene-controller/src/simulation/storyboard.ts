@@ -634,7 +634,16 @@ export function storyboardFilm(input:unknown,prompt=""){
     const still=s.view==="close" && !contact && !path && !bent && !s.reshape && s.opening==null &&
       (!motion || motion==="hold");
     const inspect=still && s.inspect;
-    const draw=pen(scene.frames[i]),target=inspect?detailPose(visible[j],inspect):lens(s.view,visible[j],framing);
+    const detail=visible[j];
+    const draw=pen(scene.frames[i]),target=inspect?detailPose(detail,inspect):lens(s.view,detail,framing);
+    if(layered && inspect && i>1 && parts.some(p=>p.id==="restDatum")){
+      const edge=shots[2].bend!>0?detail.b:detail.t;
+      // For two supports the quadratic control point moves twice as far
+      // as the middle of the material. Aim between rest and displacement.
+      const rest=original[j].y;
+      const travel=shots[2].support==="ends"?.5:1;
+      target[1]=clamp((132-rest-(edge-rest)*travel*.5)*target[2],-210,210);
+    }
     // Compose camera and rigid motion in one track per set. The same
     // interpolation applies to the pivot and every attached surface.
     const mounted=motion==="rotate" || motion==="swing" ? s.together??[] : [];
@@ -654,7 +663,7 @@ export function storyboardFilm(input:unknown,prompt=""){
     // Studio groups need two members. A singleton receives the camera
     // in its own local transform below.
     if(stationary.length>1)move(scene,i,{members:stationary,pivot:[240,130]},t=>{
-      const progress=ease(t/(inspect?.88:bent && s.bend===0?.94:.58));
+      const progress=ease(t/(inspect ? .88 : bent && s.bend===0 ? .94 : .58));
       return [mix(last[0],target[0],progress),mix(last[1],target[1],progress),0,mix(last[2],target[2],progress)];
     });
     if(turns.length){
@@ -685,7 +694,8 @@ export function storyboardFilm(input:unknown,prompt=""){
       const onScreen=Math.abs((a.x+x-240)*target[2]+target[0])<240+a.w*target[2]/2 &&
         Math.abs((a.y+y-130)*target[2]+target[1])<104+a.h*target[2]/2;
       const reveal=effects.get(p.id);
-      const opacity=reveal!==undefined && i<reveal?0:face?Number(face.poses.has(p.id)):inspection?.added && p===inspection.marker?0:
+      const opacity=layered && p.id==="restDatum"?(inspect && i>1 ? .8 : 0):
+        reveal!==undefined && i<reveal?0:face?Number(face.poses.has(p.id)):inspection?.added && p===inspection.marker?0:
         onScreen?(joint || reveal!==undefined || k===contact?.receiver || contact?.movers.includes(k) || path && (active || k===path.target) ||
           dialPivot && (turns.includes(key) || p===pointer.scale || p===pointer.bearing) ||
           bent?.has(k) || layered && (p.id==="plate" || p.id.startsWith("layer")) ||

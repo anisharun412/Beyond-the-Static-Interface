@@ -3417,6 +3417,21 @@ test("a clamped membrane approaches its counterface while both ends stay fixed",
   const camera=i=>refined.tracks.find(t=>t.frame===i && t.members).points.at(-1);
   assert.ok(camera(1)[0]>0 && camera(3)[0]<0);
   assert.equal(camera(4)[3],1);
+  const guide=refined.tracks.filter(t=>t.id==="story-restDatum");
+  assert.deepEqual(guide.map(t=>t.points.at(-1)[4]),[0,0,0,.8,0]);
+  const corrected=spatialFilm({...pair,consequence:"The lowered free tip opens a clear gap above the fixed datum."},undefined,strip);
+  assert.match(corrected.steps[3],/below the dashed rest line/);
+  assert.doesNotMatch(corrected.steps[3],/gap/);
+  assert.equal(corrected.frames[3].find(m=>m[1]==="story-restDatum")[2].split("M").length,13);
+  const beam="How does a cantilever beam work? Show how the free tip bends and returns when unloaded.";
+  const proposal={...plan,support:"left",overview:"The load overwhelms the beam's elasticity.",
+    rest:"The beam is level.",loaded:"The tip deflects.",release:"The beam recovers.",
+    layers:[{label:"Beam",color:"#479",thickness:4}],
+    consequence:"The widened gap between the sagging tip and the stop shows deflection."};
+  const free=spatialFilm(proposal,undefined,beam);
+  assert.doesNotMatch(free.steps.join(" "),/overwhelm|widened|stop/);
+  assert.ok(!free.frames[0].some(m=>["story-detail0","story-plate"].includes(m[1])));
+  assert.throws(()=>spatialFilm({...proposal,support:"ends"},undefined,beam),/single fixed end/);
   assert.throws(()=>spatialFilm({...pair,release:null},undefined,strip),/release/);
 });
 

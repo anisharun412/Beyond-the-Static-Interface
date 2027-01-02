@@ -8,6 +8,7 @@ const text=(n:number)=>z.string().trim().min(1).max(n).regex(/^[^\r\n<>{}]+$/);
 const color=z.string().regex(/^#(?:[a-f\d]{3}|[a-f\d]{6})$/i);
 const material=z.strictObject({label:text(38),color});
 const sensorStudy=(q:string)=>/\bcapacitive pressure sensors?\b/i.test(q);
+const counterface=(q:string)=>sensorStudy(q) || /\b(?:electrodes?|gap|clearance|stop|opposing plate|contact|switch)\b/i.test(q);
 const inlet=z.strictObject({color,bore:z.number().min(6).max(20),lip:z.enum(["flared","stepped","rounded"])});
 const study=z.strictObject({
   title:text(80),paper:color,mount:color,finish:z.enum(["alloy","section","flat","luminous"]),
@@ -31,17 +32,20 @@ export function layerBrief(q:string){
     "Use direct_mechanism once. Design an original sectional illustration. The compiler animates all flexible layers together from rest to load, then back if release is supplied.",
     "List only the flexible layers top to bottom. Use contrasting colors. Each thickness is 2 to 6. Support left or right fixes one end, ends fixes both. Travel is 6 to 16. The host draws these layers at x20..80 centered at y42 and adds the mounts at x10..20 or x80..90.",
     sensorStudy(q)?"Design the pressure inlet with a distinct lip, contrasting color and bore width. The host cuts an open passage from this inlet and mounts the counterface. Choose one flexible electrode, support ends, direction down. Name the lower electrode in opposingPlate. Avoid proportionality claims.":
-      "Draw functional context with absolute M L H V Q C Z paths in a 100 by 100 world. Anchor details to a mount or housing. Prefer a stepped silhouette with a recess or curved edge. Omit floating bars, duplicate layers, mounts and arrows. Set opposingPlate only for a stationary facing plate.",
-    "Use short labels (one to three words). Use one short sentence under 140 characters per cue. In overview identify the cause. In rest name the reference geometry. In loaded describe the physical change. Use consequence to explain its significance in a tight inspection of the gap or free tip with the load held. In release describe recovery. No measurements, camera directions or tool settings.",
+      "Draw functional context with absolute M L H V Q C Z paths in a 100 by 100 world. Anchor details to a mount or housing. Prefer a stepped silhouette with a recess or curved edge. Omit floating bars, duplicate layers, mounts and arrows. "+
+      (counterface(q)?"Set opposingPlate for a stationary facing plate. The host places it on the travel side with clearance.":"Do not add a counterface, contact or stop. Describe the displacement relative to rest."),
+    /\bcantilever\b/i.test(q)?"Fix one end only. Draw the root support detail outside the free span. Use elastic deformation for reversible loading.":"",
+    "Use short labels (one to three words). Write one sentence under 140 characters per cue. In overview identify the cause. In rest name the starting geometry. In loaded describe the change. In consequence explain what the held displacement means. Without an opposing plate the dashed line marks the original centerline. Never infer contact or clearance from background art. In release describe recovery. Omit measurements, camera directions and tool settings.",
     /bimetal|thermal expansion/i.test(q)?"For heating a bonded pair use two layers and a single fixed end. The greater expansion layer goes on the outside of the bend (on top for downward bending). Return to rest on cooling.":"",
     /cooling|straighten|unload|return/i.test(q)?"Include release.":""
   ].join(" ");
 }
 
 export function layerTool(q=""){
+  const flexible=counterface(q)?study.omit({inlet:true}):study.omit({inlet:true,opposingPlate:true});
   const schema=sensorStudy(q)?study.omit({surroundings:true}).extend({
     support:z.literal("ends"),direction:z.literal("down"),opposingPlate:material,inlet
-  }):study.omit({inlet:true});
+  }):flexible;
   const {$schema:_,...parameters}=z.toJSONSchema(schema,{target:"draft-7"});
   return {type:"function",function:{name:"direct_mechanism",parameters,
     description:"Illustrate a flexible assembly with a shared, mechanically constrained bend."}};
@@ -85,6 +89,14 @@ function decode(input:unknown){
 
 export function layerStory(input:unknown,q:string){
   const p=decode(input);
+  // A free cantilever does not acquire a stop because the model supplied
+  // an optional plate. Only show a counterface the question calls for.
+  if(!counterface(q))p.opposingPlate=null;
+  if(/\bcantilever\b/i.test(q)){
+    if(p.support==="ends")throw new StoryError("A cantilever has a single fixed end. Choose left or right.");
+    if(p.release && /\b(?:overwhelm\w*|exceed\w*|beyond|permanent\w*|plastic\w*)\b/i.test(p.overview))
+      p.overview="A cantilever has one fixed end. A load bends the free end while the support holds the root in place.";
+  }
   const pair=/\bbimetal\w*|bonded (?:layers|metals)/i.test(q);
   if(pair && p.layers.length<2)throw new StoryError("Give each bonded material its own layer.");
   if((sensorStudy(q) || /\belectrode\b/i.test(q)) && !p.opposingPlate)
@@ -103,6 +115,12 @@ export function layerStory(input:unknown,q:string){
     (p.surroundings??[]).flatMap((m,i)=>{
       // A detached background strip cannot convey the support geometry.
       const commands=parsePath(m.path,false,true);
+      if(/\bcantilever\b/i.test(q)){
+        const xs=commands.flatMap(c=>c.values.filter((_,i)=>i%2===0));
+        // Keep the mounting detail on the clamped side. An unrelated
+        // support in the middle of the free span changes the mechanism.
+        if(p.support==="left"?Math.max(...xs)>20:Math.min(...xs)<80)return [];
+      }
       if(commands.length===5 && commands.map(c=>c.verb).join("")==="MLLLZ"){
         const xs=commands.slice(0,4).map(c=>c.values[0]),ys=commands.slice(0,4).map(c=>c.values[1]);
         if(new Set(xs).size===2 && new Set(ys).size===2 && (Math.max(...ys)<27 || Math.min(...ys)>57) &&
@@ -146,6 +164,21 @@ export function layerStory(input:unknown,q:string){
     parts.push({id:ids[i],role:"body",label:l.label,color:ink,path:"M20 "+start+"H80V"+y+"H20Z"});
   }
   const together=ids.slice(1),focus=ids[0];
+  if(p.consequence && !p.opposingPlate){
+    // Reference the center of the unloaded stack in world coordinates.
+    // An arbitrary detail behind the beam is not a verified counterface.
+    parts.push({id:"restDatum",label:"Unloaded centerline",role:"body",stroke:.85,color:p.mount,
+      path:Array.from({length:12},(_,i)=>"M"+(20+5*i)+" 42H"+(23+5*i)).join("")});
+    if(/\b(?:gap|datum|clearance|contact|touch\w*|stops?|switch\w*|closes?|opens?)\b/i.test(p.consequence)){
+      const moving=p.support==="ends"?"middle":"free end";
+      p.consequence="The "+moving+" stays "+(down?"below":"above")+" the dashed rest line while the "+
+        (p.support==="ends"?"edges remain fixed.":"clamped end stays in place.");
+    }
+  }
+  if(sensor && p.consequence && /\b(?:contact|touch\w*|proportion\w*|closes?|opens?|inspect)\b/i.test(p.consequence))
+    p.consequence="The center is closer to the fixed electrode. The gap stays open and capacitance increases.";
+  if(p.opposingPlate && p.consequence && /\b(?:widen\w*|bigger|larger|opens?|touch\w*|strike\w*)\b/i.test(p.consequence))
+    p.consequence="The moving surface is closer to the stationary plate, with a gap still visible between them.";
   const shots:Shot[]=[
     {view:"wide",focus:sensor?"inlet":"anchor",caption:p.overview},
     {view:sensor || /\b(?:cross[ -]section|cutaway)\b/i.test(q)?"section":"close",focus:sensor?"plate":ids.at(-1)!,caption:p.rest,
