@@ -1,6 +1,6 @@
 # P1 • Capability planning and cross-format relationships
 
-Resume on `codex/capability-planning-p1` from P0 commit `d10ef3e`. Check the current branch, working tree and history before changing anything. Read the [research record](design/LIVING-SCENE-RECORD.md) §§1–3, 5 and 8, the [P0 foundation](semantic-scene-p0.md) and [ADR 001](design/ADR-001-interactive-explanations.md). The research outcome is a person's ability to follow the same objects through an interruption and predict the next state. A successful render or replay only verifies part of that experience.
+Continue with the [P2 handoff](semantic-scene-p2.md) on `codex/interruption-study-p2`. P1 was developed on `codex/capability-planning-p1` from P0 commit `d10ef3e`. Check the current branch, working tree and history before changing anything. Read the [research record](design/LIVING-SCENE-RECORD.md) §§1–3, 5 and 8, the [P0 foundation](semantic-scene-p0.md) and [ADR 001](design/ADR-001-interactive-explanations.md). The research outcome is a person's ability to follow the same objects through an interruption and predict the next state. A successful render or replay only verifies part of that experience.
 
 ## Local commits and boundaries
 
