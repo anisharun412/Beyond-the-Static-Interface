@@ -7,7 +7,8 @@ import {cinemaIssue,parseComposition} from "@ls/catalog";
 import {drawingIssue,reviewArtwork} from "./src/drawing-review.ts";
 import {simulate} from "./src/simulation/index.ts";
 import {simulateModel} from "./src/simulation/model.ts";
-import {spatialFilm,switching,mechanismFeedback,mechanismIssue,storyQuestion} from "./src/simulation/spatial-film.ts";
+import {spatialFilm,switching,mechanismFeedback,mechanismIssue,storyQuestion,dischargeQuestion} from "./src/simulation/spatial-film.ts";
+import {driveKind} from "./src/simulation/transmission.ts";
 import {compileExplanation} from "./src/explanation-director.ts";
 import {cacheScene} from "./src/simulation/cache.ts";
 import {InvalidSimulation,program as simulationProgram} from "@ls/simulation";
@@ -277,10 +278,14 @@ export function limitBeatRepairs(submit,prompt="",onSimulation=()=>{},meter,dele
 // Windows sets createNote and sceneTurn from the same legacy flag. Only a
 // scene turn supplies submitBeat, which is the actual capability we need.
 export function directTransferEligible({handoff,utterance,delegate,meter,submitBeat,evidence}){
+  // These tools return a complete single mechanism. The existing broker
+  // can validate and commit them without warming a separate SDK session.
+  const assembly=typeof utterance==="string" && !/\d|\b(?:mermaid|dashboard|code|briefly|one sentence|table only)\b/i.test(utterance) &&
+    (dischargeQuestion(utterance) || !!driveKind(utterance));
   return !!(submitBeat && evidence==null && meter?.policy.directScenes &&
     delegate?.director?.qualitative && handoff.turn && handoff.revision===0 &&
     !handoff.scope && !handoff.continuation && independentBrief(handoff,utterance??"") && !handoff.nodes?.length &&
-    (signalQuestion(utterance) || storyQuestion(utterance)) && !textOnlyRequest(utterance));
+    (signalQuestion(utterance) || storyQuestion(utterance) || assembly) && !textOnlyRequest(utterance));
 }
 
 async function directTransfer({utterance,model,send,deadline,admitBeat,summary,handoff}){
@@ -313,7 +318,7 @@ async function directTransfer({utterance,model,send,deadline,admitBeat,summary,h
       {role:"user",content:[{type:"tool_result",tool_use_id:call.id,content:text}]});
   }
   return {turn:handoff.turn,revision:handoff.revision,
-    text:"I couldn’t verify the animated transfers after three attempts. No scene was saved. Try a shorter sequence or ask for a text explanation."};
+    text:"I couldn’t verify the animation after three attempts. No scene was saved. Try a shorter sequence or ask for a text explanation."};
 }
 
 // One native bridge per general turn. The caller owns admission, model selection and

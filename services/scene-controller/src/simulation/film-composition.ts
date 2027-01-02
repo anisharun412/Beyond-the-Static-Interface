@@ -9,7 +9,7 @@ import type {z} from "zod";
 
 export type Hinge={members:string[];pivot:[number,number];angles:number[];sweep:Box;
   label?:{id:string;sweep:Box;offsets:number[][][]}};
-type Direction=z.infer<typeof direction>&{labels?:{text:string;x:number;y:number}[];spatial?:boolean;material?:boolean;hideTrend?:boolean;hinges?:Hinge[]};
+type Direction=z.infer<typeof direction>&{labels?:{text:string;x:number;y:number}[];spatial?:boolean;material?:boolean;hideTrend?:boolean;hinges?:Hinge[];contact?:Dot};
 type Box={left:number;right:number;top:number;bottom:number};
 type Dot={x:number;y:number};
 const mid=(b:Box)=>({x:(b.left+b.right)/2,y:(b.top+b.bottom)/2});
@@ -186,7 +186,8 @@ export function composeFilm(source:Studio,run:ModelRun|undefined,plan:Direction,
     }
     // Track a feature already in motion. Only use the changing parts'
     // envelope when the director did not specify a particular target.
-    const focus=chosen.length?mid(chosen.map(bounds).reduce(span)):origin;
+    const contact=id==="contact"?plan.contact:undefined;
+    const focus=contact??(chosen.length?mid(chosen.map(bounds).reduce(span)):origin);
     const coverage=chosen.length?chosen.map(bounds).reduce(span):world;
     const detail=Math.max((coverage.right-coverage.left)/w,(coverage.bottom-coverage.top)/h);
     // Ease from an establishing shot into the exposed material and settle
@@ -197,7 +198,14 @@ export function composeFilm(source:Studio,run:ModelRun|undefined,plan:Direction,
       view.finish==="luminous" && !chosen.length ? (i ? .78 : .94) :
       view.finish==="section" ? (chosen.length ? .995 : .87) :
       chosen.length?Math.min(.995,.93+.09*(1-detail)):i ? .89 : .77;
-    const zoom=Math.floor(scale*(plan.material ? push : chosen.length ? .995 : plan.spatial ? (hinges.length ? .86 : .77) : .84)*100)/100;
+    let framing=chosen.length ? .995 : plan.spatial ? (hinges.length ? .86 : .77) : .84;
+    if(plan.material)framing=push;
+    else if(contact)framing=.995;
+    else if(plan.spatial && hinges.length && view.finish){
+      if(view.finish==="flat")framing=.91;
+      else if(!chosen.length)framing=view.finish==="section" ? .78 : .84;
+    }
+    const zoom=Math.floor(scale*framing*100)/100;
     const offset=(delta:number,room:number)=>{
       // Keep the complete mechanism in view when a detail is on the
       // far edge of a narrow cutaway. Leave lead room on both sides.

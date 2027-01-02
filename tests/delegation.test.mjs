@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createTurnMeter} from "../services/scene-controller/turn-meter.mjs";
 import {createDelegator} from "../services/scene-controller/delegation.mjs";
-import {researchDirection} from "../services/scene-controller/visual-research.mjs";
+import {researchDirection,decodeDirection} from "../services/scene-controller/visual-research.mjs";
 import {prepareResearch,researchSubject,selectEvidence} from "../apps/desktop/src/visualResearch.ts";
 import {materialQuestion,materialLayers,studyIssue} from "../services/scene-controller/src/simulation/material-study.ts";
 import {drawingArguments} from "../services/scene-controller/src/simulation/specialist-art.ts";
@@ -107,6 +107,19 @@ test("research shares usage and cancellation but preserves one independent speci
     controller.abort();throw Error("stopped");
   }};
   await assert.rejects(researchDirection({...stopped,meter:createTurnMeter(stopped)}),{name:"AbortError"});
+});
+
+test("research normalizes bounded variations without inventing missing roles or relationships",()=>{
+  const raw={...plan,active:"Input wheel 1",anchor:"Output wheel 2",relation:"In_contact",viewpoint:"Cross-section"};
+  const expected={...raw,relation:"touching",viewpoint:"section",version:1};
+  const fence=String.fromCharCode(96).repeat(3);
+  for(const response of [raw,JSON.stringify(raw),fence+"json\n"+JSON.stringify(raw)+"\n"+fence])
+    assert.deepEqual(decodeDirection(response),expected);
+  assert.deepEqual(decodeDirection({...raw,basis:"conflicting"}),{conflict:true});
+  for(const bad of [{...raw,anchor:"The input-wheel 1"},{...raw,relation:"unknown"},{...raw,extra:"bad"},{...raw,active:undefined}])
+    assert.deepEqual(decodeDirection(bad),{failure:"validation"});
+  for(const bad of ["{","x".repeat(2049),"explanation "+JSON.stringify(raw)])
+    assert.deepEqual(decodeDirection(bad),{failure:"arguments"});
 });
 
 test("unrelated evidence and malformed analysis cannot enforce a creative direction",async()=>{
@@ -3742,6 +3755,40 @@ function transferRuntime(request,submitBeat,utterance=questions.subscribers){
   const send=chatCompletions(setup.endpoint,setup.key,setup.model,meter.generate,0,utterance,delegate.wantsArt,delegate.director);
   return {utterance,delegate,meter,send,model:setup.model,submitBeat,createNote:true,evidence:null,handoff:setup.handoff,signal:new AbortController().signal};
 }
+
+test("single assembly turns use the broker and retain directed shots, verified blade fill and receipt boundaries",async()=>{
+  const blade={path:"M48 50 Q35 15 62 8 L55 50 Z",color:"#375",stroke:1};
+  for(const [question,fixture] of [
+    ["How does a centrifugal pump work?",{...dischargeFilm,rotor:{...dischargeFilm.rotor,parts:[blade]},
+      finish:"section",shots:["wide","inlet","outlet","wide"]}],
+    ["How does a friction drive work?",{...driveFixture,finish:"alloy",shots:["driver","contact","driven","wide"]}]
+  ]){
+    let writes=0,body;
+    const opts=transferRuntime((_,init)=>{
+      const tools=JSON.parse(init.body).tools;
+      assert.deepEqual(tools.map(t=>t.function.name),["direct_mechanism"]);
+      assert.ok(tools[0].function.parameters.properties.shots);
+      return reply("direct_mechanism",fixture);
+    },async beat=>{
+      writes++;body=beat.ops[0].content;
+      return {revision:1,beatNo:1,refMap:{lesson:"film"},nodeId:"film"};
+    },question);
+    assert.ok(directTransferEligible(opts));
+    assert.ok(!directTransferEligible({...opts,handoff:{...opts.handoff,revision:1}}));
+    assert.ok(!directTransferEligible({...opts,utterance:question+" Text only."}));
+    const answer=await runWindowsTurn(opts);
+    assert.equal(writes,1);
+    assert.equal(answer.text,body.steps.join("\n\n"));
+    assert.equal(body.finish,fixture.finish);
+    const replay=spatialFilm({...fixture,shots:Array(4).fill("wide")},undefined,question);
+    assert.notDeepEqual(body.tracks,replay.tracks);
+    if(fixture.rotor){
+      const mark=body.frames[0].find(m=>m[1]==="art-rotor_r1");
+      assert.equal(mark[4],0);
+      assert.notEqual(mark[3],blade.color);
+    }
+  }
+});
 
 test("direct transfer uses the bounded gateway and only finishes with actual saved captions",async()=>{
   let calls=0,writes=0,saved;

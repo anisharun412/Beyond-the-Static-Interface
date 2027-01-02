@@ -221,7 +221,9 @@ function normalizePiece(value:unknown){
 // The director authors every outline. Express the common axis and
 // discharge in relative terms instead of requiring five mutually
 // consistent world boxes and a separate route from the model.
+const treatment=z.enum(["alloy","section","luminous","flat"]).optional();
 const discharge=story.omit({rig:true}).extend({
+  finish:treatment,shots:z.array(z.enum(["wide","rotor","casing","inlet","outlet","tracer"])).length(4).optional(),
   steps:story.shape.steps.length(4),
   casing:piece,inlet:piece,
   rotor:piece.extend({angles:axis.shape.angles.length(4),repeat:z.number().int().min(2).max(8)}),
@@ -264,8 +266,9 @@ function collector(vertical:boolean,sign:number,spin:number,length:number){
   return {spiral,band,box:[x-w/2,y-h/2,w,h],
     centers:[world(0,0),world(-28,33),world(0,80),[x,y]]};
 }
-function dischargeAxis(plan:Record<string,unknown>,volute:boolean){
-  const {title,steps,casing,inlet,rotor,outlet,tracer,paper}=discharge.parse(plan);
+function dischargeAxis(plan:Record<string,unknown>,details:AxisDetails){
+  const {title,steps,casing,inlet,rotor,outlet,tracer,paper,finish,shots=["wide","rotor","tracer","wide"]}=discharge.parse(plan);
+  details.finish=finish;
   if(!/\bthrough (?:the |an? )?outlet\b/i.test(steps.at(-1)!) ||
       steps.slice(0,-1).some(s=>/\b(?:through|into|reaches|at) (?:the |an? )?outlet\b/i.test(s)))
     throw Error("Missing arrival");
@@ -273,12 +276,12 @@ function dischargeAxis(plan:Record<string,unknown>,volute:boolean){
   const {angles,repeat,...wheel}=rotor;
   const vertical=side==="top" || side==="bottom";
   const sign=side==="left" || side==="top"?-1:1;
-  if(volute){
+  if(details.volute){
     const {spiral,band,box,centers}=collector(vertical,sign,Math.sign(angles[3]-angles[0])||1,length);
     const shell=casing.parts[0].color,well=casing.parts[1]?.color??shell;
     const channel=silhouetteInk(duct.parts[0].color,well);
     const rim=legibleInk(duct.parts[1]?.color??shell,channel);
-    return {title,steps,paper,shots:["wide","rotor","tracer","wide"],actors:[
+    return {title,steps,paper,shots,actors:[
       {id:"casing",label:casing.label,box:[140,20,200,200],parts:[
         {path:spiral(0),color:rim},{path:spiral(1),color:channel},
         {circle:[50,50,40],color:shell},{circle:[50,50,39],color:well}]},
@@ -297,7 +300,7 @@ function dischargeAxis(plan:Record<string,unknown>,volute:boolean){
   const [w,h]=vertical?[thickness,length]:[length,thickness];
   const spin=Math.sign(angles[3]-angles[0])*(vertical?1:-1)*sign;
   const via=project(36,offset*.4+spin*32),mouth=project(Math.sqrt(80**2-offset**2),offset);
-  return {title,steps,paper,shots:["wide","rotor","tracer","wide"],actors:[
+  return {title,steps,paper,shots,actors:[
     {...casing,id:"casing",box:[140,20,200,200]},
     {...wheel,id:"rotor",box:[160,40,160,160],turn:{pivot:[50,50],repeat,angles}},
     {...inlet,id:"inlet",box:[222,102,36,36]},
@@ -556,6 +559,7 @@ const wheelFace=piece.extend({
   parts:z.array(axisPart).min(1).max(4)
 });
 const driveScene=story.omit({rig:true}).extend({
+  finish:treatment,shots:z.array(z.enum(["wide","driver","driven","contact"])).length(4).optional(),
   steps:story.shape.steps.length(4),driver:wheelFace,driven:wheelFace,
   angles:axis.shape.angles.length(4),tilt:z.number().min(-90).max(90),
   gap:z.number().min(30).max(220).optional(),beltColor:color.optional(),paper:color.optional()
@@ -568,12 +572,21 @@ export function driveGuide(kind:Coupling){
     "Set tilt in degrees from the driver to the driven shaft, positive down. Give four absolute clockwise angles for the driver only, starting at zero and ending within 180 degrees. "+
     "Label each wheel. Give rim as hex color and author a distinctive face with 1-4 original parts per wheel. "+
     "Use local 0..100 coordinates for a wheel centered on [50,50]. One shape per part, rect [x,y,width,height], circle [cx,cy,r] or path M L Q C Z. "+
-    "Use contrasting materials, asymmetry, apertures, spokes or painted keys. The compiler draws the rims, index marks, bearings and coupling and computes the second motion.";
+    "Use contrasting materials, asymmetry, apertures, spokes or painted keys. The compiler draws the rims, index marks, bearings and coupling and computes the second motion. "+
+    "Direct four shots matching the script. Use contact for the interface, driver or driven to follow a shaft and wide for context. Choose finish alloy for machined surfaces, luminous for highlights, section for cutaways, flat for graphic comparison.";
 }
 function driveAxis(plan:Record<string,unknown>,kind:Coupling,details:AxisDetails){
-  const {title,steps,driver,driven,tilt,gap=120,beltColor="#ffcd75",paper,angles}=driveScene.parse(plan);
+  const {title,steps,driver,driven,tilt,gap=120,beltColor="#ffcd75",paper,angles,finish,shots}=driveScene.parse(plan);
   const motion=transmission(kind,driver.radius,driven.radius,tilt,gap,angles);
   details.drive=kind;
+  details.finish=finish;
+  // Interpolate between shaft centres by the ratio of their radii.
+  // For open belts, frame the transmission as a whole instead.
+  if(kind==="rolling"){
+    const contact=(i:number)=>motion.driver[i]+driver.radius+
+      (motion.driven[i]+driven.radius-motion.driver[i]-driver.radius)*driver.radius/(driver.radius+driven.radius);
+    details.contact={x:contact(0),y:contact(1)};
+  }
   if(kind==="belt")details.belt=beltColor;
   const actors=([driver,driven]).map(({rim,parts,label},i)=>{
     const id=i?"driven":"driver";
@@ -581,7 +594,7 @@ function driveAxis(plan:Record<string,unknown>,kind:Coupling,details:AxisDetails
       turn:{pivot:[50,50],angles:i?motion.output:angles},
       parts:[{circle:[50,50,50],color:rim},...parts]};
   });
-  return {title,steps,paper,shots:["wide","driver","driven","wide"],actors};
+  return {title,steps,paper,shots:shots?.map(s=>s==="contact" && kind==="belt"?"wide":s)??["wide","driver","driven","wide"],actors};
 }
 function axisInput(input:unknown,contactRequired:boolean,details:AxisDetails){
   const plan:Record<string,unknown>={...input as object};
@@ -592,7 +605,7 @@ function axisInput(input:unknown,contactRequired:boolean,details:AxisDetails){
     plan[role]=piece;
   }
   if(Object.hasOwn(plan,"driver") && details.drive)return driveAxis(plan,details.drive,details);
-  if(Object.hasOwn(plan,"casing"))return dischargeAxis(plan,details.volute);
+  if(Object.hasOwn(plan,"casing"))return dischargeAxis(plan,details);
   if(Object.hasOwn(plan,"arm")){
     const rider=plan.rider as {x?:unknown}|undefined;
     const angles=(plan.arm as {angles?:unknown}|undefined)?.angles;
@@ -608,6 +621,8 @@ function axisInput(input:unknown,contactRequired:boolean,details:AxisDetails){
   return plan;
 }
 type AxisDetails={
+  finish?:Studio["finish"];
+  contact?:{x:number;y:number};
   volute:boolean;
   trail?:string;
   index?:Indexing;
@@ -683,6 +698,15 @@ function compileAxis(input:unknown,details:AxisDetails,contactRequired:boolean){
       if(backing.some(p=>a.parts.indexOf(p)>repeatIndex))
         a.parts=[...backing,...a.parts.filter(p=>!backing.includes(p))];
       if(backing.length)blade.color=legibleInk(blade.color,backing.at(-1)!.color);
+      if(details.discharge && a.id==="rotor"){
+        // A stroke on a closed vane turns a solid blade into a hairline.
+        // Keep open profiles open and give them enough weight to survive
+        // the establishing shot. Judge the ink against the local well.
+        const well=backing.at(-1)??actors.find(b=>b.id==="casing")?.parts.filter(p=>!p.stroke).at(-1);
+        if(well)blade.color=silhouetteInk(blade.color,well.color);
+        if(blade.path && /z\s*$/i.test(blade.path))delete blade.stroke;
+        else if(blade.path && blade.stroke)blade.stroke=Math.max(4,blade.stroke);
+      }
       repeated.set(a.id,a.parts.indexOf(blade));
     }
     const parts=outlineLayers(a,index);
@@ -1658,7 +1682,8 @@ export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;
   const scene=baseline?drawing(baseline.source.title,baseline.source.steps):
     "title" in plan?drawing(plan.title,plan.steps):undefined;
   if(!scene)throw Error("Missing cue sequence");
-  if(details.volute && details.discharge)scene.finish="alloy";
+  if(details.finish)scene.finish=details.finish;
+  else if(details.volute && details.discharge)scene.finish="alloy";
   else if(/\b(?:cutaway|cross[ -]section|sectional)\b/i.test(prompt))scene.finish="section";
   else if(/\b(?:machined|metallic|steel|machinery|hydraulic|pneumatic|bearing|crankshaft)\b/i.test(prompt))
     scene.finish="alloy";
@@ -1674,7 +1699,7 @@ export function spatialFilm(input:unknown,baseline?:{source:Studio;run:ModelRun;
   const shots=details.index?["wide",details.index.actor,"wide",details.index.actor]:design.shots??(details.sight?
     ["wide",details.sight.blocker,details.sight.to,"wide"]:design.suspension?scene.frames.map((_,i)=>
     !i || i===scene.frames.length-1?"wide":i===1?design.suspension!.load:design.suspension!.support):undefined);
-  const compose=()=>composeFilm(scene,baseline?.run,{shots,spatial:true,hinges},baseline?.paired??false);
+  const compose=()=>composeFilm(scene,baseline?.run,{shots,spatial:true,hinges,contact:details.contact},baseline?.paired??false);
   let composed=compose();
   const annotation=(id:string)=>/^art-(?:elevation|travel-[01]|(?:port|water|pulse|aperture)-flow)$/.test(id);
   if(!composed && scene.frames[0].some(m=>annotation(m[1]))){
