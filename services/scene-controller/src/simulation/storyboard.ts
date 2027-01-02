@@ -3,6 +3,7 @@ import {checkStudio} from "@ls/catalog";
 import {drawing,move,pen,round,traceOutline} from "./art.ts";
 import {parsePath} from "./local-path.ts";
 import {flexures} from "./flexure.ts";
+import {bindSweep,sliderQuestion} from "./sweep.ts";
 import {layerQuestion,layerStory,layerTool} from "./layer-study.ts";
 import {expandInstrument} from "./instrument-repair.ts";
 import {approaches,assemblies,motionCritique,pointerMount,StoryError} from "./story-critique.ts";
@@ -29,6 +30,8 @@ const shot=z.strictObject({
   view:z.enum(["wide","section","close","exploded","profile"]),
   focus:id,caption:text(230),
   inspect:z.enum(["left","right","center","top","bottom"]).nullish().describe("Optional tight framing on a stationary detail during a close shot."),
+  sweep:z.strictObject({rail:id,to:z.number().min(.1).max(.9),color:ink}).nullish()
+    .describe("One horizontal slide on a fixed rectangular rail. Focus its small contact. The highlighted length follows the contact to this fraction from the left and stays there."),
   motion:z.enum(["rotate","vibrate","press","swing","expand","slide","pulse","hold"]).nullish(),
   reshape:outline.nullish(),axis:z.enum(["x","y"]).nullish(),
   bend:z.number().min(-20).max(20).nullish().describe("Absolute vertical deflection of a horizontal strip from rest. Negative up, positive down, 0 resets. Include all bonded layers in together."),
@@ -535,7 +538,10 @@ export function storyboardFilm(input:unknown,prompt=""){
       /\b(?:mov(?:es|ing)|travel\w*|slides?|sweeps?)\s+(?:across|along|over)\b/i.test(opening.caption))
       opening.caption="The print head faces the ink ribbon. One pin makes one dot at a time.";
   }
+  if(sliderQuestion(prompt) && !shots.some(s=>s.sweep))
+    throw new StoryError("Bind the wiper with sweep on one close slide: rail is the strip id, to is 0.75, color is a contrasting hex. Other shots hold.");
   const roots=assemblies(parts,shots);
+  const sweep=bindSweep(parts,shots,original,paper);
   const {strokes,effects}=linkStrokes(shots,parts,original);
   const paths=approaches(parts,shots,original,new Set(strokes.keys()));
   const shapes=original.slice();
@@ -580,6 +586,8 @@ export function storyboardFilm(input:unknown,prompt=""){
     if(s.view==="wide" && parts[j].role==="inside" || s.view==="section" && parts[j].role==="shell")
       throw new StoryError("Focus on the exterior in wide and the exposed interior in section.");
     const bent=bends.targets.get(i);
+    const sweeping=sweep?.i===i;
+    if(sweeping)for(const [k,pose] of sweep.target)shapes[k]=pose;
     if(bent)for(const [k,next] of bent)shapes[k]=next;
     if(layered && bent && s.bend){
       const plate=parts.findIndex(p=>p.id==="plate");
@@ -606,7 +614,7 @@ export function storyboardFilm(input:unknown,prompt=""){
     const stroke=strokes.get(i);
     const contact=stroke?approach(stroke.shot,parts.findIndex(p=>p.id===stroke.shot.focus),parts,visible):undefined;
     const path=paths.get(i);
-    const motion=s.opening!=null || bent ? "hold" : !contact && !path && s.view!=="exploded" && !s.reshape && movingSubject && s.motion!=="hold" &&
+    const motion=s.opening!=null || bent || sweeping ? "hold" : !contact && !path && s.view!=="exploded" && !s.reshape && movingSubject && s.motion!=="hold" &&
       !/\b(?:rotat\w*|spin\w*|pivot\w*)\b/i.test(s.caption) ? "vibrate":s.motion;
     s.motion=motion;
     const partner=pair && (j===pair.a || j===pair.b)?(j===pair.a?pair.b:pair.a):-1;
@@ -631,7 +639,12 @@ export function storyboardFilm(input:unknown,prompt=""){
       framing={l:Math.min(...group.map(a=>a.l))-span[0],r:Math.max(...group.map(a=>a.r))+span[0],
         t:Math.min(...group.map(a=>a.t))-span[1],b:Math.max(...group.map(a=>a.b))+span[1]};
     }
-    const still=s.view==="close" && !contact && !path && !bent && !s.reshape && s.opening==null &&
+    if(sweep && i>=sweep.i && (sweeping || sweep.target.has(j))){
+      const span=[original[sweep.rail],...sweep.target.values(),...Array.from(sweep.target.keys(),k=>original[k])];
+      framing={l:Math.min(...span.map(a=>a.l)),r:Math.max(...span.map(a=>a.r)),
+        t:Math.min(...span.map(a=>a.t)),b:Math.max(...span.map(a=>a.b))};
+    }
+    const still=s.view==="close" && !sweeping && !contact && !path && !bent && !s.reshape && s.opening==null &&
       (!motion || motion==="hold");
     const inspect=still && s.inspect;
     const detail=visible[j];
@@ -698,7 +711,8 @@ export function storyboardFilm(input:unknown,prompt=""){
         reveal!==undefined && i<reveal?0:face?Number(face.poses.has(p.id)):inspection?.added && p===inspection.marker?0:
         onScreen?(joint || reveal!==undefined || k===contact?.receiver || contact?.movers.includes(k) || path && (active || k===path.target) ||
           dialPivot && (turns.includes(key) || p===pointer.scale || p===pointer.bearing) ||
-          bent?.has(k) || layered && (p.id==="plate" || p.id.startsWith("layer")) ||
+          bent?.has(k) || sweep && i>0 && (sweep.target.has(k) || k===sweep.rail) ||
+          layered && (p.id==="plate" || p.id.startsWith("layer")) ||
           (k===partner && s.view==="close")?1:alpha(p,s.view,s.focus,!!profiles[k])):0;
       if(!i)was.a=opacity;
       const solo=stationary.length===1 && stationary[0]===key;

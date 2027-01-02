@@ -3372,6 +3372,38 @@ test("inspection opens only a proven opaque cover and preserves apertures",()=>{
   assert.equal(lid(storyboardFilm(p))[1][4],0);
 });
 
+test("a swept span follows its contact during interpolation and persists after reframing",()=>{
+  const q="How does a slide potentiometer work? Show a cutaway and a close-up.";
+  const p={title:"Sliding contact",paper:"#fff",parts:[
+    {id:"case",label:"Housing",path:"M5 5H95V95H5Z",role:"shell",color:"#123"},
+    {id:"rail",label:"Resistive track",path:"M15 60H85V68H15Z",role:"inside",color:"#247"},
+    {id:"tap",label:"Wiper",path:"M28 45H32V59H28Z",role:"inside",color:"#975"},
+    {id:"knob",label:"Handle",mountedOn:"tap",path:"M23 35H37V45H23Z",role:"body",color:"#834"}
+  ],shots:[
+    {view:"wide",focus:"case",caption:"A sliding contact sets the output."},
+    {view:"section",focus:"rail",caption:"The track has two terminals."},
+    {view:"close",motion:"slide",focus:"tap",sweep:{rail:"rail",to:.75,color:"#fea"},caption:"The wiper slides along the track."},
+    {view:"close",focus:"tap",caption:"The path to the left end is longer."}
+  ]};
+  const scene=spatialFilm(p,undefined,q);
+  let last=0;
+  for(const t of [0,.25,.5,.75,1]){
+    const layers=sampleStudio(scene.frames,2,t);
+    const nums=id=>layers.find(m=>m.mark[1]==="story-"+id && !m.departing).mark[2].match(/[\d.]+/g).map(Number);
+    const tap=nums("tap"),band=nums("sweptLength"),knob=nums("knob");
+    assert.ok(Math.abs((tap[0]+tap[2])/2-band[2])<.01);
+    assert.equal(tap[5],band[1]);
+    assert.equal(knob[5],tap[1]);
+    assert.ok(band[2]>last);
+    last=band[2];
+  }
+  assert.deepEqual(scene.frames[2].filter(m=>m[0]==="path"),scene.frames[3].filter(m=>m[0]==="path"));
+  p.shots[2].sweep.rail="tap";
+  assert.throws(()=>spatialFilm(p,undefined,q),/stationary rail/);
+  delete p.shots[2].sweep;
+  assert.throws(()=>spatialFilm(p,undefined,q),/Bind the wiper/);
+});
+
 test("a clamped membrane approaches its counterface while both ends stay fixed",()=>{
   const q="How does a capacitive pressure sensor work? Show a cutaway and how the diaphragm flexes toward the stationary electrode.";
   const plan={title:"Pressure to capacitance",paper:"#fff",mount:"#235",finish:"section",

@@ -965,7 +965,7 @@ export function storyQuestion(q:string){
     /\b(?:shaft rotation|detent|stylus|spring.loaded|belt drive|solenoid|gripper|pulley|contacts?)\b/i.test(q))return false;
   if(/\b(?:cross[ -]section|cutaway|exploded view|profile view|side view|end view|close[ -]?up|inner workings|internal structure|changing viewpoints?)\b/i.test(q))return true;
   if(signalQuestion(q) || rotatingQuestion(q))return false;
-  if(/\b(?:bimetal\w* strips?|capacitive pressure sensors?)\b/i.test(q))return true;
+  if(/\b(?:bimetal\w* strips?|capacitive pressure sensors?|(?:slide|sliding|linear|slider) potentiometers?)\b/i.test(q))return true;
   return /\b(?:deform\w*|vibrat\w*|refract\w*|compress\w*|flex\w*|expand\w*|bend\w*|magnif\w*|resona\w*|polariz\w*|absorb\w*|focus(?:es|ing)?|transform\w*|converts?|stores?)\b/i.test(q) ||
     /\b(?:lens|capacitor|inductor|speaker|loudspeaker|bearing|transducer|fiber|fibre|diaphragm|microphone|diode|transformer|transistor|motor|oscillator|turbine|battery|semiconductor|fuse|buzzer|crystal|capacitive|touchscreen|earbud|electromagnet|nozzle)\b/i.test(q);
 }
